@@ -112,14 +112,15 @@ class Shaders {
     Tempest::ComputePipeline eyeMeter;
 
     Tempest::RenderPipeline  underwaterT, underwaterS;
+    Tempest::ComputePipeline waterfallExpand, waterfallPrefix, waterfallScatter;
     Tempest::ComputePipeline waterfallTexGen, waterfallSim, waterfallSimRt;
     Tempest::ComputePipeline riverSim;
-    Tempest::RenderPipeline  waterfallMist, waterfallParticles;
+    Tempest::RenderPipeline  waterfallMist, waterfallParticles, waterfallAccum, waterfallSurface, waterfallDetail, waterfallResolve, waterfallResolveTiles;
     Tempest::RenderPipeline  waterReflection, waterReflectionSSR;
     Tempest::RenderPipeline  waterReflectionRT, waterReflectionRTNoGi;
     Tempest::RenderPipeline  waterReflectionHalf, waterReflectionSSRHalf;
     Tempest::RenderPipeline  waterReflectionRTHalf, waterReflectionRTNoGiHalf;
-    Tempest::RenderPipeline  waterReflectionTaa, waterReflectionDown, waterReflectionApply;
+    Tempest::RenderPipeline  waterReflectionTaa, waterReflectionTaaHalf, waterReflectionDown, waterReflectionApply;
     Tempest::RenderPipeline  surfaceReflectionSSR, surfaceReflectionSSRHalf;
     Tempest::RenderPipeline  surfaceReflectionRT, surfaceReflectionRTNoGi;
     Tempest::RenderPipeline  surfaceReflectionRTHalf, surfaceReflectionRTNoGiHalf;
@@ -265,7 +266,7 @@ class Shaders {
     Tempest::RenderPipeline  fogShader (std::string_view name);
     Tempest::RenderPipeline  inWaterShader   (std::string_view name, bool isScattering);
     Tempest::RenderPipeline  reflectionShader(std::string_view name, bool hasMeshlets, bool additive = false,
-                                              std::string_view meshShader = "water_reflection.mesh.sprv");
+                                              std::string_view meshShader = "water_reflection.mesh.sprv", bool coarse = false);
     Tempest::RenderPipeline  ambientLightShader(std::string_view name);
     Tempest::RenderPipeline bloodDecalShader(bool materialMaps);
     Tempest::RenderPipeline worldDecalShader();

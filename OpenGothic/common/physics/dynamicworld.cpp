@@ -4,6 +4,7 @@
 #include "watergrid.h"
 
 #include "collisionworld.h"
+#include "graphics/waterfallstream.h"
 #include "physicmeshshape.h"
 #include "physicvbo.h"
 #include "ragdoll.h"
@@ -233,6 +234,8 @@ DynamicWorld::DynamicWorld(PhysicsHost* owner, const StaticCollision::Input& inp
     const auto water=implWaterRay(center,center+Tempest::Vec3(0,worldHeight,0),
                                  std::max(0.f,center.y-bottom)+.1f,solids);
     surface=water.wdepth;
+    if(water.hasCol)
+      surface+=waveHeight({center.x,surface,center.z});
     return water.hasCol;
     });
   world->setBodyImpactCallback([this](CollisionWorld::CollisionBody& body,float impulse,const Tempest::Vec3& point,
@@ -641,6 +644,22 @@ DynamicWorld::Item DynamicWorld::addDynamicObj(const Tempest::Matrix4x4& pos, co
 
 void DynamicWorld::setBuoyancyEnabled(bool enabled) {
   world->setBuoyancyEnabled(enabled);
+  }
+
+float DynamicWorld::waveHeight(Tempest::Vec3 pos) const {
+  const auto* streams=world->waterfall();
+  return streams ? streams->height(pos) : 0.f;
+  }
+
+bool DynamicWorld::waveSurface(Tempest::Vec3 pos,float& level) const {
+  const auto* streams=world->waterfall();
+  if(!streams || !streams->nearPool(pos))
+    return false;
+  const auto water=waterRay(pos,150.f);
+  if(!water.hasCol || std::abs(water.wdepth-pos.y)>150.f)
+    return false;
+  level=water.wdepth+streams->height({pos.x,water.wdepth,pos.z});
+  return true;
   }
 
 void DynamicWorld::setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field) {

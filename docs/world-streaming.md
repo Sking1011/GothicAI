@@ -145,6 +145,10 @@ Irdorat remains a separate world, there they sail on a ship. Degradability in th
 
 2026-12-19 — [Child mesh allocations](../reports/engine/2026-12-18-physics-streaming/stage-9.md#построение-дочерних-сеток). Check the seam matrices and NEWWORLD ray, query and navigation results with `gothic-physics-contract` and `gothic-worldcollision-chunks-contract`.
 
+2026-12-21 — Saving before a [world change](../scripts/bench/water-bengar-streaming.bench) synchronizes deferred animations of distant NPCs. With physics streaming enabled, a quiver could request ground outside the window and abort the save. Check the trip from Greg to the Valley of Mines and back with cooked terrain in both worlds.
+
+2026-12-21 — The last transfer in [water-bengar](../scripts/bench/water-bengar.bench) exposed an out-of-window foot probe on an animation worker. Check the move to `NW_CITY_MERCHANT_PATH_09` and return to Xardas with `OPENGOTHIC_PHYSICS_STREAMING=1` on a cooked world, then compare with `0` on the same data. The run must finish all 14 segments.
+
 2026-12-19 — [Reused mesh buffers and reduced frame recorder memory in Khorinis](../reports/engine/2026-12-18-physics-streaming/stage-9.md#буферы-геометрии-и-кадровый-профиль). Check `gothic-physics-contract` and `gothic-worldcollision-chunks-contract` for repeated builds, seam crossings and full-world query parity.
 
 2026-12-19 — [First Jolt update and allocation stacks in Khorinis](../reports/engine/2026-12-18-physics-streaming/stage-9.md). With `OPENGOTHIC_LOADPROBE=1`, match `[physics-jolt]` to the window installation ID. `first=1` identifies the installation tick. If that tick only maintains the broad phase, a second record marks the first tick with `advanced=1`. `jolt_ms` covers the native updates in that tick, `step_ms` also includes character work and the rest of the physics tick.

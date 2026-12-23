@@ -152,6 +152,56 @@ Limitation: a hole in the bilateral geometry of the reconciliation does not see.
 
 Reassembling the stairs gives `stairs-3` bytes in bytes. The failures coincide geometrically: the exact boolean from launch to launch changes the order of the roof tops. Tests — `scripts/content/world/test_world_edit.py`. A synthetic world of two pieces checks the shift of the boundary vertex, a hole, a hole inside the announced set, an unknown material and the addition of two edits. Reassembly of both records is checked with the pieces issued. Two more runs put on top of the record editing with a hole: the stairs without the largest step, the dips without 20 of the largest walls. Both should be allowed to leave 1. Without a database and sets, these tests are skipped.
 
+### Interactive world editor
+
+For Xardas, run `python3 scripts/content/world/world_project.py edit` or open `~/.local/share/gothic-ai/world-tools/World-Editor.command`. Use `play` or `Play-Preview.command` to try the latest export. See [storage and recovery](world-storage-plan.md) for private backups, commit pins and rollback. The managed editor shows the last NAS acknowledgement and pending saves. The project is local and only one editor can write it.
+
+For a separate region, use [world_editor.py](../scripts/content/world/world_editor.py) for manual edits to a rectangle of converted world cells. It reads the base with the active content overrides and opens a local Blender project. The project saves the editable geometry and the original vertex mapping. Launch the script again to reopen the project with its tools. Opening the blend alone does not register the panel.
+
+```sh
+blender --factory-startup --python scripts/content/world/world_editor.py -- \
+  --base "$OPENGOTHIC_BASE" --content "$OPENGOTHIC_CONTENT" \
+  --region NEWWORLD/4,-4,5,-4 --project "$NEW_PROJECT" \
+  --converter "$CONTENT_CONVERT"
+```
+
+Use a new project directory for each region. Use the same region syntax as `world_edit.py build-region`. For a different set, change the input content directory and use a separate project. The converter checks object placement. The terrain-only path also works without a converter.
+
+- In the 3D View, open **N → Tool → Gothic · Мир**. Choose the entire landscape or isolate ground, rock or water. Select vertices, press **G** to move and **O** for proportional editing. To move an embedded fir, select part of it in Edit Mode and use **Выделить ель целиком**. The editor recognizes complete groups of trunk and branch islands for the two supported fir sizes.
+- Press **Tab** to return to Object Mode. Select a static mesh, use **G** or **R**, or place the 3D cursor with **Shift + right click** and use **Копия в точку курсора**. Enable mesh collision before copying if needed. **Опустить на поверхность** aligns the lowest vertex to the first surface below the object’s pivot area. Check the result on slopes and over water.
+- **Сохранить проект** saves the blend. **Выгрузить для игры** validates the current scene and redirects `world-previews/Xardas/latest` (or `<project>/latest` for standalone projects) to a new preview folder. Start the game with that path as `OPENGOTHIC_CONTENT`. Use the original content path to return to the original world. There is no game switch or installation step.
+- The editor reuses unchanged assets through symbolic links. Keep the source content available and treat the preview as read-only. Source fingerprints cover the edited and adjacent cells, world metadata and object layers. A stale input or failed check leaves the previous preview selected. The game reads changed GLBs directly. The preview omits the cooked index and dependent bundles.
+
+**Limits.** Move existing vertices without changing topology, UVs or materials. Points shared with the surrounding landscape must stay fixed. Vertex light is preserved. The editor shows base textures, eligible static leaf VOBs with base meshes and a still reference for the main recorded waterfall. Mesh additions in other VOB layers, dynamic objects, custom model replacements and game shaders are outside the preview. Editing a river does not regenerate the ST-FLIP recording. Use the scripted build path above for topology changes and publication.
+
+#### Live edits with Codex
+
+Append `--live` after the project arguments above to share the open 3D View with a local client on macOS or Linux. The Xardas launcher in `~/.local/share/gothic-ai/world-tools/World-Editor.command` includes it. Open **N → Tool → Gothic · Мир → Codex · Live**. The panel shows the last accepted command. **Пауза** blocks further edits while you work by hand. You can still inspect the scene. **Включить** resumes the bridge. Omit the flag for a private session. Opening another file disconnects the bridge.
+
+Select a static object in Object Mode or vertices on Landscape in Edit Mode and describe the desired change in chat. The agent can also use the 3D cursor as a target. Each accepted batch appears in the viewport as a single undo step. Saving the project and exporting the game preview remain manual.
+
+The [client](../scripts/content/world/world_live.py) reads and writes JSON in the project's private `.codex-live` directory. Only one live editor can own a project. The [Blender timer](../scripts/content/world/world_live_bpy.py) checks for work every 150 ms on the main thread. It accepts scene queries and position edits, with no socket, script execution or remote save command. Use a trusted local project directory. A revision belongs to one session. Inspect again if the selection, geometry or transforms changed or after a pause. Finish modal tools before sending an edit and keep Global Undo enabled.
+
+```sh
+python3 scripts/content/world/world_live.py status
+```
+
+For example, with Landscape vertices selected, the following raises them by 10 cm in the open project.
+
+```python
+# Run with PYTHONPATH=scripts/content/world from the repo root.
+from world_live import call
+
+project = '~/.local/share/gothic-ai/world-edit/Xardas'
+scene = call(project, 'inspect')
+assert scene['mode'] == 'EDIT_MESH' and scene['active'] == 'Landscape' and scene['vertices']
+call(project, 'edit', dict(revision=scene['revision'], label='Raise selection 10 cm',
+                           vertices=[[i, 0, 0, 10] for i, x, y, z in scene['vertices']]))
+```
+
+- `inspect` returns positions in Blender axes (Z up, centimetres), Euler angles in radians, selected objects, selected edit vertices, embedded fir groups and protected border indices. `mesh` also returns all Landscape points, faces as `[i, j, k, material_index]` and material classes.
+- `edit` accepts a JSON object on stdin in the CLI. Supply a fresh `revision`, a short `label`, and `vertices` as `[index, dx, dy, dz]` or `objects` as `{"name": "...", "delta": [dx, dy, dz], "yaw": 15, "copy": true}` entries. Yaw is an optional relative angle in degrees. Copies use the panel collision setting. Object changes require Object Mode. Invalid batches roll back. The normal export checks still apply.
+
 ### Reviewer
 
 Protocol - in the definition [`remaster-reviewer`](../.claude/agents/remaster-reviewer.md):
@@ -213,6 +263,12 @@ Each reviewer’s picture is no larger than 2576 px on the long side and 4784 vi
 - Quarters, their mood, materials and rules with scope - in [chorinis](khorinis-art-bible.md). The design sheet refers to its rules by numbers. Before the confirmation by the user, the offer of the performer is checked by the staff of the assessor.
 
 ## Plan and log
+
+**2026-12-18 — [Permanent Xardas project](world-storage-plan.md).** Rebuilt the base, remapped 64 external textures, restored a separate copy and checked manual edits, bridge edits, undo, redo, save, reopen and export. The migrated live scene matched the original apart from its session revision. The old project remains available for rollback.
+
+**2026-12-18 — [Live Blender editing](#live-edits-with-codex).** Goal is to let the user direct and undo changes in the same scene. In Blender 5.3 on a copy under `.bench-out/world-editor/live-test/`, move a tree manually, reject the old revision, then move 3,205 rock vertices, shift a VOB and place a copy together. Undo restored the manual position. Redo restored the batch. Moving 86 selected fir vertices in Edit Mode kept the selection through undo and redo. Pause, duplicate ownership, outer boundary and overlapping vertex checks rejected the test commands.
+
+**2026-12-18 — [Interactive world editor](#interactive-world-editor).** The goal was to move a whole fir, change rock height and place a static object from Blender without overwriting the Xardas preview. The initial local project is `.bench-out/world-editor/Xardas/world.blend`, based on `.bench-out/falls-audit/ingame/join/content`. The two Mac launchers are `~/.local/share/gothic-ai/world-tools/World-Editor.command` and `Play-Preview.command`. Opened two cells in Blender 5.3, protected a shared border vertex and checked clean exports there and in cell `1_-1`. A separate test moved 86 fir vertices, 294 rock vertices and one static object, and placed one copy. OpenGothic on Metal applied both object changes and completed the camera route in `.bench-out/world-editor/game/`. The starter project and the working installation contain none of those trial changes.
 
 **2026-11-23 — task-selection.** The performer and reviewer are selected by what work they can perform and verify. The review still needs a clean package context, and the user makes the decisions on the gate.
 

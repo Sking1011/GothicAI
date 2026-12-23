@@ -4771,10 +4771,11 @@ void runGpuTest(const Fixture& fx) {
 
         auto runWaterMode = [&](bool halfOn) -> Tempest::Pixmap {
           auto rawAtt  = device.attachment(Tempest::TextureFormat::RGBA16F, halfOn ? hs.w : W, halfOn ? hs.h : H);
-          auto hist0   = device.attachment(Tempest::TextureFormat::RGBA16F, W, H);
-          auto hist1   = device.attachment(Tempest::TextureFormat::RGBA16F, W, H);
-          auto mip1    = device.attachment(Tempest::TextureFormat::RGBA16F, std::max(W / 2u, 1u), std::max(H / 2u, 1u));
-          auto mip2    = device.attachment(Tempest::TextureFormat::RGBA16F, std::max(W / 4u, 1u), std::max(H / 4u, 1u));
+          const uint32_t rw = halfOn ? hs.w : W, rh = halfOn ? hs.h : H;
+          auto hist0   = device.attachment(Tempest::TextureFormat::RGBA16F, rw, rh);
+          auto hist1   = device.attachment(Tempest::TextureFormat::RGBA16F, rw, rh);
+          auto mip1    = device.attachment(Tempest::TextureFormat::RGBA16F, std::max(rw / 2u, 1u), std::max(rh / 2u, 1u));
+          auto mip2    = device.attachment(Tempest::TextureFormat::RGBA16F, std::max(rw / 4u, 1u), std::max(rh / 4u, 1u));
           auto outAtt  = device.attachment(Tempest::TextureFormat::RGBA16F, W, H);
 
           uint32_t cur = 0u;
@@ -4817,9 +4818,9 @@ void runGpuTest(const Fixture& fx) {
               enc.setBinding(2, gDiffWaterTex, nearestClamp);
               enc.setBinding(3, prevHist,      bilinearClamp);
               enc.setBinding(4, gDepthTex,     nearestClamp);
-              enc.setPipeline(shaders64.waterReflectionTaa);
+              enc.setPipeline(halfOn ? shaders64.waterReflectionTaaHalf : shaders64.waterReflectionTaa);
               if(Shaders::options().doMeshShading)
-                enc.dispatchMeshThreads(fullSz);
+                enc.dispatchMeshThreads(rawSz);
               else
                 enc.draw(nullptr, 0u, 3u);
 
@@ -5767,7 +5768,7 @@ void runGpuTest(const Fixture& fx) {
           Material m;
           m.alpha = alpha;
           m.tex   = tex;
-          auto fxDecl = std::make_unique<ParticleFx>(m, *vis);
+          auto fxDecl = std::make_unique<ParticleFx>(m, *vis, asset::SpriteAlignment::NONE, 0);
           fxDecl->hazeShift = hazeShift;
           return fxDecl;
           };

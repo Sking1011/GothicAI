@@ -99,6 +99,7 @@ def find_decals(vobs_path: Path, box: tuple[float, float, float, float, float, f
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--world", default="NEWWORLD")
+    ap.add_argument("--site-id", help="Identifier for an additional waterfall in the same world")
     ap.add_argument("--chunks", required=True, help="Comma-separated chunk names, e.g. 4_-4,5_-4")
     ap.add_argument("--box", required=True, help="Gothic metres x0,y0,z0,x1,y1,z1")
     ap.add_argument("--waterfall-mat", default="OWODWFALL_WATERFALL_01")
@@ -126,6 +127,12 @@ def main() -> int:
             mask = ((cent[:, 0] >= x0) & (cent[:, 0] <= x1) &
                     (cent[:, 1] >= y0) & (cent[:, 1] <= y1) &
                     (cent[:, 2] >= z0) & (cent[:, 2] <= z1))
+            # A large lake face can span the whole grid while its centre
+            # belongs to another part of the pond. Keep intersecting faces
+            # for the wet mask, without expanding the rock or fall selection.
+            if rec.get("name") == args.pool_mat:
+                mask = ((gm.max(axis=1) >= (x0, y0, z0)).all(axis=1) &
+                        (gm.min(axis=1) <= (x1, y1, z1)).all(axis=1))
             if not mask.any():
                 continue
             bm = to_blender_m(pos[mask])
@@ -152,7 +159,13 @@ def main() -> int:
 
     # Shift origin to waterfall XY centre and pool Z level
     wf_pts = all_wfall.reshape(-1, 3)
-    pool_z = float(np.median(all_pool[:, :, 2])) if len(all_pool) else float(wf_pts[:, 2].min())
+    # A sloping feeder and the lower lake can share the same material.
+    foot = float(wf_pts[:, 2].min())
+    if len(all_pool):
+        levels = np.median(all_pool[:, :, 2], axis=1)
+        nearest = levels[np.argmin(abs(levels - foot))]
+        all_pool = all_pool[abs(levels - nearest) < 0.75]
+    pool_z = float(np.median(all_pool[:, :, 2])) if len(all_pool) else foot
     origin = np.array([
         float(0.5 * (wf_pts[:, 0].min() + wf_pts[:, 0].max())),
         float(0.5 * (wf_pts[:, 1].min() + wf_pts[:, 1].max())),
@@ -178,6 +191,12 @@ def main() -> int:
     top_center = top_pts.mean(axis=0)
     bot_center = bot_pts.mean(axis=0)
     horiz_dir = bot_center[:2] - top_center[:2]
+    # Across a wide lip, different tessellation at the top and bottom can
+    # bias the inferred direction along the ridge. Remove that component.
+    if args.site_id and len(top_pts) > 2:
+        values, axes = np.linalg.eigh(np.cov(top_pts[:, :2].T))
+        if values[1] > 4 * values[0]:
+            horiz_dir = axes[:, 0] * np.sign(axes[:, 0] @ horiz_dir)
     horiz_norm = float(np.linalg.norm(horiz_dir))
     flow_dir_xy = (horiz_dir / horiz_norm).tolist() if horiz_norm > 1e-4 else [0.0, -1.0]
 
@@ -185,6 +204,7 @@ def main() -> int:
 
     meta = {
         "world": args.world,
+        **({"site_id": args.site_id} if args.site_id else {}),
         "chunks": sorted(chunks),
         "base": str(base),
         "box_gothic_m": [x0, y0, z0, x1, y1, z1],

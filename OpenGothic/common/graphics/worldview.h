@@ -22,7 +22,7 @@
 #include "worlddecaldata.h"
 #include "watershore.h"
 #include "landscapeseamfield.h"
-#include "waterfalls.h"
+#include "waterfallstream.h"
 #include "riverflow.h"
 #include "graphics/grass/grassauto.h"
 #include "graphics/grass/grassbend.h"
@@ -217,6 +217,8 @@ class WorldView {
     const EnvField&       envField() const       { return envMap; }
     uint32_t              elementalFireLightCount() const { return uint32_t(elemLights.size()); }
     // Procedural waterfalls, plunge-pool mist emitters & wet spray zone.
+    void setStreams(std::shared_ptr<WaterfallStream> s) { streamSys=std::move(s); }
+    const WaterfallStream& streams() const { return *streamSys; }
     WaterfallSystem&       waterfalls()       { return waterfallSys; }
     const WaterfallSystem& waterfalls() const { return waterfallSys; }
     // Stage 2: Rivers, mountain streams & progressive 2.5D GPU flow solver.
@@ -252,6 +254,8 @@ class WorldView {
     std::vector<LightGroup::Light> elemLights;
     LandscapeSeamField landscapeSeams;
     WaterfallSystem    waterfallSys;
+    std::vector<WetZones::Zone> wetZones;
+    std::shared_ptr<WaterfallStream> streamSys = std::make_shared<WaterfallStream>();
     RiverSystem        riverSys;
     GrassBendField     grassBend;
     VisualObjects      visuals;

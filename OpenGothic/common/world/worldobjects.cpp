@@ -1616,6 +1616,12 @@ void WorldObjects::updateAnimation(uint64_t dt) {
     if(animationProbe) {
       // Conservative body sphere in world coordinates; no occlusion test.
       const bool visible=view.probeVisible(*i);
+      if(visible && farLod) {
+        const auto size=view.screenFraction(*i);
+        using A=FrameProfile::Amount;
+        FrameProfile::add(mustUpdateAnimation(*i,view,false) ? A::NpcFarPinned :
+                          size<.01f ? A::NpcFarTiny : size<.025f ? A::NpcFarSmall : A::NpcFarLarge,1);
+        }
       const auto started=std::chrono::steady_clock::now();
       i->updateAnimation(dt,false,coverageView);
       const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-started).count();

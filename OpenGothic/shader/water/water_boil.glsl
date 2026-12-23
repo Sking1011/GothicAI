@@ -1,8 +1,56 @@
 #ifndef WATER_BOIL_GLSL
 #define WATER_BOIL_GLSL
 
-#if defined(WATER) && (MESH_TYPE!=T_PFX)
+#if defined(WATERFALL_VOLUME) || (defined(WATER) && MESH_TYPE==T_LANDSCAPE)
+// Slot 27 is the landscape seam buffer only in the opaque pass.
+layout(binding=27,std430) readonly buffer PlungeGrid { float cells[]; } plunge;
+const int plungeN=65;
+bool plungeCell(vec3 p, int foamSite, float tolerance, out int base, out vec2 cell, out float weight) {
+  for(int site=0;site<int(plunge.cells[0]);++site) {
+    if(foamSite>=0 && site!=foamSite)
+      continue;
+    base=1+site*(4+4*plungeN*plungeN);
+    float stepCm=plunge.cells[base+3];
+    if(stepCm<=0.0 || abs(p.y-plunge.cells[base+1])>tolerance)
+      continue;
+    cell=(p.xz-vec2(plunge.cells[base],plunge.cells[base+2]))/stepCm+vec2(32.0);
+    vec2 edge=min(cell,vec2(64.)-cell);
+    if(min(edge.x,edge.y)<=0.)
+      continue;
+    weight=smoothstep(0.,5.,min(edge.x,edge.y));
+    return true;
+    }
+  return false;
+  }
 
+bool plungeSample(vec3 p, int foamSite, out vec3 surface, out vec2 current, out float weight) {
+  const int n=plungeN;
+  bool foam=foamSite>=0;
+  int b;
+  vec2 cell;
+  if(!plungeCell(p,foamSite,foam ? 85. : 15.,b,cell,weight))
+    return false;
+  float stepCm=plunge.cells[b+3];
+  int index=int(cell.x)+n*int(cell.y);
+  int i=b+4+index+(foam ? n*n : 0);
+  vec2 f=fract(cell);
+  vec4 h=vec4(plunge.cells[i],plunge.cells[i+1],plunge.cells[i+n],plunge.cells[i+n+1]);
+  float a=mix(h.x,h.y,f.x);
+  float c=mix(h.z,h.w,f.x);
+  surface=vec3(mix(h.y-h.x,h.w-h.z,f.y)/stepCm,mix(a,c,f.y),(c-a)/stepCm);
+  if(foam && surface.y>.001) {
+    // Interpolate momentum first so empty neighbours cannot slow the pattern.
+    int k=b+4+2*n*n+2*index;
+    int l=k+2*n;
+    vec2 m0=mix(vec2(plunge.cells[k],plunge.cells[k+1]),vec2(plunge.cells[k+2],plunge.cells[k+3]),f.x);
+    vec2 m1=mix(vec2(plunge.cells[l],plunge.cells[l+1]),vec2(plunge.cells[l+2],plunge.cells[l+3]),f.x);
+    current=mix(m0,m1,f.y)/surface.y;
+    }
+  return true;
+  }
+#endif
+
+#if defined(WATER) && (MESH_TYPE!=T_PFX)
 float waterBoilUvHeight(vec4 flow, float boilHeightCm, float t) {
   const float bowlEdge = flow.a;
   if(bowlEdge<=0.001)
@@ -16,6 +64,20 @@ float waterBoilUvHeight(vec4 flow, float boilHeightCm, float t) {
   }
 
 void applyWaterBoilAndWaves(inout vec3 worldPos, inout vec3 worldNormal, vec2 uv, uint bucketId, out vec3 worldOffset) {
+#if MESH_TYPE==T_LANDSCAPE && !defined(GL_FRAGMENT_SHADER)
+  // The simulated bowl replaces both displacement and normal. Avoid computing
+  // the procedural waves and the flow-map dome just to overwrite them.
+  vec3 surface;
+  vec2 unused;
+  float weight;
+  bool simulated=plungeSample(worldPos,-1,surface,unused,weight);
+  if(simulated && weight>=1.) {
+    worldOffset=vec3(0.0,surface.y,0.0);
+    worldPos+=worldOffset;
+    worldNormal=normalize(vec3(-surface.x,1.0,-surface.z));
+    return;
+    }
+#endif
   worldOffset = vec3(0.0);
 
   const float waveMaxAmplitude = bucket[bucketId].waveMaxAmplitude;
@@ -85,6 +147,12 @@ void applyWaterBoilAndWaves(inout vec3 worldPos, inout vec3 worldNormal, vec2 uv
     }
 #endif
 
+#if MESH_TYPE==T_LANDSCAPE && !defined(GL_FRAGMENT_SHADER)
+  if(simulated) {
+    worldOffset=mix(worldOffset,vec3(0.,surface.y,0.),weight);
+    n=normalize(mix(n,normalize(vec3(-surface.x,1.,-surface.z)),weight));
+    }
+#endif
   worldPos   += worldOffset;
   worldNormal = n;
   }

@@ -152,7 +152,6 @@ class MainWindow : public Tempest::Window {
     uint8_t                recFId = 0;
     Tempest::Attachment*   recResult = nullptr;
     WorldView*             recWview = nullptr;
-    const Camera*          recCamera = nullptr;
     Tempest::Encoder<Tempest::CommandBuffer>* recEnc[Resources::MaxFramesInFlight] = {};
     void                   recordLoop();
     void                   joinRecord();

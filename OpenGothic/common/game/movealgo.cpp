@@ -349,20 +349,26 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
 
   Tempest::Vec3 waterCurrentDp = {};
   if(!dead && !canFlyOverWater() && dt>0) {
-    const auto wFlow = npc.world().physic()->waterVelocityAt(pos0 + Tempest::Vec3(0, waterDepthChest(), 0));
+    const float chest = waterDepthChest();
+    const float immersed = state==InWater ? std::clamp(waterRay(pos0)-pos0.y,0.f,chest) : chest;
+    const auto wFlow = npc.world().physic()->waterVelocityAt(pos0 + Tempest::Vec3(0, immersed, 0));
     if(wFlow.velocityMs.quadLength()>1e-4f) {
       if(swim || dive) {
         Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
         curr *= wFlow.npcScale;
         const float spd = curr.length();
-        if(spd>2.2f)
-          curr *= 2.2f/spd;
+        float cap=2.2f;
+        // Leave the swimmer headway when actively paddling upstream.
+        if(Tempest::Vec3::dotProduct(dp,curr)<0 && dt>0)
+          cap=std::min(cap,std::max(.3f,dp.length()*7.5f/float(dt)));
+        if(spd>cap)
+          curr *= cap/spd;
         waterCurrentDp = curr * (float(dt)*0.1f);
         dp += waterCurrentDp;
         }
       else if(state==InWater) {
         Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
-        curr *= (wFlow.npcScale * 0.45f);
+        curr *= wFlow.npcScale * 0.45f * (immersed/std::max(1.f,chest));
         const float spd = curr.length();
         if(spd>1.1f)
           curr *= 1.1f/spd;
@@ -607,11 +613,13 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
       }
 
     const float gpos = std::max(npc.position().y, ground);
+    float surface=0;
+    const bool inBasin=swim && npc.world().physic()->waveSurface({pos.x,water,pos.z},surface);
     if(gpos + 3.f*chest <= water) {
       // underwater walk bug-like case: can switch to dive here
       // setState(Dive);
       }
-    else if(chestUnderWater(gpos,chest,water) && npc.hasSwimAnimations()) {
+    else if(chestUnderWater(gpos,chest,water+(inBasin ? 6.f : 0.f)) && npc.hasSwimAnimations()) {
       if(npc.recoverSpellThrow())
         return true;
       if(state!=Swim && state!=Dive) {
@@ -1826,7 +1834,19 @@ float MoveAlgo::waterRay(const Tempest::Vec3& pos) const {
     cacheW.z = pos.z;
     cacheW.streamedEpoch=epoch;
     }
-  return cacheW.wdepth;
+  if(!std::isfinite(cacheW.wdepth))
+    return cacheW.wdepth;
+  // Feet on the bottom use the stable shoreline. A passing crest must
+  // not toggle the jump key between climbing and diving.
+  if(flags!=Swim && flags!=Dive)
+    return cacheW.wdepth;
+  const auto* physics=npc.world().physic();
+  const Tempest::Vec3 surface(pos.x,cacheW.wdepth,pos.z);
+  const float wave=physics->waveHeight(surface);
+  // Downward flow depresses a swimmer's buoyant equilibrium, without
+  // changing the waterline or triggering a dive.
+  const float push=flags==Swim ? std::clamp(-physics->waterVelocityAt(surface).velocityMs.y*2.f,0.f,18.f) : 0.f;
+  return cacheW.wdepth+wave-push;
   }
 
 void MoveAlgo::rayMain(const Tempest::Vec3& pos) const {

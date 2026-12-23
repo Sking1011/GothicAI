@@ -1503,13 +1503,13 @@ void MainWindow::recordLoop() {
   for(;;) {
     std::unique_lock<std::mutex> lk(recMtx);
     recCv.wait(lk,[this]{ return recTask || recStop; });
-    if(recStop)
+    // A queued encoder still owns the frame and must submit before teardown.
+    if(recStop && !recTask)
       return;
     recTask = false;
     const uint8_t fId       = recFId;
     Tempest::Attachment* result = recResult;
     WorldView* wview        = recWview;
-    const Camera* camera    = recCamera;
     void* prof              = recProfile;
     lk.unlock();
     FrameProfile::adoptContext(prof);
@@ -1517,7 +1517,7 @@ void MainWindow::recordLoop() {
       Resources::setRecycleFrame(fId);
       std::unique_ptr<Tempest::Encoder<Tempest::CommandBuffer>> enc(recEnc[fId]);
       recEnc[fId] = nullptr;
-      renderer.recordFrame(*result, *enc, fId, *wview, *camera);
+      renderer.recordFrame(*result, *enc, fId, *wview);
       enc->setFramebuffer({{*result, Tempest::Preserve, Tempest::Preserve}});
       {
       FrameProfile::Scope uiTiming(FrameProfile::Zone::EncodeUi);
@@ -1525,9 +1525,11 @@ void MainWindow::recordLoop() {
       uiMesh[fId].draw(*enc);
       }
       enc.reset();
-      fence[fId] = device.submit(commands[fId]);
-      if(!SystemApi::isOffscreen())
+      { FrameProfile::Scope timing(FrameProfile::Zone::PipeSubmit); fence[fId] = device.submit(commands[fId]); }
+      if(!SystemApi::isOffscreen()) {
+        FrameProfile::Scope timing(FrameProfile::Zone::PipePresent);
         device.present(swapchain);
+        }
       Resources::setRecycleFrame(-1);
       }
     catch(...) {
@@ -1590,14 +1592,14 @@ void MainWindow::render(){
       return SimulationStep::finishStep(dt,player,[&] { FrameProfile::Scope cameraTiming(FrameProfile::Zone::Camera); tickCamera(dt); });
       }();
     // Join before streaming: chunk teardown destroys meshes/buffers the recording thread may still bind.
-    joinRecord();
+    { FrameProfile::Scope timing(FrameProfile::Zone::RecordJoin); joinRecord(); }
     if(Bench::takeRenderReset())
       renderer.resetTemporal();
     if(auto world = Gothic::inst().world()) {
       auto hero = Gothic::inst().player();
       auto camera = Gothic::inst().camera();
       if(hero!=nullptr && camera!=nullptr) {
-        world->updateLandscape(*camera);
+        { FrameProfile::Scope timing(FrameProfile::Zone::LandscapeUpdate); world->updateLandscape(*camera); }
         Bench::sampleStreaming(*world);
         }
       else if(Gothic::inst().checkLoading()==Gothic::LoadState::Idle) {
@@ -1676,13 +1678,14 @@ void MainWindow::render(){
       recordTh = std::thread(&MainWindow::recordLoop,this);
     if(pipeFrame) {
       recEnc[cmdId] = new Tempest::Encoder<Tempest::CommandBuffer>(cmd.startEncoding(device));
-      renderer.prepareScene(frameImage(), *recEnc[cmdId], cmdId, true);
+      FrameProfile::add(FrameProfile::Amount::PipeFrame,1);
+      { FrameProfile::Scope timing(FrameProfile::Zone::PipePrepare);
+        renderer.prepareScene(frameImage(), *recEnc[cmdId], cmdId, true); }
       {
       std::lock_guard<std::mutex> g(recMtx);
       recFId    = cmdId;
       recResult = &frameImage();
       recWview  = wview;
-      recCamera = camera;
       recDone   = false;
       recTask   = true;
       recProfile = FrameProfile::captureContext();

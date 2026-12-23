@@ -569,6 +569,8 @@ class DynamicWorld final {
     bool           furniturePartsEnabled() const;
     void           setDestructionEnabled(bool enabled);
     void           setBuoyancyEnabled(bool enabled);
+    float          waveHeight(Tempest::Vec3 pos) const;
+    bool           waveSurface(Tempest::Vec3 pos,float& level) const;
     void           setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field);
     WaterVelocityField::Sample waterVelocityAt(const Tempest::Vec3& posCm) const;
     void           setItemWakeEnabled(bool enabled);

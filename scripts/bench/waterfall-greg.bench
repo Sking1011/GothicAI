@@ -1,0 +1,74 @@
+# @timeout 360
+# Two independent falls in NEWWORLD. The player and camera travel together.
+seed 73015
+cheat god
+release all
+overlay off
+set time 12 0
+goto NW_XARDAS_TOWER_WATERFALL_01
+cam at 31450 4500 -21600 30850 5100 -23650
+wait 1300
+shot xardas-start
+wait 150
+goto pos 47500 1600 -12400
+cam at 47900 1760 -10950 47700 1860 -13110
+wait 2000
+shot greg-wide
+cam at 47700 1610 -12240 47630 1530 -12830
+wait 900
+shot greg-close
+cam at 47900 1760 -10950 47700 1860 -13110
+wait 400
+rec greg
+cam fly 46500 2090 -12200 47440 1850 -12960 2000
+wait 2050
+shot greg-side
+cam fly 47460 1840 -12845 47400 1750 -13350 1900
+wait 2100
+cam fly 47460 1840 -12845 47630 1680 -12000 900
+wait 1100
+cam fly 47400 2020 -13090 47500 1600 -12200 1050
+wait 1100
+cam fly 47700 2820 -13550 47500 2000 -12950 1100
+wait 1300
+shot greg-lip
+wait 150
+stop
+movable on
+water on
+water setup greg
+water checkpoint start
+rec greg-contact
+wait 450
+water checkpoint falling
+wait 900
+water checkpoint loop
+wait 150
+water checkpoint floating
+hold forward 5400
+wait 5450
+water checkpoint upstream
+water shore
+hold forward 2200
+wait 2250
+water checkpoint drift
+stop
+# This neighbour shares the original material with the new site.
+goto pos 40600 3000 -26100
+cam at 39800 3700 -24900 41300 3970 -27100
+wait 1800
+shot shared-material
+wait 200
+# Inside the streaming radius of both pools. Rotate without moving the observer.
+cam at 39400 5050 -17900 31000 4600 -23200
+wait 1400
+shot both-xardas
+cam fly 39400 5050 -17900 47600 1860 -13000 2400
+wait 3000
+shot both-greg
+wait 200
+goto NW_XARDAS_TOWER_WATERFALL_01
+cam at 31450 4500 -21600 30850 5100 -23650
+wait 1600
+shot xardas-return
+wait 200

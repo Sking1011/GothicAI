@@ -124,6 +124,17 @@ bool AnimationLod::View::probeVisible(const Npc& npc) const {
   return frustum.testPoint(center,bounds.rConservative);
   }
 
+float AnimationLod::View::screenFraction(const Npc& npc) const {
+  Vec3 center;
+  float radius=0;
+  bodySphere(npc,center,radius);
+  const auto* m=frustum.mat.data();
+  const float depth=m[3]*center.x+m[7]*center.y+m[11]*center.z+m[15];
+  const float scale=std::sqrt(m[1]*m[1]+m[5]*m[5]+m[9]*m[9]);
+  const float w=depth-radius*std::sqrt(m[3]*m[3]+m[7]*m[7]+m[11]*m[11]);
+  return w>0 && scale>0 && radius>0 ? radius*scale/w : 1.f;
+  }
+
 uint32_t AnimationLod::phase(const Npc& npc) {
   // splitmix64 of the creation seed: uniform over the frames, stable for the NPC's life.
   uint64_t z = uint64_t(npc.animationLodSeed()) + 0x9e3779b97f4a7c15ull;

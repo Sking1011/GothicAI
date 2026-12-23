@@ -1,0 +1,57 @@
+seed 73015
+cheat god
+release all
+set time 12 0
+cadence normal
+overlay off
+ui off
+view full
+goto pos 41600 2530 -17980
+cam at 41500 3290 -17800 41960 2630 -17800
+water on
+wait 850
+water checkpoint still
+wait 1600
+water checkpoint passive
+shot passive
+wait 200
+face -155
+hold forward 2000
+wait 2050
+water checkpoint upstream
+shot upstream
+wait 200
+face 110
+hold forward 4300
+wait 2250
+water checkpoint wade
+wait 2200
+water checkpoint bank
+shot bank
+wait 200
+goto pos 39000 2790 -20600
+cam at 38400 3220 -21500 39000 2690 -20600
+wait 800
+water checkpoint ford
+wait 2200
+water checkpoint fordend
+shot ford
+wait 200
+goto NW_FARM3_PATH_11_SMALLRIVER_13
+cam at 38200 3260 -23900 38680 2850 -24560
+wait 500
+walkto NW_FARM3_PATH_11_SMALLRIVER_14
+waitarrive 9000
+water checkpoint logs
+shot logs
+wait 200
+goto NW_FARM3_PATH_07
+cam at 40200 3300 -18900 40977 2922 -18214
+wait 500
+walkto NW_FARM3_PATH_BRIDGE
+waitarrive 6000
+walkto NW_FARM3_PATH_08
+waitarrive 6000
+water checkpoint arch
+shot arch
+wait 200

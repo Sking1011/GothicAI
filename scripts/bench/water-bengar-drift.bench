@@ -1,0 +1,85 @@
+# @timeout 500
+# Track one saved map body from the Bengar outlet through the Greg crest.
+seed 73015
+cheat god
+release all
+overlay off
+ui off
+view full
+set time 12 0
+goto pos 40100 2900 -25500
+wait 1800
+movable on
+water on
+water setup bengar
+water checkpoint start
+rec drift
+wait 2000
+water checkpoint float1
+wait 2000
+water checkpoint float2
+wait 2000
+water checkpoint float3
+wait 2000
+water checkpoint float4
+wait 2000
+water checkpoint float5
+wait 2000
+water checkpoint float6
+wait 2000
+water checkpoint float7
+wait 2000
+water checkpoint float8
+wait 2000
+water checkpoint float9
+wait 2000
+water checkpoint float10
+wait 2000
+water checkpoint float11
+wait 2000
+water checkpoint float12
+wait 2000
+water checkpoint float13
+wait 2000
+water checkpoint float14
+wait 2000
+water checkpoint float15
+wait 2000
+water checkpoint float16
+wait 2000
+water checkpoint float17
+wait 2000
+water checkpoint float18
+wait 2000
+water checkpoint float19
+wait 2000
+water checkpoint float20
+wait 2000
+water checkpoint float21
+wait 2000
+water checkpoint float22
+wait 2000
+water checkpoint float23
+wait 2000
+water checkpoint float24
+wait 2000
+water checkpoint float25
+wait 2000
+water checkpoint float26
+wait 2000
+water checkpoint float27
+wait 2000
+water checkpoint float28
+wait 2000
+water checkpoint float29
+wait 2000
+water checkpoint float30
+wait 2000
+water checkpoint float31
+wait 2000
+water checkpoint float32
+wait 2000
+water checkpoint float33
+wait 2000
+water checkpoint float34
+stop

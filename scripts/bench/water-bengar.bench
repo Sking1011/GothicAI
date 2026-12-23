@@ -1,0 +1,95 @@
+seed 73015
+cheat god
+release all
+set time 12 0
+cadence normal
+overlay off
+ui off
+view full
+goto NW_XARDAS_TOWER_WATERFALL_01
+cam at 31200 4220 -22550 30850 4120 -23350
+wait 12000
+perf sample close
+wait 24000
+perf stop
+cam at 30270 4140 -22450 31090 4050 -23060
+wait 4000
+perf sample side
+wait 24000
+perf stop
+goto pos 47500 1600 -12400
+cam at 47700 1610 -12240 47630 1530 -12830
+wait 12000
+perf sample gclose
+wait 24000
+perf stop
+cam at 46500 2090 -12200 47440 1850 -12960
+wait 4000
+perf sample gside
+wait 24000
+perf stop
+wait 1000
+goto pos 41200 2870 -25900
+cam at 40650 3000 -26000 40450 3090 -26900
+wait 12000
+perf sample bclose
+wait 24000
+perf stop
+cam at 39500 3230 -25800 41200 3260 -27100
+wait 4000
+perf sample bside
+wait 24000
+perf stop
+cam at 41300 3810 -27000 39700 2810 -24800
+wait 2000
+perf sample outlet
+cam fly 38500 3320 -21800 40300 2720 -19000 6400
+wait 6450
+perf stop
+goto pos 41200 2910 -18400
+wait 2000
+perf sample bridge
+cam fly 43200 3010 -17400 45000 2630 -16400 6600
+wait 6700
+perf stop
+goto pos 47500 1600 -12400
+wait 2000
+perf sample fork
+cam fly 47800 2760 -14500 47700 2290 -13100 5800
+wait 5850
+cam fly 47800 1640 -12200 47700 1610 -13200 2700
+wait 2750
+perf stop
+wait 1000
+perf sample turn
+cam fly 47400 1740 -13500 47500 1600 -12000 1900
+wait 1950
+cam fly 47500 1760 -11900 47600 1800 -13000 1900
+wait 1950
+perf stop
+wait 1000
+perf sample upstream
+cam fly 48200 2980 -15600 45500 2630 -16900 4800
+wait 4900
+perf stop
+goto pos 41200 2910 -18400
+wait 2000
+perf sample bridgeback
+cam fly 39000 3400 -20500 38400 2800 -22500 7000
+wait 7100
+perf stop
+goto pos 41200 2870 -25900
+wait 2000
+perf sample inlet
+cam fly 40800 3180 -25800 40900 3020 -27100 6300
+wait 6400
+perf stop
+wait 1000
+perf sample transfers
+goto NW_CITY_MERCHANT_PATH_09
+cam at -6000 7500 9500 4500 400 -1500
+wait 6000
+goto NW_XARDAS_TOWER_WATERFALL_01
+cam at 31200 4220 -22550 30850 4120 -23350
+wait 8000
+perf stop

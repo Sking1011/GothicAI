@@ -38,6 +38,8 @@ class TerrainQueries;
 namespace JPH { class PhysicsSystem; class GroupFilter; class JobSystem; }
 namespace RagdollBrace { struct Contacts; }
 
+class WaterfallStream;
+
 class CollisionWorld final {
   public:
     explicit CollisionWorld(PhysicsHost* host = nullptr);
@@ -275,6 +277,10 @@ class CollisionWorld final {
     void setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field);
     WaterVelocityField::Sample sampleWaterVelocity(const Tempest::Vec3& posCm) const;
     void setBuoyancyEnabled(bool enabled);
+    struct FlowBody { uint64_t id; Tempest::Vec3 center, halfSize, velocity; };
+    void setStreams(std::shared_ptr<WaterfallStream> value) { streams=std::move(value); }
+    WaterfallStream* waterfall() const { return streams.get(); }
+    const auto& flowBodies() const { return flowContacts; }
     bool buoyancyEnabled() const;
     void setItemWakeEnabled(bool enabled);
     void setItemDeepestContactEnabled(bool enabled);
@@ -514,6 +520,8 @@ class CollisionWorld final {
     std::function<void(const PhysicsNoise&)> physicsNoise;
     std::function<void(CollisionBody&,float,const Tempest::Vec3&,std::string_view)> bodyImpact;
     std::function<bool(const Tempest::Vec3&,float,float&)> waterSurface;
+    std::vector<FlowBody> flowContacts;
+    std::shared_ptr<WaterfallStream> streams;
     std::shared_ptr<const WaterVelocityField> waterField;
     Cloth* cloth = nullptr;
     bool buoyancy = true;
