@@ -536,7 +536,6 @@ void MdlVisual::lookForGround(const Npc& npc, const Vec3& hip, const Vec3& mid, 
   // to where they hit, raised to the highest of them so no hit is over it; fewer than three: level at the highest
   auto& qs = ensureQuiver();
   qs.ground        = QuiverState::Ground();
-  qs.ground.valid  = true;
   qs.ground.at     = hip;
   qs.ground.bottom = bottom;
   const auto* phys = npc.world().physic();
@@ -551,6 +550,12 @@ void MdlVisual::lookForGround(const Npc& npc, const Vec3& hip, const Vec3& mid, 
     }
   from[3] = mid;
   from[4] = bottom;
+  // During a teleport the pose can still be at the departure point.
+  // Retry the whole fit when covered, without caching a partial plane.
+  for(const auto& p:from)
+    if(!phys->terrainReady(p,p))
+      return;
+  qs.ground.valid = true;
   for(auto& p:from) {
     ++qs.rays;
     const float top = std::max(p.y,hip.y);

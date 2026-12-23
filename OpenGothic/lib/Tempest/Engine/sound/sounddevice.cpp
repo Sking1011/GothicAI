@@ -226,6 +226,10 @@ SoundEffect SoundDevice::load(IDevice &d) {
   return load(s);
   }
 
+size_t SoundDevice::bufferSize(const Sound& sound) {
+  return sound.data ? sound.data->byteSize : 0;
+  }
+
 SoundEffect SoundDevice::load(const Sound &snd) {
   return SoundEffect(*this,snd);
   }

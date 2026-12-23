@@ -1130,6 +1130,17 @@ void d4CollisionContract(const fs::path& root) {
             "D4 fallback: corrupted collision.wcol must fall back to Chunks");
     require(loaded.log.find("[world-collision]")!=std::string::npos,
             "D4 fallback: corrupted collision.wcol must log a warning");
+    DynamicWorld resident(nullptr,*loaded.input.mesh,&loaded.cloth.original);
+    const auto bodies=resident.collision().bodyCount();
+    std::string probe;
+    TerrainQueries::startGame(resident,loaded.table,true,false,probe);
+    require(!resident.movingTerrain() && resident.collision().bodyCount()==bodies &&
+            !resident.collision().terrainQueries() && probe.find("physics_streaming=0")!=std::string::npos,
+            "automatic physics streaming modified the resident scene on invalid data");
+    bool rejected=false;
+    try { TerrainQueries::startGame(resident,loaded.table,true,true,probe); }
+    catch(const std::runtime_error&) { rejected=true; }
+    require(rejected,"explicit physics streaming accepted invalid collision data");
     fs::remove(colPath);
   }
 

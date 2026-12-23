@@ -20,7 +20,7 @@ struct ChunkTable;
 class TerrainQueries final {
   public:
     // Keep the canonical surface through placement, way heights and save restore.
-    static void startGame(DynamicWorld& world,const ChunkTable& chunks,bool clothBundle,std::string& probeInput);
+    static void startGame(DynamicWorld& world,const ChunkTable& chunks,bool clothBundle,bool required,std::string& probeInput);
     bool starting() const { return bootstrap; }
     static size_t rayBytes(const PhysicVbo& mesh);
     static void reportStartup(DynamicWorld& scene);

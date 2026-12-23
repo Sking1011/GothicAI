@@ -56,6 +56,12 @@ bool Npc::implAttack(uint64_t dt, bool bodyOverride, FightAlgo::Action bodyActio
     return false;
     }
 
+  // A queued attack can outlive the terrain under either combatant.
+  const auto clearStrike=[&] {
+    const auto from=collosionCenter(),to=currentTarget->collosionCenter();
+    const auto* world=owner.physic();
+    return world->terrainReady(from,to) && !world->ray(from,to).hasCol;
+    };
   const auto ws = weaponState();
   const auto bs = bodyStateMasked();
   const auto& flags = Settings::physicsFlags();
@@ -155,8 +161,7 @@ bool Npc::implAttack(uint64_t dt, bool bodyOverride, FightAlgo::Action bodyActio
           waitForMeleeStamina(dt);
           return true;
           }
-        const auto hit = owner.physic()->ray(collosionCenter(),currentTarget->collosionCenter());
-        if(!hit.hasCol && doAttack(Anim::Attack,BS_HIT)) {
+        if(clearStrike() && doAttack(Anim::Attack,BS_HIT)) {
           if(targetStunned && Bench::bodyTracing())
             Bench::bodyEvent(*this,currentTarget,"stunned_target",owner.tickCount(),"\"action\":\"attack\"");
           implFaiWait(visual.pose().atkTotalTime()+1);
@@ -395,9 +400,7 @@ bool Npc::implAttack(uint64_t dt, bool bodyOverride, FightAlgo::Action bodyActio
         }
       }
     else if(ws==WeaponState::Fist || ws==WeaponState::W1H || ws==WeaponState::W2H) {
-      const auto hit = owner.physic()->ray(this->collosionCenter(),currentTarget->collosionCenter());
-      if(hit.hasCol) {
-        // blocked by wall
+      if(!clearStrike()) {
         consume();
         return true;
         }
@@ -630,8 +633,8 @@ bool Npc::implAttack(uint64_t dt, bool bodyOverride, FightAlgo::Action bodyActio
 
     if(!prGRange && distance<range*range) {
       // if npc is reasonably far, we can switch to propper pathfinding
-      const auto hit = owner.physic()->ray(this->collosionCenter(), currentTarget->collosionCenter());
-      if(hit.hasCol) {
+      const auto from=collosionCenter(),to=currentTarget->collosionCenter();
+      if(owner.physic()->terrainReady(from,to) && owner.physic()->ray(from,to).hasCol) {
         auto near = owner.findWayPoint(currentTarget->position(), [this](const WayPoint &wp) {
           if(!currentTarget->canRayHitPoint(wp.pos))
             return false;

@@ -46,6 +46,7 @@
 #include "resources.h"
 #include "sha256.h"
 #include "sound/soundfx.h"
+#include <Tempest/SoundDevice>
 #include "utils/gthfont.h"
 #include "videodata.h"
 
@@ -1917,12 +1918,13 @@ void verifyLoadedOverlayDefinitions(Gothic& gothic,
     CHECK(!Resources::loadSoundBuffer("data_a.wav").isEmpty());
 
     // SoundFx short-name no underflow + .ogg / extensionless + lowercase lookup
-    SoundFx fxX("X");
-    SoundFx fxAb("AB");
-    SoundFx fxMissingShort("Z");
-    SoundFx fxDirectOgg("direct_ogg.ogg");
-    SoundFx fxDirectNoExt("direct_noext");
-    SoundFx fxLower("sfx_mod_a_ogg");
+    SoundFx::Cache sounds;
+    SoundFx fxX(sounds,"X");
+    SoundFx fxAb(sounds,"AB");
+    SoundFx fxMissingShort(sounds,"Z");
+    SoundFx fxDirectOgg(sounds,"direct_ogg.ogg");
+    SoundFx fxDirectNoExt(sounds,"direct_noext");
+    SoundFx fxLower(sounds,"sfx_mod_a_ogg");
     CHECK(fxX.selectSample().sound != nullptr);
     CHECK(fxAb.selectSample().sound != nullptr);
     CHECK(fxMissingShort.selectSample().sound == nullptr);
@@ -1930,6 +1932,28 @@ void verifyLoadedOverlayDefinitions(Gothic& gothic,
     CHECK(fxDirectNoExt.selectSample().sound != nullptr);
     CHECK(fxLower.selectSample().sound != nullptr);
     CHECK(fxLower.selectSample().loop);
+
+    // Two 150 ms mono PCM files fit. Touch the first before loading a third.
+    constexpr size_t pcmBytes=6615*2;
+    SoundFx::Cache small(2*pcmBytes);
+    SoundFx raw(small,"data_a.wav",SoundFx::Source::File);
+    auto held=raw.selectSample();
+    CHECK(held.sound && Tempest::SoundDevice::bufferSize(*held.sound)==pcmBytes);
+    auto older=small.load("ab.wav");
+    CHECK(older && raw.selectSample().sound==held.sound);
+    CHECK(small.load("ab"));
+    CHECK(raw.selectSample().sound==held.sound && small.load("ab.wav")!=older);
+    CHECK(small.load("layer_a.wav"));
+    CHECK(Tempest::SoundDevice::bufferSize(*older)==pcmBytes && held.sound->timeLength()==150);
+    auto reloaded=raw.selectSample();
+    CHECK(reloaded.sound && reloaded.sound!=held.sound && reloaded.sound->timeLength()==150);
+    std::weak_ptr<const Tempest::Sound> retired=held.sound;
+    held.sound.reset();
+    CHECK(retired.expired());
+    SoundFx::Cache tiny(pcmBytes-1);
+    auto uncached=tiny.load("data_a.wav");
+    auto again=tiny.load("data_a.wav");
+    CHECK(uncached && again && again!=uncached);
 
     if(isG2Mode) {
       CHECK(sfx["LADDER_STEP"].file == "layer_b.ogg");

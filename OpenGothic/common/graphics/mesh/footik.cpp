@@ -472,6 +472,10 @@ FootIk::Input FootIk::mkGroundInput(Input in, const DynamicWorld& physics, const
     const Vec3 ankle = legs[i].animAnkle;
     if(std::abs(ankle.x-pos.x)>spreadLimit || std::abs(ankle.z-pos.z)>spreadLimit)
       return in;
+    // Animation catch-up can still sample the old position after a teleport.
+    // All ground rays are vertical, so coverage only depends on the foot's XZ.
+    if(!physics.terrainReady(ankle,ankle))
+      return in;
     }
 
   for(size_t i=0; i<numLegs; ++i) {
@@ -490,6 +494,8 @@ FootIk::Input FootIk::mkGroundInput(Input in, const DynamicWorld& physics, const
     const bool needToe = probing || (in.ground[i].hasCol && ankle.y > legs[i^1].animAnkle.y);
     if(rig->legs[i].toe!=size_t(-1) && needToe) {
       const Vec3 toe = legs[i].animToe;
+      if(!physics.terrainReady(toe,toe))
+        continue;
       auto t = physics.ray({toe.x, top, toe.z}, {toe.x, bottom, toe.z});
       in.ground[i].toeCol = t.hasCol && !isWall(t.n);
       in.ground[i].toeY   = t.v.y;
@@ -500,7 +506,7 @@ FootIk::Input FootIk::mkGroundInput(Input in, const DynamicWorld& physics, const
     bool supported = true;
     for(size_t i=0; i<2; ++i) {
       Vec3 foot;
-      if(!walk->stanceFoot(i,foot)) {
+      if(!walk->stanceFoot(i,foot) || !physics.terrainReady(foot,foot)) {
         supported = false;
         break;
         }

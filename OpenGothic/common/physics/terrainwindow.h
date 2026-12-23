@@ -12,7 +12,9 @@ class PhysicVbo;
 struct TerrainDemand {
   ChunkId requiredLo, requiredHi;
   ChunkId lo, hi; // includes prefetch
-  bool operator==(const TerrainDemand&) const = default;
+  // In placement cells. A request by chunk alone covers the full chunk.
+  ChunkId objectsLo{INT32_MIN,INT32_MIN}, objectsHi{INT32_MAX,INT32_MAX};
+  bool samePages(const TerrainDemand& other) const { return lo==other.lo && hi==other.hi; }
   };
 
 // Single writer between solver steps. Readers only see the last committed surface.
@@ -47,6 +49,7 @@ class TerrainWindow final {
     bool canAdvance(const TerrainDemand& demand);
     uint64_t installs() const; // Published on the game thread only.
     bool covers(ChunkId lo,ChunkId hi) const;
+    bool coversObjects(ChunkId lo,ChunkId hi) const;
     uint32_t sourceTriangle(uint32_t local,bool water) const;
     bool mayHitWater(float x,float z,float minY) const;
     void reset();
@@ -56,6 +59,7 @@ class TerrainWindow final {
   private:
     friend class DynamicWorld;
     void stop();
+    State update(const TerrainDemand& demand,bool walking);
     struct Impl;
     std::unique_ptr<Impl> impl;
   };

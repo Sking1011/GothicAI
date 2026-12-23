@@ -1,5 +1,6 @@
 #include "dynamicworld_internal.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace {
@@ -52,7 +53,7 @@ void DynamicWorld::Stream::Entry::unlink() {
   if(!indexed) return;
   visitCells(lo,hi,[&](auto key) {
     auto it=owner->cells.find(key);
-    if(it!=owner->cells.end() && it->second.erase(this) && it->second.empty())
+    if(it!=owner->cells.end() && std::erase(it->second,this) && it->second.empty())
       owner->cells.erase(it);
     });
   indexed=false;
@@ -84,7 +85,7 @@ bool DynamicWorld::Stream::Entry::update() {
   const auto cell=[](JPH::Vec3Arg p) {
     if(!(std::abs(p.GetX())<=1.e6f && std::abs(p.GetZ())<=1.e6f))
       throw std::invalid_argument("invalid streamed dynamic bounds");
-    return ChunkId::fromPosition(p.GetX()*100.f,p.GetZ()*100.f);
+    return ChunkId{TerrainObjects::cell(p.GetX()*100.),TerrainObjects::cell(p.GetZ()*100.)};
     };
   const auto first=cell(box.mMin),last=cell(box.mMax);
   if(!indexed || first!=lo || last!=hi) {
@@ -92,7 +93,7 @@ bool DynamicWorld::Stream::Entry::update() {
     lo=first;
     hi=last;
     indexed=true;
-    visitCells(lo,hi,[&](auto key) { owner->cells[key].insert(this); });
+    visitCells(lo,hi,[&](auto key) { owner->cells[key].push_back(this); });
     }
   return wasOutside || outside(lo,hi);
   }
@@ -104,6 +105,7 @@ void DynamicWorld::Stream::Entry::suspend() {
 
 void DynamicWorld::Stream::Entry::resume() {
   visitBodies(obj,[](auto& body) { body.resume(); });
+  refreshBounds=true;
   if(obj.movableOwner && (obj.pose->broken || obj.pendingBreak || (obj.body && !obj.body->isSleeping())))
     obj.movableOwner->track(obj);
   }
@@ -137,8 +139,14 @@ void DynamicWorld::Stream::changed(BodyData& obj) {
 // distant world. Reindex moving groups even when the terrain window stands still.
 void DynamicWorld::Stream::refresh() {
   if(!installed) return;
-  for(auto* entry:active)
+  for(auto* entry:active) {
+    if(!entry->refreshBounds)
+      continue;
     dirty|=entry->update();
+    // Sample the final pose once after a group falls asleep. MovableVobs
+    // marks it again on wake. Loose items have no such tracking pass.
+    entry->refreshBounds=!entry->obj.movableOwner || entry->obj.inTracked;
+    }
   if(dirty)
     publish(lo,hi,[] {});
   }
@@ -159,18 +167,13 @@ void DynamicWorld::Stream::publish(ChunkId first,ChunkId last,const std::functio
   for(auto* entry:active)
     if(entry->indexed && intersects(entry->lo,entry->hi,first,last))
       mark(entry);
-  for(auto it=cells.lower_bound({first.x,first.z});it!=cells.end() && it->first.first<=last.x;++it) {
-    const auto [x,z]=it->first;
-    if(z<first.z || z>last.z)
-      continue;
-    if(installed && !dirty && x>=lo.x && x<=hi.x && z>=lo.z && z<=hi.z)
-      continue;
-    for(auto* entry:it->second)
+  TerrainObjects::visitChanges(cells,first,last,installed && !dirty,lo,hi,[&](int32_t,int32_t,const auto& row) {
+    for(auto* entry:row)
       if(entry->selection!=selection) {
         mark(entry);
         entering.insert(entry);
         }
-    }
+    });
   while(!edge.empty()) {
     auto* entry=edge.back();
     edge.pop_back();

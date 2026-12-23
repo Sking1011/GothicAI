@@ -415,6 +415,13 @@ int main() {
           "cloth ON restores fallback visibility before the next physics tick");
   tick(collision,40);
   require(instance->active(),"cloth ON recreates Jolt simulation");
+  auto scaled=Tempest::Matrix4x4::mkIdentity();
+  scaled.scale(2,1,1);
+  instance->setMatrix(scaled);
+  tick(collision,40);
+  const auto resized=cloth.snapshots().front();
+  require(resized.active && std::abs(resized.worldPositionsCm[flag.pins.back()].x-240.f)<.01f,
+          "rescaled cloth reused the previous rest shape");
   instance.reset();
   require(cloth.bodyCount()==0 && cloth.snapshots().empty(),"visual RAII releases native body");
   RoomFixture roomFixture;
