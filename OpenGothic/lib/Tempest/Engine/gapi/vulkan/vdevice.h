@@ -402,6 +402,8 @@ class VDevice : public AbstractGraphicsApi::Device {
     void                    savePipelineCache() override;
     AbstractGraphicsApi::MemoryBudget memoryBudget() override;
     AbstractGraphicsApi::GpuTime      lastGpuTime() override;
+    void                              keepImageMemory(bool keep) override;
+    AbstractGraphicsApi::ImageMemory  keptImageMemory() override;
     std::shared_ptr<VFence> submit(VCommandBuffer& cmd);
 
     static std::vector<VkExtensionProperties> extensionsList(VkPhysicalDevice dev);

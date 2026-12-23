@@ -128,7 +128,10 @@ void Renderer::updateRenderScale(Encoder<CommandBuffer>& cmd) {
     dynScale.ctl.dropSamples(); // a cut or a loading: the next samples are of another view
 
   const float was = dynScale.ctl.scale();
-  if(dynScale.ctl.addSample(float(double(gpu.ns)*1e-6), dt))
+  if(dynScale.ctl.addSample(float(double(gpu.ns)*1e-6), dt)) {
+    const auto mem = Resources::device().keptImageMemory();
     Log::i("render: dynamic scale ", was, " -> ", dynScale.ctl.scale(), ", gpu = ", dynScale.ctl.medianMs(),
-           " ms, target = ", settings.dynamicScaleCfg.targetMs, " ms");
+           " ms, target = ", settings.dynamicScaleCfg.targetMs, " ms, kept image memory = ", mem.used>>20, " of ",
+           mem.held>>20, " MB");
+    }
   }

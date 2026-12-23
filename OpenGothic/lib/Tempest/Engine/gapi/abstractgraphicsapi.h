@@ -546,6 +546,13 @@ namespace Tempest {
         uint32_t serial = 0; // grows with every result; 0: none yet, or the backend has no such timer
         };
 
+      // Pages of Device::keepImageMemory: what they take from the driver and how much of it images use.
+      struct ImageMemory {
+        size_t pages = 0;
+        size_t held  = 0;
+        size_t used  = 0;
+        };
+
       struct NoCopy {
         NoCopy()=default;
         virtual ~NoCopy() = default;
@@ -567,6 +574,8 @@ namespace Tempest {
         // Cheap enough for once a second on the thread that owns the device; the default: nothing readable.
         virtual MemoryBudget memoryBudget() { return {}; }
         virtual GpuTime      lastGpuTime() { return {}; }
+        virtual void         keepImageMemory(bool /*keep*/) {}
+        virtual ImageMemory  keptImageMemory() { return {}; }
         };
       struct Fence:NoCopy {
         virtual ~Fence()=default;

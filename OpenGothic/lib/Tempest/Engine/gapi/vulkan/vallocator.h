@@ -16,20 +16,7 @@ class VBuffer;
 class VTexture;
 class VAllocator;
 
-class VTransientHeap : public AbstractGraphicsApi::TransientHeap {
-  public:
-    VTransientHeap(VAllocator& alloc, VkDeviceMemory mem, size_t size, uint32_t typeId);
-    ~VTransientHeap() override;
-
-    size_t   byteSize()      const override { return size; }
-    uint32_t memoryTypeBit() const override { return typeId < 32u ? (uint32_t(1u) << typeId) : 0u; }
-
-    VAllocator*    alloc  = nullptr;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    size_t         size   = 0;
-    uint32_t       typeId = 0;
-    std::mutex     bindSync;
-  };
+class VTransientHeap;
 
 class VAllocator {
   private:
@@ -92,7 +79,11 @@ class VAllocator {
     AbstractGraphicsApi::PTransientHeap
              allocTransientHeap(size_t byteSize, uint32_t memoryTypeBits);
     VTexture allocAliased(VTransientHeap& heap, size_t offset, uint32_t w, uint32_t h, TextureFormat frm);
-    void     freeTransientMemory(VkDeviceMemory mem, size_t size, uint32_t typeId);
+    void     freeTransientMemory(VTransientHeap& heap);
+    // While on, attachments, storage images and transient heaps share pages that stay here when they become empty
+    // (Device::keepImageMemory).
+    void     keepImageMemory(bool keep);
+    typename Tempest::Detail::DeviceAllocator<Provider>::Usage keptImageMemory() { return kept.usage(); }
     void     free(Allocation& page);
     void     free(VTexture& buf);
 
@@ -111,6 +102,9 @@ class VAllocator {
     Provider                          provider;
     std::atomic<int32_t>              lastTextureHeap{-1};
     Detail::DeviceAllocator<Provider> allocator{provider};
+    // Not in heapUnused(): the texture budget cannot use the free space of these pages.
+    Detail::DeviceAllocator<Provider> kept{provider};
+    std::atomic<bool>                 keepImages{false};
 
     void getMemoryRequirements   (MemRequirements& out, VkBuffer buf);
     void getImgMemoryRequirements(MemRequirements& out, VkImage  img);
@@ -120,6 +114,23 @@ class VAllocator {
 
     bool commit(Provider::DeviceMemory dev, std::mutex& mmapSync, VkBuffer dest, size_t offset, const void *mem, size_t size);
     bool commit(Provider::DeviceMemory dev, std::mutex& mmapSync, VkImage  dest, size_t offset);
+  };
+
+class VTransientHeap : public AbstractGraphicsApi::TransientHeap {
+  public:
+    VTransientHeap(VAllocator& alloc, VkDeviceMemory mem, size_t size, uint32_t typeId);
+    VTransientHeap(VAllocator& alloc, const VAllocator::Allocation& page, uint32_t typeId);
+    ~VTransientHeap() override;
+
+    size_t   byteSize()      const override { return size; }
+    uint32_t memoryTypeBit() const override { return typeId < 32u ? (uint32_t(1u) << typeId) : 0u; }
+
+    VAllocator*            alloc  = nullptr;
+    VkDeviceMemory         memory = VK_NULL_HANDLE;
+    size_t                 size   = 0;
+    uint32_t               typeId = 0;
+    VAllocator::Allocation page   = {}; // set: a part of a kept page, `memory` belongs to the page
+    std::mutex             bindSync;
   };
 
 }}

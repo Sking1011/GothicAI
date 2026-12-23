@@ -322,6 +322,9 @@ void Renderer::setupSettings() {
                settings.dynamicScaleCfg.minScale, " to ", settings.dynamicScaleCfg.maxScale);
       }
     settings.dynamicScale = dynamicScale;
+    // A change of the scale makes some 45 images anew: their memory comes from pages kept for it, not from the driver.
+    const char* keepEnv = std::getenv("OPENGOTHIC_DYNAMIC_SCALE_KEEP_MEMORY");
+    Resources::device().keepImageMemory(dynamicScale && (keepEnv==nullptr || std::string_view(keepEnv)!="0"));
     settings.taauAlpha     = 0.2f;
     settings.taauKernel    = 6.f;
     settings.taauClipTrust = 4.f;

@@ -27,6 +27,7 @@
 #include "graphics/reflections.h"
 #include "graphics/rendergraph.h"
 #include "graphics/vsmlampshadow.h"
+#include "../lib/Tempest/Engine/gapi/deviceallocator.h"
 
 #include <Tempest/Device>
 #include <Tempest/Matrix4x4>
@@ -2591,6 +2592,64 @@ struct ScaleRun {
     }
   };
 
+// The pages of Device::keepImageMemory under the changes of the dynamic scale: the targets of the new level are made
+// while the old ones wait two frames for the GPU, so the pages hold two sets of the largest one and no more.
+void keptImagePages() {
+  struct Driver {
+    using DeviceMemory = uint32_t;
+    size_t   allocs = 0, frees = 0;
+    uint32_t next   = 0;
+    uint32_t alloc(size_t, uint32_t)          { ++allocs; return ++next; }
+    void     free (uint32_t, size_t, uint32_t) { ++frees; }
+    };
+  using Pages = Tempest::Detail::DeviceAllocator<Driver>;
+
+  // bytes per pixel of the main targets and of the half-size ones, at 2560x1440
+  const size_t full[] = {4,4,4,4,4,4,4,4,4,2,8,8,8,8,8,8,1,1,4,4,4,4,4};
+  const size_t half[] = {1,4,8,8,8,4,4,8,8};
+  const size_t align  = 64*1024;
+  auto make = [&](Pages& pages, float scale) {
+    std::vector<Pages::Allocation> set;
+    const size_t px = size_t(2560.f*scale)*size_t(1440.f*scale);
+    for(size_t b:full)
+      set.push_back(pages.alloc(px*b,align,0,0,false));
+    for(size_t b:half)
+      set.push_back(pages.alloc(px*b/4,align,0,0,false));
+    for(size_t i=0; i<set.size(); ++i) {
+      require(set[i].page!=nullptr && set[i].offset%align==0, "a target of the new scale has aligned memory");
+      for(size_t r=0; r<i; ++r)
+        require(set[i].page!=set[r].page || set[i].offset>=set[r].offset+set[r].size || set[r].offset>=set[i].offset+set[i].size,
+              "targets of one scale do not overlap");
+      }
+    return set;
+    };
+
+  Driver driver;
+  {
+    Pages pages(driver);
+    pages.setKeepEmpty(true);
+    auto         cur      = make(pages,DynamicScale::Ladder.back());
+    const size_t oneSet   = pages.usage().used;
+    uint32_t     rnd      = 1;
+    for(int change=0; change<400; ++change) {
+      rnd = rnd*1664525u + 1013904223u;
+      auto next = make(pages,DynamicScale::Ladder[(rnd>>16)%DynamicScale::Ladder.size()]);
+      for(auto& a:cur)
+        pages.free(a);
+      cur = std::move(next);
+      }
+    require(driver.frees==0, "a change of the scale gives no memory back to the driver");
+    require(pages.usage().held<=oneSet*2+Pages::DEFAULT_PAGE_SIZE,
+            "the kept pages hold two sets of the largest scale and at most a page more, in any order of the changes");
+    for(auto& a:cur)
+      pages.free(a);
+    require(pages.usage().used==0 && pages.usage().held>0, "empty pages stay");
+    pages.setKeepEmpty(false);
+    require(pages.usage().pages==0 && driver.frees==driver.allocs, "switched off, the pages go back");
+  }
+  require(driver.frees==driver.allocs, "no page is lost or freed twice");
+  }
+
 void dynamicScaleMath() {
   using namespace DynamicScale;
   const auto scene = [](float fixed, float perPixel) {
@@ -2669,6 +2728,7 @@ int main() {
     upscaleShares();
     upscaleDepth();
     dynamicScaleMath();
+    keptImagePages();
     staticCamera();
     movingCamera();
     cameraJump();

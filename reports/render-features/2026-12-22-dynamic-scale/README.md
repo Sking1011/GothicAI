@@ -1,6 +1,6 @@
 # Dynamic render scale, step 1
 
-2026-12-22. Status: implemented on Vulkan, **off by default**. The first run on an RTX 3080 found two faults: the timer counted the wait for the screen (fixed below, not measured again yet), and a change of the scale stalls two frames (open). Not accepted by view.
+2026-12-22. Status: implemented on Vulkan, **off by default**. The first run on an RTX 3080 found two faults: the timer counted the wait for the screen (fixed below, not measured again yet), and a change of the scale stalled two frames ([fixed](#the-stall-of-a-change)). All GPU times before the restart at 19:43 were taken [at 1365 MHz](#the-clock-of-the-gpu). Not accepted by view.
 
 ## Goal
 
@@ -36,7 +36,7 @@ The time is close to `a + b·scale²`, so the controller predicts the level inst
 ## Limitations
 
 - Vulkan only. Metal and DirectX 12 have no timer behind `lastGpuTime`, so with the switch on the scale stays at 2/3.
-- Old and new targets coexist for up to two frames. The main ones take about 90 bytes per pixel, roughly 230 MB at 5/6 of 1440p, plus effect histories.
+- Old and new targets coexist for up to two frames, and the pages for both stay. On the market at 1440p the process holds 160 MB more at a constant 2/3 and about 670 MB more once every level was used (4.5 GB in all).
 - The 7.5 ms default assumes 120 FPS with a margin. For 60 FPS set `dynamicScaleMs` to about 14.
 - A scene too heavy at one half stays over the target.
 
@@ -79,7 +79,46 @@ Windows, 2560×1440 on a 120 Hz screen, `perf-market-walk`, one warm-up and A/B/
 
 Now only the command buffers from the first pass into the swapchain wait for its image. Timestamps on both sides of that point measure the wait, and `lastGpuTime` leaves it out. The pass profile shows it as `Swapchain-wait`. The total `gpu_ns` of the profile still contains it, as in all earlier reports. A side effect to measure: the GPU does the rest of the frame earlier instead of standing still.
 
-**A change of the scale stalls twice.** The frame of the change took 2.0–2.9 times its neighbours: 10–17 ms of encoding, against 1.5–1.8 ms, while the new targets are allocated. Two frames later freeing the old ones takes 6–15 ms more. That breaks the limit of 1.5 set below. The remedy is to keep the targets of recently used levels, at the cost of video memory. Not done.
+**A change of the scale stalls twice.** The frame of the change took 2.0–2.9 times its neighbours: 10–17 ms of encoding, against 1.5–1.8 ms, while the new targets are allocated. Two frames later freeing the old ones takes 6–15 ms more. That breaks the limit of 1.5 set below. Fixed in [the next section](#the-stall-of-a-change).
+
+## The stall of a change
+
+**Cause.** The driver asks for a memory of its own for most render targets, and Tempest's allocator kept only one freed page. A change made about 45 images with 26 new memory blocks, and two frames later gave the old ones back. On Windows both take milliseconds.
+
+**Fix.** While the dynamic scale is on, `Device::keepImageMemory` places render targets, storage images and transient heaps in shared 128 MB pages that stay when they become empty. The images are still made anew, only their memory is reused. A set of targets per level is not needed: in any order of changes the pages hold two sets of the largest level and at most a page more (`keptImagePages` in `gothic-taa-test`). `OPENGOTHIC_DYNAMIC_SCALE_KEEP_MEMORY=0` restores the old way.
+
+RTX 3080, 2560×1440, `perf-market-walk`, TAAU, the scale forced through all five levels every 120 frames in a temporary build. Medians over 28 to 30 changes per run, in ms:
+
+| | Before | Pages kept (three runs) |
+|---|---:|---:|
+| Frame before the change | 8.4 | 8.7 / 8.6 / 8.3 |
+| Frame of the change | 24.9 | 10.7 / 10.6 / 10.8 |
+| Two frames later | 22.9 | 8.5 / 8.4 / 9.1 |
+| Images and their memory made | 13.6 | 0.5 / 0.5 / 0.5 |
+| Images and their memory freed | 8.7 | 0.3 / 0.3 / 0.3 |
+| Changes with a frame over 1.5 times its neighbours | 28 of 28 | 1 of 30 / 1 of 30 / 2 of 31 |
+
+- One exception is the same change in all three runs, 1/2 to 3/4 in the first view: 12.0–12.4 ms against 8, and a wait for the GPU two frames later (20–23 ms). It is the change at which the pages grow for the last time. The other one, in the third run, is an NPC tick four frames after a change.
+- The first few changes still ask the driver for a page or two, up to 4.7 ms.
+- At a constant 2/3 the GPU time is the same within 0.1 ms.
+- Reused memory holds an old picture instead of zeros, so a pass that reads a target before writing it would show it. 48 frames around changes, on the stepped clock in the market and the forest, differ from the old way no more than two runs of the old way from each other (mean 0.01 of 255).
+- Single frames near 100 ms, waiting for the GPU with its usual load, appeared 8 to 110 frames after a change in the first series, with the old way too, and not in the 61 changes of the repeat. Cause unknown.
+
+With DLSS, forced changes: 10.5 ms at the change against 8.9 before it, 8.5 two frames later, 1 of 30 over 1.5 (13.0 ms against 8.1, more encoding, no new memory in it).
+
+Open: a change made by the controller itself. In both runs with it the scale went from 2/3 to 5/6 while the world was still loading and stayed there for the whole walk, so none fell into a measured view.
+
+## The clock of the GPU
+
+Every recorded run up to 19:23 on 2026-12-22 ran the RTX 3080 at 1335–1365 MHz whatever the load and the temperature. After Windows was restarted at 19:43 the same card ran at 1905–1950 MHz. The user caps the clock on purpose, so that the card runs evenly and is not strained; the cap was off after the restart. So the GPU times above, and the scale the controller chose, belong to about 1365 MHz. The stall is work of the CPU and the driver, and its comparison was made at one clock.
+
+| At 1905–1935 MHz, `perf-market-walk`, the controller on | TAAU | DLSS |
+|---|---:|---:|
+| Scale during the walk | 5/6 | 5/6 |
+| GPU, P50 by view | 4.6–5.1 ms | 5.5–5.7 ms |
+| Upscale pass, P50 | 0.16 ms | 1.21 ms |
+
+One run each. The one with TAAU was the first after the restart and had no warm-up: the CPU held its first two views at 12–15 ms a frame.
 
 ## Verification of the timer
 
@@ -88,6 +127,6 @@ Software Vulkan, 480×270 in a real window. A shim held the second part of each 
 ## Next: RTX 3080
 
 1. **Speed.** `perf-trees`, `perf-market-walk` and `highpoly-nanite` in A/B/B/A order, fixed `OPENGOTHIC_RENDER_SCALE=0.6667 OPENGOTHIC_UPSCALE=taau` against `OPENGOTHIC_DYNAMIC_SCALE=1`. Compare GPU and frame P50/P95/P99 and the lines `render: dynamic scale A -> B` in the log.
-2. **Stall.** Full frame time of the frames next to a change. Accept if none is longer than 1.5 times its neighbours. Failed on the first run: keep the targets of recent levels, then measure again.
+2. **Stall.** Full frame time of the frames next to a change. Accept if none is longer than 1.5 times its neighbours. Failed on the first run; with the kept pages 1 or 2 changes of 30 exceed it. Repeat with the controller's own changes.
 3. **View.** A clip from the meadow into the forest and back. Look for a visible jump of sharpness, trails behind figures on the frame of the change, and clouds or reflections starting over.
 4. **Vsync.** The same market at 120 Hz with the corrected timer: about 5.8 ms reported at 2/3 with TAAU (5.5 ms with `OPENGOTHIC_ASYNC_COMPUTE=0`). With the 7.5 ms target the scale stays between 2/3 and 3/4 after a try at 5/6, which takes 8.0–8.1 ms (two runs with TAAU on 2026-12-22). With DLSS the GPU takes about 7.1 ms at a fixed 2/3, too close to the target for a steady scale: it moved between 1/2 and 3/4 in one run (3 changes, the last to 1/2) and between 1/2 and 2/3 in the other (5 changes, the last to 7/12), at 6.0–6.7 ms P50 by view. Then the same at 60 Hz.

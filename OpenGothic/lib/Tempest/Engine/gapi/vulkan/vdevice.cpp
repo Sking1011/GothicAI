@@ -1283,6 +1283,15 @@ AbstractGraphicsApi::GpuTime VDevice::lastGpuTime() {
   return ret;
   }
 
+void VDevice::keepImageMemory(bool keep) {
+  allocator.keepImageMemory(keep);
+  }
+
+AbstractGraphicsApi::ImageMemory VDevice::keptImageMemory() {
+  const auto u = allocator.keptImageMemory();
+  return {u.pages, u.held, u.used};
+  }
+
 AbstractGraphicsApi::MemoryBudget VDevice::memoryBudget() {
   AbstractGraphicsApi::MemoryBudget ret;
   ret.shared = props.type==DeviceType::Integrated;

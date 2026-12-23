@@ -156,6 +156,14 @@ Device::GpuTime Device::lastGpuTime() {
   return impl.dev->lastGpuTime();
   }
 
+void Device::keepImageMemory(bool keep) {
+  impl.dev->keepImageMemory(keep);
+  }
+
+Device::ImageMemory Device::keptImageMemory() {
+  return impl.dev->keptImageMemory();
+  }
+
 Fence Device::submit(const CommandBuffer &cmd) {
   auto fn = api.submit(dev,cmd.impl.handler);
   return Fence(fn);

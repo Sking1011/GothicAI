@@ -43,6 +43,7 @@ class VTexture : public AbstractGraphicsApi::Texture {
     uint32_t               mipCnt         = 1;
     VAllocator*                         alloc          = nullptr;
     VAllocator::Allocation              page           = {};
+    bool                                keptPage       = false; // `page` is of VAllocator::kept
     AbstractGraphicsApi::PTransientHeap heapOwner;
     bool                   isStorageImage = false;
     bool                   is3D           = false;
