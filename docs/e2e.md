@@ -3,6 +3,7 @@
 ## How it works now
 
 The [standalone island](#standalone-island) tests the platform without the game or its data. It runs from a clean start on Ryzen and checks movement and file access.
+The island inherits `OPENGOTHIC_ENABLE_FRAME_PROFILE` (default `OFF`) from [`engine-platform`](../OpenGothic/cmake/EnginePlatform.cmake) so both compile the same `WorldView` layout.
 
 On Windows Ryzen, run `py -3 scripts/ryzen_win.py vanilla-line --new-game` in an interactive desktop session. The [Windows vanilla_line guide](ryzen-runs.md#windows-vanilla_line) covers saved games, data checks, queue limits and logs.
 
@@ -608,6 +609,8 @@ The `residency` event contains the `id` piece and the `from`/`to` states, includ
 `ContentCensus` this section contains 20 sub-records: five GLB items and 15 texture names (13 of different DDS sources). His `files` is empty. It does not see 36 GLB pieces of land, index/description of the world and service files, and 12 DDS normal/ORM; `strace` all 41 GLB is recorded and 25 DDS.  `opens` Counters – Substitution addresses, not number of system file openings. Actual texture publications are journaled separately through `textureSnapshot()`.
 
 ### Journal of the island
+
+2026-12-23 — Fixed a crash before the first frame in profiling builds. The platform included extra fields in `RtScene` that shifted `WorldView::visuals` relative to the island's view of the same object.
 
 2026-12-23. The Windows checker now distinguishes ETW file name cleanup from file deletion and checks registered Steam and Vulkan SDK layer probes independently of the installation drive and directory. Regression tests in `scripts/tests/test_island_check.py` cover private files, missing registrations and incomplete traces.
 

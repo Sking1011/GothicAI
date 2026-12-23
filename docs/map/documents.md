@@ -4,6 +4,7 @@
 
 | Document | Topic | Purpose |
 |---|---|---|
+| [Return to Khorinis](../../reports/engine/2026-12-23-cluster-pages-return/README.md) | Compare VRAM, geometry page reloads, visible texture shortfalls and frame p99 with 384 and 80 MiB pools. | Benchmark |
 | [Forest benchmark](../../scripts/bench/forest59/README.md) | Reproduce the 1,024-spruce comparison between OpenGothic V4.5 and UE 5.9, inspect captures and interpret the RTX 3080 baseline. | Benchmark |
 | [Contributing to Gothic AI](../../CONTRIBUTING.md) | Find an issue, run checks without game data, build from source, submit a pull request or report a playtest. | Contributor guide (English) |
 | [Campaign roadmap](../../site/README.md#campaign-roadmap) · [Plan data](../../site/content/roadmap.json) | Bilingual project site, zoomable [Helios campaign graph](../../site/app/assets/roadmap.js), asset categories, game imports, engine, physics, simulation, AI and gameplay dependencies, GitHub issue refresh and contributor drafts. | Current |

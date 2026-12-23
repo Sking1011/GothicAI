@@ -479,6 +479,8 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
         state.streamingVobMissingBefore=residency->stats().vobNearMissingSeconds;
         state.streamingNpcTransitionsBefore=w.npcSimTierStats().toFull+w.npcSimTierStats().toSimplified;
         }
+      if(state.perfSegment.starts_with("streaming-flythrough/"))
+        state.streamingPoolBefore=ClusterPagePool::inst().stats();
       FrameProfile::setActors(context.crew);
       event("perf_segment","\"segment\":"+jsonStr(state.perfSegment)+
         ",\"camera_cm\":"+ragdollVector(context.camPos)+",\"actors\":"+std::to_string(context.crew.size())+
@@ -489,6 +491,8 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
         TextureDump::write(state.perfSegment,w.view());
       if(state.perfSegment.starts_with("streaming-flythrough/")) {
         const auto textures=Resources::textureStats();
+        const auto pool=ClusterPagePool::inst().stats();
+        const auto& before=state.streamingPoolBefore;
         char textureSeconds[48], shortfallSeconds[48];
         std::snprintf(textureSeconds,sizeof(textureSeconds),"%.9g",textures.nearTailSeconds-state.streamingTexturesBefore.nearTailSeconds);
         std::snprintf(shortfallSeconds,sizeof(shortfallSeconds),"%.9g",
@@ -499,7 +503,10 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
           ",\"tex_demoted\":"+std::to_string(textures.demoted-state.streamingTexturesBefore.demoted)+
           ",\"tex_near_tail_seconds\":"+textureSeconds+",\"tex_shortfall_seconds\":"+shortfallSeconds+
           TextureDump::flowFields(textures,state.streamingTexturesBefore,Resources::textureFlowDistributions(),
-                                  state.streamingFlowBefore));
+                                  state.streamingFlowBefore)+
+          ",\"cluster_pool_uploads\":"+std::to_string(pool.totalUploads-before.totalUploads)+
+          ",\"cluster_pool_reloads\":"+std::to_string(pool.totalReloads-before.totalReloads)+
+          ",\"cluster_pool_evictions\":"+std::to_string(pool.totalEvictions-before.totalEvictions));
         // Which path ChunkMeshSource::read took since world load: the cell's .wcb or its GLB.
         if(const auto& source=w.chunkTable().source) {
           const auto reads=source->reads();

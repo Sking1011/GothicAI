@@ -1664,6 +1664,11 @@ void checkClusterPageLru() {
   require(lru.isResident(root0) && lru.isResident(root1) && lru.isResident(midA) && lru.isResident(midB),
           "LRU broke DAG prefix or evicted a pinned root");
   require(lru.checkInvariants(), "LRU invariants failed after eviction");
+  require(lru.reloadCount() == 0u, "failed requests and first installs must not count as reloads");
+  require(lru.install(leafA, 9u) != ClusterPageLru::InvalidSlot && lru.reloadCount() == 1u,
+          "reinstalling an evicted leaf must count once");
+  require(lru.install(leafA, 9u) != ClusterPageLru::InvalidSlot && lru.reloadCount() == 1u,
+          "touching a resident leaf must not count as a reload");
 
   // 600-frame randomized stress loop exercising touches, installs, leaf-first evictions, and reloads.
   std::mt19937 rng(0xC1057E8u);
@@ -1705,6 +1710,11 @@ void checkClusterPageLru() {
     reusedIds.push_back(lru.registerPage(i < 2u, {}));
   require(lru.pageTableSize() == tableSizeBeforeUnreg,
           "LRU registerPage did not recycle freed page IDs");
+  const auto reloads = lru.reloadCount();
+  require(lru.install(reusedIds.front(), 610u) != ClusterPageLru::InvalidSlot && lru.reloadCount() == reloads,
+          "reused IDs must not inherit upload history");
+  lru.resetUploadHistory();
+  require(lru.reloadCount() == 0u, "device reset must clear the reload count");
 
   // Verify leaf-only LRU under deep pinned parent chain: parent transitions 0->1 (unlinked from LRU)
   // and 1->0 (re-inserted into LRU and evictable once fence lag expires).
