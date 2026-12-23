@@ -3,6 +3,7 @@
 ## How it works now
 
 The [standalone island](#standalone-island) tests the platform without the game or its data. It runs from a clean start on Ryzen and checks movement and file access.
+The island inherits `OPENGOTHIC_ENABLE_FRAME_PROFILE` (default `OFF`) from [`engine-platform`](../OpenGothic/cmake/EnginePlatform.cmake) so both compile the same `WorldView` layout.
 
 On Windows Ryzen, run `py -3 scripts/ryzen_win.py vanilla-line --new-game` in an interactive desktop session. The [Windows vanilla_line guide](ryzen-runs.md#windows-vanilla_line) covers saved games, data checks, queue limits and logs.
 
@@ -604,6 +605,8 @@ The `residency` event contains the `id` piece and the `from`/`to` states, includ
 `ContentCensus` this section contains 20 sub-records: five GLB items and 15 texture names (13 of different DDS sources). His `files` is empty. It does not see 36 GLB pieces of land, index/description of the world and service files, and 12 DDS normal/ORM; `strace` all 41 GLB is recorded and 25 DDS.  `opens` Counters – Substitution addresses, not number of system file openings. Actual texture publications are journaled separately through `textureSnapshot()`.
 
 ### Journal of the island
+
+2026-12-23 — Fixed a crash before the first frame in profiling builds. The platform included extra fields in `RtScene` that shifted `WorldView::visuals` relative to the island's view of the same object.
 
 2026-12-08:  Windows `ryzen-win` support with automatic fallback with unavailable Linux `ryzen` (`scripts/ryzen_win.py`, `scripts/windows/island-remote.ps1`, `win-etw-v1` format in `scripts/island_check.py`, `gothic-island-program-test` included on MSVC in `OpenGothic/cmake/Island.cmake`). Live run on RTX 3080: `passed: true`, 448 with total (430,6 run + <1 native C# analysis ETW), 835 capsule checks, 900 frames (median 463 ms p95 476 ms), 4 boundary 14 `Far→Near` / 5 `Near→Far`, 1 jump/landing 9 textures, 1080 paths in ETW (41 GLB, 25 DDS), 0 Prohibited. Live negative `D:\Games\Gothic II\system\Gothic.ini` and non-existent `C:\Users\andry\nonexistent_gothic_leak.vdf` intercept rejected with code 1; competitive lock 75; `scripts/ryzen.sh du`  `clean` on `ryzen-win` checked. [Report](../reports/compute/2026-12-08-windows-island/README.md).
 
