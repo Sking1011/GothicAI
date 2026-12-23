@@ -276,6 +276,20 @@ including in `KEEP=1` mode. `BENCH_PROGRESS` and `BENCH_STALL` are forwarded to 
 When it kills a stalled game, stderr says `bench: game stalled: no output or heartbeat for 600 s, killed`.
 Fake-game checks live in `scripts/tests/test_ryzen.py`; a short live bench checks the engine pulse.
 
+[`cluster-pages-return`](cluster-pages-return.bench) follows the market–city hall route in both
+directions once for warm-up and three more times for measurement. Run it with
+[`run_perf_1440p.ps1`](../windows/run_perf_1440p.ps1), a cooked v7 world and
+`OPENGOTHIC_LANDSCAPE_VISBUFFER=1`. Change only `OPENGOTHIC_CLUSTER_POOL_MB` between runs.
+Use a fresh output directory for each run. Each lap captures the same market view on arrival
+and after streaming settles.
+[`cluster_pages_report.py`](../cluster_pages_report.py) reads the run directories and joins
+`streaming.csv`, frame profiles, segment events and PNG pairs. It checks each streaming wait,
+the camera across runs and the launcher's exit status when `run_meta.json` is available.
+For the first `WetSurfaces` frame
+of each lap it reports the frame interval and the CPU time between G-buffer and shadow recording.
+See the
+[reproduction steps and limits](../../reports/engine/2026-12-23-cluster-pages-return/README.md).
+
 `streaming-flythrough` measures runtime GPU chunk streaming: a god-mode hero
 follows the existing WayMatrix path from `NW_CITY_MERCHANT_TRADE_04` through
 `NW_CITY_HABOUR_BENCH_01` to `NW_FOREST_PATH_16`. `route <speed_cm_s> <wp1> <wp2> ...`

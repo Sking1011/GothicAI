@@ -1325,6 +1325,7 @@ void TestBench::sampleStreaming(const World& world) {
   bench.world.streamingNpcTransitionsBefore=tiers.toFull+tiers.toSimplified;
   sample.npcFullTickMs=tiers.fullTickMs;
   sample.npcSimplifiedTickMs=tiers.simplifiedTickMs;
+  sample.pool=ClusterPagePool::inst().stats();
   bench.world.streamingNearBefore=stats.transitionsNear;bench.world.streamingFarBefore=stats.transitionsFar;
   bench.world.streamingPublishedBefore=stats.published;bench.world.streamingReleasedBefore=stats.released;
   bench.world.streamingVobCreatedBefore=stats.vobCreated;bench.world.streamingVobReleasedBefore=stats.vobReleased;

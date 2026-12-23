@@ -1940,6 +1940,18 @@ void textureFlowMaths() {
   require(bursts.count()==2 && bursts.max()==3 && bursts.quantile(0.5)==1 && bursts.quantile(1)==3,
           "textures that become short within a second of the first must count as one burst");
 
+  Tracker visible;
+  visible.count[Waiting]=2;
+  visible.visible=2;
+  visible.integrate(0.25);
+  require(visible.visibleSeconds==0.5 && visible.visibleDurationSeconds==0.25,
+          "overlapping shortfalls must count once towards wall time and once per texture towards texture-seconds");
+  visible.visible=0;
+  visible.integrate(0.25);
+  const Summary summary(visible);
+  require(summary.visibleSeconds==0.5 && summary.visibleDurationSeconds==0.25,
+          "a shortfall outside the visible levels must leave both visible totals unchanged");
+
   using namespace TextureLookAhead;
   require(horizon(10,WindowSamples-1)==DefaultHorizon && std::abs(horizon(10.5,WindowSamples)-0.021)<1e-12 &&
           horizon(400,WindowSamples)==MaxHorizon,

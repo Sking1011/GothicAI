@@ -146,12 +146,15 @@ void TextureFlow::Tracker::integrate(double elapsed) {
   for(size_t i=0;i<States;++i)
     seconds[i] += elapsed*double(count[i]);
   visibleSeconds += elapsed*double(visible);
+  if(visible>0u)
+    visibleDurationSeconds += elapsed;
   aheadSeconds   += elapsed*double(ahead);
   }
 
 TextureFlow::Summary::Summary(const Tracker& t)
   :count(t.count), seconds(t.seconds), visible(t.visible), ahead(t.ahead), entries(t.entries), bytesInFlight(t.bytesInFlight),
-   publications(t.publications), visibleSeconds(t.visibleSeconds), aheadSeconds(t.aheadSeconds), publishMs(t.publishMs),
+   publications(t.publications), visibleSeconds(t.visibleSeconds), visibleDurationSeconds(t.visibleDurationSeconds),
+   aheadSeconds(t.aheadSeconds), publishMs(t.publishMs),
    publishMaxMs(t.publishMaxMs), horizon(t.horizon), latencyN(t.latency.count()), waitN(t.wait.count()),
    bursts(t.bursts.count()), latencyP50(t.latency.quantile(0.5)), latencyP90(t.latency.quantile(0.9)),
    latencyMax(t.latency.max()), waitP50(t.wait.quantile(0.5)), waitP90(t.wait.quantile(0.9)), waitMax(t.wait.max()),
