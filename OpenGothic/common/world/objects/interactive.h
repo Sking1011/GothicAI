@@ -207,4 +207,5 @@ class Interactive : public Vob, public AnimationSound, public AnimationInteracti
     mutable std::atomic<uint32_t> cachedStateMask{uint32_t(-1)};
   friend class WorldObjects;
   friend struct WorldMobsiIdContract;
+  friend struct MobReservationsContract;
   };
