@@ -329,6 +329,29 @@ void Renderer::prepareRivers(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Worl
 
 void Renderer::prepareWaterfalls(Tempest::Encoder<Tempest::CommandBuffer>& cmd, WorldView& wview, uint64_t tickCount) {
   auto& scene = wview.sceneGlobals();
+  const auto& stream=wview.streams();
+  if(stream.indirect()) {
+    const auto& batch=stream.visual();
+    cmd.setFramebuffer({});
+    cmd.setDebugMarker("Waterfall expand");
+    cmd.setBinding(0,batch.input);
+    cmd.setBinding(1,stream.profiles());
+    cmd.setBinding(2,*stream.waves());
+    cmd.setBinding(3,batch.scratch);
+    cmd.setBinding(4,batch.scan);
+    cmd.setBinding(7,scene.uboGlobal[SceneGlobals::V_Main]);
+    cmd.setPushData(batch.push);
+    cmd.setPipeline(shaders.waterfallExpand);
+    cmd.dispatch(batch.push.groups);
+    cmd.setDebugMarker("Waterfall prefix");
+    cmd.setBinding(5,batch.commands);
+    cmd.setPipeline(shaders.waterfallPrefix);
+    cmd.dispatch(1);
+    cmd.setDebugMarker("Waterfall scatter");
+    cmd.setBinding(6,stream.buffer());
+    cmd.setPipeline(shaders.waterfallScatter);
+    cmd.dispatch(batch.push.groups);
+    }
   // One-shot GPU generation of tileable 1024x1024 curl-fluid & lacy spider-web foam maps (<1 ms, 0 bytes in git).
   if(!wfRes.texReady && !shaders.waterfallTexGen.isEmpty()) {
     wfRes.texReady = true;
@@ -416,7 +439,9 @@ void Renderer::prepareWaterfalls(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
 void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const WorldView& wview) {
   const auto& wf = wview.waterfalls();
   const auto& streams = wview.streams();
-  if((!wf.hasSim() && streams.count()==0) || shaders.waterfallParticles.isEmpty() || !wfRes.texReady)
+  const bool indirect = streams.indirect();
+  const bool hasStreams = indirect || streams.count()!=0 || !streams.skins().empty();
+  if((!wf.hasSim() && !hasStreams) || shaders.waterfallParticles.isEmpty() || !wfRes.texReady)
     return;
   const auto& scene = wview.sceneGlobals();
   if(scene.sceneDepth==nullptr || scene.fogLut==nullptr || scene.fogLutMs==nullptr ||
@@ -457,7 +482,7 @@ void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
     cmd.setPipeline(shaders.waterfallParticles);
     cmd.draw(nullptr, 0, 6, 0, drawCount);
     }
-  if(streams.count()==0 || scene.sceneColor==nullptr)
+  if(!hasStreams || scene.sceneColor==nullptr)
     return;
 
   const auto rect = streams.screenBounds(scene.viewProject());
@@ -470,41 +495,50 @@ void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
   const int right = std::min(int(sz.w),pixel(rect.z,sz.w)+2);
   const int bottom = std::min(int(sz.h),pixel(rect.w,sz.h)+2);
 
-  // Refracting water shares illumination across 2x2 pixels, mist across
-  // 4x4. Non-refracting fine particles use the scene targets directly.
-  const Size sharp((sz.w+1)/2,(sz.h+1)/2);
+  // Refracting water shares illumination across 3x3 pixels, mist across
+  // 5x5. Non-refracting fine particles use the scene targets directly.
+  const Size sharp((sz.w+2)/3,(sz.h+2)/3);
   auto radiance = transientPool.acquire(TextureFormat::RGBA16F,sharp,"waterfall.radiance");
   auto optics   = transientPool.acquire(TextureFormat::RGBA16F,sharp,"waterfall.optics");
   cmd.setDebugMarker("Waterfall spray");
   fpush.enabled = 2u;
-  cmd.setBinding(1, streams.buffer());
+  fpush.cols = 0;
+  if(indirect || streams.count()!=0)
+    cmd.setBinding(1, streams.buffer());
   cmd.setBinding(17, gbufDiffuse, Sampler::nearest());
   cmd.setBinding(27, *streams.waves());
   // Streams reuse the flipbook slots for diffuse and directional sky light.
   cmd.setBinding(11, sky.irradianceLut, Sampler::nearest());
   cmd.setBinding(12, sky.viewLut, sky.sampler);
   const auto soft = streams.diffuseCount();
-  const Size low = soft ? Size((sz.w+3)/4,(sz.h+3)/4) : Size(1,1);
+  const Size low = (indirect || soft) ? Size((sz.w+4)/5,(sz.h+4)/5) : Size(1,1);
   auto mist = transientPool.acquire(TextureFormat::RGBA16F,low,"waterfall.mistLight");
   auto bend = transientPool.acquire(TextureFormat::RGBA16F,low,"waterfall.mistOptics");
   cmd.setFramebuffer({{mist.attachment(),Vec4(),Preserve},{bend.attachment(),Vec4(),Preserve}});
-  if(soft) {
-    cmd.setScissor(left/4,top/4,(right+3)/4-left/4,(bottom+3)/4-top/4);
-    fpush.mvScale=4.f;
+  if(indirect || soft) {
+    cmd.setScissor(left/5,top/5,(right+4)/5-left/5,(bottom+4)/5-top/5);
+    fpush.mvScale=5.f;
     cmd.setPushData(&fpush,sizeof(fpush));
     cmd.setPipeline(shaders.waterfallAccum);
-    cmd.draw(nullptr,0,6,0,soft);
+    if(indirect)
+      cmd.drawIndirect(streams.visual().commands,0);
+    else
+      cmd.draw(nullptr,0,6,0,soft);
     }
   cmd.setDebugMarker("Waterfall streams");
   cmd.setFramebuffer({{radiance.attachment(),Vec4(),Preserve},{optics.attachment(),Vec4(),Preserve}});
-  cmd.setScissor(left/2,top/2,(right+1)/2-left/2,(bottom+1)/2-top/2);
+  cmd.setScissor(left/3,top/3,(right+2)/3-left/3,(bottom+2)/3-top/3);
   const auto fine = streams.detailCount();
   const auto middle = streams.count()-soft-fine;
-  if(middle>0) {
-    fpush.mvScale=2.f;
+  if(indirect || middle>0) {
+    fpush.cols=2*streams.visual().push.count;
+    fpush.mvScale=3.f;
     cmd.setPushData(&fpush,sizeof(fpush));
     cmd.setPipeline(shaders.waterfallAccum);
-    cmd.draw(nullptr,0,6,soft,middle);
+    if(indirect)
+      cmd.drawIndirect(streams.visual().commands,16);
+    else
+      cmd.draw(nullptr,0,6,soft,middle);
     }
   if(!streams.skins().empty()) {
     cmd.setDebugMarker("Waterfall skin");
@@ -513,6 +547,9 @@ void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
       cmd.setBinding(1,skin.lanes);
       for(const auto& frame:skin.frames) {
         if(!frame.geometry)
+          continue;
+        const auto bounds=frame.geometry->screenBounds(scene.viewProject());
+        if(bounds.x>=bounds.z || bounds.y>=bounds.w)
           continue;
         // The surface uses the flipbook scale slot for its frame weight.
         fpush.mvScale=frame.weight;
@@ -528,17 +565,22 @@ void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
   // Keep the foam and the spray under the sheet and mist. Blend into
   // the existing scene without a full-resolution pair of optical targets.
   cmd.setDebugMarker("Waterfall detail");
-  if(fine>0) {
+  if(indirect || fine>0) {
+    fpush.cols=5*streams.visual().push.count;
     cmd.setScissor(left,top,right-left,bottom-top);
     cmd.setBinding(1,streams.buffer());
     fpush.mvScale=1.f;
     cmd.setPushData(&fpush,sizeof(fpush));
     cmd.setPipeline(shaders.waterfallDetail);
-    cmd.draw(nullptr,0,6,soft+middle,fine);
+    if(indirect)
+      cmd.drawIndirect(streams.visual().commands,32);
+    else
+      cmd.draw(nullptr,0,6,soft+middle,fine);
     }
   cmd.setDebugMarker("Waterfall resolve");
   cmd.setViewport(left,top,right-left,bottom-top);
-  cmd.setPipeline(shaders.waterfallResolve);
+  const bool tiles=indirect && !shaders.waterfallResolveTiles.isEmpty();
+  cmd.setPipeline(tiles ? shaders.waterfallResolveTiles : shaders.waterfallResolve);
   cmd.setBinding(0, scene.uboGlobal[SceneGlobals::V_Main]);
   cmd.setBinding(1, radiance.attachment(), clampLin);
   cmd.setBinding(2, optics.attachment(), clampLin);
@@ -546,7 +588,12 @@ void Renderer::drawWaterfallMist(Tempest::Encoder<Tempest::CommandBuffer>& cmd, 
   cmd.setBinding(4, *scene.sceneDepth, Sampler::nearest());
   cmd.setBinding(5, mist.attachment(), clampLin);
   cmd.setBinding(6, bend.attachment(), clampLin);
-  cmd.draw(nullptr,0,3);
+  if(tiles) {
+    // One 8x8 workgroup tests the full filter footprint of a 32x32 tile.
+    cmd.dispatchMeshThreads(Size((sz.w+3)/4,(sz.h+3)/4));
+    } else {
+    cmd.draw(nullptr,0,3);
+    }
   cmd.setDebugMarker("Waterfall finish");
   cmd.setViewport(0,0,sz.w,sz.h);
   }

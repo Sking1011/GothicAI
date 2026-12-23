@@ -1740,7 +1740,8 @@ void WorldView::preFrameUpdate(const Camera& camera, uint64_t tickCount, uint8_t
       });
     sGlobal.setWetZones(wetZones);
     }
-  streamSys->prepare(camera.originLwc(),fId);
+  const bool gpuStreams=!streamSys->empty() && !Shaders::inst().waterfallExpand.isEmpty();
+  streamSys->prepare(camera.originLwc(),fId,gpuStreams,sGlobal.viewProject());
   sGlobal.plungeWaves = streamSys->waves();
   sGlobal.setTime(tickCount);
   if(grass) {

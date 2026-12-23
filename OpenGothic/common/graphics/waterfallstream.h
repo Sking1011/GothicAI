@@ -27,7 +27,22 @@ class WaterfallStream final {
     void beginContacts();
     void obstacle(uint64_t id, Vec center, Vec halfSize, Vec velocity, bool actor);
     void advance(const DynamicWorld* physics, uint64_t tick);
-    void prepare(Vec camera, uint8_t frame);
+    void prepare(Vec camera, uint8_t frame, bool compute, const Tempest::Matrix4x4& viewProject);
+
+    // One record per source. The compute pass expands at most four lobes
+    // per source and builds three draw commands without a CPU readback.
+    struct VisualFrame {
+      struct Push {
+        float eye[3], fraction;
+        uint32_t parcels, impacts, sprays, patches;
+        uint32_t sprayOffset, ranges, count, groups;
+        float phase;
+        } push = {};
+      Tempest::StorageBuffer input, scratch, scan, commands;
+      };
+    const VisualFrame& visual() const { return visualGpu[slot]; }
+    const Tempest::StorageBuffer& profiles() const { return atlas; }
+    bool indirect() const { return visual().push.count!=0; }
     float height(Vec pos) const;
     Vec velocity(Vec pos) const;
     bool nearPool(Vec pos) const;
@@ -45,13 +60,15 @@ class WaterfallStream final {
       size_t index = size_t(-1), count = 0;
       unsigned users = 0;
       Vec lo,hi;
+      Tempest::Vec4 screenBounds(const Tempest::Matrix4x4& viewProject) const;
       };
     struct Skin {
       struct Frame {
         const Geometry* geometry = nullptr;
         float weight = 0;
-        } frames[2];
+        } frames[4];
       Tempest::StorageBuffer lanes;
+      size_t cleanSite = size_t(-1);
       };
     const auto& skins() const { return skinGpu[slot]; }
     uint32_t detailCount() const { return fineCount; }
@@ -74,6 +91,7 @@ class WaterfallStream final {
       };
     struct SurfaceRecord {
       size_t offset, vertices, indices;
+      size_t bytes() const { return vertices*sizeof(SurfaceVertex)+indices*sizeof(uint16_t); }
       };
     struct Pool {
       static constexpr int N=65;
@@ -91,13 +109,18 @@ class WaterfallStream final {
         std::vector<SurfaceFrame> frames;
         uint64_t readNs=0, checkNs=0;
         };
-      Page current;
+      Page ready;
       std::future<Page> pending;
-      size_t pendingFirst = size_t(-1);
-      const SurfaceFrame& readFrame(size_t index, bool preload=false);
-      std::vector<Geometry> preloaded;
-      // At most two distinct draws per in-flight slot.
-      std::array<Geometry,2*WaterfallSystem::MaxFrames> resident;
+      size_t branchOffset=0, sprayOffset=0;
+      size_t previewStride=1, waveIndex=size_t(-1);
+      uint32_t seedBase=0;
+      bool nearDetail=false;
+      bool foamVisible=false;
+      float detail=0.f;
+      double lastTime=-1;
+      std::vector<Geometry> resident;
+      void request(size_t start,size_t count,bool immediate);
+      void upload(size_t index,const SurfaceFrame& frame,bool deviceLocal);
       bool active=true;
       float reach=0;
       bool diverted=false;
@@ -116,7 +139,7 @@ class WaterfallStream final {
       float age, seed;
       Vec p, v;
       float radius, strength;
-      bool free = false;
+      bool free = false, deferred = false;
       uint64_t lastBody = 0;
       float contactAge = 0;
       Vec contact = {};
@@ -127,7 +150,38 @@ class WaterfallStream final {
       float major = 0, minor = 0, angle = 0;
       size_t release = 0;
       float phase = 0;
+      uint64_t order = 0;
+      int64_t born = 0;
       };
+    // Above the plunge zone the height of a branched release is independent
+    // of its lateral motion. One small clock table serves all releases.
+    struct Flight {
+      struct Sample { float age, y; size_t section; };
+      size_t table=0;
+      std::vector<Sample> clock;
+      std::vector<Packet> ring;
+      Vec lo={}, hi={};
+      float radius=0, motion=0;
+      bool continuous=true;
+      size_t first=0, count=0;
+      void clear() { first=count=0; }
+      };
+    void buildFlight(size_t lane);
+    void enqueue(Packet p,int64_t born,int64_t now);
+    void activate();
+    struct RockRay {
+      Vec from, to, v={}, n={};
+      bool hasCol=false;
+      };
+    void advanceImpacts(const DynamicWorld* physics,float seconds);
+    void drift(size_t begin,size_t end,const DynamicWorld* physics,float seconds);
+    void locate(Packet& p,const Flight& path,int64_t now) const;
+    void collectVisible(Vec camera,const Tempest::Matrix4x4* view=nullptr);
+    void uploadProfiles();
+    bool prepareVisual(Vec camera,const Tempest::Matrix4x4& view);
+    Tempest::StorageBuffer atlas;
+    std::vector<Tempest::Vec4> sources;
+    std::array<VisualFrame,WaterfallSystem::MaxFrames> visualGpu;
     struct Impact {
       Vec p, v;
       float age, seed, strength;
@@ -147,6 +201,9 @@ class WaterfallStream final {
     bool haveEye = false;
     void render(Vec camera, float fraction);
     void prepareSkin(Vec camera);
+    size_t residentBytes=0;
+    bool streamOnly=false, retainSurfaces=false;
+    void updateSurfaces(Vec camera,double seconds);
     std::vector<float> coverage;
     std::array<std::vector<Skin>,WaterfallSystem::MaxFrames> skinGpu;
 
@@ -154,12 +211,17 @@ class WaterfallStream final {
     float fraction = 0, duration = 0;
     std::vector<Pool> pools;
     std::vector<float> surfaceData;
-    void prepareWaves(Vec camera);
+    void prepareWaves(Vec camera,const Tempest::Matrix4x4& viewProject);
     std::array<Tempest::StorageBuffer,WaterfallSystem::MaxFrames> waveGpu;
     int64_t stepId = -1;
     std::vector<Lane> lanes;
     std::vector<std::vector<Vec>> hits;
+    uint64_t nextOrder=0;
+    std::vector<Flight> flights;
     std::vector<Packet> packets;
+    std::vector<RockRay> rockRays;
+    std::vector<const Packet*> visible;
+    std::vector<const Packet*> byRelease;
     std::vector<Impact> impacts;
     std::vector<Body> bodies, previous;
     std::vector<Waterfalls::Particle> draw;

@@ -484,13 +484,25 @@ SPILL_SPEED = 320.  # cm/s
 def round_inlets(pos, tri, streams, meta):
     """Hide emitter boxes under a continuous spill profile (cm)."""
     site = meta["site"].get("site_id", "xardas")
-    if site not in ("greg", "xardas"):
+    if site not in ("greg", "xardas", "bengar"):
         return
     forward = -np.asarray(meta["flow_dir_blender_xy"])
     across = np.array([forward[1], -forward[0]])
     blend = np.zeros(len(pos))
     arms = streams["streams"]
-    if site == "greg":
+    if site == "bengar":
+        # The three inlets stand above different ledges. Bend only their
+        # upper rows back into the cliff, keeping the falling walls intact.
+        lips = np.array([arm["lanes"][0][0][1:4] for arm in arms])
+        stations = lips[:, [0,2]] @ across
+        order = np.argsort(stations)
+        station = pos[:, [0,2]] @ across
+        elevation = np.interp(station, stations[order], lips[order,1])
+        h = np.clip((pos[:,1]-elevation+155.)/240., 0., 1.)
+        pos[:, [0,2]] -= (330.*h*h)[:,None]*forward
+        pos[:,1] -= 122.*h + 36.*h*h
+        blend = h
+    elif site == "greg":
         # The four feeds share a sloping bank. Interpolate the release line
         # across the bank so adjoining emitters never deform a vertex twice.
         lips = np.array([arm["lanes"][0][0][1:4] for arm in arms])
@@ -623,11 +635,11 @@ def plunge_surface(sheet, falling, center, *, site="xardas"):
     heights = (np.arange(density.shape[1])-waterline)*step
     # Greg's 25.8 cm simulation has fewer samples per 20 cm grid cell.
     # Each visible curtain is fed by two adjacent emitters.
-    levels = {"xardas": (1.75,8.), "greg": (1.,2.3)}
+    levels = {"xardas": (1.75,8.), "greg": (1.,2.3), "bengar": (.85,.85)}
     threshold = np.interp(heights, [80.,120.], levels[site])
     field = gaussian_filter(density,.7,mode="constant")-threshold[None,:,None]
     field[:,waterline-1:waterline+1] = field[:,waterline+1:waterline+2]
-    if site == "greg":
+    if site in ("greg", "bengar"):
         # Native takes include recirculating markers all the way to the
         # bottom. End the skin one row below the pool, as in plunge takes.
         field[:,:waterline-1] = -1.
@@ -637,7 +649,12 @@ def plunge_surface(sheet, falling, center, *, site="xardas"):
     upper = waterline+int(.8*heights.max()/step)
     feeds = np.intersect1d(labels[:,waterline,:],labels[:,upper,:])
     feeds = feeds[feeds != 0]
-    if len(feeds) != 2:
+    if site == "bengar":
+        # Two adjacent feeds on the west bank sometimes join in mid-air.
+        x = (np.where(np.isin(labels[:,upper,:],feeds))[0]+start[0])*step
+        if not (2 <= len(feeds) <= 3 and np.any(x < -400) and np.any(x > 400)):
+            raise ValueError(f"Incomplete Bengar plunge, {len(feeds)} feeds")
+    elif len(feeds) != 2:
         raise ValueError(f"Expected two {site} curtains, got {len(feeds)}")
     wet = np.isin(labels,feeds)
     field[~wet] = np.minimum(field[~wet],-.01)
@@ -666,18 +683,22 @@ def write_surface(mesh, baked, first, overlap, cache, lips, cell, native_run=Non
     times = guides[:,:,0]
     li, si = np.indices(times.shape)
     site = meta["site"].get("site_id", "xardas")
-    combined = (site == "greg" or
+    combined = (site in ("greg", "bengar") or
                 (site == "xardas" and lips is not None and 1 in lips and 2 in lips))
     records = []
     with path.with_suffix(".surface").open("wb") as out:
         for i in range(count):
             # The first overlap frames of the release clock follow the tail.
             frame = first+i+(count if i < overlap else 0)
-            with np.load(mesh / f"{frame:06}.npz") as raw:
-                local = raw["v"]
-                xyz = local[:,[0,2,1]]*[-100,100,-100]+pivot
-                tri = raw["tri"]
-                quads = raw["quad"]
+            if mesh is None and site == "bengar":
+                # Native markers supply both the skin and the spray.
+                local = xyz = np.empty((0,3))
+            else:
+                with np.load(mesh / f"{frame:06}.npz") as raw:
+                    local = raw["v"]
+                    xyz = local[:,[0,2,1]]*[-100,100,-100]+pivot
+                    tri = raw["tri"]
+                    quads = raw["quad"]
             # Keep the lake in the live displacement pass. Tuck the last
             # row below its surface, as in the coupled Cycles pass.
             height = xyz[:,1]-center[1]
@@ -744,6 +765,9 @@ def write_surface(mesh, baked, first, overlap, cache, lips, cell, native_run=Non
             _, nearest = cKDTree(xyz.reshape(-1,3)).query(pos)
             lane, section = np.divmod(nearest,levels)
             flight = times[lane,section]+(xyz[lane,section,1]-pos[:,1])/guides[lane,section,4]
+            if site == "bengar" and (len(guides) > 255 or not np.isfinite(flight).all()
+                                     or flight.max() > 2.55):
+                raise ValueError(f"Bengar stream exceeds packed vertex range at frame {frame}")
             rel = np.rint(pos-center)
             if not np.isfinite(pos).all() or np.max(abs(rel))>32767:
                 raise ValueError(f"Invalid surface coordinates at frame {frame}")
@@ -762,7 +786,7 @@ def write_surface(mesh, baked, first, overlap, cache, lips, cell, native_run=Non
             air = np.rint(surface_air(cache,frame,local)*31)
             verts[:,11] = air+32*np.rint(support*7)
             verts.tofile(out)
-            if site == "greg":
+            if site in ("greg", "bengar"):
                 # Surface Nets emits one axis at a time, then split_quads
                 # separates the two halves of each face. Group them in 4x4x4
                 # cell blocks to reuse nearby vertices in the GPU cache.

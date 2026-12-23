@@ -112,9 +112,10 @@ class Shaders {
     Tempest::ComputePipeline eyeMeter;
 
     Tempest::RenderPipeline  underwaterT, underwaterS;
+    Tempest::ComputePipeline waterfallExpand, waterfallPrefix, waterfallScatter;
     Tempest::ComputePipeline waterfallTexGen, waterfallSim, waterfallSimRt;
     Tempest::ComputePipeline riverSim;
-    Tempest::RenderPipeline  waterfallMist, waterfallParticles, waterfallAccum, waterfallSurface, waterfallDetail, waterfallResolve;
+    Tempest::RenderPipeline  waterfallMist, waterfallParticles, waterfallAccum, waterfallSurface, waterfallDetail, waterfallResolve, waterfallResolveTiles;
     Tempest::RenderPipeline  waterReflection, waterReflectionSSR;
     Tempest::RenderPipeline  waterReflectionRT, waterReflectionRTNoGi;
     Tempest::RenderPipeline  waterReflectionHalf, waterReflectionSSRHalf;

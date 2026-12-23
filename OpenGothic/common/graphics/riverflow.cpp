@@ -11,6 +11,7 @@
 #include "asset/worldmesh.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "resources.h"
+#include "physics/watervelocityfield.h"
 #include "waterfalls.h"
 
 namespace {
@@ -224,7 +225,8 @@ bool rasterizeFlowField(const std::vector<Tri>& waterTris,
                         const std::vector<ObstacleTri>& obstacleTris,
                         float originX, float originZ,
                         std::vector<uint8_t>& outRgba8,
-                        std::vector<float>& outWaterY) {
+                        std::vector<float>& outWaterY,
+                        const WaterVelocityField* currents) {
   constexpr size_t N = size_t(FlowGridSize) * size_t(FlowGridSize);
   outRgba8.assign(N * 4u, 0u);
   outWaterY.assign(N, EmptyWaterY);
@@ -294,6 +296,16 @@ bool rasterizeFlowField(const std::vector<Tri>& waterTris,
   std::vector<float> curVx(N, 0.f);
   std::vector<float> curVz(N, 0.f);
   for(size_t i = 0; i < N; ++i) {
+    if(currents && waterMask[i] && !oceanMask[i]) {
+      const auto v=currents->surfaceCurrent({originX+(float(i%FlowGridSize)+.5f)*FlowCellSizeCm,
+                                             outWaterY[i],
+                                             originZ+(float(i/FlowGridSize)+.5f)*FlowCellSizeCm});
+      if(v.x*v.x+v.z*v.z>1e-4f) {
+        srcVx[i]=v.x;
+        srcVz[i]=v.z;
+        srcWeight[i]=1.f;
+        }
+      }
     if(srcWeight[i] > 0.f && oceanMask[i] == 0u) {
       srcVx[i] /= srcWeight[i];
       srcVz[i] /= srcWeight[i];
@@ -793,8 +805,8 @@ void RiverSystem::update(const Tempest::Vec3& camPos, uint64_t tickCount, bool e
       next.oz=oz;
       next.geometry.water=std::move(localWater);
       next.geometry.obstacles=std::move(localObs);
-      pending=std::async(std::launch::async,[map=std::move(next)]() mutable {
-        map.active=rasterizeFlowField(map.geometry.water,map.geometry.obstacles,map.ox,map.oz,map.pixels,map.heights);
+      pending=std::async(std::launch::async,[map=std::move(next),field=currents]() mutable {
+        map.active=rasterizeFlowField(map.geometry.water,map.geometry.obstacles,map.ox,map.oz,map.pixels,map.heights,field.get());
         return std::move(map);
         });
       } else {

@@ -41,6 +41,20 @@ Between `both-xardas` and `both-greg` the camera turns within streaming range of
 Compare the close view with the wide shot and check the first impact, the 40-frame
 loop, the neighbouring pool with the same material and the return to Xardas.
 
+[Bengar to Greg](water-bengar.bench) uses the [three-site test pack](../../reports/engine/2026-12-water-architecture/README.md),
+Water V2, Vulkan, 1920 × 1080 and frame profiling. Run
+`python3 scripts/bench/water_bengar.py <run-directory> [...]` on completed profiles.
+Add `--compute` for the GPU particle path and `--bench <scenario.bench>` for another route.
+Compare CPU and GPU P95 per segment and for the active, hit and double-step subsets.
+The optional task sum includes caller participation and overlaps physics. Historical captures without whole-water counters show physics only.
+Check the GPU idle samples and asset hashes separately. Use [world return](water-bengar-streaming.bench)
+with the two-site pack and `OPENGOTHIC_WATER_PRELOAD=0` to exercise the rolling window.
+Record [camera cuts](water-bengar-motion.bench) and [barrel transit](water-bengar-drift.bench)
+separately. The latter follows one barrel from `water setup bengar` to the lower pond.
+With physics streaming enabled, the fixture can move its saved city barrel from an unloaded
+area to the loaded outlet. Check that the body becomes active there before measuring drift.
+The [swimming route](water-bengar-swim.bench) checks passive drift, upstream input, bank exit and a ford.
+
 Their `Water` state and `WaterContext` references to shared bench fields are in `testbench_internal.h`;
 Water-film fixtures live in `testbench_water_film.cpp` and use the same shared water helpers.
 

@@ -229,36 +229,17 @@ vec3 evalSky(vec3 refl, bool underWater) {
   return textureSkyLUT(skyLUT, vec3(0,RPlanet,0), refl, scene.sunDir) * scene.GSunIntensity * scene.exposure;
   }
 
+#if defined(HALF_RES)
+#include "water/water_reflection_mask.glsl"
+#endif
+
 void main() {
 #if defined(HALF_RES)
   const ivec2 fullRes   = textureSize(gbufDiffuse, 0);
   const ivec2 halfCoord = ivec2(gl_FragCoord.xy);
-  const ivec2 qBase     = halfCoord * 2;
-  const uint  phase     = (push.flags & FlagHalfResPhaseMask) >> FlagHalfResPhaseShift;
-  const ivec2 p0        = ivec2(int(phase & 1u), int((phase >> 1u) & 1u));
-  const ivec2 offsets[4] = ivec2[4](
-    p0,
-    ivec2(p0.x ^ 1, p0.y),
-    ivec2(p0.x,     p0.y ^ 1),
-    ivec2(p0.x ^ 1, p0.y ^ 1)
-  );
-  ivec2 fragCoordPx = ivec2(0);
-  vec4  diff        = vec4(0.0);
-  bool  found       = false;
-  [[unroll]]
-  for(int i = 0; i < 4; ++i) {
-    const ivec2 cand = qBase + offsets[i];
-    if(cand.x < fullRes.x && cand.y < fullRes.y) {
-      const vec4 d = texelFetch(gbufDiffuse, cand, 0);
-      if(isGBufWater(d.a)) {
-        fragCoordPx = cand;
-        diff        = d;
-        found       = true;
-        break;
-        }
-      }
-    }
-  if(!found)
+  const uint phase = (push.flags & FlagHalfResPhaseMask) >> FlagHalfResPhaseShift;
+  const ivec2 fragCoordPx = waterRepresentative(gbufDiffuse,halfCoord,phase,fullRes);
+  if(fragCoordPx.x<0)
     discard;
 #else
   const ivec2 fragCoordPx = ivec2(gl_FragCoord.xy);

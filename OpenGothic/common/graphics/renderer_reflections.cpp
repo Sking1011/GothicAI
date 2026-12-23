@@ -211,6 +211,7 @@ void Renderer::drawSurfaceReflections(Encoder<CommandBuffer>& cmd, const WorldVi
 
 void Renderer::drawReflections(Encoder<CommandBuffer>& cmd, const WorldView& wview) {
   FrameProfile::Scope timing(FrameProfile::Zone::EncodeWater);
+  FrameProfile::Scope waterRecord(FrameProfile::Zone::WaterRecord);
   const auto  requested = (benchReflectionsMode>=0 && benchReflectionsMode<=int32_t(Reflections::Mode::Hybrid))
                               ? Reflections::Mode(benchReflectionsMode)
                               : settings.reflectionsMode;
@@ -353,6 +354,7 @@ void Renderer::drawReflections(Encoder<CommandBuffer>& cmd, const WorldView& wvi
   cmd.setPipeline(shaders.waterReflectionDown);
   cmd.draw(nullptr, 0, 3);
 
+  cmd.setDebugMarker("Reflections-mip2");
   cmd.setFramebuffer({{mip2, Tempest::Discard, Tempest::Preserve}});
   cmd.setBinding(0, mip1, Sampler::nearest(ClampMode::ClampToEdge));
   cmd.setPipeline(shaders.waterReflectionDown);

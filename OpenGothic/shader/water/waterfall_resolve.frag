@@ -29,7 +29,7 @@ vec4 reconstruct(sampler2D source, vec4 uv) {
 void layer(sampler2D radianceMap, sampler2D opticsMap, ivec2 pixel, float z, int stride,
            inout vec4 light, inout vec4 optics) {
   ivec2 extent = textureSize(radianceMap,0);
-  int offset = stride/2-1;
+  int offset = stride/2;
   vec2 coord = (vec2(pixel)-float(offset))/float(stride);
   ivec2 center = ivec2(floor(coord+.5));
   vec2 delta = coord-vec2(center);
@@ -74,9 +74,9 @@ void main() {
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   float z = linearDepth(texelFetch(sceneDepth,pixel,0).r,scene.clipInfo);
   vec4 sum = vec4(0.), optics = vec4(0.);
-  layer(radiance,transmission,pixel,z,2,sum,optics);
+  layer(radiance,transmission,pixel,z,3,sum,optics);
   if(textureSize(diffuseLight,0)!=ivec2(1))
-    layer(diffuseLight,diffuseOptics,pixel,z,4,sum,optics);
+    layer(diffuseLight,diffuseOptics,pixel,z,5,sum,optics);
   float tau = sum.a;
   if(tau<.0001)
     discard;

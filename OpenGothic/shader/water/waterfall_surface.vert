@@ -50,9 +50,9 @@ void main() {
     flowTime = inlet+(t-inlet)*(w*w*(3.-2.*w));
     }
   gl_Position = scene.viewProject*vec4(pos,1.);
-  // Project onto the same 2i sample grid as the sharp spray pass.
-  vec2 extent = vec2((scene.screenRes+1)/2);
-  gl_Position.xy = ((gl_Position.xy+gl_Position.w)*vec2(scene.screenRes)+gl_Position.w)/(2.*extent)-gl_Position.w;
+  // Project onto the same 3i+1 sample grid as the sharp spray pass.
+  vec2 extent = vec2((scene.screenRes+2)/3);
+  gl_Position.xy = ((gl_Position.xy+gl_Position.w)*vec2(scene.screenRes))/(3.*extent)-gl_Position.w;
   outWorldPos = pos;
   outUv = vec2(flowTime-centerPhase.w,air);
   outMeta = vec4(flowTime,0.,frame.weight*lanes[lane].live[cs]*opacity,0.);

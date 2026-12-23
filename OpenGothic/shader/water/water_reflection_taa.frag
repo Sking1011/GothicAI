@@ -53,23 +53,7 @@ vec3 clipYCoCg(vec3 mid, vec3 ext, vec3 p) {
   return m > 1.0 ? (mid + d / m) : p;
   }
 
-ivec2 resolveRepPx(ivec2 hTap, uint phase, ivec2 fullRes) {
-  const ivec2 qBase = hTap * 2;
-  const ivec2 p0    = ivec2(int(phase & 1u), int((phase >> 1u) & 1u));
-  const ivec2 offsets[4] = ivec2[4](
-    p0,
-    ivec2(p0.x ^ 1, p0.y),
-    ivec2(p0.x,     p0.y ^ 1),
-    ivec2(p0.x ^ 1, p0.y ^ 1)
-  );
-  [[unroll]]
-  for(int i = 0; i < 4; ++i) {
-    const ivec2 cand = qBase + offsets[i];
-    if(cand.x < fullRes.x && cand.y < fullRes.y && isGBufWater(texelFetch(gbufDiffuse, cand, 0).a))
-      return cand;
-    }
-  return ivec2(-1);
-  }
+#include "water/water_reflection_mask.glsl"
 
 void main() {
   const ivec2 pix     = ivec2(gl_FragCoord.xy);
@@ -84,7 +68,7 @@ void main() {
   // A coarse trace can cover an adjacent block containing only land.
   // Keep the history mask exact even on the first frame after a cut.
   const ivec2 fullRes = textureSize(gbufDiffuse,0);
-  const ivec2 rep = isHalf ? resolveRepPx(pix,phase,fullRes) : pix;
+  const ivec2 rep = isHalf ? waterRepresentative(gbufDiffuse,pix,phase,fullRes) : pix;
   if(rep.x < 0)
     discard;
   const vec3 cur = raw.rgb;

@@ -349,7 +349,9 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
 
   Tempest::Vec3 waterCurrentDp = {};
   if(!dead && !canFlyOverWater() && dt>0) {
-    const auto wFlow = npc.world().physic()->waterVelocityAt(pos0 + Tempest::Vec3(0, waterDepthChest(), 0));
+    const float chest = waterDepthChest();
+    const float immersed = state==InWater ? std::clamp(waterRay(pos0)-pos0.y,0.f,chest) : chest;
+    const auto wFlow = npc.world().physic()->waterVelocityAt(pos0 + Tempest::Vec3(0, immersed, 0));
     if(wFlow.velocityMs.quadLength()>1e-4f) {
       if(swim || dive) {
         Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
@@ -366,7 +368,7 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
         }
       else if(state==InWater) {
         Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
-        curr *= (wFlow.npcScale * 0.45f);
+        curr *= wFlow.npcScale * 0.45f * (immersed/std::max(1.f,chest));
         const float spd = curr.length();
         if(spd>1.1f)
           curr *= 1.1f/spd;

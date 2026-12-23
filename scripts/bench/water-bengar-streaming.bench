@@ -1,0 +1,49 @@
+seed 73015
+cheat god
+release all
+set time 12 0
+cadence normal
+overlay off
+ui off
+view full
+goto NW_CITY_MERCHANT_PATH_09
+cam at -6000 7500 9500 4500 400 -1500
+wait 2500
+perf sample cold
+goto NW_XARDAS_TOWER_WATERFALL_01
+cam at 31200 4220 -22550 30850 4120 -23350
+wait 6400
+perf stop
+wait 200
+perf sample cut
+goto pos 47500 1600 -12400
+cam at 47700 1610 -12240 47630 1530 -12830
+wait 4000
+perf stop
+wait 200
+cam fly 47400 1740 -13500 47500 1600 -12000 1450
+wait 1550
+cam fly 47700 1610 -12240 47630 1530 -12830 1450
+wait 1550
+shot greg-before
+wait 200
+world OLDWORLD.ZEN
+world-check OLDWORLD.ZEN
+wait 1200
+world NEWWORLD.ZEN
+world-check NEWWORLD.ZEN
+set time 12 0
+goto pos 47500 1600 -12400
+cam at 47700 1610 -12240 47630 1530 -12830
+wait 2500
+shot greg-after
+wait 300
+perf sample back
+wait 3500
+perf stop
+goto NW_XARDAS_TOWER_WATERFALL_01
+cam at 31200 4220 -22550 30850 4120 -23350
+wait 3300
+perf sample xreturn
+wait 3500
+perf stop

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <future>
 #include <mutex>
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -20,6 +21,7 @@ struct WorldMesh;
 }
 
 class PackedMesh;
+class WaterVelocityField;
 
 // Stage 2: Rivers, mountain streams & progressive 2.5D GPU flow solver around the player
 // (reports/render-features/2026-12-03-river-flow/README.md).
@@ -133,7 +135,8 @@ namespace RiverFlow {
                            const std::vector<ObstacleTri>& obstacleTris,
                            float originX, float originZ,
                            std::vector<uint8_t>& outRgba8,
-                           std::vector<float>& outWaterY);
+                           std::vector<float>& outWaterY,
+                           const WaterVelocityField* currents=nullptr);
 
   // Filter actor height against water surface elevation (prevents wakes from bridges above rivers).
   bool  isActorInWaterBand(float actorY, float waterY);
@@ -160,6 +163,8 @@ class RiverSystem final {
       };
 
     RiverSystem() = default;
+    // Assigned during world construction, before the first map request.
+    void setCurrents(std::shared_ptr<const WaterVelocityField> field) { currents=std::move(field); }
     ~RiverSystem();
 
     RiverSystem(const RiverSystem&) = delete;
@@ -218,6 +223,8 @@ class RiverSystem final {
     std::unordered_map<uint64_t, ChunkData> chunkData;
     ChunkData                               staticData;
     uint64_t                                dataEpoch = 0;
+
+    std::shared_ptr<const WaterVelocityField> currents;
 
     // LOD 1 CPU -> GPU flow map
     uint64_t             builtEpoch   = 0;

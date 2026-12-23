@@ -37,7 +37,7 @@ layout(location = 4) out float outKind;   // 0=falling, 1=droplet, 2=boil, 3=cro
 layout(location = 5) out vec3  outRight;  // world +X_local axis (aligned with increasing cellU)
 
 void main() {
-  const WfParticle p = particles[gl_InstanceIndex];
+  const WfParticle p = particles[uint(gl_InstanceIndex)+(flip.enabled==2u ? flip.cols : 0u)];
   const float maxL   = p.velLife.w;
   if(flip.enabled!=2u && (maxL <= 0.01 || p.posAge.w < 0.0 || p.posAge.w >= maxL)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -106,11 +106,11 @@ void main() {
         }
       xy = clamp(xy,-1.,1.);
       }
-    // Only the reduced grids shift centres to full pixels 2i or 4i+1.
+    // Odd strides already put each sample on a full pixel centre.
     int stride = int(flip.mvScale);
     if(stride>1) {
       vec2 extentPx = vec2((scene.screenRes+stride-1)/stride);
-      xy = ((xy+1.)*vec2(scene.screenRes)+1.)/(flip.mvScale*extentPx)-1.;
+      xy = ((xy+1.)*vec2(scene.screenRes))/(flip.mvScale*extentPx)-1.;
       }
     gl_Position = vec4(xy,0.0,1.0);
     outWorldPos = center;

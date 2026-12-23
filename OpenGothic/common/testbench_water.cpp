@@ -98,6 +98,14 @@ void waterFields(Water& state,const WaterContext& context,World& world) {
   for(const auto& body:world.physic()->waterBodySnapshot()) {
     if(!waterOwns(state,body))continue;
     const auto point=movablePosition(body.transform);
+    if(state.caseName=="bengar" && body.visual=="NW_CITY_WEAPON_BARREL_01.3DS") {
+      // Keep the landscape around the physical body loaded. Only move the observer.
+      if(auto* hero=world.player(); hero && (hero->position()-point).quadLength()>2000.f*2000.f) {
+        hero->setPosition(point+Vec3(350,150,0));
+        hero->updateTransform();
+        }
+      lookFrom(point+Vec3(180,420,-410),point);
+      }
     const auto [origin,inserted]=state.reference.emplace(body.id,point);
     state.travel[body.id]=std::max(state.travel[body.id],(point-origin->second).length());
     // A newly inserted body may initially be inactive above the water. Count
@@ -485,13 +493,20 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
   const bool reference=mode=="xardas-reference";
   const bool crossing=mode=="xardas-crossing" || control || reference;
   const bool greg=mode=="greg";
+  const bool bengar=mode=="bengar";
   const bool swimTest=mode=="xardas-swim";
-  if(state.ready || (mode!="deep" && mode!="shallow" && mode!="perf" && mode!="wind" && mode!="xardas" && !crossing && !greg && !swimTest)) {
-    arenaAbort("water setup expects a fresh fixture and deep, shallow, perf, wind, xardas, xardas-crossing, xardas-control, xardas-reference, xardas-swim or greg");return;
+  if(state.ready || (mode!="deep" && mode!="shallow" && mode!="perf" && mode!="wind" && mode!="xardas" && !crossing && !greg && !bengar && !swimTest)) {
+    arenaAbort("water setup expects a fresh fixture and deep, shallow, perf, wind, xardas, xardas-crossing, xardas-control, xardas-reference, xardas-swim, bengar or greg");return;
     }
-  const bool shallow=mode=="shallow",perf=mode=="perf",harbourOnly=mode=="wind",falls=mode=="xardas" || crossing || greg || swimTest;
+  const bool shallow=mode=="shallow",perf=mode=="perf",harbourOnly=mode=="wind",falls=mode=="xardas" || crossing || greg || bengar || swimTest;
   std::vector<Vec3> places;
-  if(greg) {
+  if(bengar) {
+    state.center={40100,2816.56f,-25500};
+    state.direction={-.86f,0,.51f};
+    state.dry=state.center+Vec3(200,-65,260);
+    places={state.center};
+    }
+  else if(greg) {
     state.center={47470,1396.605f,-12776};
     state.direction={.185f,0,.983f};
     state.dry=state.center+Vec3(0,-115,265);
@@ -569,7 +584,7 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
   else for(const std::string name:{"crate","barrel","table"}) {
     if(harbourOnly && name!="barrel")continue;
     if(falls && name=="table")continue;
-    if(reference && name=="crate")continue;
+    if((reference || bengar) && name=="crate")continue;
     const bool receiver=crossing && name=="crate";
     // The lightest barrel material wins, as before. Wooden barrels of every
     // mesh share 0.03 x 700 = 21 kg/m3, so an exact comparison was decided by
@@ -583,7 +598,11 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     float area=std::numeric_limits<float>::infinity(),density=std::numeric_limits<float>::infinity();
     bool foundQuery=true;
     for(const auto& body:all) {
-      if(!body.enabled || body.broken || body.zenId==uint32_t(-1) || body.className!=(receiver ? "barrel" : name))continue;
+      // The Bengar fixture uses a specific city barrel outside the active
+      // window. setMovableVobTransform resumes it at the loaded outlet.
+      if(!body.enabled && !(bengar && world.physic()->movingTerrain()))continue;
+      if(body.broken || body.zenId==uint32_t(-1) || body.className!=(receiver ? "barrel" : name))continue;
+      if(bengar && (body.visual!="NW_CITY_WEAPON_BARREL_01.3DS" || std::abs(body.mass-8.36f)>.02f))continue;
       if(crossing && !selected.empty() && selected.front().id==body.id)continue;
       const auto extent=body.localBounds[1]-body.localBounds[0];
       const float footprint=extent.x*extent.z;
@@ -659,7 +678,9 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     }
   else if(falls) {
     state.swim=true;state.heroLast=player.position();
-    if(greg)
+    if(bengar)
+      lookFrom(state.center+Vec3(180,420,-410),state.center);
+    else if(greg)
       lookFrom(state.center+Vec3(440,420,1370),state.center+Vec3(0,350,0));
     else
       lookFrom(Vec3(31550.f, 4480.f, -21750.f), Vec3(31080.f, 4050.f, -23000.f));

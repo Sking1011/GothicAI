@@ -705,6 +705,7 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
 
   // Water shoreline foam, caustics & wet shore band (Stage 6 / B8): before SurfaceRefl so hasActiveOrm() sees shore ORM.
   {
+    FrameProfile::Scope waterSetup(FrameProfile::Zone::WaterSetup);
     const bool allowShore = WaterShore::resolveEnabled(settings.waterShoreEnabled, benchWaterShore) &&
                             !captureLandscapeDepth && !settings.pathTraceEnabled && treeProbe==nullptr;
     wview.sceneGlobals().setWaterShore(allowShore);
@@ -733,6 +734,7 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
         wview.rivers().simActive()  ? Vec4(rsp.originX, rsp.originZ, rsp.invExtent, 1.f) : Vec4(),
         wview.rivers().simActive()  ? &wview.rivers().simReadImage() : nullptr);
 
+    waterSetup.finish();
     wview.elementalField().setGlobalRain(wet.state.wetness);
     if(wview.envField().active())
       wet.activeThisFrame = true;
@@ -953,6 +955,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   if(!captureLandscapeDepth) {
     FrameProfile::Scope z(FrameProfile::Zone::SkyPrepare);
     prepareSky(cmd, wview);
+    FrameProfile::Scope waterRecord(FrameProfile::Zone::WaterRecord);
     prepareWaterfalls(cmd, wview, wview.sceneGlobals().tickCount);
     prepareRivers(cmd, wview, wview.sceneGlobals().tickCount);
     frameGraph.recordPass("SkyPrepare", ResNone, ResSky);
@@ -1164,6 +1167,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   lightingInnerTiming.finish();
   lightingTiming.finish();
 
+  FrameProfile::Scope waterSurface(FrameProfile::Zone::WaterRecord);
   const bool waterVisible = prepInWater || wview.hasVisibleWater(frustrum[SceneGlobals::V_Main]);
   FrameProfile::Scope waterTiming(FrameProfile::Zone::EncodeWater);
   if(waterVisible) {
@@ -1178,6 +1182,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     }
 
   cmd.setFramebuffer({{sceneLinear, Tempest::Preserve, Tempest::Preserve}}, {zbuffer, Tempest::Preserve, Tempest::Preserve});
+  waterSurface.finish();
   cmd.setDebugMarker("Sun&Moon");
   drawSunMoon(cmd, wview);
   // Multiply darkens what lies behind it, mostly a surface it is a decal on: the fog pass of that depth goes over it.
@@ -1237,7 +1242,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     }
   cmd.setDebugMarker("Translucent");
   wview.drawTranslucent(cmd, fId);
-  drawWaterfallMist(cmd, wview);
+  { FrameProfile::Scope waterRecord(FrameProfile::Zone::WaterRecord); drawWaterfallMist(cmd, wview); }
   drawHaze(cmd, fId, wview);
   frameGraph.recordPass("Translucent", ResSceneLinear | ResSceneOpaque | ResDepth, ResTranslucent | ResSceneLinear);
   translucentTiming.finish();
@@ -1254,6 +1259,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   if(prepInWater) {
     cmd.setFramebuffer({{sceneLinear, Tempest::Preserve, Tempest::Preserve}});
     cmd.setDebugMarker("Underwater");
+    FrameProfile::Scope waterRecord(FrameProfile::Zone::WaterRecord);
     drawUnderwater(cmd, wview);
     }
 

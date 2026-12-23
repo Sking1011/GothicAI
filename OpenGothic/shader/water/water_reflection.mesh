@@ -30,16 +30,10 @@ void main() {
   const vec2  size   = vec2(halfSz);
   const ivec2 hpx    = ivec2(gl_GlobalInvocationID.xy);
   bool water = false;
-  if(all(lessThan(hpx, halfSz))) {
-    [[unroll]]
-    for(int oy = 0; oy < 2; ++oy) {
-      [[unroll]]
-      for(int ox = 0; ox < 2; ++ox) {
-        const ivec2 px = hpx * 2 + ivec2(ox, oy);
-        if(px.x < fullSz.x && px.y < fullSz.y && isWaterAt(px))
-          water = true;
-        }
-      }
+  if(all(lessThan(hpx,halfSz))) {
+    // Edge gathers duplicate the final row/column with ClampToEdge.
+    vec4 a=textureGather(gbufDiffuse,vec2(hpx*2+1)/vec2(fullSz),3);
+    water=isGBufWater(a.x) || isGBufWater(a.y) || isGBufWater(a.z) || isGBufWater(a.w);
     }
 #else
   const vec2  size  = vec2(fullSz);

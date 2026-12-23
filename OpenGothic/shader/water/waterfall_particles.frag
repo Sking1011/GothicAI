@@ -146,7 +146,11 @@ vec3 streamSky(vec3 n) {
 // Only the resolve pass samples the refracted scene.
 void streamVolume(bool surface) {
   // Same full-resolution representative as the raster and resolve passes.
-  int stride = surface ? 2 : int(flip.mvScale);
+#if defined(WATERFALL_DETAIL)
+  const int stride = 1;
+#else
+  int stride = surface ? 3 : int(flip.mvScale);
+#endif
   ivec2 pixel = min(ivec2(gl_FragCoord.xy)*stride+((stride-1)/2),scene.screenRes-1);
   vec2 uv = (vec2(pixel)+.5)*scene.screenResInv;
   float z = texelFetch(gbufferDepth,pixel,0).r;
@@ -165,7 +169,14 @@ void streamVolume(bool surface) {
   float detail = 1.0;
   float sheet = 0.0;
   bool impact = !surface && inKind>.5 && inUv.y>.5;
+#if defined(WATERFALL_DETAIL)
+  // The full-resolution draw contains only spherical drops and pool foam.
+  const float aerosol=0.;
+  const bool spray=true;
+#else
   float aerosol = inKind>2.5 && !surface ? 1.0 : 0.0;
+  bool spray=inKind>.5;
+#endif
   if(surface) {
     // The closed ST-FLIP mesh contributes on both sides, including the
     // exit face when the camera is inside. Opaque geometry still occludes it.
@@ -293,7 +304,7 @@ void streamVolume(bool surface) {
     if(aerosol>0. && strength*edge*edge*(impact ? 1.74 : 1.22)<.001)
       discard;
     n = local+axis*(dot(local,axis)*k)+inRight*dot(local,inRight);
-    if(inKind>.5) {
+    if(spray) {
       if(aerosol>0.0) {
         if(impact) {
           // Sample in the expanding plume, not on a stationary world plane.

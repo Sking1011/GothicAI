@@ -40,7 +40,8 @@ const char* names[]={"tick","finish_step","camera","observations","bench","fence
   "encode_pre_shadow","encode_lighting_inner",
   "falls_skin","falls_wait","falls_miss","falls_discard","falls_allocate",
   "falls_upload","falls_wake","shore_map","river_map","npc_faces",
-  "record_join","landscape_update","pipe_prepare","pipe_submit","pipe_present"};
+  "record_join","landscape_update","pipe_prepare","pipe_submit","pipe_present",
+  "water_setup","water_record","water_contacts","water_prepare","water_visual","water_foam"};
 static_assert(sizeof(names)/sizeof(names[0])==Zones,"FrameProfile::Zone names mismatch");
 const char* amountNames[Amounts]={"palette_calls","palette_bytes","identical_calls","identical_bytes",
   "patch_calls","patch_bytes","patch_blocks","grow_bytes","upload_execution_bytes","draw_calls","dispatch_calls",
@@ -67,8 +68,9 @@ const char* amountNames[Amounts]={"palette_calls","palette_bytes","identical_cal
   "lod_cache_mismatch","storage_growths","levels_verified","buckets_total","buckets_refreshed",
   "physics_demand_queries","physics_demand_outside","physics_demand_wakes","physics_demand_elapsed_ns",
   "falls_read_ns","falls_check_ns","falls_bytes","falls_site_mask","falls_phase",
+  "falls_phase_extra","falls_detail_mask","falls_resident_bytes",
   "falls_slot","pipe_frame","npc_far_tiny","npc_far_small","npc_far_large",
-  "npc_far_pinned"};
+  "npc_far_pinned","water_steps","water_hits","water_flying","water_task_ns"};
 uint64_t ns() {
   return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
   }

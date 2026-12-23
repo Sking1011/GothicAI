@@ -2,6 +2,7 @@
 // JSON parsing, range validation, kind defaults, GPU struct packing, WaterV2 switch,
 // and Material::AlphaFunc::Waterfall pipeline predicates. CPU only: no device, no game data.
 #include "graphics/material.h"
+#include "graphics/riverflow.h"
 #include "graphics/watermaterial.h"
 #include "graphics/waterfallstream.h"
 #include "asset/worldmesh.h"
@@ -243,6 +244,7 @@ void testWaterVelocityField() {
       "volumes": [
         {
           "name": "pilot",
+          "surface_current": true,
           "min_cm": [0, 0, 0],
           "max_cm": [300, 300, 300],
           "dims": [4, 4, 4],
@@ -275,6 +277,23 @@ void testWaterVelocityField() {
           std::fabs(mid.velocityMs.z - 1.5f)<0.01f, "trilinear interpolation at midpoint");
   require(std::fabs(mid.npcScale - 0.75f)<1e-5f && std::fabs(mid.airDrag - 0.85f)<1e-5f,
           "volume npcScale and airDrag preserved");
+
+  // A flat channel has no slope. Moving the map window must not move its current.
+  using namespace RiverFlow;
+  const std::vector<Tri> flat = {
+    makeWaterTri({0,150,0},{300,150,0},{300,150,300},{},{},{},{},false,false),
+    makeWaterTri({0,150,0},{300,150,300},{0,150,300},{},{},{},{},false,false)
+    };
+  auto velocity = [&](int shift) {
+    std::vector<uint8_t> pixels;
+    std::vector<float> heights;
+    const float origin = 150.f-(64.5f+float(shift))*FlowCellSizeCm;
+    require(rasterizeFlowField(flat,{},origin,origin,pixels,heights,field.get()),"flat creek mask");
+    const auto cell = size_t(64+shift)*(size_t(FlowGridSize)+1u);
+    return decodeVel(pixels[cell*4u+1u]);
+    };
+  const float downstream = velocity(0);
+  require(downstream>0.f && downstream==velocity(12),"authored flat current follows world coordinates");
 
   // Outside AABB -> strictly zero
   const auto out = field->sample(Tempest::Vec3(-5.f, 150.f, 150.f));
@@ -355,6 +374,44 @@ void testWaterVelocityField() {
       }
     };
   branches(130.f,.25f);
+  // A tall obstacle inside the lane bounds but outside both actual streams
+  // brings releases into the contact loop early. Compare with deferred
+  // flight, including zero and multiple steps, a clock reset and a rock.
+  WaterfallStream early, deferred;
+  early.load(tmpRoot);
+  deferred.load(tmpRoot);
+  uint64_t clockMs=4217;
+  bool equal=true, bouncedBranch=false;
+  for(int frame=0;frame<380;++frame) {
+    if(frame==190)
+      clockMs=700;
+    for(auto* flow : {&early,&deferred}) {
+      flow->beginContacts();
+      if(flow==&early)
+        flow->obstacle(3,{40,850,0},{1,140,1},{},true);
+      if(frame%190>=70 && frame%190<92) {
+        const float y=500.f+float(frame%12);
+        flow->obstacle(1,{-65,y,0},{70,40,70},{},true);
+        flow->obstacle(2,{-65,y,0},{70,40,70},{},false);
+        }
+      flow->advance(&wall,clockMs);
+      }
+    const auto& x=early.stats();
+    const auto& y=deferred.stats();
+    bouncedBranch |= x.rockHits>0;
+    equal &= x.diverted==y.diverted && x.onActors==y.onActors && x.landed==y.landed &&
+             x.rockHits==y.rockHits && x.settled==y.settled && x.firstContact==y.firstContact &&
+             x.firstImpact==y.firstImpact && x.firstFlight==y.firstFlight &&
+             x.divertedFlux==y.divertedFlux && x.landedFlux==y.landedFlux &&
+             x.flyingFlux==y.flyingFlux && x.settledFlux==y.settledFlux;
+    for(float px : {-40.f,0.f,100.f,130.f}) {
+      const Tempest::Vec3 at(px,0,0);
+      equal &= early.height(at)==deferred.height(at) && early.velocity(at)==deferred.velocity(at);
+      }
+    clockMs+=frame%3==0 ? 1 : (frame%3==1 ? 25 : 11);
+    }
+  require(equal && deferred.stats().onActors>0 && deferred.stats().landed>0 && bouncedBranch,
+          "deferred flight preserves ordered contacts, rock hits, flux and waves");
   // Jump directly to a non-integral phase and compare with ordinary
   // 120 Hz flight. The new obstacle must never affect historical packets.
   WaterfallStream continuous, jumped;
@@ -384,6 +441,30 @@ void testWaterVelocityField() {
   const auto merged=crossing(60,2);
   require(std::abs(merged.landedFlux-merged.divertedFlux)<1e-5 &&
           std::abs(merged.landedFlux-split.landedFlux*4)<1,"merging preserves the source budget");
+  // Repeated bounces in a stone pocket must not inject a second impulse
+  // into the lake. Keep enough packets in flight to exercise batched rays.
+  asset::WorldMesh pocket;
+  pocket.materials=rock.materials;
+  pocket.vertices={{-150,200,-110},{100,200,-110},{100,200,110},{-150,200,110},
+                   {-150,800,-110},{100,800,-110},{100,800,110},{-150,800,110}};
+  pocket.polygons.vertex_indices={0,1,2,0,2,3, 0,5,1,0,4,5, 1,6,2,1,5,6,
+                                   2,7,3,2,6,7, 3,4,0,3,7,4};
+  pocket.polygons.material_indices.resize(10);
+  DynamicWorld trap(nullptr,pocket);
+  WaterfallStream trapped;
+  trapped.load(tmpRoot);
+  bool balanced=true;
+  for(uint64_t ms=0;ms<8000;ms+=17) {
+    trapped.beginContacts();
+    if(ms<1000)
+      trapped.obstacle(1,{-65,500,0},{70,40,70},{},true);
+    trapped.advance(&trap,ms);
+    const auto& s=trapped.stats();
+    balanced &= s.divertedFlux==s.settledFlux+s.flyingFlux+s.landedFlux;
+    }
+  const auto& retained=trapped.stats();
+  require(balanced && retained.diverted>48 && retained.diverted==retained.settled &&
+          retained.landed==0 && retained.flyingFlux==0,"rock pocket retains the full diverted flux");
   branches(-40.f,0.f);
   const auto dry=crossing(30,1);
   require(dry.diverted>0 && dry.diverted==dry.landed && dry.divertedFlux==dry.diverted,

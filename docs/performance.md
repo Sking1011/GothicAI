@@ -107,9 +107,21 @@ After teleport, the world warms up 10 seconds on the usual hours of play
 
 ### Water and actor timings
 
-`falls_skin` includes the CPU preparation of the two surface phases. Within it, `falls_wait` measures a page join, `falls_discard` pending work retired on a seek or departure, `falls_miss` a synchronous read, and `falls_allocate` and `falls_upload` the graphics buffer operations. Read and validation nanoseconds belong to the consumed page and may overlap previous frames. Do not add them to the join time. Check `falls_site_mask`, `falls_phase`, `falls_slot` and `falls_bytes` alongside these scopes.
+For the [whole-water budget](../reports/engine/2026-12-water-architecture/gpu-plan.md), sum `water_contacts`, `water`, `water_setup`, `water_prepare` and `water_record` in each frame before taking percentiles. This is a conservative sum of timed CPU scopes. It includes waits inside them but does not measure total worker CPU time. The nested `water_visual`, `water_foam`, `falls_skin`, `shore_map` and `river_map` timers explain the cost. The `water_task_ns` counter sums elapsed times of drift and static ray tasks, including caller participation. This work overlaps and is already included in `water`. Use `water_hits`, `water_flying` and `water_steps` to separate impacts, continued flight and double steps. GPU timing includes the three particle dispatches, all draws, underwater effects and the reflection filter. Compare shared depth and scene passes separately against a dry control.
 
-With Water V2 enabled, the engine validates complete surface loops and uploads them once to device-local vertex and index buffers if the set fits the 192 MiB per-world limit. The limit covers frame records and payload. GPU allocation alignment and driver overhead are extra. The CPU releases the decoded pages. In this mode `falls_bytes` is zero during playback. Both optical phases still sample the live contact table. Include device memory and startup time in the comparison. Set `OPENGOTHIC_WATER_PRELOAD=0` for the eight-frame paging control. Headless simulation skips preloading. Larger sets can still block on I/O. Use the same world files and compare process memory and load time separately from steady frame timing.
+[Format 2 particles](../OpenGothic/shader/water/waterfall_expand.comp) use a shared read-only profile table, a frame-local snapshot and a stable three-layer prefix scan. The renderer issues three indirect draws without reading back the counts. Conservative lane and particle bounds exclude offscreen volumes. On mesh shader devices a [tile test](../OpenGothic/shader/water/waterfall_resolve.mesh) skips empty 32×32 regions with a one-cell halo for both filter footprints. Other devices use the full resolve triangle. Set `OPENGOTHIC_WATER_GPU=0` before world load to reconstruct particles on CPU. The CPU path also handles mixed or older formats, profile tables above 64 MiB and batches above 262144 inputs. The [reflection mask](../OpenGothic/shader/water/water_reflection_mask.glsl) selects the same representative pixel for tracing and reprojection using a single gather. Mesh workgroups test the same 2×2 footprint. The two raster levels retain the Karis filter and have separate timers. The switch affects particles only.
+
+A world whose full surface loops fit within 192 MiB retains frames on first use. Bigger worlds and the 24-frame streaming mode still evict unreferenced frames. Clean slots upload only the surface header until the site changes or a contact modifies the coverage mask.
+
+The [waterfall solver](../OpenGothic/common/graphics/waterfallstream.cpp) advances format 2 releases on a 120 Hz lane clock. It restores the full state for possible collisions, lake arrivals and visible particles. Redirected water stays in the simulation until it lands or settles. Independent rock queries and foam advection share the engine worker pool. Both finish before applying new impulses. Contact events and wave impulses still run in release order. Format 1 retains the original stepper.
+
+For the [water CPU benchmark](../reports/engine/2026-12-water-architecture/cpu-plan.md), time obstacle collection, the complete stream update and buoyancy once per frame. Include wake time outside the update exactly once. The `water_ns` counter includes simulation and buoyancy. Obstacle collection has its own timer. Buoyancy is also part of physics. Report particle preparation separately and check the combined cost before accepting a speedup.
+
+With Water V2 enabled, the engine keeps every fifth surface phase resident and reads up to 16 consecutive phases per background request. The 192 MiB per-world limit covers vertex and index payloads, including buffers still referenced by submitted frames. It excludes alignment, driver overhead, CPU pages, flow, spray and shared textures. Headless simulation skips graphics residency. `OPENGOTHIC_WATER_PRELOAD=0` caps the window at 24 phases. During frame profiling set `OPENGOTHIC_WATER_DELAY_READ=1` to delay each background request by 250 ms. Leave it unset for timing runs.
+
+`falls_skin` includes surface preparation. `falls_upload` includes buffer allocation. `falls_read_ns` and `falls_check_ns` belong to a completed background page and can overlap other frames. `falls_wait` and `falls_miss` are legacy counters. Check actual frame intervals, uploads, wake and memory even when both are zero. `falls_resident_bytes` counts resident geometry and `falls_bytes` counts newly uploaded payload.
+
+`falls_site_mask` marks candidate surfaces in range before frustum rejection. `falls_detail_mask` marks those at full temporal detail. `falls_phase` packs two 32-bit indices, first site low, second high. `falls_phase_extra` covers the third and fourth. With all three sites installed the order is Xardas, Greg, Bengar. Sum GPU passes by attempt before taking percentiles separately for each [route segment](../scripts/bench/water-bengar.bench). Keep the sampling runs separate from screenshots and video.
 
 `falls_wake` measures historical replay at activation or a clock reset. A flat pool without historical collisions needs trajectory samples only at arrival and the final step. `shore_map` and `river_map` time the foreground updates. Each map allows one background rasterization using its own triangle snapshot. The foreground rechecks the tile and its geometry before publishing. Until then, the last published map remains in world coordinates. On first entry there may be several frames without a map.
 
@@ -523,6 +535,12 @@ transpose
  `build-perf` build on Ryzen removed after check.
 
 ## Plan and log
+
+- 2026-12-21. [Whole-water budget](../reports/engine/2026-12-water-architecture/gpu-plan.md) adds per-frame accounting, GPU reconstruction of visual particles and shared reflection mask sampling.
+
+- 2026-12-21. [Waterfall CPU measurements](../reports/engine/2026-12-water-architecture/README.md#физика-водопадов-на-cpu)
+  cover the three-site route and collisions in two pools. The [water test](../OpenGothic/tests/water_material_test.cpp)
+  checks delayed and early activation, overlap, rock bounces and retained flux.
 
 - 2026-12-20. [Waterfall reconstruction](../OpenGothic/shader/water/waterfall_resolve.frag)
   reduced the 2×2 curtain and 4×4 spray grid patterns. Three 24 s repeats per

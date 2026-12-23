@@ -235,6 +235,9 @@ void Shaders::compileShaders() noexcept {
 
   underwaterT          = inWaterShader("underwater_t", false);
   underwaterS          = inWaterShader("underwater_s", true);
+  waterfallExpand      = computeShader("waterfall_expand.comp.sprv");
+  waterfallPrefix      = computeShader("waterfall_prefix.comp.sprv");
+  waterfallScatter     = computeShader("waterfall_scatter.comp.sprv");
   waterfallTexGen      = computeShader("waterfall_tex_gen.comp.sprv");
   waterfallSim         = computeShader("waterfall_sim.comp.sprv");
   if(opts.doRayQuery)
@@ -274,12 +277,19 @@ void Shaders::compileShaders() noexcept {
     waterfallSurface = device.pipeline(Triangles, state, surface, skin);
 
     state.setBlendDest(RenderState::BlendMode::OneMinusSrcAlpha);
-    waterfallDetail = device.pipeline(Triangles, state, pvs, volume);
+    sh = GothicShader::get("waterfall_detail.frag.sprv");
+    auto detail = device.shader(sh.data, sh.len);
+    waterfallDetail = device.pipeline(Triangles, state, pvs, detail);
     sh = GothicShader::get("triangle.vert.sprv");
     auto triangle = device.shader(sh.data, sh.len);
     sh = GothicShader::get("waterfall_resolve.frag.sprv");
     auto resolve = device.shader(sh.data, sh.len);
     waterfallResolve = device.pipeline(Triangles, state, triangle, resolve);
+    if(opts.doMeshShading) {
+      sh = GothicShader::get("waterfall_resolve.mesh.sprv");
+      auto tiles = device.shader(sh.data, sh.len);
+      waterfallResolveTiles = device.pipeline(Triangles, state, tiles, resolve);
+      }
   }
   waterReflection      = reflectionShader("water_reflection.frag.sprv",       opts.doMeshShading, false);
   waterReflectionSSR   = reflectionShader("water_reflection_ssr.frag.sprv",   opts.doMeshShading, false);
