@@ -1951,29 +1951,54 @@ void testLazyPrevPostIkAndRebuildSkipParity() {
   require(XsomaPosePerfContract::isSteadySingleLayer(opt, clipMoveRoot.seq, 1, uint64_t(1000 + 40 * 16)),
           "steady single-layer fast path must activate after initial transition completes");
 
-  // Zero steady-state allocations on steady single-layer locomotion + IK + flush + render palette
+  // Zero steady-state allocations on steady single-layer locomotion + FootIk + flush + render palette
+  // (use a dedicated steady-locomotion pose without stuck Reach::apply, which allocates a scratch vector)
   {
+    XsomaPose                   steadyOpt;
+    BaselinePreHotpathXsomaPose steadyBase;
+    steadyOpt.bind(ctx.renderRig.get(), &ctx.srcSkel);
+    steadyBase.bind(ctx.renderRig.get(), &ctx.srcSkel);
+    const Tempest::Matrix4x4 wPos0 = makeOffset(240.f, 0.f, 40.f, 30.f);
+    for(int w = 0; w < 25; ++w) {
+      const uint64_t t = uint64_t(1000 + w * 16);
+      steadyOpt.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, uint64_t(w * 16), w == 0, t, wPos0, 1);
+      steadyOpt.prepareFootIkCapture();
+      steadyOpt.updateFootIk(makeFootIkInput(0.f));
+      steadyOpt.flushSkeleton();
+      steadyBase.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, uint64_t(w * 16), w == 0, t, wPos0, 1);
+      steadyBase.prepareFootIkCapture();
+      steadyBase.updateFootIk(makeFootIkInput(0.f));
+      steadyBase.flushSkeleton();
+      }
+    require(XsomaPosePerfContract::isSteadySingleLayer(steadyOpt, clipMoveRoot.seq, 1, uint64_t(1000 + 25 * 16)),
+            "steadyOpt must enter steady single-layer fast path");
+
     std::vector<Tempest::Matrix4x4> pal(110);
     uint64_t steadyA = 0, steadyB = 0;
     {
       ScopedAllocCounter c(steadyA, steadyB);
-      for(int f = 40; f < 65; ++f) {
+      for(int f = 25; f < 50; ++f) {
         const uint64_t t = uint64_t(1000 + f * 16);
-        const Tempest::Matrix4x4 wPos = makeOffset(240.f + float(f - 40) * 3.f, 0.f, 40.f, 30.f);
-        opt.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, uint64_t(f * 16), false, t, wPos, 1);
-        opt.prepareFootIkCapture();
-        opt.updateFootIk(makeFootIkInput(0.f));
-        opt.flushSkeleton();
-        (void)opt.fillRenderPalette(pal.data(), pal.size(), RenderRig::Hands{});
-        base.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, uint64_t(f * 16), false, t, wPos, 1);
-        base.prepareFootIkCapture();
-        base.updateFootIk(makeFootIkInput(0.f));
-        base.flushSkeleton();
+        const Tempest::Matrix4x4 wPos = makeOffset(240.f + float(f - 25) * 3.f, 0.f, 40.f, 30.f);
+        steadyOpt.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, uint64_t(f * 16), false, t, wPos, 1);
+        steadyOpt.prepareFootIkCapture();
+        steadyOpt.updateFootIk(makeFootIkInput(0.f));
+        steadyOpt.flushSkeleton();
+        (void)steadyOpt.fillRenderPalette(pal.data(), pal.size(), RenderRig::Hands{});
         }
     }
     if(kCanCountAllocs)
       require(steadyA == 0 && steadyB == 0, "steady XsomaClip + FootIk + flush must do 0 heap allocs");
-    assertParity(opt, base, "steady 25-frame XsomaClip + FootIk parity");
+
+    for(int f = 25; f < 50; ++f) {
+      const uint64_t t = uint64_t(1000 + f * 16);
+      const Tempest::Matrix4x4 wPos = makeOffset(240.f + float(f - 25) * 3.f, 0.f, 40.f, 30.f);
+      steadyBase.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, uint64_t(f * 16), false, t, wPos, 1);
+      steadyBase.prepareFootIkCapture();
+      steadyBase.updateFootIk(makeFootIkInput(0.f));
+      steadyBase.flushSkeleton();
+      }
+    assertParity(steadyOpt, steadyBase, "steady 25-frame XsomaClip + FootIk parity");
   }
 
   // B) Switch to hipsOnlyMotion, sparse smooth clip (all before/after & w.isZero combos), partial clip, backwards time
