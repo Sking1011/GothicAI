@@ -219,7 +219,7 @@ asset::Mat4 makeNodeMat(size_t seed) {
   m.rotateOY(float((seed * 29) % 60) - 30.f);
   m.rotateOZ(float((seed * 13) % 30) - 15.f);
   asset::Mat4 out{};
-  std::memcpy(&out, m.data(), sizeof(out));
+  std::memcpy(reinterpret_cast<void*>(&out), reinterpret_cast<const void*>(m.data()), sizeof(out));
   return out;
   }
 
