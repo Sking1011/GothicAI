@@ -32,11 +32,7 @@ WINDOWS_VULKAN_MANIFEST_ROOTS = (
     "C:/Program Files",
     "C:/Program Files (x86)",
 )
-WINDOWS_VULKAN_INSTALL_MANIFEST = re.compile(
-    r'C:/(?:Games/Steam/Steam(?:Overlay|Fossilize)VulkanLayer64'
-    r'|VulkanSDK/[0-9]+(?:\.[0-9]+){3}/Bin/VkLayer_[a-z0-9_]+)\.json',
-    re.IGNORECASE | re.ASCII,
-)
+STEAM_LAYER_MANIFESTS = {'steamoverlayvulkanlayer64.json', 'steamfossilizevulkanlayer64.json'}
 WINDOWS_DEVICE_ROOTS = (
     "/Device/Null",
     "/Device/ConDrv",
@@ -105,6 +101,25 @@ def inside_win(path, root):
     p = path.lower().rstrip('/')
     r = root.lower().rstrip('/')
     return p == r or p.startswith(r + '/')
+
+
+def registered_vulkan_manifests(report):
+    """Use the Windows runner's HKLM snapshot, even when checking on another host."""
+    manifests = set()
+    for raw in report.get('vulkan_implicit_manifests') or ():
+        if not isinstance(raw, str):
+            continue
+        path = raw.replace('\\', '/').lower()
+        if not re.fullmatch(r'[a-z]:/[^:]+\.json', path) or posixpath.normpath(path) != path:
+            continue
+        parts = path.split('/')
+        if parts[1] == 'users' or 'steamapps' in parts or 'userdata' in parts:
+            continue
+        if (any(inside_win(path, root) for root in WINDOWS_VULKAN_MANIFEST_ROOTS)
+                or parts[-1] in STEAM_LAYER_MANIFESTS
+                or (parts[-2] == 'bin' and re.fullmatch(r'vklayer_[a-z0-9_]+\.json', parts[-1]))):
+            manifests.add(path)
+    return manifests
 
 
 def win_ancestors(roots):
@@ -277,7 +292,7 @@ def trace_paths(text, run_root):
 
 
 def verify(folder):
-    report = json.loads((folder / 'report.json').read_text())
+    report = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
     context = {k: report[k] for k in ('run_root', 'binary_dir', 'uid', 'program_exit')}
     for extra in ('platform', 'trace_format', 'root_pid', 'device_map', 'vulkan_implicit_manifests', 'total_seconds'):
         if extra in report:
@@ -288,7 +303,7 @@ def verify(folder):
         result = dict(context, passed=False, failures=[f"program exited with code {context['program_exit']}"])
         (folder / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
         return result
-    events = [json.loads(line) for line in (folder / 'events.jsonl').read_text().splitlines()]
+    events = [json.loads(line) for line in (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()]
     failures = []
     def require(ok, reason):
         if not ok:
@@ -351,16 +366,7 @@ def verify(folder):
         bin_parent = win_bin.rstrip('/').rsplit('/', 1)[0] if '/' in win_bin else ''
         if bin_parent:
             exact_allowed.add(f'{bin_parent}/SystemResources/engine-island.exe.mun'.lower())
-        manifests = set()
-        for raw_manifest in report.get('vulkan_implicit_manifests') or ():
-            if not isinstance(raw_manifest, str):
-                continue
-            norm_m = normalize_win_path(raw_manifest, dev_map)
-            if norm_m.lower().endswith('.json') and (
-                any(inside_win(norm_m, root) for root in WINDOWS_VULKAN_MANIFEST_ROOTS)
-                or WINDOWS_VULKAN_INSTALL_MANIFEST.fullmatch(norm_m)
-            ):
-                manifests.add(norm_m.lower())
+        manifests = registered_vulkan_manifests(report)
         win_prefixes = tuple(p.lower() for p in WINDOWS_SYSTEM_PREFIXES)
         forbidden = sorted(
             p for p, event_ids in paths.items()
