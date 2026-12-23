@@ -1,6 +1,7 @@
 #include "inventory.h"
 #include <Tempest/Log>
 
+#include "utils/hotpath.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/objects/interactive.h"
@@ -436,6 +437,7 @@ Item* Inventory::addItem(std::unique_ptr<Item> &&p) {
   }
 
 Item* Inventory::addItem(std::string_view name, size_t count, World &owner) {
+  HotPath::Event event;
   auto&  vm = owner.rules();
   size_t id = vm.findSymbolIndex(name);
   if(id!=size_t(-1))
@@ -444,6 +446,7 @@ Item* Inventory::addItem(std::string_view name, size_t count, World &owner) {
   }
 
 Item* Inventory::addItem(size_t itemSymbol, size_t count, World &owner) {
+  HotPath::Event event;
   if(count<=0)
     return nullptr;
 

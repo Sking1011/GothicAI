@@ -37,6 +37,7 @@
 #include "modkit/worldadapter.h"
 #include "game/meleecharge.h"
 #include "game/gamerules.h"
+#include "utils/hotpath.h"
 #include "utils/string_frm.h"
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
@@ -269,7 +270,7 @@ void Npc::TransformBack::save(Serialize& fout) {
     }
 
 Npc::Npc(World &owner, size_t instance, std::string_view waypoint, NpcProcessPolicy aiPolicy)
-  :owner(owner),aiPolicy(aiPolicy),useAiStateStatusCache(owner.rules().usesAiStateStatus()),mvAlgo(*this) {
+  :owner(owner),aiPolicy(aiPolicy),mvAlgo(*this) {
   static std::atomic<uint32_t> creationCounter{0};
   creationSeqValue = ++creationCounter;
   animLodSeed    = AnimationLod::nextSeed();
@@ -377,6 +378,7 @@ int Npc::aiOutputOrderId() const {
   }
 
 bool Npc::performOutput(const AiQueue::AiAction &act) {
+  HotPath::Event event;
   if(act.target==nullptr) //FIXME: target is null after loading
     return true;
   const int order = act.target->aiOutputOrderId();
@@ -1436,8 +1438,8 @@ bool Npc::hasQueuedPhysicalSpellState(const AiQueue& queue) const {
   const auto* action = queue.front();
   if(action==nullptr || action->act!=AI_StartState)
     return false;
-  const auto symbol = owner.rules().symbolName(action->func.ptr);
-  return symbol=="ZS_MAGICFREEZE" || symbol=="ZS_WHIRLWIND";
+  const auto traits = owner.rules().aiStateTraits(action->func);
+  return traits.has(AiStateTraits::Frozen) || traits.has(AiStateTraits::Whirling);
   }
 
 void Npc::setTarget(Npc *t) {
@@ -1687,81 +1689,12 @@ bool Npc::hasStateFlag(BodyState flg) const {
   return false;
   }
 
-void Npc::AiState::setHint(const char* h) {
-  hint = h!=nullptr ? h : "";
-  const std::string_view state = hint;
-  hintKind     = HintKind::Other;
-  hintCombat   = false;
-  hintFrozen   = false;
-  hintWhirling = false;
-  if(state.size()>=7 && state[0]=='Z' && state[1]=='S' && state[2]=='_') {
-    switch(state[3]) {
-      case 'A':
-        hintCombat = (state=="ZS_ATTACK");
-        break;
-      case 'B':
-        if(state=="ZS_BANDIT")
-          hintKind = HintKind::Bandit;
-        break;
-      case 'F':
-        hintCombat = (state=="ZS_FLEE" || state=="ZS_FLEETOWP");
-        break;
-      case 'G':
-        if(state=="ZS_GOLEMDOWN")
-          hintKind = HintKind::GolemDown;
-        else if(state=="ZS_GUARD_PASSAGE")
-          hintKind = HintKind::GuardPassage;
-        break;
-      case 'M':
-        if(state.size()>=7 && state[4]=='M' && state[5]=='_' && state[6]=='R') {
-          if(state=="ZS_MM_RTN_ROAM")
-            hintKind = HintKind::MmRoam;
-          else if(state=="ZS_MM_RTN_WUSEL")
-            hintKind = HintKind::MmWusel;
-          else if(state=="ZS_MM_RTN_REST")
-            hintKind = HintKind::MmRest;
-          else if(state=="ZS_MM_RTN_EATGROUND")
-            hintKind = HintKind::MmEatGround;
-          else if(state=="ZS_MM_RTN_SLEEP")
-            hintKind = HintKind::MmSleep;
-          else if(state=="ZS_MM_RTN_ORCSIT")
-            hintKind = HintKind::MmOrcSit;
-          } else {
-          hintCombat = (state=="ZS_MM_ATTACK" || state=="ZS_MAGICFLEE" || state=="ZS_MM_FLEE" ||
-                        state=="ZS_MM_THREATENENEMY" || state=="ZS_MM_EATBODY");
-          }
-        break;
-      case 'S':
-        if(state=="ZS_SLEEP" || state=="ZS_SLEEP_DEEP")
-          hintKind = HintKind::Sleep;
-        else if(state=="ZS_SMALLTALK")
-          hintKind = HintKind::Smalltalk;
-        break;
-      case 'W':
-        hintCombat = (state=="ZS_WATCHFIGHT");
-        break;
-      default:
-        break;
-      }
-    }
-  auto eqUpper = [](std::string_view s, std::string_view ref) {
-    if(s.size()!=ref.size())
-      return false;
-    for(size_t i=0; i<ref.size(); ++i)
-      if(std::toupper(static_cast<unsigned char>(s[i]))!=ref[i])
-        return false;
-    return true;
-    };
-  hintFrozen   = eqUpper(state,"ZS_MAGICFREEZE");
-  hintWhirling = eqUpper(state,"ZS_WHIRLWIND");
-  }
-
 bool Npc::spellWhirling() const {
-  return aiState.hintWhirling && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
+  return aiState.traits.has(AiStateTraits::Whirling) && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
   }
 
 bool Npc::spellFrozen() const {
-  return aiState.hintFrozen && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
+  return aiState.traits.has(AiStateTraits::Frozen) && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
   }
 
 Vec3 Npc::mapWeaponBone() const {
@@ -1828,13 +1761,7 @@ bool Npc::isEnemy(const Npc &other) const {
   }
 
 void Npc::refreshAiStateStatus() {
-  if(!useAiStateStatusCache)
-    return;
-  auto& rules = owner.rules();
-  aiState.stateDead        = rules.isDead(*this);
-  aiState.stateUnconscious = rules.isUnconscious(*this);
-  aiState.stateTalk        = rules.isTalk(*this);
-  aiState.stateAttack      = rules.isAttack(*this);
+  aiState.traits = owner.rules().aiStateTraits(aiState.funcIni);
   }
 
 void Npc::noteFarIdleVisible() {
@@ -1845,24 +1772,8 @@ void Npc::noteFarIdleVisible() {
     }
   }
 
-bool Npc::implIsDead() const {
-  return owner.rules().isDead(*this);
-  }
-
 bool Npc::isLie() const {
   return bodyStateMasked()==BS_LIE;
-  }
-
-bool Npc::implIsUnconscious() const {
-  return owner.rules().isUnconscious(*this);
-  }
-
-bool Npc::implIsAttack() const {
-  return owner.rules().isAttack(*this);
-  }
-
-bool Npc::implIsTalk() const {
-  return owner.rules().isTalk(*this);
   }
 
 void Npc::setTalkPartner(Npc* other, uint64_t ms) {

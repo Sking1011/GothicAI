@@ -1852,10 +1852,10 @@ void testStateStatusCache(Gothic& gothic) {
   if(npc == nullptr)
     return;
   auto& rules = world->rules();
-  CHECK(rules.usesAiStateStatus());
   const auto matchesRules = [&] {
-    return npc->isDead() == rules.isDead(*npc) && npc->isUnconscious() == rules.isUnconscious(*npc) &&
-           npc->isTalk() == rules.isTalk(*npc) && npc->isAttack() == rules.isAttack(*npc);
+    const AiStateTraits t = rules.aiStateTraits(npc->currentState());
+    return npc->isDead() == t.has(AiStateTraits::Dead) && npc->isUnconscious() == t.has(AiStateTraits::Unconscious) &&
+           npc->isTalk() == t.has(AiStateTraits::Talk) && npc->isAttack() == t.has(AiStateTraits::Attack);
     };
   CHECK(matchesRules() && !npc->isDown());
 

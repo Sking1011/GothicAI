@@ -194,10 +194,6 @@ void RpgRoutineRuntime::clear() {
   routineKeyToId.clear();
   npcToRoutineId.clear();
   schemeBodystates.clear();
-  deadInitPtr             = 0;
-  unconsciousInitPtr      = 0;
-  talkInitPtr             = 0;
-  attackInitPtr           = 0;
   monsterSchedulerInitPtr = 0;
   }
 
@@ -233,16 +229,6 @@ void RpgRoutineRuntime::registerCompiledState(StateEntry entry, const ContentReg
   if(!stored.isStock || standalone)
     aiStateByInit[initPtr] = &stored.aiState;
 
-  if(upper == "ZS_DEAD")
-    deadInitPtr = initPtr;
-  else if(upper == "ZS_UNCONSCIOUS")
-    unconsciousInitPtr = initPtr;
-  else if(upper == "ZS_TALK")
-    talkInitPtr = initPtr;
-  else if(upper == "ZS_ATTACK" || upper == "ZS_MM_ATTACK") {
-    if(attackInitPtr == 0 || upper == "ZS_ATTACK")
-      attackInitPtr = initPtr;
-    }
   if(stored.def.kind == "monster_scheduler") {
     if(monsterSchedulerInitPtr == 0 || stored.isStock)
       monsterSchedulerInitPtr = initPtr;
@@ -695,22 +681,6 @@ BodyState RpgRoutineRuntime::schemeToBodystate(std::string_view scheme) const no
   if(it != schemeBodystates.end())
     return it->second;
   return BS_MOBINTERACT_INTERRUPT;
-  }
-
-bool RpgRoutineRuntime::isDeadState(ScriptFn fn) const noexcept {
-  return deadInitPtr != 0 && fn.isValid() && uint32_t(fn.ptr) == deadInitPtr;
-  }
-
-bool RpgRoutineRuntime::isUnconsciousState(ScriptFn fn) const noexcept {
-  return unconsciousInitPtr != 0 && fn.isValid() && uint32_t(fn.ptr) == unconsciousInitPtr;
-  }
-
-bool RpgRoutineRuntime::isTalkState(ScriptFn fn) const noexcept {
-  return talkInitPtr != 0 && fn.isValid() && uint32_t(fn.ptr) == talkInitPtr;
-  }
-
-bool RpgRoutineRuntime::isAttackState(ScriptFn fn) const noexcept {
-  return attackInitPtr != 0 && fn.isValid() && uint32_t(fn.ptr) == attackInitPtr;
   }
 
 bool RpgRoutineRuntime::applyRoutineToNpc(World& world, Npc& npc, ScriptFn routineId) const {

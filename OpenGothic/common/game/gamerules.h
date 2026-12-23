@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/aistate.h"
+#include "game/aistatetraits.h"
 #include "game/damagetypes.h"
 #include "game/fighttactic.h"
 #include "game/gametime.h"
@@ -93,11 +94,9 @@ class GameRules {
     virtual void invokeRefreshAtInsert(Npc& npc) = 0;
     virtual void invokeWorldTrigger(std::string_view fn) = 0;
     virtual void useInteractive(const std::shared_ptr<NpcRecord>& npc, std::string_view func) = 0;
-    virtual bool isDead(const Npc& npc) = 0;
-    virtual bool isUnconscious(const Npc& npc) = 0;
-    virtual bool isTalk(const Npc& npc) = 0;
-    virtual bool isAttack(const Npc& npc) const = 0;
-    virtual bool usesAiStateStatus() const { return false; }
+    // The meaning of a state by its init function: a table lookup, never a search by name.
+    // Ask the NPC (Npc::isDead and others), it keeps the traits of its current state.
+    virtual AiStateTraits aiStateTraits(ScriptFn init) const = 0;
     virtual ScriptFn playerPercAssessMagic() = 0;
     virtual const PerDist& percRanges() const = 0;
     virtual bool usesNativeQuietSound(ScriptFn) const { return false; }

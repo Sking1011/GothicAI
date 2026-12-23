@@ -456,11 +456,7 @@ class SpyGameRules final : public GameRules {
     void useInteractive(const std::shared_ptr<NpcRecord>& npc, std::string_view func) override {
       inner.useInteractive(npc, func);
       }
-    bool isDead(const Npc& npc) override { return inner.isDead(npc); }
-    bool isUnconscious(const Npc& npc) override { return inner.isUnconscious(npc); }
-    bool isTalk(const Npc& npc) override { return inner.isTalk(npc); }
-    bool isAttack(const Npc& npc) const override { return inner.isAttack(npc); }
-    bool usesAiStateStatus() const override { return inner.usesAiStateStatus(); }
+    AiStateTraits aiStateTraits(ScriptFn init) const override { return inner.aiStateTraits(init); }
     ScriptFn playerPercAssessMagic() override { return inner.playerPercAssessMagic(); }
     const PerDist& percRanges() const override { return inner.percRanges(); }
     bool usesNativeQuietSound(ScriptFn fn) const override { return inner.usesNativeQuietSound(fn); }

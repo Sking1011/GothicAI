@@ -207,6 +207,7 @@ jobs:
             gothic-world-waymatrix-contract \
             gothic-worlddata-read-contract \
             gothic-npc-logical-state-contract \
+            gothic-hot-path-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -322,6 +323,7 @@ jobs:
             gothic-world-waymatrix-contract
             gothic-worlddata-read-contract
             gothic-npc-logical-state-contract
+            gothic-hot-path-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract

@@ -14,6 +14,7 @@
 #include "world/objects/item.h"
 #include "world/world.h"
 #include "utils/fileext.h"
+#include "utils/hotpath.h"
 #include "utils/string_frm.h"
 #include "camera.h"
 #include "frameprofile.h"
@@ -1007,6 +1008,7 @@ void Npc::updateCharacterVisualHeight() {
   }
 
 void Npc::updateAnimation(uint64_t dt, bool force, const AnimationLod::View* coverageView) {
+  HotPath::Scope hot;
   if(inTransit())
     return;
   FrameProfile::Scope timing(FrameProfile::Zone::ActorAnimationCpu,FrameProfile::watchedActor(this));

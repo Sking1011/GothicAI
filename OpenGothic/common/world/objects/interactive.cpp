@@ -1,4 +1,5 @@
 #include "interactive.h"
+#include "utils/hotpath.h"
 #include "utils/ascii.h"
 #include "loadprobe.h"
 
@@ -1080,6 +1081,7 @@ bool Interactive::canQuitAtState(const Npc& npc, int32_t state) const {
   }
 
 bool Interactive::attach(Npc& npc, Interactive::Pos& to) {
+  HotPath::Event event;
   if(npc.isPlayer())
     useDeed.reset();
   assert(to.user==nullptr);

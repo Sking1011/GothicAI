@@ -610,10 +610,10 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool        isBenchStill() const { return benchStill; }
 
     bool      isEnemy(const Npc& other) const;
-    bool      isDead() const { return useAiStateStatusCache ? aiState.stateDead : implIsDead(); }
+    bool      isDead() const { return aiState.traits.has(AiStateTraits::Dead); }
     bool      isLie() const;
-    bool      isUnconscious() const { return useAiStateStatusCache ? aiState.stateUnconscious : implIsUnconscious(); }
-    bool      isDown() const { return useAiStateStatusCache ? (aiState.stateUnconscious || aiState.stateDead) : (implIsUnconscious() || implIsDead()); }
+    bool      isUnconscious() const { return aiState.traits.has(AiStateTraits::Unconscious); }
+    bool      isDown() const { return isDead() || isUnconscious(); }
     bool      isMeleeKnockedDown() const { return meleeKnockdown; }
     bool      isHighFallRagdoll() const { return highFallRagdoll; }
     bool      isLiveRagdollFall() const { return meleeKnockdown || highFallRagdoll; }
@@ -661,8 +661,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     static bool canAccumulateMeleePosture(bool enabled, bool blocked, bool knockedDown, bool down) {
       return enabled && !blocked && !knockedDown && !down;
       }
-    bool      isAttack() const { return useAiStateStatusCache ? aiState.stateAttack : implIsAttack(); }
-    bool      isTalk() const { return useAiStateStatusCache ? aiState.stateTalk : implIsTalk(); }
+    bool      isAttack() const { return aiState.traits.has(AiStateTraits::Attack); }
+    bool      isTalk() const { return aiState.traits.has(AiStateTraits::Talk); }
     // whom this npc talks or listens to, for a while: it looks at them (gaze)
     void      setTalkPartner(Npc* other, uint64_t ms);
     Npc*      talkPartner() const;
@@ -1073,20 +1073,6 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       };
 
     struct AiState final {
-      enum class HintKind : uint8_t {
-        Other,
-        MmRoam,
-        MmWusel,
-        MmRest,
-        MmEatGround,
-        MmSleep,
-        MmOrcSit,
-        GolemDown,
-        Sleep,
-        Bandit,
-        GuardPassage,
-        Smalltalk,
-        };
       ScriptFn funcIni;
       ScriptFn funcLoop;
       ScriptFn funcEnd;
@@ -1094,16 +1080,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       gtime    eTime   =gtime::endOfTime();
       bool     started =false;
       uint64_t loopNextTime=0;
-      const char* hint="";
-      HintKind hintKind     =HintKind::Other;
-      bool     hintCombat   =false;
-      bool     hintFrozen   =false;
-      bool     hintWhirling =false;
-      bool     stateDead        =false;
-      bool     stateUnconscious =false;
-      bool     stateTalk        =false;
-      bool     stateAttack      =false;
-      void     setHint(const char* h);
+      const char*   hint=""; // name for logs and records
+      AiStateTraits traits;
       };
 
     struct Perc final {
@@ -1202,10 +1180,6 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
 
     bool      implUsesSimplifiedMovement() const;
     bool      implIsMeleeStunned() const;
-    bool      implIsDead() const;
-    bool      implIsUnconscious() const;
-    bool      implIsAttack() const;
-    bool      implIsTalk() const;
     void      noteFarIdleVisible();
 
     bool      isPlayerEnabledState(const ::AiState& st) const;
@@ -1699,7 +1673,6 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     Tempest::Vec3                  loadedFpPosition;
     std::optional<NpcSimTier>       simTierOverrideValue; // bench-only, not serialized
     NpcLogicalState                logicalBody;
-    bool                           useAiStateStatusCache=false;
     AiState                        aiState;
     ActivityEvents::State          activityEvents; // transient, not serialized
     bool                           activityCommands=false; // transient: the commands queued now are the activity's

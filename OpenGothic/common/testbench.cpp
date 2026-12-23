@@ -4,6 +4,7 @@ extern bool benchTexturesSettle;
 extern bool benchTexturesFrozen;
 
 #include "testbench.h"
+#include "utils/hotpath.h"
 #include "utils/jsonescape.h"
 #include "testbench_internal.h"
 #include "ui/gamemenu.h"
@@ -597,6 +598,7 @@ Npc* findNpc(World& w, Npc& pl, const std::string& name) {
 namespace testbench_detail {
 
 std::string symName(World& w, const Npc* n) {
+  HotPath::Event event;
   if(n==nullptr)
     return "-";
   const auto name = w.rules().symbolName(size_t(n->instanceSymbol()));

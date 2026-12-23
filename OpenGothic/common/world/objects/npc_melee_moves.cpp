@@ -101,9 +101,7 @@ MeleeImpact::BackstabKind Npc::meleeBackstabKind(const Npc& attacker) const {
      (ws!=WeaponState::Fist && ws!=WeaponState::W1H && ws!=WeaponState::W2H) ||
      isDown() || isLiveRagdollFall() || (!isHuman() && !(isMonster() && invent.activeWeapon()==nullptr)))
     return MeleeImpact::BackstabKind::None;
-  const auto state = owner.rules().symbolName(aiState.funcIni.ptr);
-  const bool sleeping = (state=="ZS_SLEEP" || state=="ZS_MAGICSLEEP" ||
-                                          state=="ZS_MM_RTN_SLEEP");
+  const bool sleeping = aiState.traits.has(AiStateTraits::Asleep);
   const bool recentHit = std::any_of(meleeRecentHits.begin(),meleeRecentHits.end(),[&](const auto& hit) {
     return hit.first==&attacker && MeleeImpact::backstabRecentHit(owner.tickCount(),hit.second);
     });
