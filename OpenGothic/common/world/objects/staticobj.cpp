@@ -133,13 +133,23 @@ void StaticObj::fillAttachmentSnapshot(AttachmentSnapshot& out) const {
   out.hasRenderedPosition = visual.renderPosition(out.renderedPosition);
   }
 
+void StaticObj::collectMobStateReceivers(std::vector<Interactive*>&,
+                                         std::vector<StaticObj*>& animatedStatics) {
+  if(visual.hasModel())
+    animatedStatics.push_back(this);
+  }
+
+bool StaticObj::applyMobStateSelf(int32_t st) {
+  string_frm name("S_S",st);
+  return visual.startAnimAndGet(name,world.tickCount())!=nullptr;
+  }
+
 bool StaticObj::setMobState(std::string_view sc, int32_t st) {
   const bool ret = PlacedObject::setMobState(sc,st);
 
   if(scheme.find(sc)!=0)
     return ret;
-  string_frm name("S_S",st);
-  if(visual.startAnimAndGet(name,world.tickCount())!=nullptr) {
+  if(applyMobStateSelf(st)) {
     // state = st;
     return ret;
     }

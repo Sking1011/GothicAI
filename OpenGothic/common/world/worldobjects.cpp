@@ -16,6 +16,7 @@
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/objects/interactive.h"
+#include "world/objects/staticobj.h"
 #include "modkit/contentregistry.h"
 #include "world/objects/placedobject.h"
 #include "world/collisionzone.h"
@@ -254,6 +255,7 @@ void WorldObjects::load(Serialize &fin) {
     if(i->persistent()) i->load(fin);
   scene->load(fin);
   loadItemPhysics(fin);
+  mobStateIndex.invalidate();
 
   fin.setEntry("worlds/",fin.worldName(),"/triggerEvents");
   fin.read(sz);
@@ -2315,8 +2317,44 @@ void WorldObjects::addStatic(StaticObj* obj) {
   objStatic.push_back(obj);
   }
 
+void WorldObjects::invalidateMobStateIndex() {
+  mobStateIndex.invalidate();
+  }
+
+void WorldObjects::rebuildMobStateIndex() {
+  mobStateIndex.interactivesByScheme.clear();
+  mobStateIndex.animatedStatics.clear();
+  const uint64_t mobRev = owner.contentRegistry().mobRevision();
+
+  std::vector<Interactive*> interactives;
+  interactives.reserve(interactiveObj.size());
+  for(auto& root : placedObjects)
+    root->collectMobStateReceivers(interactives, mobStateIndex.animatedStatics);
+
+  for(auto* inter : interactives) {
+    if(inter->cachedSchemeRev != mobRev)
+      inter->refreshSchemeCache();
+    const std::string_view sc = inter->cachedSchemeNameQuiet();
+    auto it = mobStateIndex.interactivesByScheme.find(sc);
+    if(it == mobStateIndex.interactivesByScheme.end())
+      it = mobStateIndex.interactivesByScheme.emplace(std::string(sc), std::vector<Interactive*>{}).first;
+    it->second.push_back(inter);
+    }
+
+  std::stable_sort(mobStateIndex.animatedStatics.begin(), mobStateIndex.animatedStatics.end(),
+                   [](const StaticObj* a, const StaticObj* b) {
+                     return a->schemeName() < b->schemeName();
+                     });
+
+  mobStateIndex.registryRev = mobRev;
+  mobStateIndex.dirty       = false;
+  if(mobStateProbe != nullptr)
+    ++mobStateProbe->indexBuilds;
+  }
+
 void WorldObjects::installScene(std::span<const std::shared_ptr<WorldEntities::SceneEntry>> rows,bool startup) {
   scene->install(rows,(startup ? PlacedObject::Startup : PlacedObject::None) | PlacedObject::Static,placedObjects);
+  mobStateIndex.invalidate();
   }
 
 std::vector<PlacedObject::AttachmentSnapshot> WorldObjects::vobAttachmentSnapshot(uint32_t handle) const {
@@ -2762,19 +2800,104 @@ void WorldObjects::resetPositionToTA() {
     auto s = i.stateByTime(owner.time());
     i.curState = s;
     }
-  for(auto& i:interactiveObj) {
-    int32_t state = -1;
-    for(auto& r:routines) {
-      if(i->schemeName()==r.scheme)
-        state = r.curState;
+  if(routines.empty()) {
+    for(auto& i:interactiveObj)
+      i->resetPositionToTA(-1);
+    } else if(resetRoutineLookupBypass) {
+    for(auto& i:interactiveObj) {
+      int32_t state = -1;
+      for(auto& r:routines) {
+        if(mobStateProbe != nullptr)
+          ++mobStateProbe->resetRoutineComparisons;
+        if(i->schemeName()==r.scheme)
+          state = r.curState;
+        }
+      i->resetPositionToTA(state);
       }
-    i->resetPositionToTA(state);
+    } else {
+    struct RoutineSlot final {
+      const std::string* key   = nullptr;
+      size_t             hash  = 0;
+      int32_t            state = -1;
+      };
+    const size_t rCount = routines.size();
+    size_t cap = 16;
+    while(cap / 2 < rCount)
+      cap <<= 1;
+    std::array<RoutineSlot, 16> stackSlots{};
+    std::vector<RoutineSlot>    heapSlots;
+    RoutineSlot*                slots = stackSlots.data();
+    if(cap > stackSlots.size()) {
+      heapSlots.resize(cap);
+      slots = heapSlots.data();
+      }
+    const size_t mask = cap - 1;
+    for(const auto& r : routines) {
+      const size_t h = std::hash<std::string_view>{}(r.scheme);
+      size_t idx = h & mask;
+      while(slots[idx].key != nullptr) {
+        if(slots[idx].hash == h && *slots[idx].key == r.scheme) {
+          slots[idx].state = r.curState;
+          break;
+          }
+        idx = (idx + 1) & mask;
+        }
+      if(slots[idx].key == nullptr) {
+        slots[idx].key   = &r.scheme;
+        slots[idx].hash  = h;
+        slots[idx].state = r.curState;
+        }
+      }
+    for(auto& i:interactiveObj) {
+      const std::string_view sc = i->schemeName();
+      const size_t h = std::hash<std::string_view>{}(sc);
+      size_t idx = h & mask;
+      int32_t state = -1;
+      while(slots[idx].key != nullptr) {
+        if(mobStateProbe != nullptr)
+          ++mobStateProbe->resetRoutineComparisons;
+        if(slots[idx].hash == h && *slots[idx].key == sc) {
+          state = slots[idx].state;
+          break;
+          }
+        idx = (idx + 1) & mask;
+        }
+      i->resetPositionToTA(state);
+      }
     }
   }
 
 void WorldObjects::setMobState(std::string_view scheme, int32_t st) {
-  for(auto& i:placedObjects)
-    i->setMobState(scheme,st);
+  if(mobStateIndexBypass) {
+    for(auto& i:placedObjects)
+      i->setMobState(scheme,st);
+    return;
+    }
+  const uint64_t mobRev = owner.contentRegistry().mobRevision();
+  if(mobStateIndex.dirty || mobStateIndex.registryRev != mobRev)
+    rebuildMobStateIndex();
+
+  if(auto it = mobStateIndex.interactivesByScheme.find(scheme);
+     it != mobStateIndex.interactivesByScheme.end()) {
+    for(auto* inter : it->second) {
+      if(mobStateProbe != nullptr)
+        ++mobStateProbe->interactiveVisits;
+      inter->applyMobStateSelf(st);
+      }
+    }
+
+  auto staticIt = std::lower_bound(
+      mobStateIndex.animatedStatics.begin(), mobStateIndex.animatedStatics.end(), scheme,
+      [](const StaticObj* obj, std::string_view prefix) {
+        return obj->schemeName() < prefix;
+        });
+  for(; staticIt != mobStateIndex.animatedStatics.end(); ++staticIt) {
+    if(!(*staticIt)->schemeName().starts_with(scheme))
+      break;
+    if(mobStateProbe != nullptr)
+      ++mobStateProbe->staticVisits;
+    (*staticIt)->applyMobStateSelf(st);
+    }
   }
 
 template<class T>

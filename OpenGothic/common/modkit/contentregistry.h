@@ -295,6 +295,7 @@ class ContentRegistry final {
     size_t uiThemeCount()      const noexcept { return uiThemesById.size(); }
     size_t chapterCount()      const noexcept { return chaptersById.size(); }
     size_t triggerCount()      const noexcept { return triggersById.size(); }
+    uint64_t mobRevision()     const noexcept { return mobDataRevision; }
 
     const std::vector<PatchProvenanceRecord>& patchHistory() const noexcept { return patchHistoryLog; }
     std::vector<PatchProvenanceRecord>        patchConflicts() const;
@@ -378,6 +379,7 @@ class ContentRegistry final {
     std::map<std::string, NpcArchetypeDef, std::less<>> npcsById;
     std::unordered_map<uint32_t, const NpcArchetypeDef*> npcByRuntime;
     std::map<std::string, MobDef,          std::less<>> mobsById;
+    uint64_t                                            mobDataRevision = 1;
     std::map<std::string, SpellDef,        std::less<>> spellsById;
     std::unordered_map<int32_t, const SpellDef*>        spellByRuntime;
     std::map<std::string, StatusEffectDef, std::less<>> statusesById;

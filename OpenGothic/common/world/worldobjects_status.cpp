@@ -7,6 +7,7 @@
 #include "modkit/modhost.h"
 #include "modkit/worldadapter.h"
 #include "world/objects/npc.h"
+#include "world/objects/interactive.h"
 
 #include <algorithm>
 
@@ -120,6 +121,14 @@ void WorldObjects::syncModBindings() {
     });
 
   syncRegistryStatuses(owner.contentRegistry(), statusEffects, false);
+
+  const uint64_t mobRev = owner.contentRegistry().mobRevision();
+  if(syncedMobRegistryRevision != mobRev) {
+    for(auto& i : interactiveObj)
+      i->refreshSchemeCache();
+    mobStateIndex.invalidate();
+    syncedMobRegistryRevision = mobRev;
+    }
 
   auto* mh = owner.modHost();
   if(mh == nullptr || !mh->hasMods()) {
