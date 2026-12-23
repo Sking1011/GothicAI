@@ -1,0 +1,4 @@
+interface:
+  display_name: "GothicAI Sound Design"
+  short_description: "Map and design non-dialogue GothicAI game effects"
+  default_prompt: "Use $sound-design to find the wolf warning in the GothicAI sound atlas and design an original set of calls for local listening."

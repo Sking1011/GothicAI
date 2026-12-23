@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Звуковой атлас · GothicAI</title>
+<style>
+:root{color-scheme:dark;--bg:#111917;--panel:#1a2522;--line:#364640;--gold:#edc382;--ink:#f4eee0;--muted:#acbdb4;--green:#99d1bd}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1180px;padding:38px 26px 130px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1{font:clamp(36px,6vw,60px)/1.08 Georgia,serif;margin:12px 0}
+p,small,footer,aside{color:var(--muted)}
+p{max-width:78ch;margin:12px 0}
+header,nav,.listen,#filters,#metrics{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{color:var(--gold);letter-spacing:.14em;font-size:12px;justify-content:space-between}
+a,.gold{color:var(--gold)}
+nav{letter-spacing:normal;font-size:14px}
+#metrics{margin:26px 0}
+#metrics div{flex:1;min-width:145px;border-left:2px solid var(--line);padding-left:16px;color:var(--muted);font-size:14px}
+strong{font:32px Georgia,serif;display:block;color:var(--gold)}
+input,select,button{padding:10px 12px;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;font:inherit;max-width:100%}
+button,select,summary{cursor:pointer}
+input{flex:1 1 270px;min-width:100px}
+button:hover,select:hover,details[open]>summary{color:var(--gold)}
+#result{font-size:14px;color:var(--muted);margin:18px 0 8px}
+details{border-top:1px solid var(--line)}
+summary{display:grid;grid-template-columns:16px minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px;padding:15px 8px;overflow-wrap:anywhere}
+summary::-webkit-details-marker{display:none}
+summary:before{content:'+';color:var(--gold)}
+details[open]>summary:before{content:'−'}
+summary:hover,details[open]{background:var(--panel)}
+code{color:var(--green);font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+summary small{display:block;font:14px/1.5 system-ui,sans-serif}
+.warn{color:#ffb798}
+.inside{padding:0 20px 20px 36px;font-size:14px;overflow-wrap:anywhere}
+.listen{border-top:1px solid var(--line);padding:10px 0}
+.listen button{padding:5px 9px;color:var(--gold);border-color:#776947}
+aside{max-height:230px;overflow:auto;line-height:1.75;margin-top:8px}
+footer{font-size:14px;margin:26px 0}
+#player{position:fixed;bottom:0;left:0;right:0;background:#22302b;border-top:1px solid #53655b;padding:12px;text-align:center;z-index:2}
+audio{vertical-align:middle;max-width:90%;height:36px;margin:0 14px}
+#more{margin-top:14px}
+@media(max-width:750px){
+ body{padding:22px 14px 150px}
+ summary{grid-template-columns:14px 1fr;gap:5px 10px}
+ summary>*{grid-column:2}
+ .inside{padding:0 14px 14px}
+ #filters>*{flex:1 1 45%}
+ #filters input{flex-basis:100%}
+}
+</style>
+<header>GOTHICAI &nbsp; / &nbsp; ЗВУК
+<nav><a href="variants.tsv">Варианты</a><a href="files.tsv">Файлы</a><a href="sources.tsv">Привязки</a></nav>
+</header>
+<h1>Звуковой атлас</h1>
+<p>Эффекты и окружение Gothic II без озвучки. Раскройте строку, чтобы послушать исходную запись, найти кадр анимации или посмотреть, где и когда звучит окружение.</p>
+<div id="metrics"></div>
+<div id="filters">
+<input id="query" type="search" aria-label="Поиск" placeholder="Волк, шаги, OW_BIRD11, T_WARN…">
+<select id="category" aria-label="Категория"><option value="">Все категории</option></select>
+<select id="world" aria-label="Мир"><option value="">Все миры</option></select>
+<select id="kind" aria-label="Отбор">
+<option value="">Всё</option>
+<option value="preset">События с пресетом</option>
+<option value="issue">Нужна сверка</option>
+<option value="absent">Нет пресета</option>
+<option value="conditional">Зависит от покрытия</option>
+<option value="loose">Файлы без пресета</option>
+<option value="loop">Циклы</option>
+<option value="pause">С паузами</option>
+<option value="animation">Кадры анимации</option>
+<option value="magic">Визуальные эффекты</option>
+</select>
+<button id="clear">Сбросить</button>
+</div>
+<div id="result" aria-live="polite"></div>
+<main id="list"></main>
+<button id="more" hidden>Показать ещё</button>
+<footer>
+<p>Привязки показывают данные базовой игры. Фильтр мира учитывает только размещённые источники. Материал шага выбирается во время игры. Для снега движок формирует имена с SNOW, а в базе есть SAND. Эти запросы условны. Ссылка в данных сама по себе не подтверждает слышимость.</p>
+<p>Пауза участвует в выборе варианта. Пропуск в цепочке A1, A2, … может отсечь следующие варианты. Похожие имена приведены для сверки. Файлы без пресета могут вызываться напрямую.</p>
+<p id="origin"></p>
+</footer>
+<div id="player" hidden><span id="now"></span><audio controls preload="none"></audio><button id="stop">Закрыть</button></div>
+<script>
+const data = /*ATLAS*/;
+const categoryNames = {
+  creature:"Животные и монстры",habitat:"Природа и окружение",movement:"Передвижение",
+  combat:"Оружие и бой",magic:"Магия",mechanism:"Двери и механизмы",craft:"Ремесло и огонь",
+  foley:"Быт и предметы",instrument:"Инструменты",interface:"Интерфейс и сигналы",scene:"Сцены",other:"Прочее"
+};
+const beasts = {
+  ALG:"Аллигатор",AST:"Каменный страж",BCR:"Ползун",BLO:"Кровавый шершень",CRW:"Ползун",
+  DEM:"Демон",DRC:"Драконид",DRG:"Дракон",DSN:"Драконий снеппер",FGO:"Огненный голем",
+  FSB:"Огненный мракорис",FWA:"Огненный варан",GB:"Гигантский жук",GOB:"Гоблин",GOL:"Голем",
+  GSC:"Падальщик",HAR:"Гарпия",IGO:"Ледяной голем",KLR:"Кабан",LUR:"Шныг",MEA:"Мясной жук",
+  MOL:"Кротокрыс",OCB:"Орочья гончая",ORC:"Орк",RAT:"Гигантская крыса",RAZ:"Бритвозуб",
+  SCA:"Падальщик",SHA:"Мракорис",SHP:"Овца",SKE:"Скелет",SNA:"Снеппер",SWA:"Болотная акула",
+  SWD:"Болотный трутень",SWG:"Болотный голем",SWR:"Болотная крыса",TRO:"Тролль",WAR:"Варан",
+  WOL:"Волк",WSP:"Блуждающий огонёк",ZOM:"Зомби",ZOMBIE:"Зомби",DOG1:"Собака",DOG2:"Собака"
+};
+const labels = {
+  AMBIENT:"в покое",AMBIENT_SHORT:"короткий зов",WARN:"предупреждение",ATTACK:"атака",
+  GROWL:"рычание",HURT:"ранение",DIE:"гибель",FLY:"полёт",WINGFLAP:"взмах крыльев",
+  EAT:"еда",DIG:"рытьё",SNIFF:"принюхивание",SNORE:"храп",GACKER:"клекот",SHAKEHEAD:"движение головы",
+  RUN:"бег",TURN:"поворот",SNEAK:"крадучись",WALK:"ходьба",
+  EARTH:"земля",STONE:"камень",METAL:"металл",WATER:"вода",WOOD:"дерево",SAND:"песок",SNOW:"снег",UNDEF:"прочее",
+  DOOR:"Дверь",CHEST:"Сундук",GATE:"Ворота",FORGE:"Кузница",TORCH:"Факел",CAMPFIRE:"Костёр",
+  OPEN:"открытие",CLOSE:"закрытие",BURN:"горение",BIRD:"Птицы",OWL:"Сова",EAGLE:"Орёл",
+  WIND:"Ветер",RAIN:"Дождь",RIVER:"Река",WATERFALL:"Водопад",INSECTS:"Насекомые",NIGHT:"Ночь",
+  DAY:"День",FIRE:"Огонь",SWIM:"Плавание",MENU:"Меню",BOW:"Лук",CROSSBOW:"Арбалет",
+  BOWRELOAD:"Лук · подготовка",BOWSHOOT:"Лук · выстрел",CROSSBOWRELOAD:"Арбалет · перезарядка",
+  CROSSBOWSHOOT:"Арбалет · выстрел",SWORD:"Меч",FISTATTACK:"Удар кулаком",PARADE:"Парирование",
+  BACKPACK:"Рюкзак",BED:"Кровать",CHAIR:"Стул",DRINKBOTTLE:"Зелье",GELDBEUTEL:"Кошелёк",
+  HARP:"Арфа",ALARM:"Сигнальная труба",PERCUSSION:"Ударные",CONGA:"Барабан",
+  INSECTSFROGS:"Насекомые и лягушки",TONSOFINSECTS:"насекомые",BIRDSANDWIND:"птицы и ветер",
+  CROW:"Ворона",RAVEN:"Ворон",OCEAN:"Океан",COAST:"Побережье",CAVE:"Пещера",WOODAMBIENCE:"Лес",
+  BOOK:"Книга",INV:"Инвентарь",TRADE:"Торговля",LEVER:"Рычаг",PICKLOCK:"Взлом",PICKORE:"Добыча руды",
+  EAT:"Еда",PAN:"Сковорода",LUTE:"Лютня",MAP:"Карта",LADDER:"Лестница",WHOOSH:"Взмах",
+  FIREBALL:"Огненный шар",LIGHTNING:"Молния",ICELANCE:"Ледяное копьё",ICEWAVE:"Ледяная волна",
+  TELEPORT:"Телепортация",HEAL:"Исцеление",FIRERAIN:"Огненный дождь",THUNDERSTORM:"Гроза",
+  CAST:"применение",INVEST:"подготовка",COLLIDE:"попадание",TARGET:"цель"
+};
+const impacts={IAI:"Блок",IAM:"Удар оружием",IHI:"Контакт предметов",IHL:"Удар о поверхность",MAM:"Атака"};
+const materials={ME:"металл",ST:"камень",WO:"дерево",LE:"кожа",CL:"глина",GL:"стекло",
+  FL:"плоть",JA:"челюсти",FI:"кулак",EA:"земля",WA:"вода",SA:"снег",UD:"прочее"};
+const $ = id => document.getElementById(id);
+const unique = xs => [...new Set(xs)];
+const files = new Map(data.files.map(f => [f.file,f]));
+const rows = new Map();
+function entry(id,cat,kind) {
+  if (!rows.has(id)) rows.set(id,{id,cat,kind,slots:[],refs:[]});
+  return rows.get(id);
+}
+for (const v of data.variants) entry(v.event,v.category,"preset").slots.push(v);
+for (const r of data.sources) {
+  for (const id of r.events) entry(id,r.category,r.source==="sfx_ground"?"conditional":"absent").refs.push(r);
+}
+for (const f of data.files) {
+  if (!f.bound) entry(f.file,f.categories[0],"loose").file = f;
+}
+const all = [...rows.values()];
+const worlds = unique(data.sources.map(r=>r.world).filter(Boolean)).sort();
+function title(id,cat) {
+  const [prefix,...parts] = id.replace(/\.WAV$/,"").split("_");
+  const action = parts.join("_");
+  if (["RUN","TURN","WALK","SNEAK"].includes(prefix)) return "Шаги · "+labels[prefix]+" · "+(labels[action] || action);
+  if (id==="DRAWSOUND_ME" || id==="DRAWSOUND_WO") return "Меч · извлечение из ножен";
+  if (beasts[prefix]) return beasts[prefix] + (labels[action] ? " · "+labels[action] : "");
+  if (prefix==="CS" && impacts[parts[0]]) {
+    const pair = parts.slice(1).map(k=>materials[k] || k).join(" → ");
+    return impacts[parts[0]]+(pair?" · "+pair:"");
+  }
+  if (prefix==="WOOD") return "Лес";
+  const words=[prefix,...parts].map(word=>word.replace(/\d+$/,""));
+  const matches=words.map(k=>labels[k] || Object.entries(labels).find(([key])=>key.length>=4 && k.startsWith(key))?.[1]);
+  if (cat==="magic") matches.unshift("Заклинание");
+  return unique(matches.filter(Boolean)).slice(0,3).join(" · ") || categoryNames[cat];
+}
+function normalize(text) {
+  return text.toLowerCase().replaceAll("ё","е");
+}
+function signature(name) {
+  return name.replace(/\.WAV$/,"").replaceAll("_","").replace(/0+(\d+)/g,"$1");
+}
+function candidates(name) {
+  return data.files.filter(f=>!f.pause && signature(f.file)===signature(name)).map(f=>f.file);
+}
+for (const row of all) {
+  const {id,cat,slots,refs,kind} = row;
+  row.title = title(id,cat);
+  row.loop = slots.some(v=>v.loop) || refs.some(r=>r.mode==="LOOP");
+  row.pauses = slots.filter(v=>v.state==="pause").length;
+  row.issue = kind==="absent" || slots.some(v=>v.after_gap || v.state==="missing" || v.state==="muted");
+  row.worlds = unique(refs.map(r=>r.world).filter(Boolean));
+  row.count = unique(slots.filter(v=>v.state==="sample" && !v.after_gap).map(v=>files.get(v.file).sha256)).length;
+  row.search = normalize([id,row.title,categoryNames[cat],...slots.flatMap(v=>[v.name,v.file]),
+    ...refs.flatMap(r=>[r.request,r.model,r.animation,r.effect,r.world])].join(" "));
+}
+function el(parent,tag,text,cls) {
+  const node=document.createElement(tag);
+  node.textContent=text;
+  if (cls) node.className=cls;
+  parent.append(node);
+  return node;
+}
+for (const [n,label] of [
+  [all.filter(r=>r.kind==="preset").length,"события с пресетом"],
+  [data.variants.length,"вариантов, включая паузы"],
+  [unique(data.files.filter(f=>!f.pause).map(f=>f.sha256)).length,"разных записей"],
+  [all.filter(r=>r.issue).length,"нужна сверка"]
+]) {
+  const tile=el($("metrics"),"div","");
+  el(tile,"strong",n);
+  tile.append(label);
+}
+for (const [key,label] of Object.entries(categoryNames)) $("category").add(new Option(label,key));
+for (const w of worlds) $("world").add(new Option(w,w));
+$("origin").textContent="База "+data.base.slice(0,12)+" · "+data.files.length+" имён файлов · "+
+  data.sources.length+" привязок. Исходные звуки читаются с локального диска. Встроенных записей нет.";
+const player=document.querySelector("audio");
+function listen(parent,file) {
+  if (!file || file.pause) return;
+  const btn=el(parent,"button","▶ "+file.file);
+  btn.onclick=()=>{
+    $("player").hidden=false;
+    $("now").textContent=file.file;
+    player.src=file.uri;
+    player.play().catch(()=>{if (player.src===file.uri) $("now").textContent="Не удалось открыть "+file.file;});
+  };
+  el(parent,"span",(file.ms/1000).toFixed(3)+" с · "+file.hz+" Гц · "+(file.channels===1?"моно":"стерео"));
+}
+$("stop").onclick=()=>{player.pause(); $("player").hidden=true;};
+function refText(r) {
+  if (r.world) {
+    const when = r.start===0 && r.end===24 ? "весь день" :
+      (r.outside?"вне ":"")+r.start+":00–"+r.end+":00";
+    return [r.world+" #"+r.object_id,when,r.mode,"радиус "+r.radius_cm/100+" м",
+      "XYZ "+r.position_cm.map(Math.round).join(" ")+" см",r.active?"":"по активации"].filter(Boolean).join(" · ");
+  }
+  if (r.model) return [r.model,r.animation,"кадр "+r.frame,r.request,"радиус "+r.range_cm/100+" м"].join(" · ");
+  return (r.source==="keys"?"Ключ":"Эффект")+" · "+r.effect+" · "+r.request;
+}
+function expand(row,body) {
+  if (row.kind==="conditional") el(body,"p","Возможный запрос движка на снегу. Пресета с таким именем в базе нет.");
+  if (row.file) {
+    listen(body,row.file);
+    el(body,"p",row.file.pause?"Служебная тишина":"Нет прямой ссылки из пресетов.");
+  }
+  const missing=row.kind==="absent"?[row.id]:[];
+  for (const v of row.slots) {
+    const line=el(body,"div","","listen");
+    el(line,"code",v.name);
+    if (v.state==="missing") {
+      el(line,"span","Нет файла "+v.file,"warn");
+      missing.push(v.file);
+    } else if (v.state==="pause") {
+      el(line,"span","Пауза · "+v.file);
+    } else {
+      listen(line,files.get(v.file));
+    }
+    el(line,"span","Громкость "+v.vol+"/127"+(v.loop?" · цикл":""),v.state==="muted"?"warn":"");
+    if (v.after_gap) el(line,"span","После разрыва цепочки","warn");
+  }
+  for (const name of missing) {
+    for (const candidate of candidates(name)) {
+      const line=el(body,"div","","listen");
+      el(line,"span","Похожее имя для проверки","gold");
+      listen(line,files.get(candidate));
+    }
+  }
+  const refs=row.refs.filter(r=>!$("world").value || r.world===$("world").value);
+  if (refs.length) {
+    el(body,"div","Привязки · "+refs.length,"gold");
+    const box=el(body,"aside","");
+    for (const r of refs) el(box,"div",refText(r));
+  }
+}
+function draw(row) {
+  const item=el($("list"),"details","");
+  const head=el(item,"summary","");
+  const title=el(head,"div",row.title);
+  el(title,"small",row.id);
+  const info=el(head,"div",categoryNames[row.cat]);
+  el(info,"small",row.worlds.join(" · ") || (row.refs.length ? row.refs.length+" привязок" : ""));
+  const count = row.kind==="loose" ? "Файл без пресета" : row.kind==="absent" ? "Нет пресета" :
+    row.kind==="conditional" ? "Зависит от покрытия" :
+    "Записей "+row.count+(row.pauses?" · пауз "+row.pauses:"")+(row.loop?" · цикл":"");
+  const stats=el(head,"div",count,row.issue?"warn":"");
+  if (row.issue && row.kind==="preset") el(stats,"small","Нужна сверка","warn");
+  item.ontoggle=()=>{if(item.open && item.childElementCount===1) expand(row,el(item,"div","","inside"));};
+}
+let limit=60;
+function render() {
+  const query=normalize($("query").value.trim()).split(/\s+/);
+  const kind=$("kind").value, cat=$("category").value, world=$("world").value;
+  const matches=all.filter(r=>(!cat||r.cat===cat) && (!world||r.worlds.includes(world))
+    && query.every(word=>r.search.includes(word))
+    && (!kind||kind===r.kind||kind==="issue"&&r.issue||kind==="loop"&&r.loop||kind==="pause"&&r.pauses
+      ||kind==="animation"&&r.refs.some(x=>x.model)||kind==="magic"&&r.refs.some(x=>x.effect)));
+  $("list").replaceChildren();
+  matches.slice(0,limit).forEach(draw);
+  $("result").textContent="Строк "+matches.length+" · показано "+Math.min(limit,matches.length)+
+    " · события, запросы без пресета и отдельные файлы";
+  $("more").hidden=matches.length<=limit;
+}
+$("more").onclick=()=>{limit+=100;render();};
+$("filters").oninput=()=>{limit=60;render();};
+$("clear").onclick=()=>{
+  for (const id of ["query","category","world","kind"]) $(id).value="";
+  limit=60;render();
+};
+render();
+</script>
+</html>

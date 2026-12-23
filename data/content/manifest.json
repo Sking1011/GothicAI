@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "date": "2026-12-22",
+  "date": "2026-12-23",
   "scope": "Installed GothicAI content overlay on the project Mac, including in-progress files. Excludes the bakeoff directory, game binaries, original payloads, HD upscales, user mods and AI services. Model coverage refers to registered geometry, not observations from a playthrough.",
   "staging_set": "working-47",
   "staging_manifest_sha256": "afebb0be5af1d695289c5de6973a169e782629bda6db419279b97865a660fd4d",
@@ -12,9 +12,9 @@
       "sha256",
       "bytes"
     ],
-    "files": 1049,
-    "bytes": 1294256053,
-    "unique_objects": 1013,
+    "files": 1063,
+    "bytes": 1295731997,
+    "unique_objects": 1027,
     "matches_feed": false,
     "working_set_audit": {
       "unchanged_hashed_payloads": 571,
@@ -30,7 +30,7 @@
         "materials/materials.json",
         "meshes/meshes.json"
       ],
-      "additional_installed_files_outside_staged_runtime_paths": 476,
+      "additional_installed_files_outside_staged_runtime_paths": 490,
       "staged_indexes_sha256": {
         "materials/materials.json": "be9a39447c57a03d208e7a45155389b99a583c41ad1df25afb3e277ba53c4a6a",
         "meshes/meshes.json": "f905de1467c7fdb19de5819f046d7e5977a4bfcb1b0bb25fae2ff2698803b855"
@@ -5488,6 +5488,88 @@
         "O308_NGT_THR",
         "SYS_LOADING",
         "SYS_MENU"
+      ]
+    },
+    "sfx-wolf-v1": {
+      "decision": "installed_under_review",
+      "release": {
+        "tag": "sfx-wolf-v1.1",
+        "asset": "GothicAI-SFX-Wolf-v1.1.zip",
+        "url": "https://github.com/kaifaty/GothicAI/releases/download/sfx-wolf-v1.1/GothicAI-SFX-Wolf-v1.1.zip",
+        "sha256": "bd652f2a2cd35aaa08ba9eca81689e836e45a25131c32fee4f447908558714de",
+        "bytes": 1067512
+      },
+      "evidence": [
+        "scripts/content/sound-design/README.md",
+        "docs/content-delivery.md"
+      ],
+      "note": "Wolf v1.1 on the project Mac. Fourteen mono WAVs use the existing seven wolf events and preserve all seven silent slots. Revised the three hurt calls after feedback on v1. Final acceptance is open.",
+      "files": {
+        "sfx/WOL_AMBIENT01.WAV": [
+          "62557c2bc0cb2433225cb342304608c1366e9ba7950e5dcdef573740bba2d0b1",
+          160652
+        ],
+        "sfx/WOL_AMBIENT02.WAV": [
+          "50fcd2190450aa730f79487ce2d2c16ef2ce7d18a8c7327f33cefa8f120d8527",
+          147212
+        ],
+        "sfx/WOL_AMBIENT_SHORT01.WAV": [
+          "6063855057f934b8e47f55d9b9377197460493cadd1168b111f5de47c78615ea",
+          64364
+        ],
+        "sfx/WOL_AMBIENT_SHORT02.WAV": [
+          "9fd0ea091e3b9807b79ab27df44c29149c25fb08ab3c2ee983e66826c47f5cfb",
+          41132
+        ],
+        "sfx/WOL_AMBIENT_SHORT03.WAV": [
+          "b0bb9d3a86297821aaa27b00d9b2bb67dc8e25faa34c8dff440d2bfd4693daa8",
+          38444
+        ],
+        "sfx/WOL_AMBIENT_SHORT04.WAV": [
+          "b82d31a29ef42e605a6e30f94273a3af487fc0322d1136e1b1d8efdbb5e13aad",
+          68300
+        ],
+        "sfx/WOL_ATTACK01.WAV": [
+          "ede1c8593c427493d67c42c09751481a7a16711997cef40de7d02d17358da2d5",
+          80108
+        ],
+        "sfx/WOL_ATTACK02.WAV": [
+          "04fe3fde40d006b5631ab86f86fc8ee210d842d3f9ab0de14e7644ee31d31725",
+          91628
+        ],
+        "sfx/WOL_DIE01.WAV": [
+          "761c1fff0fc604fe972783fe3babe2e847dc31cb13508d1590e5693470249c75",
+          152204
+        ],
+        "sfx/WOL_GROWL01.WAV": [
+          "fcbcfd88edcd56e5e2f748a297a9a635c23b50b396e2187ef42cb3489ea2c5fd",
+          228140
+        ],
+        "sfx/WOL_HURT01.WAV": [
+          "e58041048cb7d48b2b2efc19238d9d3d3b7afdea23b02c4c55fba4ce56b1fc2e",
+          61580
+        ],
+        "sfx/WOL_HURT02.WAV": [
+          "45ca2127a464e99372e224d504c690f6c024373404f924c0b2d82b27b849a39d",
+          57164
+        ],
+        "sfx/WOL_HURT03.WAV": [
+          "31bbe0a255e0d7123e14670ae1bc5eb904b7029440d084634f869d1b41c0a17e",
+          43532
+        ],
+        "sfx/WOL_WARN01.WAV": [
+          "bc762711d2dd13f06e081cfff9cfe8f405ff42fde66ca9936607a6f94a4518de",
+          241484
+        ]
+      },
+      "entries": [
+        "WOL_AMBIENT",
+        "WOL_AMBIENT_SHORT",
+        "WOL_ATTACK",
+        "WOL_DIE",
+        "WOL_GROWL",
+        "WOL_HURT",
+        "WOL_WARN"
       ]
     }
   },
