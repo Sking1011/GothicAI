@@ -47,7 +47,7 @@ def review_result(head, comments):
             if comment["body"].startswith(QUOTA_PREFIXES):
                 posted = datetime.fromisoformat(comment["created_at"].replace("Z", "+00:00"))
                 if 0 <= (posted - failed_at).total_seconds() <= 60:
-                    return True, f"Code Review unavailable (quota). Cite {comment['html_url']}"
+                    return True, f"Code Review unavailable (quota); requires independent trusted review on {head}. Cite {comment['html_url']}"
     return False, f"Code Review status {status!r}; waiting for a verified result: {url}"
 
 
