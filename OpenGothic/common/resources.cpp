@@ -782,7 +782,7 @@ bool Resources::replaceModelMesh(asset::ModelMesh& model, std::unique_ptr<Skelet
     }
   }
 
-std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name) {
+std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool collision) {
   if(FileExt::hasExt(name,"3DS")) {
     FileExt::exchangeExt(name,"3DS","MRM");
 
@@ -892,7 +892,7 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name) {
           }
         }
       }
-    auto ret = std::make_unique<ProtoMesh>(std::move(packed),name,true,visual ? &*visual : nullptr);
+    auto ret = std::make_unique<ProtoMesh>(std::move(packed),name,collision,visual ? &*visual : nullptr);
     auto& mesh = ret->attach[0];
     mesh.ownMesh = replaced;
     mesh.pagedAsset = std::move(pagedAsset);
@@ -1136,6 +1136,18 @@ const ProtoMesh* Resources::loadMesh(std::string_view name) {
   return inst->implLoadMesh(name);
   }
 
+const ProtoMesh* Resources::loadStaticVisual(std::string_view name) {
+  std::lock_guard<std::recursive_mutex> g(inst->sync);
+  std::string file(name);
+  FileExt::exchangeExt(file,"MRM","3DS");
+  if(!FileExt::hasExt(file,"3DS"))
+    throw std::runtime_error("unsupported static visual: "+file);
+  auto& visual=inst->staticVisuals[file];
+  if(!visual)
+    visual=inst->implLoadMeshMain(file,false);
+  return visual.get();
+  }
+
 const PfxEmitterMesh* Resources::loadEmiterMesh(std::string_view name) {
   if(name.empty())
     return nullptr;
@@ -1275,9 +1287,21 @@ const ProtoMesh* Resources::decalMesh(const asset::VisualDecal& decal) {
   return inst->implDecalMesh(decal);
   }
 
-const Resources::VobTree* Resources::loadVobBundle(std::string_view name, bool (*readLayer)(VobTree&,std::string_view)) {
+std::shared_ptr<const WorldData::AttachmentGroup> Resources::loadAttachments(std::string_view name,
+    bool (*readLayer)(WorldData::AttachmentGroup&,std::string_view)) {
   std::lock_guard<std::recursive_mutex> g(inst->sync);
-  return inst->implLoadVobBundle(name,readLayer);
+  std::string key(name.substr(name.find_last_of("/\\")+1));
+  for(auto& c:key) c=char(std::toupper(uint8_t(c)));
+  auto& cache=inst->attachmentCache;
+  if(auto it=cache.find(key);it!=cache.end())
+    return it->second;
+  auto group=std::make_shared<WorldData::AttachmentGroup>();
+  if(!readLayer(*group,key)) {
+    WorldData::ZenFile base;
+    if(loadBaseZen(key,"attachments",base))
+      *group=std::move(base.group);
+    }
+  return cache.emplace(key,std::move(group)).first->second;
   }
 
 static thread_local int t_recycleFrame = -1;
@@ -1370,28 +1394,6 @@ void Resources::recycle(std::shared_ptr<void>&& lifetime) {
     return;
   std::lock_guard<std::recursive_mutex> g(inst->sync);
   inst->recycled[inst->recycleBin()].lifetime.emplace_back(std::move(lifetime));
-  }
-
-const Resources::VobTree* Resources::implLoadVobBundle(std::string_view filename, bool (*readLayer)(VobTree&,std::string_view)) {
-  auto cname = std::string(filename);
-  auto i     = zenCache.find(cname);
-  if(i!=zenCache.end())
-    return i->second.get();
-
-  std::vector<std::shared_ptr<asset::VirtualObject>> bundle;
-  const bool overridden=readLayer(bundle,filename);
-  if(!overridden) {
-    try {
-      WorldData::ZenFile base;
-      if(loadBaseZen(cname,"world",base)) bundle=std::move(base.vobs);
-      }
-    catch(...) {
-      Log::e("unable to load Zen-file: \"",cname,"\"");
-      }
-    }
-
-  auto ret = zenCache.insert(std::make_pair(filename,std::make_unique<VobTree>(std::move(bundle))));
-  return ret.first->second.get();
   }
 
 const AttachBinder *Resources::bindMesh(const ProtoMesh &anim, const Skeleton &s) {
@@ -1542,6 +1544,8 @@ void Resources::probeMemory(std::string_view stage) {
     if(LoadProbe::Requests::npcModels.count(name)) npcModels+=mesh->probeCpuBytes();
     if(mesh->skeleton) skeletons+=mesh->skeleton->probeCpuBytes();
     }
+  for(const auto& [name,mesh]:inst->staticVisuals)
+    if(mesh) models+=mesh->probeCpuBytes();
   for(const auto& [name,animation]:inst->animCache)
     if(animation) animations+=animation->probeCpuBytes();
   for(const auto& [name,bytes]:{std::pair{"model_cpu",models},std::pair{"npc_model_cpu",npcModels},std::pair{"skeleton_cpu",skeletons},std::pair{"animation_cpu",animations}})

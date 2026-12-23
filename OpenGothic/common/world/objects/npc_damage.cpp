@@ -34,6 +34,22 @@ using namespace Tempest;
 
 namespace {
 
+// An off-screen lunge can shorten the previously clear segment. Compare
+// feet in XZ because the logical step retains its own floor height.
+bool onSwingPath(const Vec3& from,const Vec3& to,const Vec3& feet) {
+  const auto step=feet-from;
+  if(step.quadLength()<1.f)
+    return true;
+  const Vec3 line(to.x-from.x,0.f,to.z-from.z);
+  const float along=Vec3::dotProduct(line,step);
+  const float length2=line.quadLength();
+  if(along<=0.f || along>=length2 || std::abs(step.y)>=1.f)
+    return false;
+  // Match the movement solver's two-centimetre horizontal tolerance.
+  const float lateral=step.x*line.z-step.z*line.x;
+  return lateral*lateral<=4.f*length2;
+  }
+
 struct CombatHitEval {
   DamageValue                            result{};
   int32_t                                baseDamage = 0;
@@ -256,9 +272,19 @@ void Npc::commitDamage() {
     hitTrace("out_of_focus");
     return;
     }
-  if((logicalPhysics() || currentTarget->logicalPhysics()) && !canSeeNpc(*currentTarget,true)) {
-    hitTrace("occluded");
-    return;
+  if(logicalPhysics() || currentTarget->logicalPhysics()) {
+    // Only the original stationary victim can receive this pending swing.
+    // Live geometry always takes precedence over the stored sight segment.
+    const auto* swing=meleeShadow.get();
+    const bool savedSight=swing && swing->detached && swing->visibleTarget && !currentTarget->inTransit() &&
+                          swing->visibleTarget==currentTarget->entityId() &&
+                          onSwingPath(swing->sightFrom,swing->sightTo,position()) &&
+                          (swing->sightTo-currentTarget->position()).quadLength()<1.f &&
+                          !owner.physic()->terrainReady(position(),currentTarget->position());
+    if(!savedSight && !canSeeNpc(*currentTarget,true)) {
+      hitTrace("occluded");
+      return;
+      }
     }
   hitTrace("applied");
   auto* shadowTarget = shadow!=nullptr ? currentTarget : nullptr;
@@ -627,7 +653,7 @@ void Npc::takeDamage(Npc& other, const Bullet* b, const CollideMask bMask, int32
     wakeSociety();
   if(other.walkInterval)
     other.wakeSociety();
-  if(simTickState.idleParked)
+  if(actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   const int32_t traceHpBefore = attribute(ATR_HITPOINTS);
   const bool traceKnockdownBefore = meleeKnockdown;

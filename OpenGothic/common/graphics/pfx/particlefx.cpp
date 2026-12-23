@@ -10,19 +10,16 @@
 
 using namespace Tempest;
 
-ParticleFx::ParticleFx(const Material& mat, const asset::VirtualObject& vob) {
-  dbgName          = vob.visual->name;
-  visTexName       = vob.visual->name;
+ParticleFx::ParticleFx(const Material& mat, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias) {
+  dbgName          = decal.name;
+  visTexName       = decal.name;
 
   ppsValue         = -1;
   lspPartAvg       = 1000;
   dirMode          = ParticleFx::Dir::Dir;
   visTexColorStart = Vec3(255,255,255);
   visTexColorEnd   = Vec3(255,255,255);
-  if(auto decal = dynamic_cast<const asset::VisualDecal*>(vob.visual.get())) {
-    visSizeStart     = Vec2(2.f*decal->dimension.x,
-                            2.f*decal->dimension.y);
-    }
+  visSizeStart     = Vec2(2.f*decal.dimension.x,2.f*decal.dimension.y);
   visOrientation   = Orientation::None;
 
   visMaterial      = mat;
@@ -34,8 +31,8 @@ ParticleFx::ParticleFx(const Material& mat, const asset::VirtualObject& vob) {
   visSizeEndScale  = 1;
   visAlphaStart    = 1;
   visAlphaEnd      = 1;
-  visYawAlign      = vob.sprite_camera_facing_mode==asset::SpriteAlignment::YAW;
-  visZBias         = vob.bias!=0;
+  visYawAlign      = facing==asset::SpriteAlignment::YAW;
+  visZBias         = bias!=0;
 
   useEmittersFOR   = true;
   }

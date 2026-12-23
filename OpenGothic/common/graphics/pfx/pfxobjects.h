@@ -68,7 +68,7 @@ class PfxObjects final {
       };
 
     PfxBucket&                    getBucket(const ParticleFx& decl);
-    PfxBucket&                    getBucket(const Material& mat, const asset::VirtualObject& vob);
+    PfxBucket&                    getBucket(const Material& mat, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias);
 
     WorldView&                    world;
     const SceneGlobals&           scene;

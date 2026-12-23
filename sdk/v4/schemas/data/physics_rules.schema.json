@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/data/physics_rules.schema.json",
+  "title": "GothicAI Data Domain: physics_rules",
+  "type": "object",
+  "required": [
+    "physics_rules"
+  ],
+  "properties": {
+    "physics_rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replace_builtins": {
+          "type": "boolean"
+        },
+        "movable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "visual_pattern"
+            ],
+            "properties": {
+              "visual_pattern": {
+                "type": "string",
+                "minLength": 1
+              },
+              "class": {
+                "type": "string",
+                "minLength": 1
+              },
+              "mass_multiplier": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "blocks_walking": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "destructible": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "visual_pattern"
+            ],
+            "properties": {
+              "visual_pattern": {
+                "type": "string",
+                "minLength": 1
+              },
+              "class": {
+                "type": "string",
+                "minLength": 1
+              },
+              "health": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "threshold": {
+                "type": "number"
+              },
+              "impact_damage": {
+                "type": "number"
+              },
+              "arrow_damage": {
+                "type": "number"
+              },
+              "melee_weapon": {
+                "type": "number"
+              },
+              "melee_strength": {
+                "type": "number"
+              },
+              "fist": {
+                "type": "number"
+              },
+              "one_hand": {
+                "type": "number"
+              },
+              "two_hand": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "cloth": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "visual"
+            ],
+            "properties": {
+              "visual": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pins": {
+                "type": "string",
+                "minLength": 1
+              },
+              "stiffness": {
+                "type": "number"
+              },
+              "material": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

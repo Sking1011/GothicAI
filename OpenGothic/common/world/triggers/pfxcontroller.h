@@ -5,9 +5,9 @@
 
 class World;
 
-class PfxController : public AbstractTrigger {
+class PfxController : public SignalReceiver {
   public:
-    PfxController(Vob* parent, World& world, const asset::VParticleEffectController& data, Flags flags);
+    PfxController(const Placement& placement, const WorldEntities::Particle& ctrl);
 
     void save(Serialize &fout) const override;
     void load(Serialize &fin) override;
@@ -15,7 +15,7 @@ class PfxController : public AbstractTrigger {
   private:
     void onTrigger(const TriggerEvent& evt) override;
     void onUntrigger(const TriggerEvent& evt) override;
-    void moveEvent() override;
+    void move(const Tempest::Matrix4x4& transform) override;
     void tick(uint64_t dt) override;
 
     PfxEmitter visual;

@@ -297,6 +297,8 @@ class DynamicWorld final {
         void setObjMatrix(const Tempest::Matrix4x4& m);
         void setAttachmentMatrix(const Tempest::Matrix4x4& m);
         void setItem(::Item* it);
+        void bindEntity(std::string key);
+        void bindPlatform(std::string key,const Tempest::Matrix4x4& pose);
         void setInteractive(Interactive* it);
         void setPayloadPtr(void* ptr);
         bool isEmpty() const { return obj==nullptr; }
@@ -360,6 +362,7 @@ class DynamicWorld final {
       };
 
     struct MovableVobPose {
+      std::string placement;
       uint32_t zenId = uint32_t(-1);
       std::string visual;
       Tempest::Matrix4x4 origin, transform;
@@ -559,7 +562,8 @@ class DynamicWorld final {
     std::string placedItemCensusInputs(const std::vector<PlacedItemCandidate>& candidates) const;
     Item           addMovableVob(const ProtoMesh& mesh, std::string_view visual, const Tempest::Matrix4x4& matrix,
                                  float massMultiplier, bool blocksWalking, std::string_view className = {},
-                                 bool legacyCollision = true, uint32_t zenId = uint32_t(-1));
+                                 bool legacyCollision = true, uint32_t zenId = uint32_t(-1), std::string key = {},
+                                 float massKg = 0);
     void           setMovableVobsEnabled(bool enabled);
     void           setFurniturePartsEnabled(bool enabled);
     bool           furniturePartsEnabled() const;
@@ -599,8 +603,8 @@ class DynamicWorld final {
     void           setPhysicsNoiseEnabled(bool enabled);
     bool           physicsNoiseEnabled() const;
     void           setPhysicsNoiseCallback(std::function<void(const PhysicsNoise&)> callback);
-    void           saveMovableVobs(SaveArchive& fout) const;
-    void           loadMovableVobs(SaveArchive& fin);
+    void           saveDynamicGroups(SaveArchive& fout) const;
+    void           loadDynamicGroups(SaveArchive& fin);
     // Absolute game minutes. Trace creation is recorded at the physics tick,
     // independently of which NPC happens to inspect the body.
     void           setTraceTime(int64_t minutes);
@@ -608,6 +612,7 @@ class DynamicWorld final {
     void           setFragmentObserver(const Tempest::Vec3& position);
     bool           setMovableVobTransform(uint32_t zenId, const Tempest::Matrix4x4& matrix, Npc* culprit = nullptr);
     std::shared_ptr<const MovableVobPose> movableVobPose(uint32_t zenId) const;
+    std::shared_ptr<const MovableVobPose> movableVobPose(std::string_view placement) const;
     std::shared_ptr<const MovableVobPose> rayMovableVob(const Tempest::Vec3& from, const Tempest::Vec3& to) const;
     // One animation's optimal hit frame: each first-contact body takes damage once.
     // `struck`, when given, holds the snapshot ids this swing already struck: they are
@@ -622,6 +627,7 @@ class DynamicWorld final {
     struct MovableVobSnapshot {
       uintptr_t          id = 0;
       uint32_t           zenId = uint32_t(-1);
+      std::string        placement;
       std::string        visual, className, disposition;
       bool               blocksWalking = false, legacyCollision = true, enabled = false, sleeping = true, touchedByNpc = false;
       size_t             collisionParts = 1;
@@ -868,6 +874,10 @@ class DynamicWorld final {
     friend struct StaticCollisionProbe;
     friend class TerrainQueries;
     void enableStreaming();
+    void updateSupport(BodyData& obj);
+    void movePlatform(BodyData& obj,const Tempest::Matrix4x4& pose);
+    void restoreSupport(BodyData& obj);
+    void bindGroup(BodyData& obj,std::string key,bool platform);
     void publishDynamics(ChunkId lo,ChunkId hi,const std::function<void()>& commit);
     void resetDynamics();
     void refreshTerrainObstacles();
@@ -907,9 +917,6 @@ class DynamicWorld final {
     void           emitBreakNoise(const BodyData& body, const Tempest::Vec3& center);
     void           syncFragments(BodyData& body);
     void           cleanupFragments(BodyData& body);
-    void           saveDestructionVobs(SaveArchive& fout) const;
-    void           loadDestructionVobs(SaveArchive& fin);
-
     std::unique_ptr<CollisionWorld>    world;
     std::unique_ptr<ItemTrace>         itemTrace;
     std::unique_ptr<Cloth>             clothWorld;

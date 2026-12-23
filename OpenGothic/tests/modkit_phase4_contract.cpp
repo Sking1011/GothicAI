@@ -175,7 +175,7 @@ void testSyncHookIsolationAndMicrobench() {
 
   {
     std::ofstream f(rogueDir / "mod.json");
-    f << R"({"id":"a_rogue","version":"1.0.0","sdk_api":"^1.0","state_schema":1})";
+    f << R"({"id":"a_rogue","version":"1.0.0","sdk_api":"^4.0","state_schema":1})";
   }
   {
     std::ofstream f(rogueDir / "scripts" / "main.luau");
@@ -192,7 +192,7 @@ end)
   }
   {
     std::ofstream f(goodDir / "mod.json");
-    f << R"({"id":"b_good","version":"1.0.0","sdk_api":"^1.0","state_schema":1,"load_after":["a_rogue"]})";
+    f << R"({"id":"b_good","version":"1.0.0","sdk_api":"^4.0","state_schema":1,"load_after":["a_rogue"]})";
   }
   {
     std::ofstream f(goodDir / "scripts" / "main.luau");
@@ -275,7 +275,7 @@ void testProtectedPhase4ArgsAndMetamethodResults() {
 
   {
     std::ofstream f(trickyDir / "mod.json");
-    f << R"({"id":"a_tricky","version":"1.0.0","sdk_api":"^1.0","state_schema":1})";
+    f << R"({"id":"a_tricky","version":"1.0.0","sdk_api":"^4.0","state_schema":1})";
   }
   {
     std::ofstream f(trickyDir / "scripts" / "main.luau");
@@ -351,7 +351,7 @@ end)
   }
   {
     std::ofstream f(cleanDir / "mod.json");
-    f << R"({"id":"b_clean","version":"1.0.0","sdk_api":"^1.0","state_schema":1,"load_after":["a_tricky"]})";
+    f << R"({"id":"b_clean","version":"1.0.0","sdk_api":"^4.0","state_schema":1,"load_after":["a_tricky"]})";
   }
   {
     std::ofstream f(cleanDir / "scripts" / "main.luau");

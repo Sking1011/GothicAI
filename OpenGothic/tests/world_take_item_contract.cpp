@@ -202,16 +202,17 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-constexpr size_t kBaselineItemSize = 672;
+// Pre-itemArrIdx fields and padding outside the platform-specific base and visual.
+constexpr size_t kBaselineItemSize = sizeof(PlacedObject) + sizeof(ObjVisual) + 96;
 
-static_assert(sizeof(Item) > sizeof(Vob), "Item must extend Vob");
+static_assert(sizeof(Item) > sizeof(PlacedObject), "Item must extend PlacedObject");
 static_assert(sizeof(ItemTorchBurning) == sizeof(Item) + sizeof(ObjVisual),
               "ItemTorchBurning adds exactly one ObjVisual");
 #if defined(__x86_64__) && defined(__LP64__)
-static_assert(sizeof(Vob) == 256, "Unexpected Vob size on x86_64 LP64");
-static_assert(sizeof(ObjVisual) == 320, "Unexpected ObjVisual size on x86_64 LP64");
-static_assert(sizeof(Item) == 680, "Item layout grew beyond expected +8 bytes for itemArrIdx");
-static_assert(sizeof(ItemTorchBurning) == 1000, "Unexpected ItemTorchBurning size on x86_64 LP64");
+static_assert(sizeof(PlacedObject) == 256, "Unexpected PlacedObject size on x86_64 LP64");
+static_assert(sizeof(ObjVisual) == 336, "Unexpected ObjVisual size on x86_64 LP64");
+static_assert(sizeof(Item) == kBaselineItemSize + 8, "Item layout grew beyond expected +8 bytes for itemArrIdx");
+static_assert(sizeof(ItemTorchBurning) == 1032, "Unexpected ItemTorchBurning size on x86_64 LP64");
 #endif
 
 volatile uintptr_t benchPtrSink = 0;
@@ -361,14 +362,13 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
     throw std::runtime_error("writeWorldChunks produced zero chunks");
   }
 
-asset::VItem makeVItem(uint32_t zenId, std::string_view instance, float x, float y, float z) {
-  asset::VItem vob;
-  vob.type     = asset::VirtualObjectType::oCItem;
-  vob.id       = zenId;
-  vob.instance = std::string(instance);
-  vob.position = asset::Vec3{x, y, z};
-  vob.rotation = asset::Mat3::identity();
-  return vob;
+Item* placeItem(World& world,uint32_t handle,std::string_view instance,float x,float y,float z) {
+  WorldEntities::SceneEntry row;
+  row.role=WorldEntities::Role::Pickup;
+  row.handle=handle;
+  row.placement=WorldEntities::Key::placed(world.name(),"fixture",std::to_string(handle));
+  row.position=asset::Vec3{x,y,z};
+  return world.addItem(row,WorldEntities::Pickup{std::string(instance)});
   }
 
 class SpyGameRules final : public GameRules {
@@ -723,7 +723,7 @@ void testLayoutAndBijection(Gothic& gothic) {
 
   Item* itWp     = world->addItem(bladeSym, "START");
   Item* itPos    = world->addItem(herbSym, Tempest::Vec3{100.f, 50.f, 100.f});
-  Item* itPlaced = world->addItem(makeVItem(101u, "empty_game:traveler_blade", 200.f, 50.f, 200.f));
+  Item* itPlaced = placeItem(*world,101u, "empty_game:traveler_blade", 200.f, 50.f, 200.f);
   Item* itDyn    = world->addItemDyn(bladeSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1));
   Item* itTorch  = world->addItemDyn(torchSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1));
 
@@ -737,9 +737,9 @@ void testLayoutAndBijection(Gothic& gothic) {
   assertItemArrBijection(wobj);
 
   const ptrdiff_t deltaBytes = static_cast<ptrdiff_t>(sizeof(Item)) - static_cast<ptrdiff_t>(kBaselineItemSize);
-  std::printf("BENCH memory sizeof_item=%zu sizeof_item_torch_burning=%zu sizeof_vob=%zu sizeof_obj_visual=%zu "
+  std::printf("BENCH memory sizeof_item=%zu sizeof_item_torch_burning=%zu sizeof_placed_object=%zu sizeof_obj_visual=%zu "
               "(baseline_item=%zu delta_bytes=%td)\n",
-              sizeof(Item), sizeof(ItemTorchBurning), sizeof(Vob), sizeof(ObjVisual),
+              sizeof(Item), sizeof(ItemTorchBurning), sizeof(PlacedObject), sizeof(ObjVisual),
               kBaselineItemSize, deltaBytes);
   std::fflush(stdout);
   }
@@ -761,13 +761,13 @@ void testFirstMiddleLastSlotTakeItem(Gothic& gothic) {
 
   // Populate 7 items: [0]=placed, [1]=non-placed, [2]=dynamic, [3]=placed(mid),
   // [4]=torch(ItemTorchBurning), [5]=non-placed, [6]=placed(last).
-  Item* it0 = world->addItem(makeVItem(10u, "empty_game:traveler_blade", 10.f, 50.f, 10.f));
+  Item* it0 = placeItem(*world,10u, "empty_game:traveler_blade", 10.f, 50.f, 10.f);
   Item* it1 = world->addItem(herbSym, Tempest::Vec3{20.f, 50.f, 10.f});
   Item* it2 = world->addItemDyn(bladeSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1));
-  Item* it3 = world->addItem(makeVItem(20u, "empty_game:meadow_herb", 30.f, 50.f, 10.f));
+  Item* it3 = placeItem(*world,20u, "empty_game:meadow_herb", 30.f, 50.f, 10.f);
   Item* it4 = world->addItemDyn(torchSym, Tempest::Matrix4x4::mkIdentity(), size_t(-1));
   Item* it5 = world->addItem(bladeSym, Tempest::Vec3{50.f, 50.f, 10.f});
-  Item* it6 = world->addItem(makeVItem(30u, "empty_game:traveler_blade", 60.f, 50.f, 10.f));
+  Item* it6 = placeItem(*world,30u, "empty_game:traveler_blade", 60.f, 50.f, 10.f);
 
   CHECK(it0 && it1 && it2 && it3 && it4 && it5 && it6);
   if(!it0 || !it1 || !it2 || !it3 || !it4 || !it5 || !it6)
@@ -875,7 +875,7 @@ void testChainedRemovalsAndInterleaved(Gothic& gothic) {
 
   // 3b. Repeatedly take mid slot until empty.
   for(size_t i = 0; i < 15; ++i) {
-    Item* it = world->addItem(makeVItem(uint32_t(200u + i), "empty_game:traveler_blade", float(i) * 10.f, 50.f, 20.f));
+    Item* it = placeItem(*world,uint32_t(200u + i), "empty_game:traveler_blade", float(i) * 10.f, 50.f, 20.f);
     CHECK(it != nullptr);
     }
   assertItemArrBijection(wobj);
@@ -1257,7 +1257,6 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
         Serialize          fin(reader);
         const auto         hdr = SaveGameHeader::load(fin, nullptr);
         CHECK(hdr.isCompatible());
-        fin.setGlobalVersion(hdr.version);
         world->load(fin);
       }
 
@@ -1318,8 +1317,8 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
     if(session->world() != nullptr) {
       World* placedWorld = session->world();
       auto&  placedWobj  = WorldTakeItemContract::wobj(*placedWorld);
-      Item* p0 = placedWorld->addItem(makeVItem(100u, "empty_game:traveler_blade", 10.f, 50.f, 10.f));
-      Item* p1 = placedWorld->addItem(makeVItem(101u, "empty_game:meadow_herb",    20.f, 50.f, 10.f));
+      Item* p0 = placeItem(*placedWorld,100u, "empty_game:traveler_blade", 10.f, 50.f, 10.f);
+      Item* p1 = placeItem(*placedWorld,101u, "empty_game:meadow_herb",    20.f, 50.f, 10.f);
       CHECK(p0 != nullptr && p1 != nullptr);
       if(p0 != nullptr && p1 != nullptr) {
         auto takenP0 = placedWorld->takeItem(*p0);
@@ -1343,7 +1342,6 @@ void testSaveLoadCallbackOrderingAndTeardown(Gothic& gothic) {
           Serialize          fin(reader);
           const auto         hdr = SaveGameHeader::load(fin, nullptr);
           CHECK(hdr.isCompatible());
-          fin.setGlobalVersion(hdr.version);
           placedWorld->load(fin);
         }
 
@@ -1404,7 +1402,7 @@ void populateBenchmarkItems(World& world,
     Item* it = nullptr;
     if(placed) {
       const std::string_view inst = (i % 2 == 0) ? "empty_game:traveler_blade" : "empty_game:meadow_herb";
-      it = world.addItem(makeVItem(uint32_t(1000u + i), inst, x, 50.f, z));
+      it = placeItem(world,uint32_t(1000u + i), inst, x, 50.f, z);
       } else {
       it = world.addItem((i % 2 == 0) ? bladeSym : herbSym, Tempest::Vec3{x, 50.f, z});
       }
@@ -1670,7 +1668,7 @@ void runAddAndLoadBench(Gothic& gothic, const char* sizeLabel, size_t n, size_t 
       const float x = 100.f + float(i % 100) * 20.f;
       const float z = 100.f + float(i / 100) * 20.f;
       if((i % 2) == 0)
-        CHECK(w->addItem(makeVItem(uint32_t(2000u + i), "empty_game:traveler_blade", x, 50.f, z)) != nullptr);
+        CHECK(placeItem(*w,uint32_t(2000u + i), "empty_game:traveler_blade", x, 50.f, z) != nullptr);
       else
         CHECK(w->addItem(bladeSym, Tempest::Vec3{x, 50.f, z}) != nullptr);
       }
@@ -1687,7 +1685,6 @@ void runAddAndLoadBench(Gothic& gothic, const char* sizeLabel, size_t n, size_t 
     Serialize          fin(reader);
     const auto         hdr = SaveGameHeader::load(fin, nullptr);
     CHECK(hdr.isCompatible());
-    fin.setGlobalVersion(hdr.version);
 
     World* w = session->world();
     const auto t0 = Clock::now();

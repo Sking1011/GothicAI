@@ -4,6 +4,7 @@
 #include <Tempest/Log>
 #include <cassert>
 #include "camera.h"
+#include "game/serialize.h"
 #include "game/gamehost.h"
 #include "gameservices.h"
 #include "utils/dbgpainter.h"
@@ -27,13 +28,13 @@ float CsCamera::KeyFrame::arcLength() const {
   }
 
 
-CsCamera::KbSpline::KbSpline(const std::vector<std::shared_ptr<asset::VCameraTrajectoryFrame>>& frames, const float duration, std::string_view vobName) {
+CsCamera::KbSpline::KbSpline(const std::vector<WorldEntities::SceneCamera::Frame>& frames, std::string_view vobName) {
   keyframe.reserve(frames.size());
-  for(auto& f : frames) {
+  for(const auto& key : frames) {
     KeyFrame kF;
-    kF.c[3]  = Vec3(f->original_pose[3][0],f->original_pose[3][1],f->original_pose[3][2]);
-    kF.time  = f->time;
-    kF.motionType = f->motion_type;
+    kF.c[3]  = Vec3(key.position.x,key.position.y,key.position.z);
+    kF.time  = key.time;
+    kF.motionType = asset::CameraMotion(key.motion);
     if(kF.time<0) {
       Log::e("CsCamera: \"", vobName, "\" - negative frame duration");
       }
@@ -103,23 +104,27 @@ Vec3 CsCamera::KbSpline::position(const uint64_t time) const {
   }
 
 
-CsCamera::CsCamera(Vob* parent, World& world, const asset::VCutsceneCamera& cam, Flags flags)
-  :AbstractTrigger(parent,world,cam,flags) {
-  if(cam.position_count<1 || cam.total_duration<=0)
-    return;
+CsCamera::CsCamera(const Placement& placement, const WorldEntities::SceneCamera& cam)
+  :SignalReceiver(placement,true) {
+  if(cam.positions.empty() || cam.duration<=0) return;
+  duration      = uint64_t(cam.duration*1000.f);
+  delay         = uint64_t(std::max(0.f,cam.delay)*1000.f);
+  autoUntrigger = cam.untrigger;
+  playerMovable = cam.movable;
+  posSpline     = KbSpline(cam.positions,cam.name);
+  targetSpline  = KbSpline(cam.targets,cam.name);
+  }
 
-  if(cam.trajectory_for==asset::CameraCoordinateReference::OBJECT || cam.target_trajectory_for==asset::CameraCoordinateReference::OBJECT) {
-    Log::d("Object camera not implemented, \"", name() , "\"");
-    return;
-    }
+void CsCamera::save(Serialize& fout) const {
+  SignalReceiver::save(fout);
+  fout.write(timeTrigger);
+  }
 
-  duration      = uint64_t(cam.total_duration * 1000.f);
-  delay         = uint64_t(cam.auto_untrigger_last_delay * 1000.f);
-  autoUntrigger = cam.auto_untrigger_last;
-  playerMovable = cam.auto_player_movable;
-
-  posSpline    = KbSpline(cam.trajectory_frames, cam.total_duration, cam.vob_name);
-  targetSpline = KbSpline(cam.target_frames, cam.total_duration, cam.vob_name);
+void CsCamera::load(Serialize& fin) {
+  SignalReceiver::load(fin);
+  fin.read(timeTrigger);
+  if(hasTicksEnabled()) owner.setCurrentCs(this);
+  else if(owner.currentCs()==this) owner.setCurrentCs(nullptr);
   }
 
 bool CsCamera::isPlayerMovable() const {
@@ -157,14 +162,14 @@ void CsCamera::onTrigger(const TriggerEvent& evt) {
   if(hasTicksEnabled() || posSpline.size()==0)
     return;
 
-  if(auto cs = world.currentCs())
+  if(auto cs = owner.currentCs())
     cs->onUntrigger(evt);
 
-  timeTrigger = world.tickCount();
-  world.setCurrentCs(this);
+  timeTrigger = owner.tickCount();
+  owner.setCurrentCs(this);
   enableTicks();
 
-  auto* camera = GameHost::inst().sessionCamera(world.gameSession());
+  auto* camera = GameHost::inst().sessionCamera(owner.gameSession());
   if(camera!=nullptr && !camera->isCutscene()) {
     auto cPos = position();
     camera->setMode(Camera::Mode::Cutscene);
@@ -178,14 +183,14 @@ void CsCamera::onUntrigger(const TriggerEvent& evt) {
     return;
   disableTicks();
 
-  if(world.currentCs()!=this)
+  if(owner.currentCs()!=this)
     return;
 
-  world.setCurrentCs(nullptr);
+  owner.setCurrentCs(nullptr);
 
-  if(auto* camera = GameHost::inst().sessionCamera(world.gameSession())) {
+  if(auto* camera = GameHost::inst().sessionCamera(owner.gameSession())) {
     camera->setMode(Camera::Mode::Normal);
-    if(auto pl = world.player()) {
+    if(auto pl = owner.player()) {
       camera->reset(pl);
       } else {
       camera->setMarvinMode(Camera::M_Free);
@@ -197,7 +202,7 @@ void CsCamera::onUntrigger(const TriggerEvent& evt) {
   }
 
 void CsCamera::tick(uint64_t /*dt*/) {
-  const uint64_t time = world.tickCount() - timeTrigger;
+  const uint64_t time = owner.tickCount() - timeTrigger;
   if(time>duration+delay && (autoUntrigger || vobName=="TIMEDEMO")) {
     TriggerEvent e("","",TriggerEvent::T_Untrigger);
     onUntrigger(e);
@@ -207,7 +212,7 @@ void CsCamera::tick(uint64_t /*dt*/) {
   if(time>duration)
     return;
 
-  auto* camera = GameHost::inst().sessionCamera(world.gameSession());
+  auto* camera = GameHost::inst().sessionCamera(owner.gameSession());
   if(camera!=nullptr && camera->isCutscene()) {
     auto cPos = position();
     camera->setPosition(cPos);
@@ -220,7 +225,7 @@ Vec3 CsCamera::position() {
   if(posSpline.size()==1) {
     pos = posSpline.keyframe[0].c[3];
     } else {
-    const uint64_t time = std::min(world.tickCount() - timeTrigger, duration);
+    const uint64_t time = std::min(owner.tickCount() - timeTrigger, duration);
     pos = posSpline.position(time);
     }
   return pos;
@@ -234,7 +239,7 @@ PointF CsCamera::spin(Tempest::Vec3& d) {
   else if(targetSpline.size()==1)
     d = targetSpline.keyframe[0].c[3] - d;
   else if(targetSpline.size()>1) {
-    const uint64_t time = std::min(world.tickCount() - timeTrigger, duration);
+    const uint64_t time = std::min(owner.tickCount() - timeTrigger, duration);
     d = targetSpline.position(time) - d;
     }
 

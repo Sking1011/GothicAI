@@ -56,7 +56,7 @@ character cleanup
 # Case 3: Running jump at Lobart's farm wooden fence (zenId 19355) -> X-SOMA T_VAULT_L/R + Reach v2
 label fence-vault
 release all
-destruction2 farm 19355
+destruction2 farm NEWWORLD.ZEN/base_gothic/19355
 clear 3000
 tap weapon
 wait 800

@@ -20,6 +20,7 @@
 #include "world/objects/npc.h"
 #include "world/records/liveinstances.h"
 #include "world/world.h"
+#include "world_placement_fixture.h"
 #include "worldchunks.h"
 
 #include <Tempest/MemReader>
@@ -674,19 +675,11 @@ class BaselineInlineInventory final {
     void setCurrentItem(size_t cls) { curItem   = int32_t(cls); }
     void setStateItem  (size_t cls) { stateItem = int32_t(cls); }
 
-    void save(Serialize& fout, bool includeShield = true, bool includeV58ItemTail = true) const {
+    void save(Serialize& fout) const {
       const uint32_t sz = uint32_t(items.size());
       fout.write(sz);
-      for(const auto& i : items) {
-        if(includeV58ItemTail) {
-          i->save(fout);
-          } else {
-          fout.write(uint32_t(i->clsId()), i->handle());
-          fout.write(uint32_t(i->count()));
-          fout.write(i->position(), i->equipCount(), i->slot());
-          fout.write(i->localTransform());
-          }
-        }
+      for(const auto& i : items)
+        i->save(fout);
 
       const uint32_t msz = uint32_t(mdlSlots.size());
       fout.write(msz);
@@ -702,8 +695,7 @@ class BaselineInlineInventory final {
       fout.write(indexOf(ringR));
       fout.write(indexOf(melee));
       fout.write(indexOf(range));
-      if(includeShield)
-        fout.write(indexOf(shield));
+      fout.write(indexOf(shield));
       for(const auto& i : numslot)
         fout.write(indexOf(i));
 
@@ -948,14 +940,16 @@ struct InventoryLazyContract final {
     }
 
   static void testLayoutAndTraits() {
+    // The two embedded MdlSlot names each take 24 bytes on libc++ and 32 on libstdc++.
+    constexpr size_t slotNames = 2 * sizeof(std::string);
     static_assert(sizeof(Inventory) <= 40, "Inventory must be compact (<= 40 B)");
     static_assert(sizeof(Inventory::EquipState) <= 96, "Inventory::EquipState must be <= 96 B");
     static_assert(sizeof(Inventory::ExtraSlots) <= 176, "Inventory::ExtraSlots must be <= 176 B");
 #if defined(__x86_64__) && defined(__LP64__)
     static_assert(sizeof(Inventory) == 40, "Unexpected Inventory size on LP64 x86_64");
     static_assert(sizeof(Inventory::EquipState) == 88, "Unexpected EquipState size on LP64 x86_64");
-    static_assert(sizeof(Inventory::ExtraSlots) == 168, "Unexpected ExtraSlots size on LP64 x86_64");
-    static_assert(sizeof(BaselineInlineInventory) == 288, "Unexpected BaselineInlineInventory size on LP64 x86_64");
+    static_assert(sizeof(Inventory::ExtraSlots) == 104 + slotNames, "Unexpected ExtraSlots size on LP64 x86_64");
+    static_assert(sizeof(BaselineInlineInventory) == 224 + slotNames, "Unexpected BaselineInlineInventory size on LP64 x86_64");
 #endif
     static_assert(std::is_nothrow_move_constructible_v<Inventory>,
                   "Inventory must be nothrow move constructible");
@@ -978,7 +972,7 @@ struct InventoryLazyContract final {
     CHECK(sizeof(Inventory) <= 40);
     CHECK(equipStateBytes() <= 96);
     CHECK(extraSlotsBytes() <= 176);
-    CHECK(savedBytes >= 248);
+    CHECK(savedBytes >= 184 + slotNames);
     }
   };
 
@@ -1505,23 +1499,10 @@ TestSymbols resolveSymbols(World& world) {
   return syms;
   }
 
-std::shared_ptr<asset::VContainer> makeVContainer(uint32_t zenId, float x, float y, float z) {
-  auto vob         = std::make_shared<asset::VContainer>();
-  vob->type        = asset::VirtualObjectType::oCMobContainer;
-  vob->id          = zenId;
-  vob->vob_name    = "SYNTH_CHEST";
-  vob->name        = "Synthetic Chest";
-  vob->position    = asset::Vec3{x, y, z};
-  vob->rotation    = asset::Mat3::identity();
-  vob->bbox        = asset::Aabb{asset::Vec3{x - 30.f, y, z - 30.f}, asset::Vec3{x + 30.f, y + 60.f, z + 30.f}};
-  vob->show_visual = true;
-  vob->state_count = 1;
-  vob->locked      = false;
-  auto vis         = std::make_shared<asset::Visual>();
-  vis->type        = asset::VisualType::UNKNOWN;
-  vis->name        = "";
-  vob->visual      = std::move(vis);
-  return vob;
+void addContainer(World& world,uint32_t handle,float x,float y,float z) {
+  auto row=WorldFixture::makeMob(world,handle,"SYNTH_CHEST",x,y,z,true,30.f);
+  world.mechanism(*row)->interaction->name="Synthetic Chest";
+  world.addPlacement(row,true);
   }
 
 struct ZipEntry final {
@@ -1598,11 +1579,11 @@ void testZeroAllocInvariants(GameSession& session, World& world, const TestSymbo
   CHECK(!InventoryLazyContract::hasEquipState(wolfNpc->inventory()));
   CHECK(!InventoryLazyContract::hasExtraSlots(wolfNpc->inventory()));
 
-  // Create synthetic Interactive container via addRootVob.
+  // Create synthetic Interactive container via addPlacement.
   uint32_t mobIdx = 0;
   while(world.mobsiById(mobIdx) != nullptr)
     ++mobIdx;
-  world.addRootVob(makeVContainer(0x73000001u, 180.f, 0.f, 80.f), true);
+  addContainer(world, 0x73000001u, 180.f, 0.f, 80.f);
   Interactive* chest = world.mobsiById(mobIdx);
   CHECK(chest != nullptr);
   if(chest == nullptr)
@@ -1890,7 +1871,7 @@ void testTwoTierAllocationAndReuse(World& world, const TestSymbols& syms) {
   uint32_t mobIdx = 0;
   while(world.mobsiById(mobIdx) != nullptr)
     ++mobIdx;
-  world.addRootVob(makeVContainer(0x73000002u, 260.f, 0.f, 200.f), true);
+  addContainer(world, 0x73000002u, 260.f, 0.f, 200.f);
   Interactive* mobsi = world.mobsiById(mobIdx);
   CHECK(mobsi != nullptr);
   if(mobsi == nullptr)
@@ -2453,7 +2434,7 @@ void testSaveFormatAndFunctionalParity(World& world, const TestSymbols& syms) {
       Serialize          fout(w);
       fout.setContext(&world);
       fout.setEntry("inventory");
-      baseInv.save(fout, true);
+      baseInv.save(fout);
     }
     const auto lazyEntries = extractZipEntries(lazyZip, "inventory");
     const auto baseEntries = extractZipEntries(baseZip, "inventory");
@@ -2575,24 +2556,23 @@ void testSaveFormatAndFunctionalParity(World& world, const TestSymbols& syms) {
     compareBinarySaves("full_slot_npc", lazyFull, baseFull);
   }
 
-  // (e) Legacy s.version() == 45 (pre-shield) load path + corrupt mdlSlots null-item filtering parity.
+  // (e) Current save layout and corrupt mdlSlots null-item filtering parity.
   {
-    // Empty/unequipped v45 save -> must load with !hasEquipState and !hasExtraSlots.
-    std::vector<uint8_t> v45EmptyZip;
+    // Empty/unequipped save -> must load with !hasEquipState and !hasExtraSlots.
+    std::vector<uint8_t> emptyZip;
     {
-      BaselineInlineInventory baseV45Empty;
-      baseV45Empty.addItem(syms.herb, 2, world);
-      Tempest::MemWriter w(v45EmptyZip);
+      BaselineInlineInventory baseCurrentEmpty;
+      baseCurrentEmpty.addItem(syms.herb, 2, world);
+      Tempest::MemWriter w(emptyZip);
       Serialize          fout(w);
       fout.setContext(&world);
       fout.setEntry("inventory");
-      baseV45Empty.save(fout, false, false); // omit shield & v58 item tail (v45)
+      baseCurrentEmpty.save(fout);
     }
     {
-      Tempest::MemReader r(v45EmptyZip);
+      Tempest::MemReader r(emptyZip);
       Serialize          fin(r);
       fin.setContext(&world);
-      fin.setVersion(45);
       CHECK(fin.setEntry("inventory"));
       Inventory loaded;
       loaded.load(fin, *lazyNpc);
@@ -2602,29 +2582,28 @@ void testSaveFormatAndFunctionalParity(World& world, const TestSymbols& syms) {
       CHECK(!InventoryLazyContract::hasExtraSlots(loaded));
     }
 
-    // Equipped v45 save (armor + melee + active rune slot 4) -> loads cleanly with shield == nullptr.
-    std::vector<uint8_t> v45ArmedZip;
+    // Equipped save (armor + melee + active rune slot 4) -> loads cleanly with shield == nullptr.
+    std::vector<uint8_t> armedZip;
     {
-      BaselineInlineInventory baseV45;
-      baseV45.addItem(syms.arm, 1, world);
-      baseV45.addItem(syms.swd, 1, world);
-      baseV45.addItem(syms.runes[1], 1, world);
-      CHECK(baseV45.use(syms.arm, *baseNpc, Item::NSLOT, true));
-      CHECK(baseV45.use(syms.swd, *baseNpc, Item::NSLOT, true));
-      CHECK(baseV45.use(syms.runes[1], *baseNpc, 4, true));
-      baseV45.switchActiveWeapon(*baseNpc, 4);
+      BaselineInlineInventory baseCurrent;
+      baseCurrent.addItem(syms.arm, 1, world);
+      baseCurrent.addItem(syms.swd, 1, world);
+      baseCurrent.addItem(syms.runes[1], 1, world);
+      CHECK(baseCurrent.use(syms.arm, *baseNpc, Item::NSLOT, true));
+      CHECK(baseCurrent.use(syms.swd, *baseNpc, Item::NSLOT, true));
+      CHECK(baseCurrent.use(syms.runes[1], *baseNpc, 4, true));
+      baseCurrent.switchActiveWeapon(*baseNpc, 4);
 
-      Tempest::MemWriter w(v45ArmedZip);
+      Tempest::MemWriter w(armedZip);
       Serialize          fout(w);
       fout.setContext(&world);
       fout.setEntry("inventory");
-      baseV45.save(fout, false, false); // pre-shield, pre-v58 item tail (v45)
+      baseCurrent.save(fout);
     }
     {
-      Tempest::MemReader r(v45ArmedZip);
+      Tempest::MemReader r(armedZip);
       Serialize          fin(r);
       fin.setContext(&world);
-      fin.setVersion(45);
       CHECK(fin.setEntry("inventory"));
       Inventory loaded;
       loaded.load(fin, *lazyNpc);
@@ -3296,17 +3275,20 @@ void runAllContracts(const fs::path& repoRoot, const fs::path& tmpGameDir) {
 
   const TestSymbols syms = resolveSymbols(*world);
 
+  // Save the original scene before allocation tests inject temporary chests.
+  // Restoring v64 requires the same placements as the world on disk.
+  const TransformBackSaveArtifact tfArtifact = testMoveSafetyAndLifecycle(*session, *world, syms);
+  std::printf("PASS: section 4 (move safety & lifecycle)\n");
+  std::fflush(stdout);
+
   testZeroAllocInvariants(*session, *world, syms);
   std::printf("PASS: section 2 (zero-alloc invariants)\n");
   std::fflush(stdout);
   testTwoTierAllocationAndReuse(*world, syms);
   std::printf("PASS: section 3 (two-tier allocation & reuse)\n");
   std::fflush(stdout);
-  const TransformBackSaveArtifact tfArtifact = testMoveSafetyAndLifecycle(*session, *world, syms);
-  std::printf("PASS: section 4 (move safety & lifecycle)\n");
-  std::fflush(stdout);
   testSaveFormatAndFunctionalParity(*world, syms);
-  std::printf("PASS: section 5a-e (save format & corrupt/v45/truncation)\n");
+  std::printf("PASS: section 5a-e (save format & corrupt/current/truncation)\n");
   std::fflush(stdout);
   testPairedBenchmarks1kAnd10k(*world, syms);
   std::printf("PASS: section 6 (paired 1k/10k benchmarks)\n");

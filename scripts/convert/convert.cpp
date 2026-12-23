@@ -93,6 +93,7 @@
 #include "import/musicrender.h"
 #include "worldchunksruntime.h"
 #include "worlddata.h"
+#include "worldentities.h"
 #include "world/voblayer.h"
 #include "game/definitions/cameradefinitiondata.h"
 #include "game/definitions/effectdefinitiondata.h"
@@ -1559,15 +1560,19 @@ int main(int argc, char** argv) {
       return 0;
       }
     if((args.size()==3 || args.size()==4) && (args[0]=="check-vob-layer" || args[0]=="check-vob-tree")) {
-      std::vector<std::shared_ptr<asset::VirtualObject>> tree;
+      WorldData::AttachmentGroup group;
       const auto content=args.size()==4 ? path(3) : fs::path();
-      const auto result=args[0]=="check-vob-tree" ? VobLayer::readTree(tree,path(1),path(2),ParticleContentVm::nameChecker(),content)
+      const auto result=args[0]=="check-vob-tree" ? VobLayer::readGroup(group,path(1),path(2),ParticleContentVm::nameChecker(),content)
                                                   : VobLayer::check(path(1),path(2),ParticleContentVm::nameChecker(),content);
       for(const auto& error:result.errors)
         std::cerr << error << '\n';
       if(!result.errors.empty()) return 1;
       std::cout << args[2] << ": valid (" << result.added << " added, " << result.removed
                 << " removed, " << result.moved << " moved)\n";
+      return 0;
+      }
+    if(args.size()==4 && args[0]=="world-entities") {
+      WorldEntities::writeStandalone(path(1),args[2],path(3));
       return 0;
       }
     if(args.size()==4 && args[0]=="world")
@@ -1677,6 +1682,7 @@ int main(int argc, char** argv) {
       return BaseImport::verifyWorld(path(1),args[2],path(3),args.size()==5 ? path(4) : fs::path());
       }
     std::cerr << "usage: content-convert world|verify-world <gothic dir> <WORLD.ZEN> <dir> [override]\n"
+                 "       content-convert world-entities <standalone world dir> <provider> <new directory>\n"
                  "       content-convert check-vob-layer <base world dir> <layer.json> [content dir]\n"
                  "       content-convert check-vob-tree <base root> <tree.json> [content root]\n"
                  "       content-convert check-particles <base root> <content dir>\n"

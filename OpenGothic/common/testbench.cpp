@@ -231,7 +231,10 @@ std::string jsonStr(std::string_view s) {
 namespace testbench_detail {
 
 float groundY(World& w, float x, float z, float y) {
-  auto r = w.physic()->ray({x,y+150,z},{x,y-300,z});
+  const Vec3 from{x,y+150,z},to{x,y-300,z};
+  if(!w.physic()->terrainReady(from,to))
+    return NAN;
+  auto r = w.physic()->ray(from,to);
   return r.hasCol ? r.v.y : NAN;
   }
 
@@ -634,6 +637,10 @@ std::string stateName(World& w, const Npc& n) {
 
 // a point is hidden if something is between it and the camera (not counting the ground right at the point)
 bool hidden(World& w, const Vec3& from, const Vec3& to) {
+  // An overview camera can be far outside the player's physics window.
+  // Only a fully covered sight line can establish visibility.
+  if(!w.physic()->terrainReady(from,to))
+    return true;
   auto r = w.physic()->ray(from,to);
   return r.hasCol && (r.v-to).length()>15.f;
   }

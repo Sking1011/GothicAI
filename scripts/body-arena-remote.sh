@@ -145,7 +145,7 @@ set +e
   /usr/bin/time -v -o "$out/resources.txt" \
   python3 "$suite_source/scripts/body_arena_suite.py" \
     --runner "$out/reference/gothic-body-runner" \
-    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/save_slot_1.sav" \
+    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/world-components/save_slot_1.sav" \
     --reference "$reference" \
     --native-reference "$HOME/gothic-ai/body-headless/runs/stage3-v1/native-off" \
     --source "$engine_source" --engine-library "$engine_library" \

@@ -1,7 +1,7 @@
 {
   "id": "ember_combat",
   "version": "1.0.0",
-  "sdk_api": "^1.0",
+  "sdk_api": "^4.0",
   "title": "Ember Combat",
   "description": "Огненный урон раскалённого клинка, усиление магии, лут и панель Smith Codex",
   "state_schema": 1,

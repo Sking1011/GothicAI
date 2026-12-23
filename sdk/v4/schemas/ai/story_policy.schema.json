@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/ai/story_policy.schema.json",
+  "title": "GothicAI WorldPack: ai/story_policy.json",
+  "type": "object",
+  "properties": {
+    "_op": {
+      "type": "string",
+      "enum": ["merge", "remove", "disable"]
+    },
+    "currency_item": {
+      "type": "string"
+    },
+    "human_guild_separator": {
+      "type": "integer"
+    },
+    "bandit_guild": {
+      "type": "integer"
+    },
+    "bandit_guild_symbol": {
+      "type": "string"
+    },
+    "guild_max_symbol": {
+      "type": "string"
+    },
+    "public_guilds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "tough_guilds": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      }
+    },
+    "ambient_news_dialog": {
+      "type": "string"
+    },
+    "absolution_dialogs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "default_cli_npc": {
+      "type": "string"
+    },
+    "hero_elite_armor_prefixes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cast_guilds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "authoring_items": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "casting_things": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "casting_kinds": {
+      "type": "object"
+    },
+    "guild_labels": {
+      "type": "object"
+    },
+    "armor_looks": {
+      "type": "object"
+    }
+  }
+}

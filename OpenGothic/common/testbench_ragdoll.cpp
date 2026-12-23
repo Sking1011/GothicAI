@@ -135,12 +135,12 @@ void ragdollNpcArchive(const std::vector<std::string>& args, World& world, Npc& 
       }
     {
     MemWriter writer(saved.bytes);
-    Serialize out(writer); out.setContext(&world); out.setVersion(Serialize::Current);
+    Serialize out(writer); out.setContext(&world);
     npc->save(out,id,"/npc/");
     }
     // Inspect what the real NPC saver wrote, including a dormant body while disabled.
     {
-    MemReader reader(saved.bytes); Serialize in(reader); in.setContext(&world); in.setVersion(Serialize::Current);
+    MemReader reader(saved.bytes); Serialize in(reader); in.setContext(&world);
     RagdollSave::Snapshot snapshot;
     if(!in.setEntry("worlds/",world.name(),"/npc/",id,"/ragdoll") || !RagdollSave::load(in,snapshot))
       throw std::runtime_error("actual NPC save did not write a valid optional body entry");
@@ -165,7 +165,7 @@ void ragdollNpcArchive(const std::vector<std::string>& args, World& world, Npc& 
   const auto& saved=found->second;
   const auto bytes=old ? oldNpcArchive(saved.bytes) : saved.bytes;
   {
-  MemReader reader(bytes); Serialize in(reader); in.setContext(&world); in.setVersion(Serialize::Current);
+  MemReader reader(bytes); Serialize in(reader); in.setContext(&world);
   npc->load(in,id,"/npc/"); npc->postValidate();
   }
   npc->prepareRagdoll(); npc->updateAnimation(0,true);

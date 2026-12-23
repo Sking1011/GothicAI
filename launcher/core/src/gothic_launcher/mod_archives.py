@@ -154,12 +154,14 @@ def _read_and_validate_archive(
                 raise mods.ModError(f"Архив содержит запрещённый формат файла ({ext}): {rel.as_posix()}")
             files.append((info, rel))
 
+        if len({rel.as_posix().casefold() for _, rel in files}) != len(files):
+            raise mods.ModError("Duplicate archive member")
         if not files:
             raise mods.ModError("Архив мода пуст")
 
         root_manifest = next((rel for _, rel in files if rel.parts == ("mod.json",)), None)
         nested_manifests = [rel for _, rel in files if len(rel.parts) == 2 and rel.parts[1] == "mod.json"]
-        if root_manifest is not None:
+        if root_manifest is not None and not nested_manifests:
             strip_prefix: str | None = None
             manifest_rel = root_manifest
         elif len(nested_manifests) == 1:
@@ -194,6 +196,8 @@ def _read_and_validate_archive(
                     raise mods.ModError(f"Некорректный JSON '{dest_rel.as_posix()}': {err}") from None
             extracted.append((dest_rel, payload))
 
+    contents = {path.as_posix(): payload for path, payload in extracted}
+    mods._validate_components(manifest_data, contents.__getitem__)
     return parsed, extracted, digest, size_bytes
 
 

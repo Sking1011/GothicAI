@@ -4,16 +4,19 @@
 // and flat BuildEntry buildIndex() cache; zero Gothic II files, zero GPU/window).
 
 #include "commandline.h"
+#include "../ai_bridge/npcchests.h"
 #include "game/gamesession.h"
 #include "gothic.h"
 #include "resources.h"
 #include "world/focus.h"
 #include "world/objects/interactive.h"
+#include "world/mechanism.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
-#include "world/objects/vob.h"
+#include "world/objects/placedobject.h"
 #include "world/spaceindex.h"
 #include "world/world.h"
+#include "world_placement_fixture.h"
 #include "world/worldobjects.h"
 #include "worldchunks.h"
 
@@ -181,23 +184,23 @@ struct SpaceIndexContract final {
     BuildProbeGuard& operator=(const BuildProbeGuard&) = delete;
     };
 
-  static const std::vector<Vob*>&   arr(const BaseSpaceIndex& s) noexcept { return s.arr; }
-  static std::vector<Vob*>&         arr(BaseSpaceIndex& s) noexcept { return s.arr; }
-  static const std::vector<Vob*>&   index(const BaseSpaceIndex& s) noexcept { return s.index; }
-  static std::vector<Vob*>&         index(BaseSpaceIndex& s) noexcept { return s.index; }
+  static const std::vector<PlacedObject*>&   arr(const BaseSpaceIndex& s) noexcept { return s.arr; }
+  static std::vector<PlacedObject*>&         arr(BaseSpaceIndex& s) noexcept { return s.arr; }
+  static const std::vector<PlacedObject*>&   index(const BaseSpaceIndex& s) noexcept { return s.index; }
+  static std::vector<PlacedObject*>&         index(BaseSpaceIndex& s) noexcept { return s.index; }
   static const std::vector<float>&  indexSplits(const BaseSpaceIndex& s) noexcept { return s.indexSplits; }
   static std::vector<float>&        indexSplits(BaseSpaceIndex& s) noexcept { return s.indexSplits; }
-  static const std::vector<Vob*>&   dynamic(const BaseSpaceIndex& s) noexcept { return s.dynamic; }
-  static std::vector<Vob*>&         dynamic(BaseSpaceIndex& s) noexcept { return s.dynamic; }
+  static const std::vector<PlacedObject*>&   dynamic(const BaseSpaceIndex& s) noexcept { return s.dynamic; }
+  static std::vector<PlacedObject*>&         dynamic(BaseSpaceIndex& s) noexcept { return s.dynamic; }
   static size_t                     tombstones(const BaseSpaceIndex& s) noexcept { return s.tombstones; }
   static uint64_t                   ver(const BaseSpaceIndex& s) noexcept { return s.ver; }
   static bool                       dirty(const BaseSpaceIndex& s) noexcept { return s.dirty; }
 
   struct Snapshot final {
-    std::vector<Vob*>  arr;
-    std::vector<Vob*>  index;
+    std::vector<PlacedObject*>  arr;
+    std::vector<PlacedObject*>  index;
     std::vector<float> indexSplits;
-    std::vector<Vob*>  dynamic;
+    std::vector<PlacedObject*>  dynamic;
     size_t             tombstones = 0;
     uint64_t           ver        = 1;
     bool               dirty      = false;
@@ -226,25 +229,25 @@ struct SpaceIndexContract final {
     }
 
   static void buildIndex(BaseSpaceIndex& s) { s.buildIndex(); }
-  static void buildIndex(BaseSpaceIndex& s, Vob** v, size_t cnt, uint8_t depth) {
+  static void buildIndex(BaseSpaceIndex& s, PlacedObject** v, size_t cnt, uint8_t depth) {
     s.buildIndex(v, cnt, depth);
     }
   static void find(BaseSpaceIndex& s,
                    const Tempest::Vec3& p,
                    float R,
                    const void* ctx,
-                   void (*func)(const void*, Vob*)) {
+                   void (*func)(const void*, PlacedObject*)) {
     s.find(p, R, ctx, func);
     }
   static void findStatic(BaseSpaceIndex& s,
                          const Tempest::Vec3& p,
                          float R,
                          const void* ctx,
-                         void (*func)(const void*, Vob*)) {
+                         void (*func)(const void*, PlacedObject*)) {
     s.findStatic(p, R, ctx, func);
     }
 
-  static void restoreAtSlot(BaseSpaceIndex& s, Vob* v, size_t slot) {
+  static void restoreAtSlot(BaseSpaceIndex& s, PlacedObject* v, size_t slot) {
     s.arr.push_back(v);
     const size_t backSlot = s.arr.size() - 1;
     if(slot < backSlot)
@@ -261,7 +264,7 @@ struct SpaceIndexContract final {
 #if defined(__GNUC__) || defined(__clang__)
   [[gnu::noinline]]
 #endif
-  static void baselineDel(BaseSpaceIndex& s, Vob* v) {
+  static void baselineDel(BaseSpaceIndex& s, PlacedObject* v) {
     if(v == nullptr)
       return;
     for(size_t i = 0; i < s.arr.size(); ++i) {
@@ -280,19 +283,19 @@ struct SpaceIndexContract final {
     }
 
   // Exact pre-change std::sort recursive KD-tree logic (`depth % 3`, `mid = cnt / 2`, `[0..mid)`, `(mid..cnt)`).
-  static void baselineSortSubtree(Vob** v, size_t cnt, uint8_t depth) {
+  static void baselineSortSubtree(PlacedObject** v, size_t cnt, uint8_t depth) {
     if(cnt <= 1)
       return;
     depth = uint8_t(depth % 3u);
     switch(depth) {
       case 0:
-        std::sort(v, v + cnt, [](const Vob* a, const Vob* b) { return a->position().x < b->position().x; });
+        std::sort(v, v + cnt, [](const PlacedObject* a, const PlacedObject* b) { return a->position().x < b->position().x; });
         break;
       case 1:
-        std::sort(v, v + cnt, [](const Vob* a, const Vob* b) { return a->position().y < b->position().y; });
+        std::sort(v, v + cnt, [](const PlacedObject* a, const PlacedObject* b) { return a->position().y < b->position().y; });
         break;
       default:
-        std::sort(v, v + cnt, [](const Vob* a, const Vob* b) { return a->position().z < b->position().z; });
+        std::sort(v, v + cnt, [](const PlacedObject* a, const PlacedObject* b) { return a->position().z < b->position().z; });
         break;
       }
     const size_t mid = cnt / 2;
@@ -302,11 +305,11 @@ struct SpaceIndexContract final {
       baselineSortSubtree(v + mid + 1, cnt - mid - 1, uint8_t(depth + 1u));
     }
 
-  static void baselineSortSubtreeInstrumented(Vob** v, size_t cnt, uint8_t depth, uint64_t& cmpCount) {
+  static void baselineSortSubtreeInstrumented(PlacedObject** v, size_t cnt, uint8_t depth, uint64_t& cmpCount) {
     if(cnt <= 1)
       return;
     depth = uint8_t(depth % 3u);
-    auto cmp = [&](const Vob* a, const Vob* b) -> bool {
+    auto cmp = [&](const PlacedObject* a, const PlacedObject* b) -> bool {
       ++cmpCount;
       switch(depth) {
         case 0: return a->position().x < b->position().x;
@@ -378,7 +381,7 @@ struct SpaceIndexContract final {
                              const Tempest::Vec3& p,
                              float R,
                              const void* ctx,
-                             void (*func)(const void*, Vob*)) {
+                             void (*func)(const void*, PlacedObject*)) {
     if(s.index.size() == 0)
       baselineBuildIndexV2(s);
     for(auto& i : s.dynamic)
@@ -393,13 +396,13 @@ struct SpaceIndexContract final {
                                    const Tempest::Vec3& p,
                                    float R,
                                    const void* ctx,
-                                   void (*func)(const void*, Vob*)) {
+                                   void (*func)(const void*, PlacedObject*)) {
     if(s.index.size() == 0 && s.dynamic.size() == 0 && !s.arr.empty())
       baselineBuildIndexV2(s);
     s.implFind(s.index.data(), s.index.size(), 0, p, R, ctx, func);
     }
 
-  // Exact f73fddd73 V3 build/find/findStatic (Vob::position() in std::nth_element + indexSplits + Stage-3 del()).
+  // Exact f73fddd73 V3 build/find/findStatic (PlacedObject::position() in std::nth_element + indexSplits + Stage-3 del()).
 #if defined(__GNUC__) || defined(__clang__)
   [[gnu::noinline]]
 #endif
@@ -431,7 +434,7 @@ struct SpaceIndexContract final {
                              const Tempest::Vec3& p,
                              float R,
                              const void* ctx,
-                             void (*func)(const void*, Vob*)) {
+                             void (*func)(const void*, PlacedObject*)) {
     if(s.dirty)
       baselineBuildIndexV3(s);
     for(auto& i : s.dynamic)
@@ -446,7 +449,7 @@ struct SpaceIndexContract final {
                                    const Tempest::Vec3& p,
                                    float R,
                                    const void* ctx,
-                                   void (*func)(const void*, Vob*)) {
+                                   void (*func)(const void*, PlacedObject*)) {
     if(s.dirty)
       baselineBuildIndexV3(s);
     s.implFind(s.index.data(), s.indexSplits.data(), s.index.size(), 0, p, R, ctx, func);
@@ -459,7 +462,7 @@ struct SpaceIndexContract final {
                            const Tempest::Vec3& p,
                            float R,
                            const void* ctx,
-                           void (*func)(const void*, Vob*)) {
+                           void (*func)(const void*, PlacedObject*)) {
     if(s.index.size() == 0)
       baselineBuildIndex(s);
     for(auto& i : s.dynamic)
@@ -474,18 +477,18 @@ struct SpaceIndexContract final {
                                  const Tempest::Vec3& p,
                                  float R,
                                  const void* ctx,
-                                 void (*func)(const void*, Vob*)) {
+                                 void (*func)(const void*, PlacedObject*)) {
     if(s.index.size() == 0 && s.dynamic.size() == 0 && !s.arr.empty())
       baselineBuildIndex(s);
     s.implFind(s.index.data(), s.index.size(), 0, p, R, ctx, func);
     }
 
-  static void optimizedNthSubtreeInstrumented(Vob** v, size_t cnt, uint8_t depth, uint64_t& cmpCount) {
+  static void optimizedNthSubtreeInstrumented(PlacedObject** v, size_t cnt, uint8_t depth, uint64_t& cmpCount) {
     if(cnt <= 1)
       return;
     depth = uint8_t(depth % 3u);
     const size_t mid = cnt / 2;
-    auto cmp = [&](const Vob* a, const Vob* b) -> bool {
+    auto cmp = [&](const PlacedObject* a, const PlacedObject* b) -> bool {
       ++cmpCount;
       switch(depth) {
         case 0: return a->position().x < b->position().x;
@@ -527,19 +530,19 @@ using Clock = std::chrono::steady_clock;
 
 #if defined(__x86_64__) && defined(__LP64__)
 static_assert(sizeof(BaseSpaceIndex) == 120, "BaseSpaceIndex size must be 120 bytes on x86_64 LP64");
-static_assert(sizeof(Vob) == 256, "Vob size must remain 256 bytes on x86_64 LP64");
-static_assert(sizeof(Item) == 680, "Item size must remain 680 bytes on x86_64 LP64");
+static_assert(sizeof(PlacedObject) == 256, "PlacedObject size must remain 256 bytes on x86_64 LP64");
+static_assert(sizeof(Item) == 696, "Item size must remain 696 bytes on x86_64 LP64");
 static_assert(sizeof(SpaceIndexContract::BuildEntry) == 24,
               "BaseSpaceIndex::BuildEntry size must be 24 bytes on x86_64 LP64");
 #endif
 static_assert(std::is_trivially_copyable_v<SpaceIndexContract::BuildEntry>,
               "BaseSpaceIndex::BuildEntry must be trivially copyable");
-static_assert(sizeof(Item) > sizeof(Vob), "Item must extend Vob");
-static_assert(sizeof(Interactive) > sizeof(Vob), "Interactive must extend Vob");
-static_assert(sizeof(std::vector<float>) == sizeof(std::vector<Vob*>),
-              "std::vector<float> and std::vector<Vob*> must share layout size");
+static_assert(sizeof(Item) > sizeof(PlacedObject), "Item must extend PlacedObject");
+static_assert(sizeof(Interactive) > sizeof(PlacedObject), "Interactive must extend PlacedObject");
+static_assert(sizeof(std::vector<float>) == sizeof(std::vector<PlacedObject*>),
+              "std::vector<float> and std::vector<PlacedObject*> must share layout size");
 static_assert(sizeof(BaseSpaceIndex) ==
-                4 * sizeof(std::vector<Vob*>) + sizeof(size_t) + sizeof(uint64_t) + sizeof(void*),
+                4 * sizeof(std::vector<PlacedObject*>) + sizeof(size_t) + sizeof(uint64_t) + sizeof(void*),
               "BaseSpaceIndex must match Stage 3 layout");
 
 volatile uint64_t benchCountSink = 0;
@@ -567,14 +570,14 @@ class TestSpaceIndex final : public BaseSpaceIndex {
   public:
     using BaseSpaceIndex::BaseSpaceIndex;
 
-    void add(Vob* v) { BaseSpaceIndex::add(v); }
-    void del(Vob* v) { BaseSpaceIndex::del(v); }
-    void baselineDel(Vob* v) { SpaceIndexContract::baselineDel(*this, v); }
-    bool hasObject(const Vob* v) const { return BaseSpaceIndex::hasObject(v); }
+    void add(PlacedObject* v) { BaseSpaceIndex::add(v); }
+    void del(PlacedObject* v) { BaseSpaceIndex::del(v); }
+    void baselineDel(PlacedObject* v) { SpaceIndexContract::baselineDel(*this, v); }
+    bool hasObject(const PlacedObject* v) const { return BaseSpaceIndex::hasObject(v); }
 
     template<class Func>
     void find(const Tempest::Vec3& p, float R, const Func& f) {
-      BaseSpaceIndex::find(p, R, &f, [](const void* ctx, Vob* v) {
+      BaseSpaceIndex::find(p, R, &f, [](const void* ctx, PlacedObject* v) {
         const auto& fn = *reinterpret_cast<const Func*>(ctx);
         fn(*v);
         });
@@ -582,7 +585,7 @@ class TestSpaceIndex final : public BaseSpaceIndex {
 
     template<class Func>
     void findStatic(const Tempest::Vec3& p, float R, const Func& f) {
-      BaseSpaceIndex::findStatic(p, R, &f, [](const void* ctx, Vob* v) {
+      BaseSpaceIndex::findStatic(p, R, &f, [](const void* ctx, PlacedObject* v) {
         const auto& fn = *reinterpret_cast<const Func*>(ctx);
         fn(*v);
         });
@@ -590,7 +593,7 @@ class TestSpaceIndex final : public BaseSpaceIndex {
 
     template<class Func>
     void baselineFind(const Tempest::Vec3& p, float R, const Func& f) {
-      SpaceIndexContract::baselineFind(*this, p, R, &f, [](const void* ctx, Vob* v) {
+      SpaceIndexContract::baselineFind(*this, p, R, &f, [](const void* ctx, PlacedObject* v) {
         const auto& fn = *reinterpret_cast<const Func*>(ctx);
         fn(*v);
         });
@@ -598,7 +601,7 @@ class TestSpaceIndex final : public BaseSpaceIndex {
 
     template<class Func>
     void baselineFindStatic(const Tempest::Vec3& p, float R, const Func& f) {
-      SpaceIndexContract::baselineFindStatic(*this, p, R, &f, [](const void* ctx, Vob* v) {
+      SpaceIndexContract::baselineFindStatic(*this, p, R, &f, [](const void* ctx, PlacedObject* v) {
         const auto& fn = *reinterpret_cast<const Func*>(ctx);
         fn(*v);
         });
@@ -606,7 +609,7 @@ class TestSpaceIndex final : public BaseSpaceIndex {
 
     template<class Func>
     void baselineV3Find(const Tempest::Vec3& p, float R, const Func& f) {
-      SpaceIndexContract::baselineV3Find(*this, p, R, &f, [](const void* ctx, Vob* v) {
+      SpaceIndexContract::baselineV3Find(*this, p, R, &f, [](const void* ctx, PlacedObject* v) {
         const auto& fn = *reinterpret_cast<const Func*>(ctx);
         fn(*v);
         });
@@ -614,19 +617,19 @@ class TestSpaceIndex final : public BaseSpaceIndex {
 
     template<class Func>
     void baselineV3FindStatic(const Tempest::Vec3& p, float R, const Func& f) {
-      SpaceIndexContract::baselineV3FindStatic(*this, p, R, &f, [](const void* ctx, Vob* v) {
+      SpaceIndexContract::baselineV3FindStatic(*this, p, R, &f, [](const void* ctx, PlacedObject* v) {
         const auto& fn = *reinterpret_cast<const Func*>(ctx);
         fn(*v);
         });
       }
   };
 
-class TestVob final : public Vob {
+class TestVob final : public PlacedObject {
   public:
     bool dynamicFlag = false;
 
     TestVob(World& owner, float x, float y, float z, bool dyn = false)
-      : Vob(owner), dynamicFlag(dyn) {
+      : PlacedObject(owner), dynamicFlag(dyn) {
       setPos(x, y, z);
       }
 
@@ -647,7 +650,7 @@ float axisCoord(const Tempest::Vec3& v, uint8_t depth) noexcept {
     }
   }
 
-void checkKdTreeInvariantRec(const std::vector<Vob*>& tree,
+void checkKdTreeInvariantRec(const std::vector<PlacedObject*>& tree,
                              const std::vector<float>& splits,
                              size_t lo,
                              size_t cnt,
@@ -698,7 +701,7 @@ void verifyKdTreeInvariant(const BaseSpaceIndex& s) {
 
   CHECK(tree.size() == splits.size());
   size_t nullCount = 0;
-  for(Vob* v : tree) {
+  for(PlacedObject* v : tree) {
     if(v == nullptr)
       ++nullCount;
     }
@@ -718,39 +721,39 @@ void verifyKdTreeInvariant(const BaseSpaceIndex& s) {
   checkKdTreeInvariantRec(tree, splits, 0, tree.size(), 0);
   }
 
-std::vector<Vob*> collectOptimizedFind(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
-  std::vector<Vob*> out;
-  s.find(p, R, [&](Vob& v) { out.push_back(&v); });
+std::vector<PlacedObject*> collectOptimizedFind(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.find(p, R, [&](PlacedObject& v) { out.push_back(&v); });
   return out;
   }
 
-std::vector<Vob*> collectOptimizedFindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
-  std::vector<Vob*> out;
-  s.findStatic(p, R, [&](Vob& v) { out.push_back(&v); });
+std::vector<PlacedObject*> collectOptimizedFindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.findStatic(p, R, [&](PlacedObject& v) { out.push_back(&v); });
   return out;
   }
 
-std::vector<Vob*> collectBaselineFind(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
-  std::vector<Vob*> out;
-  s.baselineFind(p, R, [&](Vob& v) { out.push_back(&v); });
+std::vector<PlacedObject*> collectBaselineFind(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.baselineFind(p, R, [&](PlacedObject& v) { out.push_back(&v); });
   return out;
   }
 
-std::vector<Vob*> collectBaselineFindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
-  std::vector<Vob*> out;
-  s.baselineFindStatic(p, R, [&](Vob& v) { out.push_back(&v); });
+std::vector<PlacedObject*> collectBaselineFindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.baselineFindStatic(p, R, [&](PlacedObject& v) { out.push_back(&v); });
   return out;
   }
 
-std::vector<Vob*> collectV3Find(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
-  std::vector<Vob*> out;
-  s.baselineV3Find(p, R, [&](Vob& v) { out.push_back(&v); });
+std::vector<PlacedObject*> collectV3Find(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.baselineV3Find(p, R, [&](PlacedObject& v) { out.push_back(&v); });
   return out;
   }
 
-std::vector<Vob*> collectV3FindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
-  std::vector<Vob*> out;
-  s.baselineV3FindStatic(p, R, [&](Vob& v) { out.push_back(&v); });
+std::vector<PlacedObject*> collectV3FindStatic(TestSpaceIndex& s, const Tempest::Vec3& p, float R) {
+  std::vector<PlacedObject*> out;
+  s.baselineV3FindStatic(p, R, [&](PlacedObject& v) { out.push_back(&v); });
   return out;
   }
 
@@ -1023,7 +1026,7 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
   "title": "Empty RPG Template",
   "description": "Minimal standalone Action-RPG package running on engine-core + engine-rpg with zero Gothic II files.",
   "author": "GothicAI",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1,
   "game": {
     "title": "Empty RPG Template",
@@ -1049,32 +1052,13 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
     throw std::runtime_error("writeWorldChunks produced zero chunks");
   }
 
-asset::VItem makeVItem(uint32_t zenId, std::string_view instance, float x, float y, float z) {
-  asset::VItem vob;
-  vob.type     = asset::VirtualObjectType::oCItem;
-  vob.id       = zenId;
-  vob.instance = std::string(instance);
-  vob.position = asset::Vec3{x, y, z};
-  vob.rotation = asset::Mat3::identity();
-  return vob;
-  }
-
-std::shared_ptr<asset::VInteractiveObject> makeVMob(uint32_t zenId, std::string_view mobId, float x, float y, float z) {
-  auto vob = std::make_shared<asset::VInteractiveObject>();
-  vob->type        = asset::VirtualObjectType::oCMobInter;
-  vob->id          = zenId;
-  vob->vob_name    = std::string(mobId);
-  vob->name        = std::string(mobId);
-  vob->position    = asset::Vec3{x, y, z};
-  vob->rotation    = asset::Mat3::identity();
-  vob->bbox        = asset::Aabb{asset::Vec3{x - 10.f, y, z - 10.f}, asset::Vec3{x + 10.f, y + 20.f, z + 10.f}};
-  vob->show_visual = true;
-  vob->state_count = 1;
-  auto vis         = std::make_shared<asset::Visual>();
-  vis->type        = asset::VisualType::UNKNOWN;
-  vis->name        = "";
-  vob->visual      = std::move(vis);
-  return vob;
+Item* placeItem(World& world,uint32_t handle,std::string_view instance,float x,float y,float z) {
+  WorldEntities::SceneEntry row;
+  row.role=WorldEntities::Role::Pickup;
+  row.handle=handle;
+  row.placement=WorldEntities::Key::placed(world.name(),"fixture",std::to_string(handle));
+  row.position=asset::Vec3{x,y,z};
+  return world.addItem(row,WorldEntities::Pickup{std::string(instance)});
   }
 
 size_t resolveSymbol(World& world, std::string_view name) {
@@ -1438,7 +1422,7 @@ void testEquivalenceMatrix(World& world) {
     checkBothModesEqual(baseIdx, optIdx, {0.f, 0.f, 0.f}, 3000.f, "shared_axis_r3000");
     }
 
-  // 2c. Duplicate identical Vob* pointers (`add(v); add(v); find(); del(v); find();`).
+  // 2c. Duplicate identical PlacedObject* pointers (`add(v); add(v); find(); del(v); find();`).
   {
     TestVob v0(world, 50.f, 60.f, 70.f, false);
     TestVob v1(world, 150.f, 60.f, 70.f, false);
@@ -1581,7 +1565,7 @@ void testEquivalenceMatrix(World& world) {
       }
 
     TestSpaceIndex       baseIdx, optIdx;
-    std::vector<Vob*>    live;
+    std::vector<PlacedObject*>    live;
     for(size_t i = 0; i < 48; ++i) {
       baseIdx.add(&pool[i]);
       optIdx.add(&pool[i]);
@@ -1595,7 +1579,7 @@ void testEquivalenceMatrix(World& world) {
       checkBothModesEqual(baseIdx, optIdx, qp, R, "interleaved_pre");
 
       if(nextPool < pool.size()) {
-        Vob* added = &pool[nextPool++];
+        PlacedObject* added = &pool[nextPool++];
         baseIdx.add(added);
         optIdx.add(added);
         live.push_back(added);
@@ -1607,7 +1591,7 @@ void testEquivalenceMatrix(World& world) {
           delIdx = live.size() / 2u;
         else if((step % 3u) == 2u)
           delIdx = live.size() - 1u;
-        Vob* victim = live[delIdx];
+        PlacedObject* victim = live[delIdx];
         baseIdx.baselineDel(victim);
         optIdx.del(victim);
         live.erase(live.begin() + ptrdiff_t(delIdx));
@@ -1656,7 +1640,7 @@ void testEquivalenceMatrix(World& world) {
       };
     const float seriesRadii[] = {0.f, 650.f, 2200.f};
 
-    std::vector<Vob*> delQueue;
+    std::vector<PlacedObject*> delQueue;
     {
       const auto& tree = SpaceIndexContract::index(optIdx);
       const size_t rootIdx  = tree.size() / 2u;
@@ -1665,8 +1649,8 @@ void testEquivalenceMatrix(World& world) {
       delQueue.push_back(tree[rootIdx]);
       delQueue.push_back(tree[leftIdx]);
       delQueue.push_back(tree[rightIdx]);
-      std::unordered_set<Vob*> seen(delQueue.begin(), delQueue.end());
-      for(Vob* v : tree) {
+      std::unordered_set<PlacedObject*> seen(delQueue.begin(), delQueue.end());
+      for(PlacedObject* v : tree) {
         if(delQueue.size() >= compactThreshold + 12u)
           break;
         if(seen.insert(v).second)
@@ -1676,7 +1660,7 @@ void testEquivalenceMatrix(World& world) {
 
     bool observedCompaction = false;
     for(size_t step = 0; step < delQueue.size(); ++step) {
-      Vob* victim = delQueue[step];
+      PlacedObject* victim = delQueue[step];
       baseIdx.baselineDel(victim);
       optIdx.del(victim);
       CHECK(optIdx.size() == baseIdx.size());
@@ -1741,7 +1725,7 @@ void testEquivalenceMatrix(World& world) {
     checkBothModesEqual(baseIdx, optIdx, {99999.f, -99999.f, 99999.f}, 500.f, "external_pos_mutate_far");
   }
 
-  // 2h. Freed-Vob* tombstone test: destroy deleted objects immediately while tombstoned
+  // 2h. Freed-PlacedObject* tombstone test: destroy deleted objects immediately while tombstoned
   //     (including KD-tree root pivot), then query and perform another del() traversing the tombstone.
   {
     constexpr size_t N = 16;
@@ -1761,7 +1745,7 @@ void testEquivalenceMatrix(World& world) {
       }
     checkBothModesEqual(baseIdx, optIdx, {0.f, 0.f, 0.f}, 2000.f, "freed_tombstone_init");
 
-    auto destroyAndDelete = [&](Vob* targetPtr) {
+    auto destroyAndDelete = [&](PlacedObject* targetPtr) {
       baseIdx.baselineDel(targetPtr);
       optIdx.del(targetPtr);
       bool destroyed = false;
@@ -1777,9 +1761,9 @@ void testEquivalenceMatrix(World& world) {
 
     const auto& tree = SpaceIndexContract::index(optIdx);
     CHECK(tree.size() == N);
-    Vob* const rootPtr   = tree[tree.size() / 2u];
-    Vob* const secondPtr = tree[3];
-    Vob* const thirdPtr  = tree[tree.size() - 2u];
+    PlacedObject* const rootPtr   = tree[tree.size() / 2u];
+    PlacedObject* const secondPtr = tree[3];
+    PlacedObject* const thirdPtr  = tree[tree.size() - 2u];
     CHECK(rootPtr != secondPtr && rootPtr != thirdPtr && secondPtr != thirdPtr);
 
     destroyAndDelete(rootPtr);
@@ -1833,26 +1817,26 @@ void checkExactV3Parity(TestSpaceIndex& v3Idx,
   checkMultisetEqual(v3Static, optStatic, label);
   }
 
-std::vector<Vob*> extractStaticVobs(const std::vector<Vob*>& arr) {
-  std::vector<Vob*> out;
+std::vector<PlacedObject*> extractStaticVobs(const std::vector<PlacedObject*>& arr) {
+  std::vector<PlacedObject*> out;
   out.reserve(arr.size());
-  for(Vob* v : arr) {
+  for(PlacedObject* v : arr) {
     if(!v->isDynamic())
       out.push_back(v);
     }
   return out;
   }
 
-uint64_t countNthRebuildComparisons(std::vector<Vob*> staticVobs) {
+uint64_t countNthRebuildComparisons(std::vector<PlacedObject*> staticVobs) {
   uint64_t cmp = 0;
   SpaceIndexContract::optimizedNthSubtreeInstrumented(staticVobs.data(), staticVobs.size(), 0, cmp);
   return cmp;
   }
 
-uint64_t countBuildEntryRebuildComparisons(const std::vector<Vob*>& staticVobs) {
+uint64_t countBuildEntryRebuildComparisons(const std::vector<PlacedObject*>& staticVobs) {
   std::vector<SpaceIndexContract::BuildEntry> entries;
   entries.reserve(staticVobs.size());
-  for(Vob* v : staticVobs) {
+  for(PlacedObject* v : staticVobs) {
     const Tempest::Vec3 pos = v->position();
     entries.push_back(SpaceIndexContract::BuildEntry{pos.x, pos.y, pos.z, v});
     }
@@ -1861,7 +1845,7 @@ uint64_t countBuildEntryRebuildComparisons(const std::vector<Vob*>& staticVobs) 
   return cmp;
   }
 
-uint64_t expectedBuildAllocBytes(const std::vector<Vob*>& arr) {
+uint64_t expectedBuildAllocBytes(const std::vector<PlacedObject*>& arr) {
   for(size_t i = 0; i < arr.size(); ++i) {
     if(!arr[i]->isDynamic())
       return uint64_t(arr.size() - i) * uint64_t(sizeof(SpaceIndexContract::BuildEntry));
@@ -1942,7 +1926,7 @@ void testBuildEntryParityVsV3(World& world) {
     checkExactV3Parity(v3Idx, optIdx, {0.f, 0.f, 0.f}, 3000.f, "v3_shared_axis_r3000");
     }
 
-  // 3) Duplicate Vob* pointers + del().
+  // 3) Duplicate PlacedObject* pointers + del().
   {
     TestVob v0(world, 50.f, 60.f, 70.f, false);
     TestVob v1(world, 150.f, 60.f, 70.f, false);
@@ -2040,7 +2024,7 @@ void testBuildEntryParityVsV3(World& world) {
 
     const size_t initialStaticCount = SpaceIndexContract::index(optIdx).size();
     const size_t compactThreshold   = (initialStaticCount + 3u) / 4u;
-    std::vector<Vob*> delQueue;
+    std::vector<PlacedObject*> delQueue;
     {
       const auto& tree     = SpaceIndexContract::index(optIdx);
       const size_t rootIdx = tree.size() / 2u;
@@ -2049,8 +2033,8 @@ void testBuildEntryParityVsV3(World& world) {
       delQueue.push_back(tree[rootIdx]);
       delQueue.push_back(tree[leftIdx]);
       delQueue.push_back(tree[rightIdx]);
-      std::unordered_set<Vob*> seen(delQueue.begin(), delQueue.end());
-      for(Vob* v : tree) {
+      std::unordered_set<PlacedObject*> seen(delQueue.begin(), delQueue.end());
+      for(PlacedObject* v : tree) {
         if(delQueue.size() >= compactThreshold + 12u)
           break;
         if(seen.insert(v).second)
@@ -2066,7 +2050,7 @@ void testBuildEntryParityVsV3(World& world) {
     const float seriesRadii[] = {0.f, 650.f, 2200.f};
 
     for(size_t step = 0; step < delQueue.size(); ++step) {
-      Vob* victim = delQueue[step];
+      PlacedObject* victim = delQueue[step];
       v3Idx.del(victim);
       optIdx.del(victim);
       checkExactV3Parity(v3Idx, optIdx, seriesQueries[step % 3u], seriesRadii[step % 3u], "v3_del_series_step");
@@ -2144,8 +2128,8 @@ void testBuildEntryParityVsV3(World& world) {
         checkExactV3Parity(v3Idx, optIdx, {0.f, 120.f, 0.f}, 1500.f, "v3_large_add");
 
         const size_t kCompact = (SpaceIndexContract::index(optIdx).size() + 3u) / 4u;
-        const std::vector<Vob*> targets(statics.begin(), statics.begin() + ptrdiff_t(std::min(kCompact, statics.size())));
-        for(Vob* v : targets) {
+        const std::vector<PlacedObject*> targets(statics.begin(), statics.begin() + ptrdiff_t(std::min(kCompact, statics.size())));
+        for(PlacedObject* v : targets) {
           v3Idx.del(v);
           optIdx.del(v);
           }
@@ -2157,7 +2141,7 @@ void testBuildEntryParityVsV3(World& world) {
   // 7) Allocation invariants (empty, all-dynamic, static, mixed, and 3-arg buildIndex).
   {
     size_t          visitCount = 0;
-    auto            countCb    = [](const void* ctx, Vob*) {
+    auto            countCb    = [](const void* ctx, PlacedObject*) {
       auto* c = const_cast<size_t*>(reinterpret_cast<const size_t*>(ctx));
       ++(*c);
       };
@@ -2271,7 +2255,7 @@ std::vector<T*> baselineOrderInRadius(const std::vector<T*>& objects, const Temp
   for(T* obj : objects)
     tmp.add(obj);
   std::vector<T*> out;
-  tmp.baselineFind(p, R, [&](Vob& v) { out.push_back(static_cast<T*>(&v)); });
+  tmp.baselineFind(p, R, [&](PlacedObject& v) { out.push_back(static_cast<T*>(&v)); });
   return out;
   }
 
@@ -2291,6 +2275,46 @@ void testConsumersNonTied(Gothic& gothic) {
   const size_t bladeSym = resolveSymbol(*world, "empty_game:traveler_blade");
   const size_t herbSym  = resolveSymbol(*world, "empty_game:meadow_herb");
 
+  // The bridge must distinguish identical positions without binding future
+  // interactions to a stale proxy or to whichever chest is enumerated first.
+  {
+    uint32_t first=0;
+    while(world->mobsiById(first)) ++first;
+    for(uint32_t n=0;n<3;++n) {
+      world->addPlacement(WorldFixture::makeMob(*world,901+n,"",n==2 ? 9500.f : 9000.f,0.f,0.f,true),true);
+      }
+    auto* a=world->mobsiById(first);
+    auto* b=world->mobsiById(first+1);
+    CHECK(a && b);
+    if(!a || !b) return;
+    const auto left=NpcChests::id(*a), right=NpcChests::id(*b);
+    CHECK(left!=right && NpcChests::find(*world,"MOB_9000_0_0")==nullptr);
+    const auto focus=Focus(*a);
+    auto pose=a->localTransform();
+    pose.set(3,0,11000.f);
+    a->setLocalTransform(pose);
+    CHECK(NpcChests::find(*world,left)==a && NpcChests::find(*world,right)==b);
+    CHECK(NpcChests::find(*world,"MOB_9000_0_0")==nullptr && world->validateFocus(focus).interactive==a);
+    auto* unique=NpcChests::find(*world,"MOB_9500_0_0");
+    CHECK(unique!=nullptr);
+    if(unique) unique->setLocalTransform(pose);
+    CHECK(NpcChests::find(*world,"MOB_9500_0_0")==unique);
+    InteractionIndex index;
+    index.rebuild({{a->entityId(),a->position(),10.f},{b->entityId(),b->position(),10.f}});
+    auto query=[&] {
+      std::vector<modkit::EntityId> matches;
+      index.find(a->position(),1.f,[&](auto id){ matches.push_back(id); });
+      return matches;
+      };
+    CHECK(query()==std::vector<modkit::EntityId>{a->entityId()});
+    index.invalidate();
+    CHECK(query().empty());
+    index.rebuild({{b->entityId(),b->position(),10.f}});
+    CHECK(query().empty());
+    index.rebuild({{a->entityId(),a->position(),10.f}});
+    CHECK(query()==std::vector<modkit::EntityId>{a->entityId()});
+  }
+
   // 1) Interactive focus (`World::findFocus` / `World::findInteractive`) & `availableMob`.
   {
     std::vector<Interactive*> mobs;
@@ -2300,7 +2324,7 @@ void testConsumersNonTied(Gothic& gothic) {
     for(size_t i = 0; i < 16; ++i) {
       const float x = 70.f + float(i) * 18.f; // closest = 70.f (< 100 and < 350)
       const float z = (i == 0) ? 0.f : float((i % 2 == 0) ? 12.f : -12.f);
-      world->addRootVob(makeVMob(uint32_t(100 + i), "empty_game:test_anvil", x, 100.f, z), true);
+      world->addPlacement(WorldFixture::makeMob(*world,uint32_t(100 + i), "empty_game:test_anvil", x, 100.f, z), true);
       Interactive* mob = world->mobsiById(mobIdx++);
       CHECK(mob != nullptr);
       if(mob != nullptr)
@@ -2360,8 +2384,8 @@ void testConsumersNonTied(Gothic& gothic) {
 
     std::vector<Item*> placedNear;
     for(size_t i = 0; i < 4; ++i) {
-      Item* pit = world->addItem(makeVItem(uint32_t(500 + i), "empty_game:traveler_blade",
-                                           zoneCenter.x + 80.f + float(i) * 20.f, 100.f, zoneCenter.z + 40.f));
+      Item* pit = placeItem(*world,uint32_t(500 + i), "empty_game:traveler_blade",
+                                           zoneCenter.x + 80.f + float(i) * 20.f, 100.f, zoneCenter.z + 40.f);
       CHECK(pit != nullptr);
       if(pit != nullptr)
         placedNear.push_back(pit);
@@ -2618,7 +2642,7 @@ void testConsumersTiedAudit(Gothic& gothic) {
     while(world->mobsiById(mobIdx) != nullptr)
       ++mobIdx;
     for(size_t i = 0; i < 24; ++i) {
-      world->addRootVob(makeVMob(uint32_t(200 + i), "empty_game:test_anvil",
+      world->addPlacement(WorldFixture::makeMob(*world,uint32_t(200 + i), "empty_game:test_anvil",
                                  offsets[i].first, 100.f, offsets[i].second),
                         true);
       Interactive* mob = world->mobsiById(mobIdx++);
@@ -2854,21 +2878,21 @@ void runPairedDatasetBench(World& world,
     afterIdx.add(&v);
     }
 
-  // Warm vector capacities before measuring (Before = V3 Vob::position() nth_element; After = BuildEntry flat buffer).
+  // Warm vector capacities before measuring (Before = V3 PlacedObject::position() nth_element; After = BuildEntry flat buffer).
   SpaceIndexContract::baselineBuildIndexV3(beforeIdx);
   SpaceIndexContract::buildIndex(afterIdx);
-  const size_t beforeIndexCapBytes   = SpaceIndexContract::index(beforeIdx).capacity() * sizeof(Vob*);
-  const size_t beforeDynamicCapBytes = SpaceIndexContract::dynamic(beforeIdx).capacity() * sizeof(Vob*);
-  const size_t afterIndexCapBytes    = SpaceIndexContract::index(afterIdx).capacity() * sizeof(Vob*);
+  const size_t beforeIndexCapBytes   = SpaceIndexContract::index(beforeIdx).capacity() * sizeof(PlacedObject*);
+  const size_t beforeDynamicCapBytes = SpaceIndexContract::dynamic(beforeIdx).capacity() * sizeof(PlacedObject*);
+  const size_t afterIndexCapBytes    = SpaceIndexContract::index(afterIdx).capacity() * sizeof(PlacedObject*);
   const size_t afterSplitsCapBytes   = SpaceIndexContract::indexSplits(afterIdx).capacity() * sizeof(float);
-  const size_t afterDynamicCapBytes  = SpaceIndexContract::dynamic(afterIdx).capacity() * sizeof(Vob*);
+  const size_t afterDynamicCapBytes  = SpaceIndexContract::dynamic(afterIdx).capacity() * sizeof(PlacedObject*);
   CHECK(afterIndexCapBytes <= beforeIndexCapBytes);
   CHECK(beforeDynamicCapBytes == afterDynamicCapBytes);
 
   const auto beforeSnap = SpaceIndexContract::captureSnapshot(beforeIdx);
   const auto afterSnap  = SpaceIndexContract::captureSnapshot(afterIdx);
 
-  std::vector<Vob*> staticVobs;
+  std::vector<PlacedObject*> staticVobs;
   staticVobs.reserve(n);
   for(auto& v : vobs) {
     if(!v.isDynamic())
@@ -2876,7 +2900,7 @@ void runPairedDatasetBench(World& world,
     }
   const size_t staticCount = staticVobs.size();
   CHECK(staticCount == SpaceIndexContract::index(afterIdx).size());
-  CHECK(afterIndexCapBytes == staticCount * sizeof(Vob*));
+  CHECK(afterIndexCapBytes == staticCount * sizeof(PlacedObject*));
   CHECK(afterSplitsCapBytes == staticCount * sizeof(float));
 
   // Ensure middle target is static.
@@ -2884,7 +2908,7 @@ void runPairedDatasetBench(World& world,
   while(midSlot < n && vobs[midSlot].isDynamic())
     ++midSlot;
   CHECK(midSlot < n);
-  Vob* const target = &vobs[midSlot];
+  PlacedObject* const target = &vobs[midSlot];
   CHECK(SpaceIndexContract::arr(beforeIdx)[midSlot] == target);
   CHECK(SpaceIndexContract::arr(afterIdx)[midSlot] == target);
 
@@ -2893,8 +2917,8 @@ void runPairedDatasetBench(World& world,
   CHECK(kBelow > 0 && kBelow * 4u < staticCount);
   CHECK(kCompact * 4u >= staticCount);
 
-  std::vector<Vob*> belowTargets(staticVobs.begin(), staticVobs.begin() + ptrdiff_t(kBelow));
-  std::vector<Vob*> compactTargets(staticVobs.begin(), staticVobs.begin() + ptrdiff_t(kCompact));
+  std::vector<PlacedObject*> belowTargets(staticVobs.begin(), staticVobs.begin() + ptrdiff_t(kBelow));
+  std::vector<PlacedObject*> compactTargets(staticVobs.begin(), staticVobs.begin() + ptrdiff_t(kCompact));
 
   const uint64_t cmpFull = countNthRebuildComparisons(staticVobs);
   const uint64_t expectedFullAllocBytes = expectedBuildAllocBytes(SpaceIndexContract::arr(afterIdx));
@@ -2902,7 +2926,7 @@ void runPairedDatasetBench(World& world,
     CHECK(expectedFullAllocBytes == uint64_t(n) * uint64_t(sizeof(SpaceIndexContract::BuildEntry)));
 
   SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap);
-  for(Vob* v : compactTargets)
+  for(PlacedObject* v : compactTargets)
     afterIdx.del(v);
   const uint64_t expectedCompactAllocBytes = expectedBuildAllocBytes(SpaceIndexContract::arr(afterIdx));
   const uint64_t cmpKCompact = countNthRebuildComparisons(extractStaticVobs(SpaceIndexContract::arr(afterIdx)));
@@ -2912,7 +2936,7 @@ void runPairedDatasetBench(World& world,
   TestVob extraVob(world, 125.f, 120.f, -250.f, false);
   uint64_t cmpAdd = 0;
   {
-    std::vector<Vob*> copy = staticVobs;
+    std::vector<PlacedObject*> copy = staticVobs;
     copy.push_back(&extraVob);
     cmpAdd = countNthRebuildComparisons(copy);
   }
@@ -2920,7 +2944,7 @@ void runPairedDatasetBench(World& world,
   const Tempest::Vec3 queryPos{0.f, 120.f, 0.f};
   constexpr float     queryRadius = 1500.f;
   size_t              visitCount  = 0;
-  auto                countCb     = [](const void* ctx, Vob*) {
+  auto                countCb     = [](const void* ctx, PlacedObject*) {
     auto* c = const_cast<size_t*>(reinterpret_cast<const size_t*>(ctx));
     ++(*c);
     };
@@ -3040,7 +3064,7 @@ void runPairedDatasetBench(World& world,
       visitCount = 0;
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
-      for(Vob* v : belowTargets)
+      for(PlacedObject* v : belowTargets)
         beforeIdx.del(v);
       SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
       std::atomic_signal_fence(std::memory_order_acq_rel);
@@ -3053,7 +3077,7 @@ void runPairedDatasetBench(World& world,
       visitCount = 0;
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
-      for(Vob* v : belowTargets)
+      for(PlacedObject* v : belowTargets)
         afterIdx.del(v);
       SpaceIndexContract::find(afterIdx, queryPos, queryRadius, &visitCount, countCb);
       std::atomic_signal_fence(std::memory_order_acq_rel);
@@ -3072,7 +3096,7 @@ void runPairedDatasetBench(World& world,
       visitCount = 0;
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
-      for(Vob* v : compactTargets)
+      for(PlacedObject* v : compactTargets)
         beforeIdx.del(v);
       SpaceIndexContract::baselineV3Find(beforeIdx, queryPos, queryRadius, &visitCount, countCb);
       std::atomic_signal_fence(std::memory_order_acq_rel);
@@ -3085,7 +3109,7 @@ void runPairedDatasetBench(World& world,
       visitCount = 0;
       const auto t0 = Clock::now();
       std::atomic_signal_fence(std::memory_order_acq_rel);
-      for(Vob* v : compactTargets)
+      for(PlacedObject* v : compactTargets)
         afterIdx.del(v);
       SpaceIndexContract::find(afterIdx, queryPos, queryRadius, &visitCount, countCb);
       std::atomic_signal_fence(std::memory_order_acq_rel);
@@ -3202,7 +3226,7 @@ void runPairedDatasetBench(World& world,
     1u, 1u, cmpAdd, cmpAdd,
     0u, 1u, expectedAddAllocBytes);
 
-  // Explicitly verify zero transient heap allocations inside 3-arg buildIndex(Vob**, size_t, uint8_t).
+  // Explicitly verify zero transient heap allocations inside 3-arg buildIndex(PlacedObject**, size_t, uint8_t).
   {
     SpaceIndexContract::restoreSnapshot(afterIdx, afterSnap);
     auto& tree = SpaceIndexContract::index(afterIdx);
@@ -3245,14 +3269,14 @@ void runAllDynamicBench(World& world,
   CHECK(SpaceIndexContract::dynamic(afterIdx).size() == n);
   CHECK(!SpaceIndexContract::dirty(afterIdx));
 
-  const size_t afterIndexCapBytes   = SpaceIndexContract::index(afterIdx).capacity() * sizeof(Vob*);
+  const size_t afterIndexCapBytes   = SpaceIndexContract::index(afterIdx).capacity() * sizeof(PlacedObject*);
   const size_t afterSplitsCapBytes  = SpaceIndexContract::indexSplits(afterIdx).capacity() * sizeof(float);
-  const size_t afterDynamicCapBytes = SpaceIndexContract::dynamic(afterIdx).capacity() * sizeof(Vob*);
+  const size_t afterDynamicCapBytes = SpaceIndexContract::dynamic(afterIdx).capacity() * sizeof(PlacedObject*);
 
   const Tempest::Vec3 queryPos{0.f, 120.f, 0.f};
   constexpr float     queryRadius = 1500.f;
   size_t              visitCount  = 0;
-  auto                countCb     = [](const void* ctx, Vob*) {
+  auto                countCb     = [](const void* ctx, PlacedObject*) {
     auto* c = const_cast<size_t*>(reinterpret_cast<const size_t*>(ctx));
     ++(*c);
     };
@@ -3317,7 +3341,7 @@ void runAllDynamicBench(World& world,
 
 void runPairedBenchmarks(World& world) {
   std::printf("LAYOUT sizeof_Vob=%zu sizeof_Item=%zu sizeof_BaseSpaceIndex=%zu\n",
-              sizeof(Vob), sizeof(Item), sizeof(BaseSpaceIndex));
+              sizeof(PlacedObject), sizeof(Item), sizeof(BaseSpaceIndex));
   std::fflush(stdout);
 
   runPairedDatasetBench(world, "1k_static",  1000,  false, 8,  60);

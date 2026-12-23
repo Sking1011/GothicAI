@@ -6,7 +6,7 @@ set time 12 0
 overlay off
 view full
 cloth checkpoint world-load
-cloth setup 6367 oldcamp-flags
+cloth setup OLDWORLD.ZEN/base_gothic/6367 oldcamp-flags
 cloth off
 cloth wind calm
 wait 12000

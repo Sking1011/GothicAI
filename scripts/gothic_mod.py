@@ -7,7 +7,7 @@ Commands:
   check <mods_dir>                      Full check: manifests, content/ JSON, C++ runner & optional luau-analyze.
   test <mods_dir>                       Run headless vertical-slice test via gothic-mod-runner.
   inspect-save <save_path> [--json]     Inspect modkit sections inside a .sav archive.
-  sdk-export <out_dir>                  Export SDK v3 Luau types & Markdown reference.
+  sdk-export <out_dir>                  Export SDK v4 Luau types & Markdown reference.
   build-world <scene.glb> --out <dir>   Build a standalone world package from a Blender/glTF .glb scene.
   pack <mod_dir> <out_zip>              Package a validated mod directory into a deterministic .gmod/.zip archive.
   verify <archive> [--sha256 <hex>]     Validate a .gmod/.zip archive offline and verify optional SHA-256.
@@ -25,11 +25,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
 MOD_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-SDK_API_RE = re.compile(r"^\^?[123](?:\.\d+){1,2}$")
+SDK_API_RE = re.compile(r"^\^?4\.0(?:\.0)?$")
 CANONICAL_ID_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
@@ -98,14 +99,14 @@ def validate_mod_dir_python(mod_dir: Path, *, schemas_dir: Path | None = None) -
         return [f"{manifest_path}: root must be an object"]
 
     mod_id = manifest.get("id")
-    if not isinstance(mod_id, str) or not MOD_ID_RE.match(mod_id):
+    if not isinstance(mod_id, str) or not MOD_ID_RE.fullmatch(mod_id):
         errors.append(f"{manifest_path}: invalid 'id' ({mod_id!r})")
     version = manifest.get("version")
-    if not isinstance(version, str) or not version:
+    if not isinstance(version, str) or not version.strip():
         errors.append(f"{manifest_path}: missing string 'version'")
     sdk_api = manifest.get("sdk_api")
-    if sdk_api is not None and (not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api)):
-        errors.append(f"{manifest_path}: invalid 'sdk_api' ({sdk_api!r}; expected 1.x, 2.x, or 3.x)")
+    if not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api):
+        errors.append(f"{manifest_path}: invalid 'sdk_api' ({sdk_api!r}; expected SDK 4.0)")
     kind = manifest.get("kind")
     if kind is not None and kind not in ("mod", "game"):
         errors.append(f"{manifest_path}: invalid 'kind' ({kind!r}; expected 'mod' or 'game')")
@@ -224,7 +225,7 @@ def validate_mod_dir_python(mod_dir: Path, *, schemas_dir: Path | None = None) -
 
 def cmd_new(args: argparse.Namespace) -> int:
     mod_id: str = args.mod_id
-    if not MOD_ID_RE.match(mod_id):
+    if not MOD_ID_RE.fullmatch(mod_id):
         print(f"Error: invalid mod id '{mod_id}' (expected [a-z][a-z0-9_]*)", file=sys.stderr)
         return 1
 
@@ -240,7 +241,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     manifest = {
         "id": mod_id,
         "version": "0.1.0",
-        "sdk_api": "^3.0",
+        "sdk_api": "^4.0",
         "state_schema": 1,
         "data": ["data/items.json"],
         "patches": [],
@@ -263,7 +264,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     (root / "data" / "items.json").write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
 
     script = (
-        f"-- Entry script for mod '{mod_id}' (GothicAI Modkit SDK v3)\n"
+        f"-- Entry script for mod '{mod_id}' (GothicAI Modkit SDK v4)\n"
         f'log.info("{mod_id} initialized")\n'
     )
     (root / "scripts" / "main.luau").write_text(script, encoding="utf-8")
@@ -350,7 +351,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         return rc
     target = Path(args.mods_dir).resolve()
     luau_analyze = shutil.which("luau-analyze")
-    sdk_defs = REPO_ROOT / "sdk" / "v3" / "gothic_sdk.d.luau"
+    sdk_defs = REPO_ROOT / "sdk" / "v4" / "gothic_sdk.d.luau"
     if not sdk_defs.is_file():
         sdk_defs = REPO_ROOT / "sdk" / "v1" / "gothic_sdk.d.luau"
     luau_files = sorted(p for p in target.rglob("*.luau") if p.is_file())
@@ -485,12 +486,14 @@ def verify_gmod_archive(archive_path: Path, expected_sha256: str | None = None) 
                 raise ValueError(f"forbidden format '{rel.suffix.lower()}' in archive: {rel.as_posix()}")
             files.append((info, rel))
 
+        if len({rel.as_posix().casefold() for _, rel in files}) != len(files):
+            raise ValueError("duplicate archive member")
         if not files:
             raise ValueError("archive is empty")
 
         root_manifest = next((rel for _, rel in files if rel.parts == ("mod.json",)), None)
         nested_manifests = [rel for _, rel in files if len(rel.parts) == 2 and rel.parts[1] == "mod.json"]
-        if root_manifest is not None:
+        if root_manifest is not None and not nested_manifests:
             manifest_rel = root_manifest
         elif len(nested_manifests) == 1:
             prefix = nested_manifests[0].parts[0]
@@ -502,18 +505,21 @@ def verify_gmod_archive(archive_path: Path, expected_sha256: str | None = None) 
         else:
             raise ValueError("mod.json not found in archive")
 
-        manifest = json.loads(zf.read(manifest_rel.as_posix()).decode("utf-8"))
-        if not isinstance(manifest, dict):
-            raise ValueError("mod.json root must be a JSON object")
-        mod_id = manifest.get("id")
-        if not isinstance(mod_id, str) or not MOD_ID_RE.fullmatch(mod_id):
-            raise ValueError(f"invalid mod id in mod.json: {mod_id!r}")
-        version = manifest.get("version")
-        if not isinstance(version, str) or not version.strip():
-            raise ValueError("missing string 'version' in mod.json")
-        sdk_api = manifest.get("sdk_api")
-        if sdk_api is not None and (not isinstance(sdk_api, str) or not SDK_API_RE.fullmatch(sdk_api)):
-            raise ValueError(f"invalid 'sdk_api' in mod.json: {sdk_api!r} (expected 1.x, 2.x, or 3.x)")
+        # Run the same schema and path checks on the logical package root.
+        with tempfile.TemporaryDirectory(prefix="gmod-check-") as tmp:
+            root = Path(tmp)
+            for info, rel in files:
+                dest = root.joinpath(*rel.relative_to(manifest_rel.parent).parts)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info) as src, dest.open("xb") as dst:
+                    shutil.copyfileobj(src, dst)
+            errors = validate_mod_dir_python(root)
+            if errors:
+                raise ValueError("\n".join(errors).replace(str(root), str(archive_path)))
+
+            manifest = json.loads((root / "mod.json").read_text(encoding="utf-8"))
+            mod_id = manifest["id"]
+            version = manifest["version"]
 
         for info, rel in files:
             if rel.suffix.lower() == ".json":
@@ -523,7 +529,7 @@ def verify_gmod_archive(archive_path: Path, expected_sha256: str | None = None) 
         "archive": str(archive_path),
         "id": mod_id,
         "version": version.strip(),
-        "sdk_api": manifest.get("sdk_api", "1.0.0"),
+        "sdk_api": manifest["sdk_api"],
         "title": manifest.get("title") or manifest.get("name") or mod_id,
         "sha256": digest,
         "size_bytes": len(raw),
@@ -674,7 +680,7 @@ def cmd_pack_catalog(args: argparse.Namespace) -> int:
             "id": str(manifest["id"]),
             "version": str(manifest["version"]).strip(),
             "kind": str(manifest.get("kind") or "mod"),
-            "sdk_api": str(manifest.get("sdk_api", "1.0.0")),
+            "sdk_api": str(manifest["sdk_api"]),
             "title": str(manifest.get("title") or manifest.get("name") or manifest["id"]),
             "description": str(manifest.get("description") or ""),
             "dependencies": deps,
@@ -793,13 +799,13 @@ def main(argv: list[str] | None = None) -> int:
     p_val = sub.add_parser("validate", help="Validate mod manifests, data, and Luau scripts")
     p_val.add_argument("mods_dir", help="Mod directory or directory containing mods")
     p_val.add_argument("--python-only", action="store_true", help="Skip gothic-mod-runner C++ validation")
-    p_val.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v3/schemas)")
+    p_val.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v4/schemas)")
     p_val.set_defaults(func=cmd_validate)
 
     p_chk = sub.add_parser("check", help="Validate manifests, content/ JSON, runner, and optional luau-analyze")
     p_chk.add_argument("mods_dir", help="Mod directory or directory containing mods")
     p_chk.add_argument("--python-only", action="store_true", help="Skip gothic-mod-runner C++ validation")
-    p_chk.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v3/schemas)")
+    p_chk.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v4/schemas)")
     p_chk.add_argument("--strict-luau", action="store_true", help="Fail if luau-analyze is not installed")
     p_chk.set_defaults(func=cmd_check)
 
@@ -812,8 +818,8 @@ def main(argv: list[str] | None = None) -> int:
     p_save.add_argument("--json", action="store_true", help="Emit full structured JSON")
     p_save.set_defaults(func=cmd_inspect_save)
 
-    p_sdk = sub.add_parser("sdk-export", help="Export SDK v3 Luau types and docs")
-    p_sdk.add_argument("out_dir", help="Destination directory (e.g. sdk/v3)")
+    p_sdk = sub.add_parser("sdk-export", help="Export SDK v4 Luau types and docs")
+    p_sdk.add_argument("out_dir", help="Destination directory (e.g. sdk/v4)")
     p_sdk.set_defaults(func=cmd_sdk_export)
 
     p_bw = sub.add_parser("build-world", help="Build a standalone world package from a Blender/glTF .glb scene")
@@ -854,7 +860,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_vcat = sub.add_parser("validate-catalog", help="Validate a catalog.json / community-catalog.json file")
     p_vcat.add_argument("catalog_json", help="Path to catalog JSON file")
-    p_vcat.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v3/schemas)")
+    p_vcat.add_argument("--schemas-dir", default=None, help="Override JSON Schema directory (default: sdk/v4/schemas)")
     p_vcat.add_argument(
         "--allow-missing-url",
         action="store_true",

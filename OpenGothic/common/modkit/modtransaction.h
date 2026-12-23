@@ -20,6 +20,8 @@
 namespace modkit {
 
 class ContentRegistry;
+struct ComponentType;
+struct ComponentUpdate;
 
 struct ModEvent final {
   std::string                          name;
@@ -257,6 +259,9 @@ class TxPlan final {
     void addXp(EntityId entity, int32_t amount);
     void addModifyAttr(EntityId entity, std::string attrName, int32_t delta);
     void addSetState(std::string key, ItemPropValue value);
+    void addOpenDoor();
+    void addComponentTimer(std::string event, uint32_t delay, std::string value);
+    bool stageComponent(const ComponentType& type, ComponentUpdate& result, std::string& error) const;
     void addOnceKey(std::string key);
     void addEmitEvent(std::string eventName, std::map<std::string, ItemPropValue> payload);
     void addToast(std::string message);
@@ -378,6 +383,8 @@ class TxPlan final {
       AddStoryFlag,
       SetChapter,
       MarkDialogKnown,
+      OpenDoor,
+      ComponentTimer,
       FireTrigger,
       PlayDialogLine,
       SpawnItemAtPoint,

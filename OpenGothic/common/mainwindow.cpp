@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <cstdlib>
 #include <cstring>
 
@@ -1252,10 +1253,13 @@ void MainWindow::loadGame(std::string_view slot) {
     Serialize      archive(file);
     const auto header=SaveGameHeader::load(archive,Gothic::inst().isStandaloneGame() ? nullptr : &baseStockProfile());
     header.requireCompatible();
+    GameSession::checkPackages(archive);
     }
   catch(const std::exception& e) {
     Log::e("loading error: ",e.what());
-    Gothic::inst().onPrint(e.what());
+    std::istringstream lines(e.what());
+    for(std::string line;std::getline(lines,line);)
+      Gothic::inst().onPrint(line);
     return;
     }
 

@@ -3,15 +3,15 @@ name: modding
 description: Develop and test GothicAI Luau mods, including data, patches, HUD and panels. Build .gmod packages and maintain the mod catalog.
 ---
 
-# Creating and verifying GothicAI mods & standalone games (SDK v3.0)
+# Creating and verifying GothicAI mods & standalone games (SDK v4.0)
 
-Start with [mod rules](../../../mods/AGENTS.md). Verify SDK v3.0 capabilities against [modding.md](../../../docs/modding.md), [sdk/v3/llms.txt](../../../sdk/v3/llms.txt), [sdk/v3/gothic_sdk.d.luau](../../../sdk/v3/gothic_sdk.d.luau), and the 47 JSON Schemas in [sdk/v3/schemas/index.json](../../../sdk/v3/schemas/index.json). For catalog-only work, jump to section 5.
+Start with [mod rules](../../../mods/AGENTS.md). Verify SDK v4.0 capabilities against [modding.md](../../../docs/modding.md), [sdk/v4/llms.txt](../../../sdk/v4/llms.txt), [sdk/v4/gothic_sdk.d.luau](../../../sdk/v4/gothic_sdk.d.luau), and the 51 JSON Schemas in [sdk/v4/schemas/index.json](../../../sdk/v4/schemas/index.json). For catalog-only work, jump to section 5.
 
-## 1. Map the task to SDK v3.0 layers
+## 1. Map the task to SDK v4.0 layers
 
 Before writing code, check which declarative or Luau layer solves the task with zero C++/Python edits:
 
-- **Items, recipes, spells, statuses, rules, factions/guilds, routines/activities, quests/dialogs/chapters/triggers:** `data/*.json` (21+ Pass 1 domains) validated against `sdk/v3/schemas/data/*.schema.json`.
+- **Items, recipes, spells, statuses, rules, factions/guilds, routines/activities, quests/dialogs/chapters/triggers:** `data/*.json` (21+ Pass 1 domains) validated against `sdk/v4/schemas/data/*.schema.json`.
 - **Balance or cross-mod overrides:** `patches/*.json` (`merge`, `set`, `remove`, `disable`, `array_add`, `array_remove`, `add_ingredient`, `remove_ingredient` across 27 domains — Pass 2) + `dependencies`/`load_after` in `mod.json`. Conflicts are surfaced in Mod Hub (`Patches & Conflicts`) and Launcher (`ModsPanel.svelte`).
 - **System screens & themes (`ui/*.json`) + Mod-UI:**
   - declarative system layouts/themes: `ui/*.json` (`ui_screens`, `ui_themes`);
@@ -21,11 +21,11 @@ Before writing code, check which declarative or Luau layer solves the task with 
 - **Gameplay hooks, statuses, timers & AI WorldPack:** `hooks.register` (including `combat.formula`, `level.up`, `item.use_effect`/`equip`/`unequip`, `spell.mana`/`execute`, `dialog.{can_show,choices,exec}`, `chapter.enter`, `trigger.fire`, `routine.{enter,exit}`), `status.*`, `timers.{after,every,cancel}`, and `ai/*.json` (`WorldPack` overlays).
 - **Open-format VFS overlay (`content/`):** `.dds`/`.png`, `materials.json`, `.glb` (24-bone `humanoid_base.json` or opt-in 65-bone UE/MPFB `humanoid_ue65.json` with 37 CC0 clips), `.wav`/`.ogg`, `sfx.d/`, `music.d/`, `vfx.d/`, `particles.d/`, `.ttf`, `.gvideo`. Proprietary Gothic formats (`.vdf`, `.zen`, `.dat`, `.mrm`, `.tex`, `.sav`, `.blend`) are forbidden.
 
-If SDK v3.0 lacks a required hook or domain, name the gap explicitly before proposing engine edits.
+If SDK v4.0 lacks a required hook or domain, name the gap explicitly before proposing engine edits.
 
 ## 2. Scaffold, state & hot reload
 
-Scaffold with `python3 scripts/gothic_mod.py new <mod_id> --dir <parent_dir>` (`mod_id`: `^[a-z][a-z0-9_]{0,63}$`, `sdk_api: "^3.0"`). Follow namespace, idempotency, and scalar-state rules in `mods/AGENTS.md`.
+Scaffold with `python3 scripts/gothic_mod.py new <mod_id> --dir <parent_dir>` (`mod_id`: `^[a-z][a-z0-9_]{0,63}$`, `sdk_api: "^4.0"`). Follow namespace, idempotency, and scalar-state rules in `mods/AGENTS.md`.
 
 Mutate world state only inside `world.transaction(function(tx) ... end)`. Bump `state_schema` and provide `scripts/migrations.luau` when changing saved keys. Sandbox budgets: `8 MiB` RAM/mod, `2.0 ms` callback, `0.25 ms` sync read-only hooks ([modding.md](../../../docs/modding.md#tight-security-budgets-modhostconfig)). Use `mod reload` (`mod reload --data`) in-game for state-preserving data/UI/script hot reload, and `mod reload --full` for structural/content/`ai/*.json` changes.
 
@@ -39,8 +39,8 @@ Mutate world state only inside `world.transaction(function(tx) ... end)`. Bump `
 
 ## 4. Mandatory pre-delivery checks
 
-1. Run `python3 scripts/gothic_mod.py validate <mods_dir>` (all 47 schemas in `sdk/v3/schemas/`) and `python3 scripts/gothic_mod.py check <mods_dir>`.
-2. Ensure `gothic-mod-runner` actually executed (a `static manifest/data check` fallback means C++ runtime check was skipped; point `GOTHIC_MOD_RUNNER` or build `gothic-mod-runner`). `check` also runs `luau-analyze --defs=sdk/v3/gothic_sdk.d.luau` when installed.
+1. Run `python3 scripts/gothic_mod.py validate <mods_dir>` (all 51 schemas in `sdk/v4/schemas/`) and `python3 scripts/gothic_mod.py check <mods_dir>`.
+2. Ensure `gothic-mod-runner` actually executed (a `static manifest/data check` fallback means C++ runtime check was skipped; point `GOTHIC_MOD_RUNNER` or build `gothic-mod-runner`). `check` also runs `luau-analyze --defs=sdk/v4/gothic_sdk.d.luau` when installed.
 3. **Live game & screenshots (for any mod with UI, craft, or assets):**
    - For built-in examples or Mod-UI edits, run `python3 scripts/check_modkit_ui.py --host local --no-build` and visually inspect PNGs in `.bench-out/modkit-ui/`.
    - For a new mod, verify `--mods <mods_dir>`, Mod Hub (`F11` / `Alt+M`, including `Patches & Conflicts`), and `mod reload --data` cleanly in-game.

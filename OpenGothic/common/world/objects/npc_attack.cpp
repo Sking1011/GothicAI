@@ -351,8 +351,15 @@ bool Npc::implAttack(uint64_t dt, bool bodyOverride, FightAlgo::Action bodyActio
 
     if(ws==WeaponState::Bow || ws==WeaponState::CBow || ws==WeaponState::Mage) {
       bool obsticle = false;
-      if(currentTarget!=nullptr) {
-        auto hit = owner.physic()->rayNpc(this->mapWeaponBone(),currentTarget->centerPosition(),this);
+      const auto* weapon=activeWeapon();
+      const bool needsRay=!weapon || !weapon->isSpell() || weapon->isSpellShoot();
+      if(currentTarget!=nullptr && needsRay) {
+        const auto from=mapWeaponBone();
+        const auto to=currentTarget->centerPosition();
+        // Keep the queued shot until the solver can check its line of fire.
+        if(!owner.physic()->terrainReady(from,to))
+          return false;
+        const auto hit=owner.physic()->rayNpc(from,to,this);
         if(hit.hasCol && hit.npcHit!=currentTarget) {
           obsticle = true;
           // if(hit.npcHit!=nullptr && owner.rules().personAttitude(*this,*hit.npcHit)==ATT_HOSTILE)
@@ -360,10 +367,6 @@ bool Npc::implAttack(uint64_t dt, bool bodyOverride, FightAlgo::Action bodyActio
           if(hit.npcHit!=nullptr && hit.npcHit!=currentTarget && owner.rules().isFriendlyFire(*this,*hit.npcHit))
             obsticle = false;
           }
-        }
-      if(auto spl = activeWeapon()) {
-        if(spl->isSpell() && !spl->isSpellShoot())
-          obsticle = false;
         }
       if(obsticle) {
         auto anim = (owner.rules().rand(2,this)==0 ? Npc::Anim::MoveL : Npc::Anim::MoveR);

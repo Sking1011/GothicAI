@@ -1,4 +1,8 @@
+#include "scenecomponents.h"
 #include "world.h"
+#include "objects/attachmentgroup.h"
+#include "triggers/movetrigger.h"
+#include "staticobjects.h"
 #include "utils/ascii.h"
 #include <functional>
 #include <future>
@@ -319,8 +323,18 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
     LoadProbe::Vobs::Stage probe;
     {
     Resources::TextureLoadScope textureLoadScope{bool(residency)};
-    for(auto& vob:world.vobs)
-      wobj.addRoot(vob,startup);
+    if(!world.scene.empty()) {
+      const auto* profile=std::getenv("OPENGOTHIC_VOB_STREAMING");
+      const bool stream=profile && std::string_view(profile)=="components";
+      if(stream && (!residency || (wview && !streamLandscape)))
+        throw std::runtime_error("static components require chunk streaming");
+      staticParts=std::make_unique<WorldEntities::StaticObjects>(Resources::worldBaseDir(wname),bool(wview),wobj.mechanisms,stream);
+      }
+    for(const auto& placement:world.authored)
+      scene().add(placement);
+    wobj.installScene(world.scene,startup);
+    scene().addPackagePlacements();
+    if(staticParts) staticParts->report();
     if(Resources::isStandaloneMode())
       modkit::spawnStandaloneWorldMobs(*this,startup);
     }
@@ -349,8 +363,12 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
 
     probeT = LoadProbe::now();
     wmatrix->buildIndex();
-    if(auto* terrain=wdynamic->collision().terrainQueries())
+    if(auto* terrain=wdynamic->collision().terrainQueries()) {
+      if(terrain->starting())
+        for(size_t i=0;i<wobj.mobsiCount();++i)
+          wobj.mobsi(i).prepareInteractionFloor();
       terrain->finishBench();
+      }
     if(LoadProbe::enabled())
       TerrainQueries::reportStartup(*wdynamic);
     if(LoadProbe::enabled())
@@ -364,6 +382,11 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
   worldLoadMs = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-loadStarted).count();
   if(LoadProbe::enabled())
     LoadProbe::mark("world_end",worldLoadMs);
+  }
+
+WorldEntities::Mechanism* World::mechanism(const WorldEntities::SceneEntry& source) {
+  if(source.placement.path.empty()) return nullptr;
+  return &wobj.mechanisms[source.placement];
   }
 
 World::~World() {
@@ -427,6 +450,7 @@ void World::updateLandscape(const Camera& camera) {
   // While casting, keep the old camera cell and preload the destination as Near.
   const auto focus=transfer.phase==Transfer::Idle ? npcPlayer->position() : transfer.goal();
   residency->update(focus,teleporting() ? focus : camera.originLwc(),camera.zFar());
+  if(staticParts && wview) wobj.detectMover([](MoveTrigger& mover){ mover.updateView(); });
   if(wview)
     wview->finishLandscapeUpdate();
   if(textureLoadingPending) {
@@ -651,6 +675,11 @@ void World::recordSocietyEarlyTick(const Npc& npc) {
   societyProjection->recordEarlyTick(npc);
   }
 
+Npc* World::activeActor(modkit::EntityId id) const {
+  auto* npc=findNpcByEntityId(id);
+  return npc && npc->inNpcArr ? npc : nullptr;
+  }
+
 void World::load(Serialize &fin) {
   wobj.releaseSocietyWalks();
   if(societyProjection)
@@ -678,12 +707,14 @@ void World::load(Serialize &fin) {
   loadTeleport(fin);
   wobj.load(fin);
   npcPlayer = wobj.findHero();
+  if(transfer.phase!=Transfer::Idle && (!npcPlayer || !transfer.owns(npcPlayer->entityId())))
+    throw std::runtime_error("teleport save belongs to another actor");
   if(teleporting())
     detachTraveller();
   bodySweepMinute = -1;
   loadBodyTraces(fin);
   wdynamic->setTraceTime(traceTime(*this));
-  wdynamic->loadMovableVobs(fin);
+  wdynamic->loadDynamicGroups(fin);
   loadElementalField(fin);
   clearClothGpu();
   loadStuckArrows(fin);
@@ -722,7 +753,7 @@ void World::save(Serialize &fout) {
 
   wobj.save(fout);
   saveTeleport(fout);
-  wdynamic->saveMovableVobs(fout);
+  wdynamic->saveDynamicGroups(fout);
   saveElementalField(fout);
   saveStuckArrows(fout);
   wobj.savePlacedItems(fout);
@@ -1211,7 +1242,7 @@ void World::saveStuckArrows(Serialize& fout) const {
   std::vector<const StuckArrow*> pins;
   for(const auto& pin:stuckArrows) {
     auto pose = pin.movable.lock();
-    if(pin.visual.empty() || (pin.attached && (pose==nullptr || pose->broken || pose->zenId==uint32_t(-1))))
+    if(pin.visual.empty() || (pin.attached && (pose==nullptr || pose->broken || pose->placement.empty())))
       continue;
     pins.push_back(&pin);
     }
@@ -1220,7 +1251,7 @@ void World::saveStuckArrows(Serialize& fout) const {
   for(const auto* pin:pins) {
     fout.write(pin->visual,pin->local,pin->attached);
     if(auto pose = pin->movable.lock(); pin->attached && pose!=nullptr)
-      fout.write(pose->zenId,pose->visual,pose->origin);
+      fout.write(pose->placement,pose->visual,pose->origin);
     fout.write(pin->traceId,uint64_t(pin->appearedAt+1),pin->culprit,pin->surface,pin->sightPoint);
     }
   }
@@ -1233,38 +1264,29 @@ void World::loadStuckArrows(Serialize& fin) {
     uint16_t schema=0;
     std::string worldName;
     fin.read(magic,schema,worldName,count);
-    if(magic!=0x31524157 || (schema!=1 && schema!=2) || worldName!=wname || count>512)
+    if(magic!=0x31524157 || schema!=2 || worldName!=wname || count>512)
       return;
-    if(schema>=2) {
-      uint64_t nextId=1;
-      fin.read(nextId);
-      if(nextId==0 || nextId==UINT64_MAX)
-        return;
-      nextArrowTraceId = nextId;
-      }
+    uint64_t nextId=1;
+    fin.read(nextId);
+    if(nextId==0 || nextId==UINT64_MAX)
+      return;
+    nextArrowTraceId = nextId;
     std::vector<StuckArrow> pins;
     for(uint32_t i=0;i<count;++i) {
       StuckArrow pin;
       fin.read(pin.visual,pin.local,pin.attached);
-      pin.traceId = uint64_t(i)+1;
-      pin.sightPoint = Tempest::Vec3(pin.local.at(3,0),pin.local.at(3,1),pin.local.at(3,2));
       bool matches=true;
       if(pin.attached) {
-        uint32_t id=uint32_t(-1);
-        std::string visual;
+        std::string id,visual;
         Tempest::Matrix4x4 origin;
         fin.read(id,visual,origin);
         auto pose = wdynamic->movableVobPose(id);
         matches = pose!=nullptr && pose->visual==visual && PhysicsSave::sameTransform(pose->origin,origin);
         pin.movable = pose;
-        if(const auto* rule = MovableVobs::classifyVisual(visual))
-          pin.surface = rule->className;
         }
-      if(schema>=2) {
-        uint64_t appeared=0;
-        fin.read(pin.traceId,appeared,pin.culprit,pin.surface,pin.sightPoint);
-        pin.appearedAt = appeared>0 && appeared<=uint64_t(INT64_MAX) ? int64_t(appeared-1) : -1;
-        }
+      uint64_t appeared=0;
+      fin.read(pin.traceId,appeared,pin.culprit,pin.surface,pin.sightPoint);
+      pin.appearedAt = appeared>0 && appeared<=uint64_t(INT64_MAX) ? int64_t(appeared-1) : -1;
       if(!matches || pin.visual.empty() || pin.visual.size()>512 || !PhysicsSave::validTransform(pin.local) ||
          pin.traceId==0 || pin.traceId==UINT64_MAX || pin.culprit.size()>512 || pin.surface.size()>64 ||
          !std::isfinite(pin.sightPoint.x) || !std::isfinite(pin.sightPoint.y) || !std::isfinite(pin.sightPoint.z))
@@ -1427,12 +1449,6 @@ MeshObjects::Mesh World::addDecalView(const asset::VisualDecal& decal) {
   return view()->addDecalView(decal);
   }
 
-LightGroup::Light World::addLight(const asset::VLight& vob) {
-  if(Resources::isHeadless())
-    return LightGroup::Light();
-  return view()->addLight(vob, tickCount());
-  }
-
 LightGroup::Light World::addLight(const asset::LightPreset& preset) {
   if(Resources::isHeadless())
     return LightGroup::Light();
@@ -1577,8 +1593,11 @@ bool World::preparePhysicsStep(uint64_t dt,uint64_t& installed) {
     const auto area=terrainDemand(npcPlayer->position(),NpcSimTiers::PhysicsRadius,0,0,0);
     const auto demandMs=LoadProbe::msSince(started);
     const auto before=LoadProbe::enabled() ? window.installs() : 0;
-    if(wdynamic->collision().terrainQueries()->starting())
+    if(wdynamic->collision().terrainQueries()->starting()) {
+      if(npcPhysicsStreaming())
+        wmatrix->prepareFreePointVisibility();
       window.prime(area);
+      }
     else if(!window.canAdvance(area))
       return false;
     if(LoadProbe::enabled() && before!=window.installs())
@@ -1644,6 +1663,8 @@ void World::tick(uint64_t dt,uint64_t installed) {
   FrameProfile::Scope timing(FrameProfile::Zone::WorldMisc);
   if(auto pl = player(); pl!=nullptr && !SimHooks::arenaFrozenWorld())
     wsound.tick(*pl);
+  for(auto* group:attachments)
+    group->tick();
   globFx->tick(dt);
   tickTeleport();
   }
@@ -1682,7 +1703,8 @@ gtime World::time() const {
 Focus World::validateFocus(const Focus &def) {
   Focus ret = def;
   ret.npc         = wobj.validateNpc(ret.npc);
-  ret.interactive = wobj.validateInteractive(ret.interactive);
+  ret.interactive = def.interactiveId ? wobj.findInteractiveByEntityId(def.interactiveId) : wobj.validateInteractive(ret.interactive);
+  if(!ret.interactive) ret.interactiveId={};
   ret.item        = wobj.validateItem(ret.item);
 
   return ret;
@@ -1705,11 +1727,12 @@ Focus World::findFocus(const Npc &pl, const Focus& def) {
 
   auto n     = policy.npc_prio <0 ? nullptr : wobj.findNpcNear    (pl,def.npc,        optNpc);
   auto it    = policy.item_prio<0 ? nullptr : wobj.findItem       (pl,def.item,       optItm);
-  auto inter = policy.mob_prio <0 ? nullptr : wobj.findInteractive(pl,def.interactive,optMob);
+  auto* previous = def.interactiveId ? wobj.findInteractiveByEntityId(def.interactiveId) : def.interactive;
+  auto inter = policy.mob_prio <0 ? nullptr : wobj.findInteractive(pl,previous,optMob);
   auto ws = pl.weaponState();
   if(ws==WeaponState::Bow || ws==WeaponState::CBow) {
     optMob.flags = WorldObjects::SearchFlg(WorldObjects::FcOverride | WorldObjects::NoRay);
-    inter = wobj.findInteractive(pl,def.interactive,optMob);
+    inter = wobj.findInteractive(pl,previous,optMob);
     }
 
   if(policy.npc_prio>=policy.item_prio &&
@@ -1795,15 +1818,15 @@ void World::execTriggerEvent(const TriggerEvent& e) {
     }
   }
 
-void World::enableDefTrigger(AbstractTrigger& t) {
+void World::enableDefTrigger(SignalReceiver& t) {
   wobj.enableDefTrigger(t);
   }
 
-void World::enableTicks(AbstractTrigger& t) {
+void World::enableTicks(SignalReceiver& t) {
   wobj.enableTicks(t);
   }
 
-void World::disableTicks(AbstractTrigger& t) {
+void World::disableTicks(SignalReceiver& t) {
   wobj.disableTicks(t);
   }
 
@@ -1909,8 +1932,8 @@ Item *World::addItem(size_t itemInstance, std::string_view at) {
   return wobj.addItem(itemInstance,at);
   }
 
-Item* World::addItem(const asset::VItem& vob) {
-  return wobj.addItem(vob);
+Item* World::addItem(const WorldEntities::SceneEntry& vob,const WorldEntities::Pickup& pickup) {
+  return wobj.addItem(vob,pickup);
   }
 
 Item* World::addItem(size_t itemInstance, const Tempest::Vec3& pos) {
@@ -2299,7 +2322,7 @@ void World::detectMover(const std::function<void(MoveTrigger&)>& f) {
   wobj.detectMover(f);
   }
 
-void World::addTrigger(AbstractTrigger* trigger) {
+void World::addTrigger(SignalReceiver* trigger) {
   wobj.addTrigger(trigger);
   }
 
@@ -2307,8 +2330,8 @@ void World::addInteractive(Interactive* inter) {
   wobj.addInteractive(inter);
   }
 
-void World::addRootVob(const std::shared_ptr<asset::VirtualObject>& vob, bool startup) {
-  wobj.addRoot(vob, startup);
+void World::addPlacement(const std::shared_ptr<WorldEntities::SceneEntry>& vob, bool startup) {
+  wobj.installScene({&vob,1},startup);
   }
 
 void World::addStartPoint(const Tempest::Vec3& pos, const Tempest::Vec3& dir, std::string_view name) {
@@ -2317,18 +2340,6 @@ void World::addStartPoint(const Tempest::Vec3& pos, const Tempest::Vec3& dir, st
 
 void World::addFreePoint(const Tempest::Vec3& pos, const Tempest::Vec3& dir, std::string_view name) {
   wmatrix->addFreePoint(pos,dir,name);
-  }
-
-void World::addSound(const asset::VirtualObject& vob) {
-  if(vob.type==asset::VirtualObjectType::zCVobSound || vob.type==asset::VirtualObjectType::zCVobSoundDaytime) {
-    wsound.addSound(reinterpret_cast<const asset::VSound&>(vob));
-    }
-  else if(vob.type==asset::VirtualObjectType::oCZoneMusic) {
-    wsound.addZone(reinterpret_cast<const asset::VZoneMusic&>(vob));
-    }
-  else if(vob.type==asset::VirtualObjectType::oCZoneMusicDefault) {
-    wsound.setDefaultZone(reinterpret_cast<const asset::VZoneMusicDefault&>(vob));
-    }
   }
 
 void World::invalidateVobIndex() {
@@ -2414,7 +2425,7 @@ const WayPoint* World::findFreePoint(const Npc &npc, std::string_view name, std:
         occupied->push_back(&wp);
       return false;
       }
-    return npc.canRayHitPoint(Tempest::Vec3(wp.pos.x,wp.pos.y+10,wp.pos.z));
+    return npc.canReachFreePoint(wp);
     });
   }
 
@@ -2433,11 +2444,7 @@ const WayPoint* World::findNextFreePoint(const Npc &npc, std::string_view name) 
     cur = nullptr;
     }
   auto filter = [&](const WayPoint& wp) {
-    if(wp.isLocked() || &wp==cur)
-      return false;
-    if(!npc.canRayHitPoint(Tempest::Vec3(wp.pos.x,wp.pos.y+10,wp.pos.z)))
-      return false;
-    return true;
+    return !wp.isLocked() && &wp!=cur && npc.canReachFreePoint(wp);
     };
   auto wp  = wmatrix->findFreePoint(pos, name, filter);
   return wp;

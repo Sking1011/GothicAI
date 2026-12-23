@@ -1294,7 +1294,7 @@ int main() {
     Resources resources;
     Resources::loadBase();
     fs::last_write_time(base,fs::file_time_type::clock::now()-std::chrono::hours(1));
-    const auto worldFile=Resources::worldBaseDir("NEWWORLD.ZEN")/"vobs.json";
+    const auto worldFile=Resources::worldBaseDir("NEWWORLD.ZEN")/"scene.json";
     const auto expected=BaseImport::sha256(read(worldFile));
     for(int i=0;i<3;++i) {
       ++otherMounted.front().second;

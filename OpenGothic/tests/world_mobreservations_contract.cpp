@@ -14,6 +14,7 @@
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
+#include "world_placement_fixture.h"
 #include "world/worldobjects.h"
 #include "worldchunks.h"
 
@@ -242,7 +243,6 @@ struct MobReservationsContract final {
       p.nodeId     = size_t(-1);
       p.attachMode = (user != nullptr);
       p.started    = (user != nullptr) ? Interactive::Started : Interactive::NotStarted;
-      p.pos.identity();
       mob.attPos.push_back(std::move(p));
       }
     }
@@ -604,7 +604,7 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
   "title": "Empty RPG Template",
   "description": "Minimal standalone package for world_mobreservations_contract.",
   "author": "GothicAI",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1,
   "game": {
     "title": "Empty RPG Template",
@@ -626,25 +626,6 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
   const auto     manifest = writeWorldChunks(mesh, WorldChunkSource{"MEADOW.ZEN", 0, 0}, worldDir, 6400);
   if(manifest.chunks.empty())
     throw std::runtime_error("writeWorldChunks produced zero chunks");
-  }
-
-std::shared_ptr<asset::VInteractiveObject> makeVMob(uint32_t zenId, std::string_view mobId,
-                                                    float x, float y, float z) {
-  auto vob = std::make_shared<asset::VInteractiveObject>();
-  vob->type        = asset::VirtualObjectType::oCMobInter;
-  vob->id          = zenId;
-  vob->vob_name    = std::string(mobId);
-  vob->name        = std::string(mobId);
-  vob->position    = asset::Vec3{x, y, z};
-  vob->rotation    = asset::Mat3::identity();
-  vob->bbox        = asset::Aabb{asset::Vec3{x - 10.f, y, z - 10.f}, asset::Vec3{x + 10.f, y + 20.f, z + 10.f}};
-  vob->show_visual = true;
-  vob->state_count = 1;
-  auto vis         = std::make_shared<asset::Visual>();
-  vis->type        = asset::VisualType::UNKNOWN;
-  vis->name        = "";
-  vob->visual      = std::move(vis);
-  return vob;
   }
 
 struct TimingStats final {
@@ -672,7 +653,7 @@ void testInteractiveIsAvailable(Gothic& gothic) {
   if(world == nullptr || hero == nullptr)
     return;
 
-  world->addRootVob(makeVMob(10001u, "empty_game:mob_s0", 0.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 10001u, "empty_game:mob_s0", 0.f, 100.f, 0.f), true);
   Interactive& mob = MobReservationsContract::wobj(*world).mobsi(0);
 
   const std::vector<std::vector<std::pair<std::string, Npc*>>> cases = {
@@ -738,10 +719,10 @@ void testMobReservationsCoreAndEdgeCases(Gothic& gothic) {
   if(npcs.size() < 4 || farNpc == nullptr)
     return;
 
-  world->addRootVob(makeVMob(20001u, "empty_game:mob_s0", 0.f, 100.f, 0.f), true);
-  world->addRootVob(makeVMob(20002u, "empty_game:mob_s0", 20.f, 100.f, 0.f), true);
-  world->addRootVob(makeVMob(20003u, "empty_game:mob_s1", 40.f, 100.f, 0.f), true);
-  world->addRootVob(makeVMob(20004u, "empty_game:mob_s2", 60.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20001u, "empty_game:mob_s0", 0.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20002u, "empty_game:mob_s0", 20.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20003u, "empty_game:mob_s1", 40.f, 100.f, 0.f), true);
+  world->addPlacement(WorldFixture::makeMob(*world, 20004u, "empty_game:mob_s2", 60.f, 100.f, 0.f), true);
 
   auto&        wobj = MobReservationsContract::wobj(*world);
   Interactive& m0a  = wobj.mobsi(0); // SCHEME_0
@@ -956,8 +937,8 @@ void testDifferentialFuzzVsBaseline(Gothic& gothic) {
     const std::string mobId = "empty_game:mob_s" + std::to_string(i % kSchemes);
     const float x = float(i % 9) * 80.f;
     const float z = float(i / 9) * 80.f;
-    worldA->addRootVob(makeVMob(30000u + static_cast<uint32_t>(i), mobId, x, 100.f, z), true);
-    worldB->addRootVob(makeVMob(30000u + static_cast<uint32_t>(i), mobId, x, 100.f, z), true);
+    worldA->addPlacement(WorldFixture::makeMob(*worldA, 30000u + static_cast<uint32_t>(i), mobId, x, 100.f, z), true);
+    worldB->addPlacement(WorldFixture::makeMob(*worldB, 30000u + static_cast<uint32_t>(i), mobId, x, 100.f, z), true);
     mobsA.push_back(&MobReservationsContract::wobj(*worldA).mobsi(i));
     mobsB.push_back(&MobReservationsContract::wobj(*worldB).mobsi(i));
     }
@@ -1047,7 +1028,7 @@ void testDifferentialFuzzVsBaseline(Gothic& gothic) {
         Interactive* rb = base.reserved(*npcsB[i]);
         CHECK((ra == nullptr) == (rb == nullptr));
         if(ra != nullptr && rb != nullptr)
-          CHECK(ra->zenId() == rb->zenId());
+          CHECK(ra->handle() == rb->handle());
         CHECK(MobReservationsContract::pendingWakes(*npcsA[i]) == MobReservationsContract::pendingWakes(*npcsB[i]));
         MobReservationsContract::clearPendingWakes(*npcsA[i]);
         MobReservationsContract::clearPendingWakes(*npcsB[i]);
@@ -1091,7 +1072,7 @@ void runPairedBenchmarks(Gothic& gothic) {
 
   for(size_t i = 0; i < kMobs; ++i) {
     const std::string mobId = "empty_game:mob_s" + std::to_string(i % kSchemes);
-    world->addRootVob(makeVMob(50000u + static_cast<uint32_t>(i), mobId,
+    world->addPlacement(WorldFixture::makeMob(*world, 50000u + static_cast<uint32_t>(i), mobId,
                                float(i % 32) * 30.f, 100.f, float(i / 32) * 30.f), true);
     mobs.push_back(&MobReservationsContract::wobj(*world).mobsi(i));
     }

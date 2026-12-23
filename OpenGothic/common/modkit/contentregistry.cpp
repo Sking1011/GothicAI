@@ -595,34 +595,8 @@ bool ContentRegistry::isValidCanonicalId(std::string_view id) noexcept {
   }
 
 bool ContentRegistry::isCompatibleSdkApi(std::string_view sdkApi) noexcept {
-  // Matches ^\^?[123](?:\.\d+){1,2}$ (compatible with SDK 1.x, 2.x, and 3.x).
-  if(sdkApi.empty())
-    return false;
-  size_t i = 0;
-  if(sdkApi[i] == '^') {
-    ++i;
-    if(i >= sdkApi.size())
-      return false;
-    }
-  const char major = sdkApi[i++];
-  if(major != '1' && major != '2' && major != '3')
-    return false;
-
-  auto consumeDotDigits = [&]() noexcept -> bool {
-    if(i >= sdkApi.size() || sdkApi[i] != '.')
-      return false;
-    ++i;
-    const size_t start = i;
-    while(i < sdkApi.size() && sdkApi[i] >= '0' && sdkApi[i] <= '9')
-      ++i;
-    return i > start;
-    };
-
-  if(!consumeDotDigits())
-    return false;
-  if(i < sdkApi.size() && !consumeDotDigits())
-    return false;
-  return i == sdkApi.size();
+  if(sdkApi.starts_with('^')) sdkApi.remove_prefix(1);
+  return sdkApi=="4.0" || sdkApi=="4.0.0";
   }
 
 std::string_view ContentRegistry::namespaceOf(std::string_view id) noexcept {
@@ -706,16 +680,11 @@ bool ContentRegistry::parseManifestJson(std::string_view jsonText, ModManifest& 
       }
     }
 
-  if(auto it = doc.FindMember("sdk_api"); it != doc.MemberEnd()) {
-    if(!it->value.IsString()) {
-      error = "mod.json field 'sdk_api' must be a string";
-      return false;
-      }
-    out.sdkApi.assign(it->value.GetString(), it->value.GetStringLength());
-    if(!isCompatibleSdkApi(out.sdkApi)) {
-      error = "mod.json unsupported 'sdk_api': '" + out.sdkApi + "' (expected 1.x, 2.x, or 3.x)";
-      return false;
-      }
+  if(auto it=doc.FindMember("sdk_api");it!=doc.MemberEnd() && it->value.IsString())
+    out.sdkApi.assign(it->value.GetString(),it->value.GetStringLength());
+  if(!isCompatibleSdkApi(out.sdkApi)) {
+    error = out.id+": unsupported sdk_api '"+(out.sdkApi.empty() ? "missing" : out.sdkApi)+"' (required 4.0)";
+    return false;
     }
   if(auto it = doc.FindMember("state_schema"); it != doc.MemberEnd() && it->value.IsUint())
     out.stateSchema = it->value.GetUint();
@@ -1788,6 +1757,11 @@ bool ContentRegistry::freeze(std::string& error) {
 
 void ContentRegistry::buildFrozenIndices() {
   clearFrozenIndices();
+  for(const auto& id:triggerOrder) {
+    const auto& trigger=triggersById.at(id);
+    if(!trigger.disabled)
+      frozenTriggersByHandler[trigger.handler].push_back(&trigger);
+    }
   for(const auto& [id, arch] : itemsById) {
     if(arch.disabled)
       continue;
@@ -1850,6 +1824,7 @@ void ContentRegistry::clearFrozenIndices() {
   frozenMapPresetItems.clear();
   frozenRecipesByStation.clear();
   frozenDialogsByNpc.clear();
+  frozenTriggersByHandler.clear();
   frozenTradesByTrader.clear();
   frozenTrophiesByTarget.clear();
   frozenPlacementsByWorld.clear();

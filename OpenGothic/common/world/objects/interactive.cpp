@@ -1,5 +1,6 @@
 #include "interactive.h"
 #include "utils/hotpath.h"
+#include "world/staticobjects.h"
 #include "utils/ascii.h"
 #include "loadprobe.h"
 
@@ -71,7 +72,7 @@ bool placementFieldPatched(const modkit::ContentRegistry& reg, std::string_view 
   }
 
 const modkit::PlacementDef* findInteractivePlacement(const World& world,
-                                                     const asset::VMovableObject& vob,
+                                                     const WorldEntities::SceneEntry& vob,
                                                      std::string_view vobName) {
   const auto& reg = world.contentRegistry();
   if(reg.placements().empty())
@@ -83,7 +84,6 @@ const modkit::PlacementDef* findInteractivePlacement(const World& world,
   const long iy = std::lround(vob.position.y);
   const long iz = std::lround(vob.position.z);
   const std::string posSuffix = "pos_" + std::to_string(ix) + "_" + std::to_string(iy) + "_" + std::to_string(iz);
-  const std::string idSuffix  = "mob_" + std::to_string(vob.id);
 
   const modkit::PlacementDef* fallback = nullptr;
   for(const auto& [id, def] : reg.placements()) {
@@ -91,9 +91,8 @@ const modkit::PlacementDef* findInteractivePlacement(const World& world,
       continue;
     if(!placementMatchesWorld(def.worldId, worldName))
       continue;
-    if(!def.vobName.empty()) {
-      if(!vobName.empty() && eqIgnoreCaseAscii(def.vobName, vobName))
-        return &def;
+    if(!def.placementKey.empty()) {
+      if(def.placementKey==vob.placement.path) return &def;
       continue;
       }
     const size_t colon = id.find(':');
@@ -105,8 +104,7 @@ const modkit::PlacementDef* findInteractivePlacement(const World& world,
               localId[worldStem.size()] == '_' &&
               eqIgnoreCaseAscii(localId.substr(worldStem.size() + 1), suffix));
       };
-    if(matchesWorldPrefixed(idSuffix) ||
-       matchesWorldPrefixed(posSuffix) ||
+    if(matchesWorldPrefixed(posSuffix) ||
        (!vobName.empty() && matchesWorldPrefixed(vobName))) {
       return &def;
       }
@@ -138,17 +136,22 @@ static Npc::Anim toNpcAnim(Interactive::Anim dir) {
   return Npc::Anim::InteractIn;
   }
 
-Interactive::Interactive(Vob* parent, World &world, const asset::VMovableObject& vob, Flags flags)
-  : Vob(parent,world,vob,flags) {
-
-  vobName       = vob.vob_name;
-  focName       = vob.name;
-  bbox[0]       = {vob.bbox.min.x, vob.bbox.min.y, vob.bbox.min.z};
-  bbox[1]       = {vob.bbox.max.x, vob.bbox.max.y, vob.bbox.max.z};
-  owner         = vob.owner;
-  ownerGuild    = vob.owner_guild;
-  focOver       = vob.focus_override;
-  showVisual    = vob.show_visual;
+Interactive::Interactive(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& vob, Flags flags)
+  : PlacedObject(parent,world,vob,flags),
+    logic(world.mechanism(vob)),
+    use(logic ? logic->use : localUse) {
+  if(!logic || !logic->interaction || !vob.use)
+    throw std::runtime_error("Missing interaction: "+vob.placement.path);
+  const auto& spec=*logic->interaction;
+  const auto& details=*vob.use;
+  vobName=spec.name;
+  focName=details.focus;
+  bbox[0]       = {vob.bounds.min.x, vob.bounds.min.y, vob.bounds.min.z};
+  bbox[1]       = {vob.bounds.max.x, vob.bounds.max.y, vob.bounds.max.z};
+  owner         = details.owner;
+  ownerGuild    = details.guild;
+  focOver       = details.overrideFocus;
+  showVisual    = vob.visible;
 
   auto p = position();
   displayOffset = Tempest::Vec3(0,bbox[1].y-p.y,0);
@@ -182,46 +185,29 @@ Interactive::Interactive(Vob* parent, World &world, const asset::VMovableObject&
       }
     }
 
-  if(vob.type != asset::VirtualObjectType::oCMOB) {
-    // TODO: These might be movable
-    auto& inter = reinterpret_cast<const asset::VInteractiveObject&>(vob);
-    stateNum      = inter.state_count;
-    triggerTarget = inter.target;
-    useWithItem   = inter.item;
-    conditionFunc = inter.condition_function;
-    onStateFunc   = inter.on_state_change_function;
-    rewind        = inter.rewind;
-    }
-
+  stateNum=spec.states;
+  triggerTarget=spec.target;
+  useWithItem=details.item;
+  conditionFunc=details.condition;
+  onStateFunc=details.onState;
+  rewind=spec.rewind;
   for(auto& i:owner)
     i = GothicText::asciiUpper(i);
 
-  if(vobType==asset::VirtualObjectType::oCMobDoor) {
-    auto& door = reinterpret_cast<const asset::VDoor&>(vob);
-    locked        = door.locked;
-    keyInstance   = door.key;
-    pickLockStr   = door.pick_string;
-    isLockCracked = !door.locked;
+  if(isDoor() || isContainer()) {
+    use.locked=spec.locked;
+    keyInstance=spec.key;
+    pickLockStr=spec.combination;
+    use.isLockCracked = !use.locked;
     }
 
-  if(isContainer())
-    startContents = reinterpret_cast<const asset::VContainer&>(vob).contents;
-
-  if(isContainer() && (flags&Flags::Startup)==Flags::Startup) {
-    LoadProbe::Vobs::Scope probe("script_contents");
-    auto& container = reinterpret_cast<const asset::VContainer&>(vob);
-    locked        = container.locked;
-    keyInstance   = container.key;
-    pickLockStr   = container.pick_string;
-    isLockCracked = !container.locked;
+  if(isContainer()) {
+    startContents=details.contents;
 
     if(placement != nullptr && placement->disabled) {
-      locked        = false;
-      keyInstance.clear();
-      pickLockStr.clear();
-      isLockCracked = true;
       startContents.clear();
-      } else {
+      } else if((flags&Flags::Startup)==Flags::Startup) {
+      LoadProbe::Vobs::Scope probe("script_contents");
       const auto& reg = world.contentRegistry();
       const bool usePatchedLoot = (placement != nullptr) &&
                                   (!placement->loot.empty() || placementFieldPatched(reg, placement->id, "loot"));
@@ -241,7 +227,7 @@ Interactive::Interactive(Vob* parent, World &world, const asset::VMovableObject&
           }
         startContents = std::move(rebuiltContents);
         } else {
-        auto items  = std::move(container.contents);
+        auto items  = details.contents;
         if(items.size()>0) {
           char* it = &items[0];
           for(auto i=it;;++i) {
@@ -263,15 +249,15 @@ Interactive::Interactive(Vob* parent, World &world, const asset::VMovableObject&
 
   if(placement != nullptr && (isDoor() || isContainer())) {
     if(placement->disabled) {
-      locked        = false;
+      use.locked        = false;
       keyInstance.clear();
       pickLockStr.clear();
-      isLockCracked = true;
+      use.isLockCracked = true;
       } else {
       const auto& reg = world.contentRegistry();
       if(placement->locked || placement->ownerMod == "base_gothic" || placementFieldPatched(reg, placement->id, "locked")) {
-        locked        = placement->locked;
-        isLockCracked = !locked;
+        use.locked        = placement->locked;
+        use.isLockCracked = !use.locked;
         }
       if(!placement->keyItem.empty() || placementFieldPatched(reg, placement->id, "key_item"))
         keyInstance = placement->keyItem;
@@ -287,7 +273,6 @@ Interactive::Interactive(Vob* parent, World &world, const asset::VMovableObject&
     Pos defPos;
     defPos.name   = "ZS_POS0";
     defPos.nodeId = size_t(-1);
-    defPos.pos.identity();
     attPos.push_back(std::move(defPos));
     }
 
@@ -305,20 +290,18 @@ Interactive::Interactive(Vob* parent, World &world, const asset::VMovableObject&
     displayOffset -= position();
     }
 
+  if(isContainer() && vobName.empty()) {
+    const auto at=position();
+    chestPlacement="MOB_"+std::to_string(std::lround(at.x))+"_"+std::to_string(std::lround(at.y))+"_"+
+                   std::to_string(std::lround(at.z));
+    }
   world.addInteractive(this);
   }
 
 void Interactive::load(Serialize &fin) {
-  Vob::load(fin);
+  PlacedObject::load(fin);
 
-  fin.read(vobName,focName,mdlVisual);
   fin.read(bbox[0],bbox[1],owner);
-  fin.read(focOver,showVisual);
-
-  fin.read(stateNum,triggerTarget,useWithItem,conditionFunc,onStateFunc);
-  fin.read(locked,keyInstance,pickLockStr);
-  fin.read(state,reverseState,loopState,isLockCracked);
-
   uint32_t sz=0;
   fin.read(sz);
   for(size_t i=0; i<sz; ++i) {
@@ -337,12 +320,23 @@ void Interactive::load(Serialize &fin) {
         }
     }
 
-  if(fin.setEntry("worlds/",fin.worldName(),"/mobsi/",vobObjectID,"/inventory"))
+  if(fin.setEntry("worlds/",fin.worldName(),"/placements/",placement.path,"/inventory"))
     invent.load(fin,*this,world); else
     invent.clear(world.rules(),*this,true);
 
-  fin.setEntry("worlds/", fin.worldName(), "/mobsi/", vobObjectID, "/visual");
-  visual.load(fin, *this);
+  if(fin.setEntry("worlds/", fin.worldName(), "/placements/", placement.path, "/visual"))
+    visual.load(fin,*this);
+  else if(logic) {
+    // A view can be absent at save time. Seek the logical pose without
+    // running the interaction, script or trigger a second time.
+    const int to=std::max(0,use.state);
+    const int from=use.untrigger ? to+1 : to-1;
+    const auto now=world.tickCount();
+    if(use.pending && use.waitAnim>now && from>=0)
+      visual.startAnimAndGet(string_frm("T_S",from,"_2_S",to),use.started,true);
+    else visual.startAnimAndGet(string_frm("S_S",to),now,true);
+    visual.updateAnimation(nullptr,nullptr,world,0,true);
+    }
   visual.setObjMatrix(transform());
   visual.syncPhysics();
   cachedStateMask.store(uint32_t(-1),std::memory_order_relaxed);
@@ -350,27 +344,20 @@ void Interactive::load(Serialize &fin) {
   }
 
 void Interactive::save(Serialize &fout) const {
-  Vob::save(fout);
+  PlacedObject::save(fout);
 
-  fout.write(vobName,focName,mdlVisual);
   fout.write(bbox[0],bbox[1],owner);
-  fout.write(focOver,showVisual);
-
-  fout.write(stateNum,triggerTarget,useWithItem,conditionFunc,onStateFunc);
-  fout.write(locked,keyInstance,pickLockStr);
-  fout.write(state,reverseState,loopState,isLockCracked);
-
   fout.write(uint32_t(attPos.size()));
   for(auto& i:attPos) {
     fout.write(i.name,i.user,i.attachMode,uint8_t(i.started));
     }
 
   if(!invent.isEmpty()) {
-    fout.setEntry("worlds/",fout.worldName(),"/mobsi/",vobObjectID,"/inventory");
+    fout.setEntry("worlds/",fout.worldName(),"/placements/",placement.path,"/inventory");
     invent.save(fout);
     }
 
-  fout.setEntry("worlds/",fout.worldName(),"/mobsi/",vobObjectID,"/visual");
+  fout.setEntry("worlds/",fout.worldName(),"/placements/",placement.path,"/visual");
   visual.save(fout,*this);
   }
 
@@ -421,25 +408,26 @@ void Interactive::drawVobRay(DbgPainter& p, const Npc& npc) const {
     }
   }
 
-void Interactive::resetPositionToTA(int32_t state) {
+void Interactive::resetPositionToTA(int32_t requested) {
   wake();
   for(auto& i:attPos)
     if(i.user!=nullptr && i.user->isPlayer())
       return;
 
-  loopState = false;
+  use.loopState = false;
   string_frm buf("S_S0");
-  if(state>0)
-    buf = string_frm("S_S",int(state));
+  if(requested>0)
+    buf = string_frm("S_S",int(requested));
   visual.startAnimAndGet(buf,world.tickCount(),true);
-  if(state<=0)
+  if(requested<=0)
     visual.stopLoopedEffects(); // at rest without an animation out, also in the middle of a transition
-  setState(state);
+  setState(requested);
   }
 
-void Interactive::setVisual(const asset::VirtualObject& vob) {
+void Interactive::setVisual(const WorldEntities::SceneEntry& vob) {
   wake();
-  visual.setVisual(vob,world,true);
+  const auto key=logic && world.staticObjects() ? world.staticObjects()->placement(vob) : std::string_view{};
+  visual.setVisual(vob,world,true,true,key);
   visual.setObjMatrix(transform());
   visual.setInteractive(this);
   animChanged = true;
@@ -447,7 +435,7 @@ void Interactive::setVisual(const asset::VirtualObject& vob) {
     attPos.resize(mesh->pos.size());
     for(size_t i=0;i<attPos.size();++i){
       attPos[i].name   = mesh->pos[i].name;
-      attPos[i].pos    = mesh->pos[i].transform;
+      attPos[i].support.reset();
       attPos[i].nodeId = mesh->pos[i].node;
       }
     }
@@ -487,6 +475,8 @@ void Interactive::tick(uint64_t dt) {
       }
     return;
     }
+  if(use.crossed(world.tickCount()))
+    emitTriggerEvent(use.untrigger ? TriggerEvent::T_Untrigger : TriggerEvent::T_Trigger);
   visual.processLayers(world);
 
   if(animChanged) {
@@ -496,10 +486,10 @@ void Interactive::tick(uint64_t dt) {
 
   // at rest, its animation out over (the user killed or taken off), the looped effects of its animations' events go
   // out; resetPositionToTA and setMobState put them out at once
-  if(state<=0 && world.tickCount()>=waitAnim)
+  if(use.state<=0 && world.tickCount()>=use.waitAnim)
     visual.stopLoopedEffects();
 
-  if(world.tickCount()<waitAnim)
+  if(world.tickCount()<use.waitAnim)
     return;
 
   Pos* p = nullptr;
@@ -515,19 +505,19 @@ void Interactive::tick(uint64_t dt) {
     const int destSt = -1;
     bool pendingRewind = false;
     for(auto& i:attPos) {
-      if(destSt!=state && (i.started==Quit || rewind)) {
+      if(destSt!=use.state && (i.started==Quit || rewind)) {
         pendingRewind = true;
         if(!setAnim(nullptr,Anim::Out))
           return;
-        setState(state-1);
+        setState(use.state-1);
         i.started = NotStarted;
         }
       }
-    if(destSt!=state && rewind && !attPos.empty())
+    if(destSt!=use.state && rewind && !attPos.empty())
       pendingRewind = true;
     // At rest with nothing pending: no user is attached, no rewind step remains, the looped effects were
     // stopped when state<=0, and the visual holds no pending transitions. Park until a mutator wakes it.
-    if(lod && !pendingRewind && !loopState && world.tickCount()>=waitAnim && visual.isAnimIdle()) {
+    if(lod && !pendingRewind && !use.loopState && world.tickCount()>=use.waitAnim && visual.isAnimIdle()) {
       parked.store(true,std::memory_order_relaxed);
       if(visual.isStaticIdle())
         animStatic.store(true,std::memory_order_relaxed);
@@ -535,9 +525,9 @@ void Interactive::tick(uint64_t dt) {
     return;
     }
 
-  if(p->user==nullptr && (state==-1 && !p->attachMode))
+  if(p->user==nullptr && (use.state==-1 && !p->attachMode))
     return;
-  if(p->user==nullptr && (state==stateNum && p->attachMode))
+  if(p->user==nullptr && (use.state==stateNum && p->attachMode))
     return;
 
   if(isLadder() && p->started==Started && p->user!=nullptr && p->user->isAiQueueEmpty())
@@ -547,7 +537,7 @@ void Interactive::tick(uint64_t dt) {
 
 void Interactive::onKeyInput(KeyCodec::Action act) {
   wake();
-  if(world.tickCount()<waitAnim)
+  if(world.tickCount()<use.waitAnim)
     return;
 
   Pos* p = nullptr;
@@ -572,7 +562,7 @@ void Interactive::onKeyInput(KeyCodec::Action act) {
   if(act!=KeyCodec::Forward && act!=KeyCodec::Back)
     return;
 
-  reverseState = (act==KeyCodec::Back);
+  use.reverseState = (act==KeyCodec::Back);
   implTick(*p);
   }
 
@@ -586,12 +576,12 @@ void Interactive::implTick(Pos& p) {
     return;
 
   Npc&       npc    = *p.user;
-  const bool attach = (p.attachMode^reverseState);
+  const bool attach = (p.attachMode^use.reverseState);
 
   if(p.started==NotStarted) {
-    const bool omit = (!isLadder() && reverseState && state>0);
+    const bool omit = (!isLadder() && use.reverseState && use.state>0);
     if(omit) {
-      loopState = false;
+      use.loopState = false;
       p.started = Started;
       return;
       }
@@ -605,33 +595,33 @@ void Interactive::implTick(Pos& p) {
       }
 
     if(attach)
-      setState(std::min(stateNum,state+1)); else
-      setState(std::max(0,state-1));
+      setState(std::min(stateNum,use.state+1)); else
+      setState(std::max(0,use.state-1));
 
-    loopState = false;
+    use.loopState = false;
     p.started = Started;
     }
 
   if(p.started==Quit) {
     npc.quitInteraction();
-    loopState = false;
+    use.loopState = false;
     p.user    = nullptr;
     p.started = NotStarted;
     return;
     }
 
-  if(!loopState) {
-    if(stateNum==state && attach) {
+  if(!use.loopState) {
+    if(stateNum==use.state && attach) {
       invokeStateFunc(npc);
-      loopState = true;
+      use.loopState = true;
       }
-    if(0==state && !p.attachMode) {
+    if(0==use.state && !p.attachMode) {
       invokeStateFunc(npc);
-      loopState = true;
+      use.loopState = true;
       }
     }
 
-  if((state<=0 && !attach) || (isLadder() && (attach && state>=stepsCount-1))) {
+  if((use.state<=0 && !attach) || (isLadder() && (attach && use.state>=stepsCount-1))) {
     implQuitInteract(p);
     return;
     }
@@ -644,33 +634,35 @@ void Interactive::implTick(Pos& p) {
     }
 
   Anim dir = (attach ? Anim::In : Anim::Out);
-  if(state==stateNum && attach)
+  if(use.state==stateNum && attach)
     dir = Anim::Active;
 
-  if(!loopState) {
+  if(!use.loopState) {
     if(!setAnim(&npc, dir))
       return;
     }
 
-  if(state==0 && p.attachMode) {
+  if(use.state==0 && p.attachMode) {
     npc.world().sendPassivePerc(npc,npc,PERC_ASSESSUSEMOB);
-    emitTriggerEvent(TriggerEvent::T_Trigger);
+    if(!logic) emitTriggerEvent(TriggerEvent::T_Trigger);
+    else if(!use.loopState) use.transition(use.started,use.waitAnim-use.started,false);
     }
 
-  if(state==stateNum && p.attachMode && reverseState) {
+  if(use.state==stateNum && p.attachMode && use.reverseState) {
     npc.world().sendPassivePerc(npc,npc,PERC_ASSESSUSEMOB);
-    emitTriggerEvent(TriggerEvent::T_Untrigger);
+    if(!logic) emitTriggerEvent(TriggerEvent::T_Untrigger);
+    else if(!use.loopState) use.transition(use.started,use.waitAnim-use.started,true);
     }
 
-  if(npc.isPlayer() && !loopState && attach) {
+  if(npc.isPlayer() && !use.loopState && attach) {
     invokeStateFunc(npc);
     }
 
-  const int prev = state;
+  const int prev = use.state;
   if(attach)
-    setState(std::min(stateNum,state+1)); else
-    setState(std::max(0,state-1));
-  loopState = (prev==state);
+    setState(std::min(stateNum,use.state+1)); else
+    setState(std::max(0,use.state-1));
+  use.loopState = (prev==use.state);
   }
 
 void Interactive::implQuitInteract(Interactive::Pos &p) {
@@ -739,17 +731,34 @@ const Tempest::Vec3* Interactive::bBox() const {
 
 bool Interactive::setMobState(std::string_view scheme, int32_t st) {
   wake();
-  const bool ret = Vob::setMobState(scheme,st);
-  if(state==st)
+  const bool ret = PlacedObject::setMobState(scheme,st);
+  if(use.state==st)
     return true;
 
   if(schemeName()!=scheme)
     return ret;
 
+  if(logic && isDoor() && use.state>0 && st<=0) {
+    auto occupies=[&](const Npc* n) {
+      if(!n || n->inTransit()) return false;
+      const auto p=n->position();
+      const auto capsule=n->navigationCapsule();
+      return p.x+capsule.x>=bbox[0].x && p.x-capsule.x<=bbox[1].x &&
+             p.y+capsule.y>=bbox[0].y && p.y<=bbox[1].y &&
+             p.z+capsule.x>=bbox[0].z && p.z-capsule.x<=bbox[1].z;
+      };
+    if(occupies(world.player()) || std::ranges::any_of(world.npcNearList(),occupies)) return false;
+    }
+
   string_frm name("S_S",st);
   if(visual.startAnimAndGet(name,world.tickCount())!=nullptr || !visual.hasAnim(name)) {
     if(st<=0)
       visual.stopLoopedEffects(); // at rest without an animation out
+    if(logic && (use.state>0)!=(st>0)) {
+      use.transition(world.tickCount(),0,st<=0);
+      if(use.crossed(world.tickCount()))
+        emitTriggerEvent(st<=0 ? TriggerEvent::T_Untrigger : TriggerEvent::T_Trigger);
+      }
     setState(st);
     return ret;
     }
@@ -757,10 +766,10 @@ bool Interactive::setMobState(std::string_view scheme, int32_t st) {
   }
 
 void Interactive::invokeStateFunc(Npc& npc) {
-  if(state<0 || loopState)
+  if(use.state<0 || use.loopState)
     return;
 
-  if(npc.isPlayer() && state==1) {
+  if(npc.isPlayer() && use.state==1) {
     const auto scheme = schemeName();
     if(!scheme.empty() && !npc.world().contentRegistry().recipesForStation(scheme).empty()) {
       GameHost::inst().openCraftingMenu(npc, *this);
@@ -772,7 +781,7 @@ void Interactive::invokeStateFunc(Npc& npc) {
     return;
 
   // TODO: hero only?
-  string_frm func(onStateFunc,"_S",state);
+  string_frm func(onStateFunc,"_S",use.state);
   auto& sc = npc.world().rules();
   sc.useInteractive(npc.handlePtr(), func);
   }
@@ -780,7 +789,7 @@ void Interactive::invokeStateFunc(Npc& npc) {
 void Interactive::emitTriggerEvent(TriggerEvent::Type type) const {
   if(triggerTarget.empty())
     return;
-  const TriggerEvent evt(triggerTarget,vobName,waitAnim,type);
+  const TriggerEvent evt(triggerTarget,vobName,use.waitAnim,type);
   world.triggerEvent(evt);
   }
 
@@ -817,12 +826,20 @@ std::string_view Interactive::posSchemeName() const {
   return "";
   }
 
+std::string Interactive::chestAddress() const {
+  if(!vobName.empty()) return vobName;
+  if(!sharedPlacement) return chestPlacement;
+  // A coincident placement needs its own name. Compute it after slot ID
+  // rebinding, without exposing this alias to the script trigger namespace.
+  return "CHEST_ENTITY_"+std::to_string(entityId().raw);
+  }
+
 bool Interactive::isContainer() const {
-  return vobType==asset::VirtualObjectType::oCMobContainer;
+  return logic ? logic->interaction->type==WorldEntities::Interaction::Container : role==WorldEntities::Role::Container;
   }
 
 bool Interactive::isDoor() const {
-  return vobType==asset::VirtualObjectType::oCMobDoor;
+  return logic ? logic->interaction->type==WorldEntities::Interaction::Door : role==WorldEntities::Role::Door;
   }
 
 bool Interactive::isTrueDoor(const Npc& npc) const {
@@ -835,14 +852,14 @@ bool Interactive::isTrueDoor(const Npc& npc) const {
   }
 
 bool Interactive::isLadder() const {
-  return vobType==asset::VirtualObjectType::oCMobLadder;
+  return logic ? logic->interaction->type==WorldEntities::Interaction::Ladder : role==WorldEntities::Role::Ladder;
   }
 
 bool Interactive::needToLockpick(const Npc& pl) const {
   const size_t keyInst = keyInstance.empty() ? size_t(-1) : world.rules().findSymbolIndex(keyInstance);
   if(keyInst!=size_t(-1) && pl.inventory().itemCount(keyInst)>0)
     return false;
-  return !(pickLockStr.empty() || isLockCracked);
+  return !(pickLockStr.empty() || use.isLockCracked);
   }
 
 Inventory &Interactive::inventory()  {
@@ -875,7 +892,10 @@ bool Interactive::canSeeNpc(const Npc& npc, bool freeLos) const {
     auto  dir  = (at - head)/tMax;
     float tHit = DynamicWorld::rayBox(head, dir, tMax, transform(), bbox[0], bbox[1]);
 
-    auto  ray  = w->ray(head, head+dir*tHit);
+    const auto hit = head+dir*tHit;
+    if(!w->terrainReady(head,hit))
+      return false;
+    const auto ray = w->ray(head,hit);
     if(ray.hasCol && ray.vob!=this && !isLadder()) // maybe need to trace to closes point of bbox instead?
       return false;
     }
@@ -962,11 +982,11 @@ bool Interactive::checkUseConditions(Npc& npc) {
     const size_t           keyInst        = keyInstance.empty() ? size_t(-1) : sc.findSymbolIndex(keyInstance);
     const bool             needToPicklock = (pickLockStr.size()>0);
 
-    if(keyInst!=size_t(-1) && (isLockCracked || npc.itemCount(keyInst)>0)) {
-      isLockCracked = true;
+    if(keyInst!=size_t(-1) && (use.isLockCracked || npc.itemCount(keyInst)>0)) {
+      use.isLockCracked = true;
       return true;
       }
-    if(needToPicklock && (isLockCracked || canLockPick)) {
+    if(needToPicklock && (use.isLockCracked || canLockPick)) {
       return true;
       }
 
@@ -1034,14 +1054,14 @@ bool Interactive::isStaticState() const {
   for(auto& i:attPos)
     if(i.user!=nullptr) {
       if(i.attachMode && i.started==Started)
-        return loopState;
+        return use.loopState;
       return false;
       }
-  return loopState;
+  return use.loopState;
   }
 
 bool Interactive::hasSettledUser(const Npc& npc) const {
-  if(!loopState || reverseState || state!=stateNum || world.tickCount()<waitAnim)
+  if(!use.loopState || use.reverseState || use.state!=stateNum || world.tickCount()<use.waitAnim)
     return false;
 
   bool found = false;
@@ -1058,12 +1078,12 @@ bool Interactive::hasSettledUser(const Npc& npc) const {
 bool Interactive::isDetachState(const Npc& npc) const {
   for(auto& i:attPos)
     if(i.user==&npc)
-      return !(i.attachMode ^ reverseState);
-  return !reverseState;
+      return !(i.attachMode ^ use.reverseState);
+  return !use.reverseState;
   }
 
-bool Interactive::canQuitAtState(const Npc& npc, int32_t state) const {
-  if(state<0)
+bool Interactive::canQuitAtState(const Npc& npc, int32_t requested) const {
+  if(requested<0)
     return true;
 
   auto scheme = schemeName();
@@ -1071,13 +1091,28 @@ bool Interactive::canQuitAtState(const Npc& npc, int32_t state) const {
 
   string_frm anim;
   if(pos.empty())
-    anim = string_frm("T_",scheme,"_S",state,"_2_STAND"); else
-    anim = string_frm("T_",scheme,"_",pos,"_S",state,"_2_STAND");
+    anim = string_frm("T_",scheme,"_S",requested,"_2_STAND"); else
+    anim = string_frm("T_",scheme,"_",pos,"_S",requested,"_2_STAND");
 
   // should match with this->animNpc(npc,Interactive::ToStand);
   if(npc.hasAnim(anim))
     return true;
-  return state==stateNum && reverseState;
+  return requested==stateNum && use.reverseState;
+  }
+
+void Interactive::prepareInteractionFloor() {
+  // The attachment bone can be a seat above the floor. Keep the floor
+  // under the fixed anchor while the initial collision scene is available.
+  if(isLadder())
+    return;
+  for(auto& slot:attPos) {
+    if(!slot.isAttachPoint() || slot.isDistPos())
+      continue;
+    const auto at=nodePosition(nullptr,slot);
+    const auto hit=world.physic()->ray(at+Tempest::Vec3(0,100,0),at-Tempest::Vec3(0,1000,0));
+    if(hit.hasCol)
+      slot.support=Pos::Support{at,hit.v.y};
+    }
   }
 
 bool Interactive::attach(Npc& npc, Interactive::Pos& to) {
@@ -1108,23 +1143,32 @@ bool Interactive::attach(Npc& npc, Interactive::Pos& to) {
     npc.setCurrentItem(it);
     }
 
+  if(npc.logicalPhysics() && !world.physic()->terrainReady(mv,mv,800.f)) {
+    if(to.support && to.support->anchor==mv)
+      mv.y=to.support->floorY;
+    // A radial anchor turns towards the user. Keep the approach floor at
+    // arm's reach instead of treating the rotating bone as foot support.
+    else if(to.isDistPos() && !isLadder() && std::abs(npc.position().y-mv.y)<=npc.navigationClearance() &&
+            (npc.centerPosition()-mv).quadLength()<=MAX_AI_USE_DISTANCE*MAX_AI_USE_DISTANCE)
+      mv.y=npc.position().y;
+    }
   if(!setPos(npc,mv))
     return false;
 
   setDir(npc,mat);
 
-  if(vobType==asset::VirtualObjectType::oCMobLadder) {
+  if(role==WorldEntities::Role::Ladder) {
     if(&to!=&attPos[0])
-      state = -1; else
-      state = stepsCount;
-    loopState = false;
+      use.state = -1; else
+      use.state = stepsCount;
+    use.loopState = false;
     }
 
-  if(state>0) {
-    reverseState = (state>0);
+  if(use.state>0) {
+    use.reverseState = (use.state>0);
     } else {
-    reverseState = false;
-    state        = -1;
+    use.reverseState = false;
+    use.state        = -1;
     }
 
   to.user       = &npc;
@@ -1159,22 +1203,22 @@ bool Interactive::detach(Npc &npc, bool quick) {
   for(auto& i:attPos) {
     if(i.user==&npc && (i.attachMode || (quick && Settings::physicsFlags().meleePosture))) {
       npc.wakeSociety();
-      if(quick || canQuitAtState(*i.user,state)) {
+      if(quick || canQuitAtState(*i.user,use.state)) {
         if(!quick) {
           auto sq = npc.setAnimAngGet(Npc::Anim::InteractToStand);
           if(sq==nullptr)
             return false;
           }
         i.user       = nullptr;
-        i.started    = (canQuitAtState(npc,state) || !quick) ? NotStarted : Quit;
+        i.started    = (canQuitAtState(npc,use.state) || !quick) ? NotStarted : Quit;
         i.attachMode = false;
-        loopState    = false;
+        use.loopState    = false;
         npc.quitInteraction();
         return true;
         }
       else {
         i.attachMode = false;
-        loopState    = false;
+        use.loopState    = false;
         return false;
         }
       return false;
@@ -1294,7 +1338,7 @@ Tempest::Matrix4x4 Interactive::mapBone(std::string_view nodeName) const {
 const Animation::Sequence* Interactive::setAnim(Interactive::Anim t) {
   wake();
   int  dir       = (t==Anim::Out || t==Anim::ToStand) ? -1 : 1;
-  int  st[]      = {state,state+dir};
+  int  st[]      = {use.state,use.state+dir};
   char ss[2][12] = {};
 
   st[1] = std::max(0,std::min(st[1],stateNum));
@@ -1324,7 +1368,7 @@ bool Interactive::setAnim(Npc* npc, Anim dir) {
   if(npc!=nullptr) {
     sqNpc = npc->setAnimAngGet(dest);
     // NOTE: Book-stand has no 'out' animation
-    if(sqNpc==nullptr && !(vobType==asset::VirtualObjectType::oCMobInter && dir==Anim::Out))
+    if(sqNpc==nullptr && !(role==WorldEntities::Role::Use && dir==Anim::Out))
       return false;
     }
   sqMob = setAnim(dir);
@@ -1340,35 +1384,38 @@ bool Interactive::setAnim(Npc* npc, Anim dir) {
     aniT = sqMob==nullptr ? 0 : uint64_t(sqMob->totalTime());
     }
 
-  if(dir!=Anim::Active)
-    waitAnim = world.tickCount()+aniT;
+  if(dir!=Anim::Active) {
+    use.started=world.tickCount();
+    use.waitAnim=use.started+aniT;
+    use.offset=0;
+    }
   return true;
   }
 
 void Interactive::setState(int st) {
-  if(st==state)
+  if(st==use.state)
     return;
   wake();
   for(const auto& p:attPos)
     if(p.user!=nullptr)
       p.user->wakeSociety();
-  state = st;
+  use.state = st;
   onStateChanged();
   }
 
 const Animation::Sequence* Interactive::animNpc(const AnimationSolver &solver, Anim t) const {
   std::string_view tag      = schemeName();
-  int              st[]     = {state,state+t};
+  int              st[]     = {use.state,use.state+t};
   string_frm<12>   ss[2]    = {};
   string_frm       pointBuf = {};
   string_frm       point    = {};
 
   if(t==Anim::FromStand) {
     st[0] = -1;
-    st[1] = state<1 ? 0 : stateNum - 1;
+    st[1] = use.state<1 ? 0 : stateNum - 1;
     }
   else if(t==Anim::ToStand) {
-    st[0] = state<1 ? 0 : state;
+    st[0] = use.state<1 ? 0 : use.state;
     st[1] = -1;
     }
 
@@ -1435,7 +1482,7 @@ void Interactive::moveEvent() {
   for(const auto& p:attPos)
     if(p.user!=nullptr)
       p.user->wakeSociety();
-  Vob::moveEvent();
+  PlacedObject::moveEvent();
   visual.setObjMatrix(transform());
   }
 

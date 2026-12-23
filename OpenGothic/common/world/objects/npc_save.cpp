@@ -52,8 +52,7 @@ void Npc::save(Serialize &fout, size_t id, std::string_view directory) {
   saveTrState(fout);
   saveAiState(fout);
 
-  fout.write(currentInteract,currentOther,currentVictim);
-  fout.write(currentLookAt,currentLookAtNpc,currentTarget,nearestEnemy);
+  fout.write(currentInteract,currentLookAt);
 
   go2.save(fout);
   fout.write(currentFp,currentFpLock);
@@ -114,7 +113,8 @@ void Npc::save(Serialize &fout, size_t id, std::string_view directory) {
     }
   if(meleeShadow && meleeShadow->detached && isAttackAnim()) {
     fout.setEntry("worlds/",fout.worldName(),directory,id,"/logical-swing");
-    fout.write(meleeShadow->contactConsumed);
+    fout.write(meleeShadow->contactConsumed,meleeShadow->visibleTarget.raw,
+               meleeShadow->sightFrom,meleeShadow->sightTo);
     }
   }
 
@@ -177,8 +177,6 @@ void Npc::load(Serialize &fin, size_t id, std::string_view directory) {
   lieVisualYOffset=0;
   fin.read(wlkMode,trGuild,talentsSk,talentsVl,refuseTalkMilis);
   durtyTranform = TR_Pos|TR_Rot|TR_Scale;
-  if(fin.version()<55)
-    angle -= 90;
 
   fin.read(permAttitude,tmpAttitude);
   fin.read(perceptionTime,perceptionNextTime);
@@ -193,16 +191,15 @@ void Npc::load(Serialize &fin, size_t id, std::string_view directory) {
   currentSpellCast = (currentSpellCastU32==uint32_t(-1) ? size_t(-1) : currentSpellCastU32);
   }
   fin.read(reinterpret_cast<uint8_t&>(castLevel),castNextTime);
-  if(fin.version()>44)
-    fin.read(manaInvested,aiExpectedInvest);
+  fin.read(manaInvested,aiExpectedInvest);
   fin.read(spellInfo);
   loadTrState(fin);
   loadAiState(fin);
 
-  fin.read(currentInteract,currentOther,currentVictim);
-  if(fin.version()>=42)
-    fin.read(currentLookAt);
-  fin.read(currentLookAtNpc,currentTarget,nearestEnemy);
+  fin.read(currentInteract,currentLookAt);
+  // Cross-world hero storage has no local actor links. A complete world
+  // rebinds these after all NPC entity IDs have been registered.
+  currentOther=currentVictim=currentLookAtNpc=currentTarget=nearestEnemy=nullptr;
 
   go2.load(fin);
   fin.read(currentFp,currentFpLock);
@@ -228,10 +225,7 @@ void Npc::load(Serialize &fin, size_t id, std::string_view directory) {
   fin.read(lastEventTime,angleY,runAng);
 
   bool isUsingTorch = false;
-  if(fin.version()>36) {
-    fin.read(invTorch);
-    fin.read(isUsingTorch);
-    }
+  fin.read(invTorch,isUsingTorch);
 
   Vec3 phyPos = {};
   fin.read(phyPos);
@@ -249,7 +243,8 @@ void Npc::load(Serialize &fin, size_t id, std::string_view directory) {
       meleeShadow=std::make_unique<MeleeShadow>();
       meleeShadow->detached=true;
       meleeShadow->origin=layer.origin;
-      fin.read(meleeShadow->contactConsumed);
+      fin.read(meleeShadow->contactConsumed,meleeShadow->visibleTarget.raw,
+               meleeShadow->sightFrom,meleeShadow->sightTo);
       break;
       }
     }
@@ -415,8 +410,7 @@ void Npc::loadAiState(Serialize& fin) {
   routines.resize(size);
   for(auto& i:routines) {
     fin.read(i.start,i.end,i.callback,i.point);
-    if(fin.version()>51)
-      fin.read(i.fallbackName);
+    fin.read(i.fallbackName);
     }
   }
 
@@ -434,4 +428,54 @@ void Npc::loadTrState(Serialize& fin) {
   fin.read(hasTr);
   if(hasTr)
     transformSpl.reset(new TransformBack(*this, fin));
+  }
+
+// Snapshot the time still owed by the scheduler, not its transient queues,
+// animation buffers or Jolt handles. Retired NPCs cannot own live actions.
+void WorldObjects::saveActorComponents(Serialize& out) const {
+  out.setEntry("worlds/",out.worldName(),"/actors");
+  out.write(uint16_t(1),simTickClock,uint32_t(npcArr.size()));
+  const auto link=[&](const Npc* target) {
+    // The save-scope index validates borrowed references before dereference.
+    const auto slot=npcId(target);
+    return slot<npcArr.size() ? npcArr[slot]->entityId().raw : uint64_t(0);
+    };
+  for(const auto& actor:npcArr)
+    out.write(actor->entityId().raw,actor->pendingSimTick(),link(actor->currentOther),
+              link(actor->currentVictim),link(actor->currentLookAtNpc),link(actor->currentTarget),
+              link(actor->nearestEnemy));
+  }
+
+void WorldObjects::loadActorComponents(Serialize& in) {
+  if(!in.setEntry("worlds/",in.worldName(),"/actors"))
+    throw std::runtime_error("missing actor components");
+  uint16_t version=0;
+  uint32_t count=0;
+  uint64_t clock=0;
+  in.read(version,clock,count);
+  if(version!=1 || count!=npcArr.size() || clock==UINT64_MAX)
+    throw std::runtime_error("invalid actor component header");
+  std::unordered_set<modkit::EntityId> seen;
+  seen.reserve(count);
+  const auto resolve=[&](modkit::EntityId id) {
+    auto* actor=owner.activeActor(id);
+    if(id && !actor)
+      throw std::runtime_error("invalid actor link");
+    return actor;
+    };
+  for(uint32_t i=0;i<count;++i) {
+    modkit::EntityId id,other,victim,look,target,enemy;
+    uint64_t pending=0;
+    in.read(id.raw,pending,other.raw,victim.raw,look.raw,target.raw,enemy.raw);
+    if(!id || !seen.insert(id).second || pending>clock)
+      throw std::runtime_error("invalid actor state");
+    auto& npc=*resolve(id);
+    npc.simTick().pending=pending;
+    npc.currentOther=resolve(other);
+    npc.currentVictim=resolve(victim);
+    npc.currentLookAtNpc=resolve(look);
+    npc.currentTarget=resolve(target);
+    npc.nearestEnemy=resolve(enemy);
+    }
+  simTickClock=clock;
   }

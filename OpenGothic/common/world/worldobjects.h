@@ -14,6 +14,7 @@
 #include "asset/worldtypes.h"
 
 #include "bullet.h"
+#include "mechanism.h"
 #include "spaceindex.h"
 #include "physics/dynamicworld.h"
 #include "physics/npcwalkcursor.h"
@@ -21,7 +22,7 @@
 #include "game/perceptionmsg.h"
 #include "game/rpgvocabulary.h"
 #include "modkit/entityid.h"
-#include "objects/vob.h"
+#include "objects/placedobject.h"
 #include "npcsimtier.h"
 #include "npcsimtick.h"
 #include "animationlod.h"
@@ -34,13 +35,14 @@
 
 class Npc;
 class Item;
-class Vob;
+class PlacedObject;
 class StaticObj;
 class Interactive;
 class World;
 class Serialize;
 class TriggerEvent;
-class AbstractTrigger;
+class SceneComponents;
+class SignalReceiver;
 class MoveTrigger;
 class CsCamera;
 class CollisionZone;
@@ -93,6 +95,7 @@ class WorldObjects final {
     void           syncRagdolls();
 
     struct PlacedItem {
+      std::string placement;
       uint32_t zenId = uint32_t(-1);
       size_t instance = size_t(-1);
       std::string visual;
@@ -246,21 +249,21 @@ class WorldObjects final {
     uint32_t       itmId(const void* ptr) const;
 
     size_t         mobsiCount()    const { return interactiveObj.size();        }
-    Interactive&   mobsi(size_t i)       { return **(interactiveObj.begin()+i); }
+    Interactive&   mobsi(size_t i)       { return *interactiveObj[i]; }
     uint32_t       mobsiId(const void* ptr) const;
 
     void           setCurrentCs(CsCamera* cs);
     CsCamera*      currentCs() const;
 
-    void           addTrigger(AbstractTrigger* trigger);
+    void           addTrigger(SignalReceiver* trigger);
     void           detectMover(const std::function<void(MoveTrigger&)>& f);
-    void           enableDefTrigger(AbstractTrigger& trigger);
+    void           enableDefTrigger(SignalReceiver& trigger);
     void           triggerEvent(const TriggerEvent& e);
     bool           triggerOnStart(bool firstTime);
     void           execDelayedEvents();
     bool           execTriggerEvent(const TriggerEvent& e);
-    void           enableTicks (AbstractTrigger& t);
-    void           disableTicks(AbstractTrigger& t);
+    void           enableTicks (SignalReceiver& t);
+    void           disableTicks(SignalReceiver& t);
     void           enableCollizionZone (CollisionZone& z);
     void           disableCollizionZone(CollisionZone& z);
 
@@ -268,7 +271,7 @@ class WorldObjects final {
     void           stopEffect(const VisualFx& vfx);
 
     Item*          addItem   (size_t itemInstance, std::string_view at);
-    Item*          addItem   (const asset::VItem &vob);
+    Item*          addItem   (const WorldEntities::SceneEntry &vob,const WorldEntities::Pickup& pickup);
     Item*          addItem   (size_t itemInstance, const Tempest::Vec3& pos);
     Item*          addItem   (size_t itemInstance, const Tempest::Vec3& pos, const Tempest::Vec3& dir);
     Item*          addItemDyn(size_t itemInstance, const Tempest::Matrix4x4& pos, size_t owner);
@@ -283,9 +286,9 @@ class WorldObjects final {
 
     void           addInteractive(Interactive*         obj);
     void           addStatic     (StaticObj*           obj);
-    void           addRoot       (const std::shared_ptr<asset::VirtualObject>& vob, bool startup);
+    void           installScene(std::span<const std::shared_ptr<WorldEntities::SceneEntry>> rows, bool startup);
     void           invalidateVobIndex();
-    std::vector<Vob::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const;
+    std::vector<PlacedObject::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const;
 
     Interactive*   validateInteractive(Interactive *def);
     Npc*           validateNpc        (Npc         *def);
@@ -491,7 +494,6 @@ class WorldObjects final {
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;
     void           loadPlacedItems(Serialize& fin);
-    void           loadPlacedItemsSlow(Serialize& fin);
     void           tickPlacedItems();
     void           linkPlacedItem(PlacedItem& source, Item& item);
 
@@ -515,13 +517,17 @@ class WorldObjects final {
       };
 
     World&                             owner;
+    WorldEntities::Mechanisms          mechanisms;
     // First: NPCs give their reservations up when they are destroyed.
     MobReservations                    reservations{owner};
 
     std::vector<CollisionZone*>        collisionZn;
-    std::vector<std::unique_ptr<Vob>>  rootVobs;
+    std::unique_ptr<SceneComponents>   scene;
+    std::vector<std::unique_ptr<PlacedObject>>  placedObjects;
 
-    SpaceIndex<Interactive>            interactiveObj;
+    std::vector<Interactive*>          interactiveObj;
+    InteractionIndex                   interactions;
+    void nearbyInteractions(const Tempest::Vec3& p,float radius,const std::function<void(Interactive&)>& visit);
     std::mutex                         interactiveWakeLock;
     std::atomic<bool>                  hasPendingWakeTick{false};
     std::atomic<bool>                  hasPendingWakeAnim{false};
@@ -636,6 +642,8 @@ class WorldObjects final {
     void unregisterItemEntity(const Item& item);
     void saveEntityIds(Serialize& fout) const;
     void loadEntityIds(Serialize& fin);
+    void saveActorComponents(Serialize& fout) const;
+    void loadActorComponents(Serialize& fin);
     NpcSimTiers::Stats                 simTiers;
     bool                               npcBodiesSuspended = false;
     static bool                       keepsFullSimulation(const Npc& npc);
@@ -666,9 +674,10 @@ class WorldObjects final {
     uint64_t                          simTickClock = 0; // the sum of the dt the loop handed out (not dtPlayer)
     void                              updateNpcPolicies(const Npc* player, const Tempest::Vec3& position);
 
-    std::vector<AbstractTrigger*>      triggers;
-    std::vector<AbstractTrigger*>      triggersTk;
-    std::vector<AbstractTrigger*>      triggersDef;
+    std::vector<SignalReceiver*>      triggers;
+    std::map<std::string,std::vector<uint32_t>,std::less<>> triggerRoutes;
+    std::vector<uint32_t>              triggersTk, triggersDef, moverIds;
+    std::vector<uint32_t>              tickingTriggers;
     std::vector<PerceptionMsg>         sndPerc;
     std::vector<TriggerEvent>          triggerEvents;
     CsCamera*                          currentCsCamera = nullptr;

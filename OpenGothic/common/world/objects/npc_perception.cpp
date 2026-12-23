@@ -512,6 +512,26 @@ bool Npc::canSeeSource() const {
   return false;
   }
 
+bool Npc::canReachFreePoint(const WayPoint& point) const {
+  const auto target=point.pos+Vec3(0,10,0);
+  if(!logicalPhysics() || owner.physic()->terrainReady(centerPosition(),target))
+    return canRayHitPoint(target);
+
+  // The waynet has already filtered by name and distance. An unloaded room
+  // has no sight ray, but retains authored posts and their ground heights.
+  const float range=float(hnpc->senses_range);
+  const float height=navigationClearance();
+  if(inTransit() || qDistTo(target)>range*range)
+    return false;
+  if(std::any_of(point.visibleFrom.begin(),point.visibleFrom.end(),[&](const Vec3& origin) {
+       return (origin-position()).quadLength()<1.f;
+       }))
+    return true;
+  const auto lift=Vec3(0,height*.5f,0);
+  return std::abs(point.groundPos.y-y)<=height &&
+         owner.roomAt(position()+lift)==owner.roomAt(point.groundPos+lift);
+  }
+
 bool Npc::canRayHitPoint(const Tempest::Vec3 pos, bool freeLos, float extRange) const {
   float ang = freeLos ? 180.f : -1;
   return canRayHitPoint(pos, ang, extRange);

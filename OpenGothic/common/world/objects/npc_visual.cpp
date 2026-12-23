@@ -359,7 +359,7 @@ void Npc::clearSlotItem(std::string_view slot) {
   }
 
 void Npc::updateWeaponSkeleton() {
-  if(simTickState.idleParked)
+  if(actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   visual.updateWeaponSkeleton(invent.currentMeleeWeapon(),invent.currentRangedWeapon());
   }
@@ -402,7 +402,7 @@ const Animation::Sequence* Npc::playAnimByName(std::string_view name, BodyState 
   if(currentInteract!=nullptr)
     syncDeferredAnimation();
   const auto result = visual.startAnimAndGet(*this,name,calcAniComb(),bs,force);
-  if(result!=nullptr && simTickState.idleParked)
+  if(result!=nullptr && actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   return result;
   }
@@ -496,7 +496,7 @@ const Animation::Sequence* Npc::setAnimAngGet(Anim a, uint8_t comb) {
   if(visual.visualSkeleton()==nullptr)
     return nullptr;
   const auto result = visual.startAnimAndGet(*this,a,comb,st,wlk);
-  if(result!=nullptr && simTickState.idleParked)
+  if(result!=nullptr && actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   if(result!=nullptr && isUsingItemInHand() && (a==Anim::AttackBlock || a==Anim::Jump || a==Anim::JumpUp ||
      a==Anim::JumpUpLow || a==Anim::JumpUpMid || a==Anim::JumpHang))
@@ -835,31 +835,29 @@ void Npc::updateTransform() {
   }
 
 void Npc::deferAnimation(uint64_t dt) {
-  const bool first = animLodPendingDt==0 && dt!=0;
-  animLodPendingDt += dt;
-  if(first) {
+  if(actorAnimation.defer(dt)) {
     owner.noteNpcCellChange(*this);
     owner.noteNpcDeferredAnimation(*this);
     }
   }
 
 void Npc::deferSocietyAnimation(uint64_t dt) {
-  const bool wasDeferred = animLodPendingDt>0;
-  const bool first = !societyAnimationDebt || !wasDeferred;
-  animLodPendingDt += dt;
-  societyAnimationDebt = true;
+  const bool wasDeferred = actorAnimation.pending>0;
+  const bool first = !actorAnimation.societyDebt || !wasDeferred;
+  const bool queued=actorAnimation.defer(dt);
+  actorAnimation.societyDebt = true;
   if(first)
     owner.noteNpcCellChange(*this);
-  if(!wasDeferred && animLodPendingDt>0)
+  if(queued)
     owner.noteNpcDeferredAnimation(*this);
   }
 
 void Npc::syncDeferredAnimation() const {
-  if((animLodPendingDt==0 && !societyPoseSuspended) || !AnimationLod::canSyncOnRead())
+  if((actorAnimation.pending==0 && !societyPoseSuspended) || !AnimationLod::canSyncOnRead())
     return;
   if(societyPoseSuspended)
     const_cast<Npc*>(this)->wakeSociety();
-  if(animLodPendingDt==0)
+  if(actorAnimation.pending==0)
     return;
   AnimationLod::noteSync();
   // A physical read may follow another pose update and a relocation at the
@@ -1017,16 +1015,15 @@ void Npc::updateAnimation(uint64_t dt, bool force, const AnimationLod::View* cov
   // Frames the animation LOD skipped: the pose follows the world clock, the
   // smoothing filters and effects get the whole interval at once.
   const bool wasDeferred = hasDeferredAnimation();
-  const uint64_t deferredDt = animLodPendingDt;
+  const uint64_t deferredDt = actorAnimation.consume();
   const uint64_t rawFrameDt = dt;
-  if(hasDeferredAnimation()) {
-    dt += animLodPendingDt;
-    animLodPendingDt = 0;
+  if(wasDeferred) {
+    dt += deferredDt;
     owner.noteNpcCellChange(*this);
     owner.noteNpcDeferredAnimation(*this);
     }
-  if(societyAnimationDebt) {
-    societyAnimationDebt = false;
+  if(actorAnimation.societyDebt) {
+    actorAnimation.societyDebt = false;
     FrameProfile::add(FrameProfile::Amount::SocietyAnimCatchUp,1);
     }
   if(lieVisualYOffset!=0) {

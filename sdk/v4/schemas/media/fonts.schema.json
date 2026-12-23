@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/media/fonts.schema.json",
+  "title": "GothicAI Media: Font manifests (content/fonts/*.json)",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "version": {
+      "type": "integer"
+    },
+    "archives": {
+      "type": "array"
+    },
+    "loose_files": {
+      "type": [
+        "array",
+        "object"
+      ]
+    },
+    "fonts": {
+      "type": [
+        "array",
+        "object"
+      ]
+    },
+    "buffer": {
+      "type": "string"
+    },
+    "byte_length": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "data": {
+      "type": "object"
+    },
+    "image": {
+      "type": "string"
+    },
+    "file": {
+      "type": "string"
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "glyphs": {
+      "type": [
+        "object",
+        "array"
+      ]
+    }
+  }
+}

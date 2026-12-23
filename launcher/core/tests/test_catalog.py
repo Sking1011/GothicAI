@@ -40,7 +40,7 @@ class _FakeResp:
 
 def _make_gmod_bytes(mod_id: str, version: str = "1.0.0", **extra) -> tuple[bytes, str]:
     buf = io.BytesIO()
-    manifest = {"id": mod_id, "version": version, "sdk_api": "^1.4", **extra}
+    manifest = {"id": mod_id, "version": version, "sdk_api": "^4.0", **extra}
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"{mod_id}/mod.json", json.dumps(manifest))
         zf.writestr(f"{mod_id}/scripts/main.luau", f'-- {mod_id} {version}\n')
@@ -78,7 +78,7 @@ def test_fetch_catalog_validates_and_marks_statuses(tmp_path: Path) -> None:
         d = mods_dir / mid
         d.mkdir(parents=True)
         (d / "mod.json").write_text(
-            json.dumps({"id": mid, "version": ver, "sdk_api": "^1.4"}), encoding="utf-8"
+            json.dumps({"id": mid, "version": ver, "sdk_api": "^4.0"}), encoding="utf-8"
         )
 
     payload = json.dumps(
@@ -88,7 +88,7 @@ def test_fetch_catalog_validates_and_marks_statuses(tmp_path: Path) -> None:
                 {
                     "id": "mod_base",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "title": "Base Mod",
                     "url": "https://example.invalid/mod_base-1.0.0.gmod",
                     "sha256": "a" * 64,
@@ -97,7 +97,7 @@ def test_fetch_catalog_validates_and_marks_statuses(tmp_path: Path) -> None:
                 {
                     "id": "mod_old",
                     "version": "1.2.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "title": "Updatable Mod",
                     "url": "https://example.invalid/mod_old-1.2.0.gmod",
                     "sha256": "b" * 64,
@@ -106,7 +106,7 @@ def test_fetch_catalog_validates_and_marks_statuses(tmp_path: Path) -> None:
                 {
                     "id": "mod_new",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "title": "Brand New",
                     "dependencies": ["mod_base"],
                     "url": "https://example.invalid/mod_new-1.0.0.gmod",
@@ -133,6 +133,7 @@ def test_fetch_catalog_validates_and_marks_statuses(tmp_path: Path) -> None:
             "mods": [
                 {
                     "id": "evil_mod",
+                    "sdk_api": "^4.0",
                     "version": "1.0.0",
                     "url": "http://example.invalid/evil.gmod",
                     "sha256": "a" * 64,
@@ -147,7 +148,9 @@ def test_fetch_catalog_validates_and_marks_statuses(tmp_path: Path) -> None:
     no_sha = json.dumps(
         {
             "schema_version": 1,
-            "mods": [{"id": "nosha", "version": "1.0.0", "url": "https://example.invalid/nosha.gmod"}],
+            "mods": [{
+                "id": "nosha", "version": "1.0.0", "sdk_api": "^4.0", "url": "https://example.invalid/nosha.gmod",
+            }],
         }
     ).encode("utf-8")
     with pytest.raises(ModError, match="sha256"):
@@ -176,7 +179,7 @@ def test_install_from_catalog_resolves_dependencies_and_detects_cycles(tmp_path:
                 {
                     "id": "core_lib",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "title": "Core Lib",
                     "url": "https://example.invalid/core_lib.gmod",
                     "sha256": base_sha,
@@ -185,7 +188,7 @@ def test_install_from_catalog_resolves_dependencies_and_detects_cycles(tmp_path:
                 {
                     "id": "forge_mid",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "title": "Forge Mid",
                     "dependencies": ["core_lib"],
                     "url": "https://example.invalid/forge_mid.gmod",
@@ -195,7 +198,7 @@ def test_install_from_catalog_resolves_dependencies_and_detects_cycles(tmp_path:
                 {
                     "id": "ember_top",
                     "version": "2.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "title": "Ember Top",
                     "dependencies": ["forge_mid"],
                     "url": "https://example.invalid/ember_top.gmod",
@@ -205,7 +208,7 @@ def test_install_from_catalog_resolves_dependencies_and_detects_cycles(tmp_path:
                 {
                     "id": "cyc_a",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "dependencies": ["cyc_b"],
                     "url": "https://example.invalid/cyc_a.gmod",
                     "sha256": "1" * 64,
@@ -213,7 +216,7 @@ def test_install_from_catalog_resolves_dependencies_and_detects_cycles(tmp_path:
                 {
                     "id": "cyc_b",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "dependencies": ["cyc_a"],
                     "url": "https://example.invalid/cyc_b.gmod",
                     "sha256": "2" * 64,
@@ -221,7 +224,7 @@ def test_install_from_catalog_resolves_dependencies_and_detects_cycles(tmp_path:
                 {
                     "id": "broken_dep",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "dependencies": ["ghost_mod"],
                     "url": "https://example.invalid/broken.gmod",
                     "sha256": "3" * 64,
@@ -273,7 +276,7 @@ async def test_control_rpc_and_cli_catalog(tmp_path: Path, monkeypatch, capsys) 
                 {
                     "id": "store_demo",
                     "version": "1.0.0",
-                    "sdk_api": "^1.4",
+                    "sdk_api": "^4.0",
                     "title": "Store Demo",
                     "url": "https://example.invalid/store_demo-1.0.0.gmod",
                     "sha256": mod_sha,
@@ -342,7 +345,7 @@ async def test_catalog_game_kind_install_and_control_games_list(tmp_path: Path, 
                     "id": "ashvale_demo",
                     "version": "1.0.0",
                     "kind": "game",
-                    "sdk_api": "^2.0",
+                    "sdk_api": "^4.0",
                     "title": "Долина Эшвейл",
                     "game": {"entry_world": "ASHVALE.ZEN", "ai_pack": "ai"},
                 }
@@ -362,7 +365,7 @@ async def test_catalog_game_kind_install_and_control_games_list(tmp_path: Path, 
                 {
                     "id": "ashvale_demo",
                     "version": "1.0.0",
-                    "sdk_api": "^2.0",
+                    "sdk_api": "^4.0",
                     "kind": "game",
                     "title": "Долина Эшвейл",
                     "url": "https://example.invalid/ashvale_demo-1.0.0.gmod",

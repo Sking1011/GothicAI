@@ -110,11 +110,7 @@ void writeItems(World& world, Interactive& chest, rapidjson::Writer<rapidjson::S
 }
 
 std::string NpcChests::id(Interactive& chest) {
-  if(!chest.vobNameStr().empty())
-    return upper(chest.vobNameStr());
-  const auto p = chest.position();
-  return "MOB_" + std::to_string(int(std::lround(p.x))) + "_" + std::to_string(int(std::lround(p.y))) + "_" +
-         std::to_string(int(std::lround(p.z)));
+  return upper(chest.chestAddress());
   }
 
 Interactive* NpcChests::find(World& world, std::string_view id) {

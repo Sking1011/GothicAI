@@ -119,7 +119,7 @@ if ($sessions.Count -gt 0) {
     Get-ChildItem -LiteralPath $latest.FullName -File | ForEach-Object { Add-Line ('  {0}: {1:N0} bytes' -f $_.Name, $_.Length) }
 }
 $gameHome = Join-Path $env:USERPROFILE '.local\share\gothic-ai\game'
-$saves = @(Get-ChildItem -LiteralPath $gameHome -Filter 'save_slot_*.sav' -ErrorAction SilentlyContinue)
+$saves = @(Get-ChildItem -LiteralPath (Join-Path $gameHome 'world-components') -Filter 'save_slot_*.sav' -ErrorAction SilentlyContinue)
 Add-Line "game home: $gameHome ($($saves.Count) saves; log.txt exists: $(Test-Path -LiteralPath (Join-Path $gameHome 'log.txt')))"
 $base = if ($env:OPENGOTHIC_BASE_CACHE) { $env:OPENGOTHIC_BASE_CACHE } else { Join-Path $env:LOCALAPPDATA 'gothic-ai\base' }
 Add-Line "imported base cache: $base (exists: $(Test-Path -LiteralPath $base))"

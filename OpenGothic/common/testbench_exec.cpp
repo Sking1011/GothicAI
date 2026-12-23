@@ -1,3 +1,4 @@
+#include "savearchive.h"
 #include "testbench_internal.h"
 #include "testbench.h"
 #include "world/benchhooks.h"
@@ -477,8 +478,17 @@ void exec(const std::string& line, World& w, Npc& pl, PlayerControl& ctrl) {
          (st.find("count=")==std::string::npos || st.find("count=0")!=std::string::npos))
         arenaAbort("modui hud-status: expected active mod HUD widgets (" + st + ")");
       }
+    else if(sub=="reject-load" && a.size()==3) {
+      auto& game=Gothic::inst();
+      const auto* before=game.gameSession();
+      const auto slot=uint32_t(std::stoul(a[2]));
+      if(slot==0) game.quickLoad(); else game.load(SaveArchive::slotPath(slot));
+      if(!before || before!=game.gameSession() || game.checkLoading()!=Gothic::LoadState::Idle)
+        arenaAbort("incompatible slot replaced the current session");
+      else say("modui reject-load: current session preserved");
+      }
     else if(sub=="save" && a.size()>2) {
-      const std::string fname = "save_slot_" + a[2] + ".sav";
+      const std::string fname = SaveArchive::slotPath(uint32_t(std::stoul(a[2])));
       Gothic::inst().save(fname, "modkit_ui_test");
       say("modui save " + fname);
       }

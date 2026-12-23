@@ -17,7 +17,7 @@ class PfxEmitterMesh;
 
 class ParticleFx final {
   public:
-    ParticleFx(const Material& mat, const asset::VirtualObject& vob);
+    ParticleFx(const Material& mat, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias);
     ParticleFx(const Def::ParticleEffect& src, std::string_view name);
     ParticleFx(const ParticleFx& proto, const VisualFx::Key& key);
     static std::unique_ptr<ParticleFx> makeAutoHaze(bool large);

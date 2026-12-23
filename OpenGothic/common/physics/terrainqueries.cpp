@@ -227,7 +227,7 @@ void TerrainQueries::replaceSurfaces(JPH::ShapeRefC land,const PhysicVbo* mesh,J
   // without touching the old surface or the live query bindings.
   std::unique_ptr<Body> newLand,newWater;
   if(land && !streamedLand) {
-    newLand=owner.addChunkedLandscape(land,*mesh,0);
+    newLand=owner.addChunkedLandscape(land,*mesh,DynamicWorld::materialFriction(asset::MaterialGroup::NONE));
     newLand->setLabel("landscape");
     }
   if(water && !streamedWater) {
@@ -312,11 +312,15 @@ bool TerrainQueries::ready(const Tempest::Vec3& a,const Tempest::Vec3& b,float m
   return false;
   }
 
-void TerrainQueries::requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float margin) const {
-  if(!ready(a,b,margin))
-    throw std::runtime_error("synchronous terrain query outside prepared coverage at XZ " +
-                             std::to_string(a.x) + "," + std::to_string(a.z) + " to " +
-                             std::to_string(b.x) + "," + std::to_string(b.z));
+void TerrainQueries::requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float margin,PhysicsDemand::Site site) const {
+  if(ready(a,b,margin))
+    return;
+  const std::string_view path=site.file_name();
+  const auto file=path.substr(path.find_last_of("/\\")+1);
+  throw std::runtime_error("synchronous terrain query outside prepared coverage at XZ " +
+                           std::to_string(a.x) + "," + std::to_string(a.z) + " to " +
+                           std::to_string(b.x) + "," + std::to_string(b.z) + " at " +
+                           std::string(file) + ":" + std::to_string(site.line()));
   }
 
 void TerrainQueries::requestBounds(const Body& body,float margin) const {

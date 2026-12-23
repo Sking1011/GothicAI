@@ -86,8 +86,8 @@ MANAGED_ENV = (
 FOREIGN_ENV = ("VIRTUAL_ENV",)  # the launcher's own venv: `uv run` of a service would warn and ignore it
 SAVE_RE = re.compile(r"save_slot_(\d+)\.sav")
 SAVE_TAG = b"OpenGothic/Save\0"
-SAVE_VERSION = 60  # SaveArchive::Current
-MIN_SAVE_VERSION = 60  # SaveArchive::MinVersion
+SAVE_VERSION = 64  # SaveArchive::Current
+SLOT_DIRECTORY = "world-components"  # SaveArchive::SlotDirectory
 LEGACY_STOCK_PROGRAM = "a1918ecb7239b6f48cb98dda5e6ff7eb7ab8099085b3d7adec603c1431de641c"
 POLISH_STOCK_PROGRAM = "ba64515104cd3c0d77e047c7ee2727d6c6ec423d9932e0071a8c9cc639cd6240"
 
@@ -565,7 +565,7 @@ def services(config: Config, layout: Layout, ports: Ports, cwd: Path) -> list[Pr
 
 
 def game(config: Config, layout: Layout, ports: Ports, save: str | None = None, new: bool = False) -> Proc:
-    """`save`: slot to load (`save_slot_<save>.sav` in the game home); `new`: start a new game at once."""
+    """`save`: slot to load (`world-components/save_slot_<save>.sav` in the game home); `new`: start a new game at once."""
     s = config.settings.game
     if layout.standalone_game is not None:
         argv = [str(layout.game_bin), "--game", str(layout.standalone_game)]
@@ -636,7 +636,7 @@ def latest_save(game_home: Path, stock_program: str | None = None) -> str | None
     """Newest slot readable by this build and, for Gothic II, by its selected stock program."""
     latest: tuple[float, str] | None = None
     header_len = len(SAVE_TAG) + 2
-    for path in game_home.glob("save_slot_*.sav"):
+    for path in (game_home / SLOT_DIRECTORY).glob("save_slot_*.sav"):
         slot = SAVE_RE.fullmatch(path.name)
         if slot is None:
             continue
@@ -649,17 +649,16 @@ def latest_save(game_home: Path, stock_program: str | None = None) -> str | None
                 if len(raw) != header_len or not raw.startswith(SAVE_TAG):
                     continue
                 version = int.from_bytes(raw[len(SAVE_TAG):], "little")
-                if not MIN_SAVE_VERSION <= version <= SAVE_VERSION:
+                if version != SAVE_VERSION:
                     continue
-                if stock_program is not None:
-                    try:
-                        marker = archive.getinfo("game/stock-program.sha256")
-                    except KeyError:
-                        if stock_program != LEGACY_STOCK_PROGRAM:
-                            continue
-                    else:
-                        if marker.file_size != 64 or archive.read(marker) != stock_program.encode("ascii"):
-                            continue
+                marker_name = "game/stock-program.sha256"
+                if stock_program is None:
+                    if marker_name in archive.namelist():
+                        continue
+                else:
+                    marker = archive.getinfo(marker_name)
+                    if marker.file_size != 64 or archive.read(marker) != stock_program.encode("ascii"):
+                        continue
                 latest = modified, slot.group(1)
         except (OSError, KeyError, RuntimeError, zipfile.BadZipFile, zlib.error):
             continue

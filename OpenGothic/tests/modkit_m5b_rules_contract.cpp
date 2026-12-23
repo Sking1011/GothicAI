@@ -185,7 +185,7 @@ void testPartA1DeclarativeRulesFactionsGuildsAndPatches(const fs::path& tmpRoot)
       "id": "a1_action_rpg",
       "version": "1.0.0",
       "kind": "game",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "game": {
         "title": "A1 Action RPG",
         "entry_world": "meadow.zen",
@@ -351,7 +351,7 @@ void testPartA1DeclarativeRulesFactionsGuildsAndPatches(const fs::path& tmpRoot)
       "id": "a1_g2_rules",
       "version": "1.0.0",
       "kind": "game",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "game": {
         "title": "A1 G2 Rules",
         "entry_world": "meadow.zen",
@@ -390,7 +390,7 @@ void testPartA1DeclarativeRulesFactionsGuildsAndPatches(const fs::path& tmpRoot)
     writeTextFile(modA / "mod.json", R"JSON({
       "id": "a1_patch_a",
       "version": "1.0.0",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "dependencies": ["a1_g2_rules"],
       "patches": ["patches/a.json"]
     })JSON");
@@ -407,7 +407,7 @@ void testPartA1DeclarativeRulesFactionsGuildsAndPatches(const fs::path& tmpRoot)
     writeTextFile(modB / "mod.json", R"JSON({
       "id": "a1_patch_b",
       "version": "1.0.0",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "dependencies": ["a1_g2_rules", "a1_patch_a"],
       "patches": ["patches/b.json"]
     })JSON");
@@ -745,7 +745,7 @@ void testPartA2SyncHooksSafetyAndFastFlags(const fs::path& tmpRoot) {
       "id": "a2_ro_timeout",
       "version": "1.0.0",
       "kind": "game",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "game": {
         "title": "A2 RO Timeout",
         "entry_world": "meadow.zen",
@@ -844,7 +844,7 @@ void testPartA2SyncHooksSafetyAndFastFlags(const fs::path& tmpRoot) {
       "id": "a2_fastflags",
       "version": "1.0.0",
       "kind": "game",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "game": {
         "title": "A2 FastFlags",
         "entry_world": "meadow.zen",
@@ -915,7 +915,7 @@ void testPartA2SyncHooksSafetyAndFastFlags(const fs::path& tmpRoot) {
       "id": "a2_ro_guards",
       "version": "1.0.0",
       "kind": "game",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "game": {
         "title": "A2 RO Guards",
         "entry_world": "meadow.zen",
@@ -1069,7 +1069,7 @@ void testPartA3StandaloneSessionContracts(const fs::path& repoRoot, const fs::pa
     "version": "1.0.0",
     "kind": "game",
     "title": "M5b Standalone Contract",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5b Standalone Contract",
       "entry_world": "meadow.zen",
@@ -1523,7 +1523,7 @@ void testPartA3StandaloneSessionContracts(const fs::path& repoRoot, const fs::pa
       "id": "a3_reload_mod",
       "kind": "game",
       "version": "1.0.0",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "game": {
         "title": "Reload Test",
         "entry_world": "meadow.zen",
@@ -1584,7 +1584,7 @@ void testPartBLiveGothic2AndSaveRoundTrip(const fs::path& repoRoot, const fs::pa
   writeTextFile(dataModDir / "mod.json", R"JSON({
     "id": "m5b_data_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic"],
     "patches": ["patches/rules_and_guilds.json"]
   })JSON");
@@ -1614,7 +1614,7 @@ void testPartBLiveGothic2AndSaveRoundTrip(const fs::path& repoRoot, const fs::pa
   writeTextFile(hooksModDir / "mod.json", R"JSON({
     "id": "m5b_hooks_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic", "m5b_data_mod"],
     "scripts": ["main.luau"]
   })JSON");
@@ -1653,7 +1653,7 @@ void testPartBLiveGothic2AndSaveRoundTrip(const fs::path& repoRoot, const fs::pa
   writeTextFile(emptyMaModDir / "mod.json", R"JSON({
     "id": "m5b_empty_ma_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic"],
     "patches": ["patches/empty_ma.json"]
   })JSON");
@@ -2027,7 +2027,7 @@ void testPartBLiveGothic2AndSaveRoundTrip(const fs::path& repoRoot, const fs::pa
     writeTextFile(dataTraitsModDir / "mod.json", R"JSON({
       "id": "m5b_data_traits_mod",
       "version": "1.0.0",
-      "sdk_api": "^2.0",
+      "sdk_api": "^4.0",
       "dependencies": ["base_gothic"],
       "data": ["data/factions.json", "data/rules.json"]
     })JSON");

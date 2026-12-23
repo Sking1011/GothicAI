@@ -19,6 +19,9 @@ from pathlib import Path
 import shutil
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import groups  # noqa: E402
+
 from campfire_set import HDR, ROOT, STAGING, at, base_dir, write_layer
 
 CONTENT = ROOT / 'reports/content/remaster/candle/content'
@@ -69,9 +72,9 @@ def census(vobs_json) -> tuple[list, list]:
         for child in vob.get('children', []):
             walk(child)
 
-    for vob in json.loads(Path(vobs_json).read_text())['vobs']:
+    for vob in groups(Path(vobs_json)):
         walk(vob)
-    return sorted(decals, key=lambda vob: vob['id']), hosts
+    return sorted(decals, key=lambda vob: vob['key']), hosts
 
 
 def layer(decals, hosts) -> tuple[dict, list, dict]:
@@ -80,19 +83,19 @@ def layer(decals, hosts) -> tuple[dict, list, dict]:
     for vob in decals:
         host = min(hosts, key=lambda h: math.dist(vob['position'], h['position']))
         if math.dist(vob['position'], host['position']) > REACH:
-            left.append((vob['id'], 'no candle or chandelier within reach'))
+            left.append((vob['key'], 'no candle or chandelier within reach'))
             continue
         kind = 'candle' if str(host['visual_name']).upper() == CANDLE else 'bowl'
         x, y, z = vob['position']
         size = CELL[1] * SCALE[kind]
         centre = y - WICK_UNDER_DECAL[kind] + size / 2 - WICK * SCALE[kind]
-        out['remove'].append(vob['id'])
-        out['add'].append({'key': f'{kind}-{vob["id"]}-flame', 'kind': 'emitter',
+        out['remove'].append(vob['key'])
+        out['add'].append({'key': f'{kind}-{vob["label"]}-flame', 'kind': 'emitter',
                            'pfx': 'OWN_CANDLE_FLAME' if kind == 'candle' else 'OWN_BOWL_FLAME',
                            'position': at([x, centre, z]), 'yaw_deg': 0,
                            # a still room's flame: a slow shallow breath
                            'flicker': {'pulse_hz': 1.3 if kind == 'candle' else 1.8, 'jitter_hz': 8,
-                                       'amount': 0.08 if kind == 'candle' else 0.14, 'seed': 31 + vob['id'] * 3}})
+                                       'amount': 0.08 if kind == 'candle' else 0.14, 'seed': 31 + vob['variation'] * 3}})
         count[kind] += 1
     return out, left, count
 
@@ -105,7 +108,7 @@ def cmd_effects(_args) -> int:
 
 
 def cmd_layer(args) -> int:
-    decals, hosts = census(base_dir(args.base) / 'worlds/NEWWORLD/vobs.json')
+    decals, hosts = census(base_dir(args.base) / 'worlds/NEWWORLD/scene.json')
     data, left, count = layer(decals, hosts)
     write_layer(LAYER, data)
     print(f'{LAYER.relative_to(ROOT)}: {count["candle"]} candles, {count["bowl"]} bowls, {len(data["remove"])} removes')

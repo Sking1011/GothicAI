@@ -1,5 +1,6 @@
 #include "loadprobe.h"
 #include "worldobjects.h"
+#include "staticobjects.h"
 #include "animationtail.h"
 #include "game/serialize.h"
 #include "game/physicssave.h"
@@ -15,11 +16,13 @@
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/objects/interactive.h"
-#include "world/objects/vob.h"
+#include "modkit/contentregistry.h"
+#include "world/objects/placedobject.h"
 #include "world/collisionzone.h"
 #include "world/triggers/cscamera.h"
 #include "world/triggers/pfxcontroller.h"
 #include "world/triggers/triggerworldstart.h"
+#include "scenecomponents.h"
 #include "world/triggers/abstracttrigger.h"
 #include "world/triggers/movetrigger.h"
 #include "world.h"
@@ -95,7 +98,7 @@ WorldObjects::SearchOpt::SearchOpt(float rangeMin, float rangeMax, float azi, Ta
   :rangeMin(rangeMin),rangeMax(rangeMax),azi(azi),collectAlgo(collectAlgo),collectType(collectType),flags(flags) {
   }
 
-WorldObjects::WorldObjects(World& owner):owner(owner){
+WorldObjects::WorldObjects(World& owner):owner(owner),scene(std::make_unique<SceneComponents>(owner)){
   npcNear.reserve(512);
   statusEffects.setFlagSink([](Npc* npc, bool hasAny) {
     if(npc!=nullptr)
@@ -169,9 +172,11 @@ void WorldObjects::load(Serialize &fin) {
   farFightView.reset();
   {
   uint16_t v = 0;
-  fin.setEntry("worlds/",fin.worldName(),"/version");
+  if(!fin.setEntry("worlds/",fin.worldName(),"/version"))
+    throw std::runtime_error("Missing world save version");
   fin.read(v);
-  fin.setVersion(v);
+  if(v!=Serialize::Current)
+    throw std::runtime_error("Unsupported world save version");
   }
   for(auto& source:placedItems)
     source.item=nullptr;
@@ -210,16 +215,14 @@ void WorldObjects::load(Serialize &fin) {
     npcArr[i]->load(fin,i,"/npc/");
     }
 
-  if(fin.version()>50) {
-    sz = fin.directorySize("worlds/",fin.worldName(),"/npc_invalid/");
-    npcInvalid.resize(sz);
-    for(size_t i=0; i<npcInvalid.size(); ++i)
-      npcInvalid[i] = std::make_unique<Npc>(owner,size_t(-1),"");
-    for(size_t i=0; i<npcInvalid.size(); ++i) {
-      npcInvalid[i]->load(fin,i,"/npc_invalid/");
-      npcInvalid[i]->suspendRagdoll();
-      npcInvalid[i]->suspendLogicalBodyState();
-      }
+  sz = fin.directorySize("worlds/",fin.worldName(),"/npc_invalid/");
+  npcInvalid.resize(sz);
+  for(size_t i=0; i<npcInvalid.size(); ++i)
+    npcInvalid[i] = std::make_unique<Npc>(owner,size_t(-1),"");
+  for(size_t i=0; i<npcInvalid.size(); ++i) {
+    npcInvalid[i]->load(fin,i,"/npc_invalid/");
+    npcInvalid[i]->suspendRagdoll();
+    npcInvalid[i]->suspendLogicalBodyState();
     }
 
   fin.setEntry("worlds/",fin.worldName(),"/items");
@@ -236,8 +239,9 @@ void WorldObjects::load(Serialize &fin) {
     items.add(itemArr.back().get());
     }
 
+  loadEntityIds(fin);
+  loadActorComponents(fin);
   loadPlacedItems(fin);
-  loadItemPhysics(fin);
   unenabledNonPlacedItems.clear();
   for(auto& it:itemArr) {
     it->inUnenabledNonPlaced = false;
@@ -245,8 +249,11 @@ void WorldObjects::load(Serialize &fin) {
       trackUnenabledNonPlacedItem(*it);
     }
 
-  for(auto& i:rootVobs)
-    i->loadVobTree(fin);
+  WorldEntities::loadMechanisms(fin,mechanisms);
+  for(auto& i:placedObjects)
+    if(i->persistent()) i->load(fin);
+  scene->load(fin);
+  loadItemPhysics(fin);
 
   fin.setEntry("worlds/",fin.worldName(),"/triggerEvents");
   fin.read(sz);
@@ -261,8 +268,6 @@ void WorldObjects::load(Serialize &fin) {
     i.load(fin);
   mobRoutinesDirty = true;
 
-  loadEntityIds(fin);
-
   for(auto& i:interactiveObj)
     i->postValidate();
   for(auto& i:npcArr) {
@@ -275,7 +280,7 @@ void WorldObjects::load(Serialize &fin) {
     uint16_t version=0;
     uint32_t count=0;
     fin.read(version,count);
-    if(version!=1 || count>65536)
+    if(version!=2 || count>65536)
       throw std::runtime_error("Invalid projectile header");
     for(uint32_t i=0;i<count;++i) {
       if(bullets.emplace_back(owner,fin).isFinished())
@@ -292,13 +297,13 @@ void WorldObjects::save(Serialize &fout) {
   if(owner.npcPhysicsStreaming() && !bullets.empty()) {
     fout.setEntry("worlds/",fout.worldName(),"/projectiles");
     const auto count=std::count_if(bullets.begin(),bullets.end(),[](const Bullet& b){return !b.isFinished();});
-    fout.write(uint16_t(1),uint32_t(count));
+    fout.write(uint16_t(2),uint32_t(count));
     for(auto& bullet:bullets)
       if(!bullet.isFinished())
         bullet.save(fout);
     }
   fout.setEntry("worlds/",fout.worldName(),"/version");
-  fout.write(Serialize::Version::Current);
+  fout.write(Serialize::Current);
 
   for(size_t i=0; i<npcArr.size(); ++i)
     npcArr[i]->save(fout,i,"/npc/");
@@ -311,10 +316,12 @@ void WorldObjects::save(Serialize &fout) {
     i->save(fout);
   saveItemPhysics(fout);
 
+  WorldEntities::saveMechanisms(fout,mechanisms);
   fout.setEntry("worlds/",fout.worldName(),"/mobsi");
-  for(auto& i:rootVobs)
-    i->saveVobTree(fout);
+  for(auto& i:placedObjects)
+    if(i->persistent()) i->save(fout);
 
+  scene->save(fout);
   fout.setEntry("worlds/",fout.worldName(),"/triggerEvents");
   fout.write(uint32_t(triggerEvents.size()));
   for(auto& i:triggerEvents)
@@ -326,6 +333,7 @@ void WorldObjects::save(Serialize &fout) {
     i.save(fout);
 
   saveEntityIds(fout);
+  saveActorComponents(fout);
   saveStatusEffects(fout);
   }
 
@@ -333,16 +341,13 @@ void WorldObjects::saveItemPhysics(Serialize& fout) const {
   uint32_t count=0;
   for(const auto& item:itemArr)
     count+=item->isDynamic();
-  if(count==0)
-    return;
-  // World items only; inventory serialization and the legacy /items stream
-  // retain their exact layout. Old saves simply have no optional entry.
+  // An empty roster still distinguishes a valid slot from a missing component.
   fout.setEntry("worlds/",fout.worldName(),"/item-physics");
-  fout.write(uint32_t(0x31505449),uint16_t(2),fout.worldName(),uint32_t(itemArr.size()),count);
+  fout.write(uint32_t(0x31505449),uint16_t(3),fout.worldName(),uint32_t(itemArr.size()),count);
   for(size_t i=0;i<itemArr.size();++i) {
     if(!itemArr[i]->isDynamic())
       continue;
-    fout.write(itemArr[i]->uid().raw,itemArr[i]->placedItemZenId());
+    fout.write(itemArr[i]->entityId().raw);
     itemArr[i]->savePhysics(fout);
     PhysicsSave::writeHistory(fout,itemArr[i]->physic.history());
     }
@@ -350,73 +355,47 @@ void WorldObjects::saveItemPhysics(Serialize& fout) const {
 
 void WorldObjects::loadItemPhysics(Serialize& fin) {
   if(!fin.setEntry("worlds/",fin.worldName(),"/item-physics"))
-    return;
-  try {
-    uint32_t magic=0,total=0,count=0;
-    uint16_t schema=0;
-    std::string worldName;
-    fin.read(magic,schema,worldName,total,count);
-    if(magic!=0x31505449 || (schema!=1 && schema!=2) || worldName!=fin.worldName() ||
-       total!=itemArr.size() || count>total || count>100000)
-      return;
-    struct State {
-      uint32_t index=0,symbol=0;
-      std::string visual;
-      Tempest::Matrix4x4 matrix;
-      Tempest::Vec3 velocity,angular;
-      bool sleeping=false;
-      CollisionWorld::CollisionBody::History history;
-      };
-    std::unordered_map<uint64_t,uint32_t> byUid;
-    if(schema==2)
-      for(uint32_t i=0;i<total;++i)
-        if(!byUid.emplace(itemArr[i]->uid().raw,i).second)
-          return;
-    std::vector<State> states(count);
-    // Resolve only the saved world roster. Taking an item removes it from
-    // that roster and clears its ZEN link, even while the body is suspended.
-    for(size_t i=0;i<states.size();++i) {
-      auto& state=states[i];
-      if(schema==1) {
-        fin.read(state.index);
-        if(state.index>=total || (i>0 && state.index<=states[i-1].index))
-          return;
-        }
-      else {
-        uint64_t uid=0;
-        uint32_t zenId=0;
-        fin.read(uid,zenId);
-        const auto it=byUid.find(uid);
-        if(uid==0 || it==byUid.end() || itemArr[it->second]->placedItemZenId()!=zenId)
-          return;
-        state.index=it->second;
-        byUid.erase(it);
-        }
-      fin.read(state.symbol,state.visual,state.matrix,state.velocity,state.angular,state.sleeping);
-      if(schema==2 && !PhysicsSave::readHistory(fin,state.history))
-        return;
-      const auto& item=*itemArr[state.index];
-      if(state.symbol!=item.clsId() || state.visual!=item.handle().visual ||
-         !PhysicsSave::validTransform(state.matrix) ||
-         !PhysicsSave::sameTransform(state.matrix,item.localTransform()) ||
-         !PhysicsSave::validVelocity(state.velocity) || !PhysicsSave::validVelocity(state.angular))
-        return;
-      }
-    for(const auto& state:states) {
-      auto& item=*itemArr[state.index];
-      if(Settings::physicsFlags().placedItems && item.isPlacedItem() && !item.placedAllowed)
-        continue;
-      item.restorePhysics(state.matrix,state.velocity,state.angular,state.sleeping);
-      item.physic.restoreHistory(state.history);
-      }
+    throw std::runtime_error("Missing item physics");
+  uint32_t magic=0,total=0,count=0;
+  uint16_t schema=0;
+  std::string worldName;
+  fin.read(magic,schema,worldName,total,count);
+  if(magic!=0x31505449 || schema!=3 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
+    throw std::runtime_error("Invalid item physics header");
+  struct State {
+    Item* item=nullptr;
+    Tempest::Matrix4x4 matrix;
+    Tempest::Vec3 velocity,angular;
+    bool sleeping=false;
+    CollisionWorld::CollisionBody::History history;
+    };
+  std::unordered_set<uint64_t> seen;
+  std::vector<State> states(count);
+  for(auto& state:states) {
+    modkit::EntityId id;
+    uint32_t symbol=0;
+    std::string visual;
+    fin.read(id.raw,symbol,visual,state.matrix,state.velocity,state.angular,state.sleeping);
+    state.item=findItemByEntityId(id);
+    if(!state.item || !seen.insert(id.raw).second || symbol!=state.item->clsId() ||
+       visual!=state.item->handle().visual || !PhysicsSave::validTransform(state.matrix) ||
+       !PhysicsSave::sameTransform(state.matrix,state.item->localTransform()) ||
+       !PhysicsSave::validVelocity(state.velocity) || !PhysicsSave::validVelocity(state.angular) ||
+       !PhysicsSave::readHistory(fin,state.history))
+      throw std::runtime_error("Invalid item physics component");
     }
-  catch(const std::exception& e) {
-    Tempest::Log::e("item physics load: ",e.what());
+  for(const auto& state:states) {
+    auto& item=*state.item;
+    if(Settings::physicsFlags().placedItems && item.isPlacedItem() && !item.placedAllowed)
+      continue;
+    item.restorePhysics(state.matrix,state.velocity,state.angular,state.sleeping);
+    item.physic.restoreHistory(state.history);
     }
   }
 
 void WorldObjects::linkPlacedItem(PlacedItem& source, Item& item) {
   source.item=&item;
+  item.placement.path=source.placement;
   item.placedZenId=source.zenId;
   item.placedAllowed=source.validation.enabled;
   if(Settings::physicsFlags().placedItems)
@@ -702,319 +681,79 @@ void WorldObjects::savePlacedItems(Serialize& fout) const {
   uint32_t count=0;
   for(const auto& item:itemArr)
     count+=item->isPlacedItem();
-  // Even an empty entry distinguishes a new save from a legacy save. Dropped
-  // items must not acquire an authored identity merely by landing on its pose.
+  // An empty entry records that all items were dropped.
   fout.setEntry("worlds/",fout.worldName(),"/placed-items");
-  fout.write(uint32_t(0x314c4950),uint16_t(1),fout.worldName(),uint32_t(itemArr.size()),count);
+  fout.write(uint32_t(0x314c4950),uint16_t(2),fout.worldName(),uint32_t(itemArr.size()),count);
   for(size_t i=0;i<itemArr.size();++i)
     if(itemArr[i]->isPlacedItem())
-      fout.write(uint32_t(i),itemArr[i]->placedZenId);
+      fout.write(uint32_t(i),itemArr[i]->placement.path);
   }
 
-namespace {
-constexpr uint32_t PlacedItemEmptySlot = uint32_t(-1);
-constexpr uint32_t PlacedItemLinkedBit = uint32_t(1u) << 31;
-
-struct PlacedItemLoadEntry final {
-  uint32_t zenId = 0;
-  uint32_t slot  = PlacedItemEmptySlot;
-  };
-static_assert(sizeof(PlacedItemLoadEntry) == 8);
-}
-
-static uint32_t hashPlacedZenId(uint32_t x) noexcept {
-  x ^= x >> 16;
-  x *= 0x7feb352du;
-  x ^= x >> 15;
-  x *= 0x846ca68bu;
-  x ^= x >> 16;
-  return x;
-  }
-
-void WorldObjects::loadPlacedItemsSlow(Serialize& fin) {
-  if(placedItemsLoadProbe==nullptr) {
-    uint32_t magic=0,total=0,count=0;
-    uint16_t schema=0;
-    std::string worldName;
-    fin.read(magic,schema,worldName,total,count);
-    if(magic!=0x314c4950 || schema!=1 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
-      throw std::runtime_error("Invalid placed item save header");
-    std::unordered_set<uint32_t> linked;
-    uint32_t previous=0;
-    for(uint32_t i=0;i<count;++i) {
-      uint32_t index=0,zenId=0;
-      fin.read(index,zenId);
-      if(index>=total || (i>0 && index<=previous) || !linked.insert(zenId).second)
-        throw std::runtime_error("Invalid placed item save identity");
-      previous=index;
-      auto source=std::find_if(placedItems.begin(),placedItems.end(),[&](const PlacedItem& source) {
-        return source.zenId==zenId;
-        });
-      if(source==placedItems.end() || source->instance!=itemArr[index]->clsId())
-        throw std::runtime_error("Unknown placed item save identity");
-      linkPlacedItem(*source,*itemArr[index]);
-      }
-    placedItemCellsDirty=true;
-    return;
-    }
-
-  struct ProbeGuard final {
-    PlacedItemsLoadProbe& probe;
-    std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
-    uint64_t buildSteps    = 0;
-    uint64_t lookupSteps   = 0;
-    uint64_t linearVisits  = 0;
-    uint64_t indexBuilds   = 0;
-    uint64_t indexBytes    = 0;
-    uint64_t indexCap      = 0;
-    uint64_t linkedBuckets = 0;
-    uint64_t linkedNodes   = 0;
-    uint64_t linkedBytes   = 0;
-    uint64_t buildNs       = 0;
-    bool     indexed       = false;
-
-    ~ProbeGuard() {
-      const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-          std::chrono::steady_clock::now() - t0).count();
-      probe.buildSteps    += buildSteps;
-      probe.lookupSteps   += lookupSteps;
-      probe.searchSteps   += indexed ? (buildSteps + lookupSteps) : linearVisits;
-      probe.indexBuilds   += indexBuilds;
-      probe.indexBytes     = std::max(probe.indexBytes, indexBytes);
-      probe.indexCap       = std::max(probe.indexCap, indexCap);
-      probe.linkedBuckets  = std::max(probe.linkedBuckets, linkedBuckets);
-      probe.linkedNodes    = std::max(probe.linkedNodes, linkedNodes);
-      probe.linkedBytes    = std::max(probe.linkedBytes, linkedBytes);
-      probe.buildNs       += buildNs;
-      if(ns>0)
-        probe.elapsedNs   += static_cast<uint64_t>(ns);
-      }
-    } guard{*placedItemsLoadProbe};
-
-  uint32_t magic=0,total=0,count=0;
-  uint16_t schema=0;
-  std::string worldName;
-  fin.read(magic,schema,worldName,total,count);
-  if(magic!=0x314c4950 || schema!=1 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
-    throw std::runtime_error("Invalid placed item save header");
-
-  if(placedItemsLoadBypass) {
-    std::unordered_set<uint32_t> linked;
-    struct LinkedGuard final {
-      const std::unordered_set<uint32_t>& set;
-      ProbeGuard& out;
-      ~LinkedGuard() {
-        const uint64_t buckets = static_cast<uint64_t>(set.bucket_count());
-        const uint64_t nodes   = static_cast<uint64_t>(set.size());
-        out.linkedBuckets = std::max(out.linkedBuckets, buckets);
-        out.linkedNodes   = std::max(out.linkedNodes, nodes);
-        out.linkedBytes   = std::max(
-            out.linkedBytes,
-            buckets * uint64_t(sizeof(void*)) +
-            nodes * (uint64_t(sizeof(void*)) + uint64_t(sizeof(uint32_t)) + uint64_t(4)));
-        }
-      } linkedGuard{linked, guard};
-
-    uint32_t previous=0;
-    for(uint32_t i=0;i<count;++i) {
-      uint32_t index=0,zenId=0;
-      fin.read(index,zenId);
-      if(index>=total || (i>0 && index<=previous) || !linked.insert(zenId).second)
-        throw std::runtime_error("Invalid placed item save identity");
-      previous=index;
-      auto source=placedItems.end();
-      for(auto it=placedItems.begin(); it!=placedItems.end(); ++it) {
-        ++guard.linearVisits;
-        if(it->zenId==zenId) {
-          source=it;
-          break;
-          }
-        }
-      if(source==placedItems.end() || source->instance!=itemArr[index]->clsId())
-        throw std::runtime_error("Unknown placed item save identity");
-      linkPlacedItem(*source,*itemArr[index]);
-      }
-    placedItemCellsDirty=true;
-    return;
-    }
-
-  guard.indexed = true;
-  if(count==0) {
-    placedItemCellsDirty=true;
-    return;
-    }
-  if(placedItems.size()>=size_t(PlacedItemLinkedBit))
-    throw std::runtime_error("Too many placed items");
-
-  std::vector<PlacedItemLoadEntry> entries;
-  size_t mask = 0;
-  if(!placedItems.empty()) {
-    const auto buildT0 = std::chrono::steady_clock::now();
-    const size_t minCap = std::max<size_t>(16, (placedItems.size() * 3 + 1) / 2);
-    const size_t cap    = size_t(1) << std::bit_width(minCap - 1);
-    mask = cap - 1;
-    entries.resize(cap);
-    guard.indexBuilds = 1;
-    guard.indexCap    = static_cast<uint64_t>(cap);
-    guard.indexBytes  = static_cast<uint64_t>(entries.capacity() * sizeof(PlacedItemLoadEntry));
-
-    for(size_t slot=0; slot<placedItems.size(); ++slot) {
-      const uint32_t zenId = placedItems[slot].zenId;
-      size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
-      for(;;) {
-        ++guard.buildSteps;
-        auto& e = entries[pos];
-        if(e.slot==PlacedItemEmptySlot) {
-          e = PlacedItemLoadEntry{zenId, static_cast<uint32_t>(slot)};
-          break;
-          }
-        if(e.zenId==zenId)
-          break;
-        pos = (pos + 1) & mask;
-        }
-      }
-    const auto buildEndNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now() - buildT0).count();
-    if(buildEndNs>0)
-      guard.buildNs = static_cast<uint64_t>(buildEndNs);
-    }
-
-  uint32_t previous=0;
-  for(uint32_t i=0; i<count; ++i) {
-    uint32_t index=0, zenId=0;
-    fin.read(index, zenId);
-    if(index>=total || (i>0 && index<=previous))
-      throw std::runtime_error("Invalid placed item save identity");
-    previous = index;
-    if(entries.empty())
-      throw std::runtime_error("Unknown placed item save identity");
-    size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
-    for(;;) {
-      ++guard.lookupSteps;
-      auto& e = entries[pos];
-      if(e.slot==PlacedItemEmptySlot)
-        throw std::runtime_error("Unknown placed item save identity");
-      if(e.zenId==zenId) {
-        if((e.slot & PlacedItemLinkedBit)!=0)
-          throw std::runtime_error("Invalid placed item save identity");
-        e.slot |= PlacedItemLinkedBit;
-        const uint32_t slot = e.slot & ~PlacedItemLinkedBit;
-        auto& source = placedItems[slot];
-        if(source.instance!=itemArr[index]->clsId())
-          throw std::runtime_error("Unknown placed item save identity");
-        linkPlacedItem(source, *itemArr[index]);
-        break;
-        }
-      pos = (pos + 1) & mask;
-      }
-    }
-  placedItemCellsDirty=true;
-  }
-
+// The ordinal addresses only the adjacent item roster in this archive.
+// Runtime identity comes from entity-ids. The inventory UID never joins a placement.
 void WorldObjects::loadPlacedItems(Serialize& fin) {
-  if(!fin.setEntry("worlds/",fin.worldName(),"/placed-items")) {
-    // Legacy saves have no identity. Only an unchanged instance at its exact
-    // authored pose can be linked; every other item keeps its legacy physics.
-    const auto samePose=[](const PlacedItem& source, const Item& item) {
-      const auto& matrix=item.localTransform();
-      if(!PhysicsSave::validTransform(matrix))
-        return false;
-      if(const auto* box=item.bBox()) {
-        for(unsigned i=0;i<8;++i) {
-          Vec3 original(box[(i&1)!=0].x,box[(i&2)!=0].y,box[(i&4)!=0].z);
-          auto saved=original;
-          source.origin.project(original);
-          matrix.project(saved);
-          if((original-saved).quadLength()>.01f*.01f)
-            return false;
-          }
-        return true;
-        }
-      for(size_t i=0;i<16;++i)
-        if((i<12 || i>14) && std::abs(source.origin.data()[i]-matrix.data()[i])>1.e-6f)
-          return false;
-      const Vec3 distance(source.origin.at(3,0)-matrix.at(3,0),source.origin.at(3,1)-matrix.at(3,1),
-                          source.origin.at(3,2)-matrix.at(3,2));
-      return distance.quadLength()<=.01f*.01f;
-      };
-    for(auto& item:itemArr)
-      for(auto& source:placedItems)
-        if(source.item==nullptr && source.instance==item->clsId() &&
-           samePose(source,*item)) {
-          linkPlacedItem(source,*item);
-          break;
-          }
-    return;
-    }
-  if(placedItemsLoadProbe!=nullptr || placedItemsLoadBypass) {
-    loadPlacedItemsSlow(fin);
-    return;
-    }
+  if(!fin.setEntry("worlds/",fin.worldName(),"/placed-items"))
+    throw std::runtime_error("Missing placed item state");
   uint32_t magic=0,total=0,count=0;
   uint16_t schema=0;
   std::string worldName;
   fin.read(magic,schema,worldName,total,count);
-  if(magic!=0x314c4950 || schema!=1 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
+  if(magic!=0x314c4950 || schema!=2 || worldName!=fin.worldName() || total!=itemArr.size() || count>total)
     throw std::runtime_error("Invalid placed item save header");
-  if(count==0) {
-    placedItemCellsDirty=true;
-    return;
-    }
-  if(placedItems.size()>=size_t(PlacedItemLinkedBit))
-    throw std::runtime_error("Too many placed items");
-
-  std::vector<PlacedItemLoadEntry> entries;
-  size_t mask = 0;
-  if(!placedItems.empty()) {
-    const size_t minCap = std::max<size_t>(16, (placedItems.size() * 3 + 1) / 2);
-    const size_t cap    = size_t(1) << std::bit_width(minCap - 1);
-    mask = cap - 1;
-    entries.resize(cap);
-    for(size_t slot=0; slot<placedItems.size(); ++slot) {
-      const uint32_t zenId = placedItems[slot].zenId;
-      size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
-      for(;;) {
-        auto& e = entries[pos];
-        if(e.slot==PlacedItemEmptySlot) {
-          e = PlacedItemLoadEntry{zenId, static_cast<uint32_t>(slot)};
-          break;
-          }
-        if(e.zenId==zenId)
-          break;
-        pos = (pos + 1) & mask;
-        }
+  auto* probe=placedItemsLoadProbe;
+  using Clock=std::chrono::steady_clock;
+  const auto start=probe ? Clock::now() : Clock::time_point{};
+  std::unordered_map<std::string,PlacedItem*> index;
+  std::unordered_set<std::string> linked;
+  if(count && !placedItems.empty() && !placedItemsLoadBypass) {
+    index.reserve(placedItems.size());
+    for(auto& source:placedItems)
+      index.try_emplace(source.placement,&source);
+    if(probe) {
+      ++probe->indexBuilds;
+      probe->indexCap=index.bucket_count();
+      probe->indexBytes=index.bucket_count()*sizeof(void*)+index.size()*sizeof(decltype(index)::value_type);
+      probe->buildSteps=placedItems.size();
+      probe->searchSteps=probe->buildSteps;
+      probe->buildNs=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count());
       }
     }
-
   uint32_t previous=0;
   for(uint32_t i=0;i<count;++i) {
-    uint32_t index=0,zenId=0;
-    fin.read(index,zenId);
-    if(index>=total || (i>0 && index<=previous))
+    uint32_t slot=0;
+    std::string key;
+    fin.read(slot,key);
+    if(slot>=total || (i && slot<=previous))
       throw std::runtime_error("Invalid placed item save identity");
-    previous=index;
-    if(entries.empty())
-      throw std::runtime_error("Unknown placed item save identity");
-    size_t pos = static_cast<size_t>(hashPlacedZenId(zenId)) & mask;
-    for(;;) {
-      auto& e = entries[pos];
-      if(e.slot==PlacedItemEmptySlot)
-        throw std::runtime_error("Unknown placed item save identity");
-      if(e.zenId==zenId) {
-        if((e.slot & PlacedItemLinkedBit)!=0)
-          throw std::runtime_error("Invalid placed item save identity");
-        e.slot |= PlacedItemLinkedBit;
-        const uint32_t slot = e.slot & ~PlacedItemLinkedBit;
-        auto& source = placedItems[slot];
-        if(source.instance!=itemArr[index]->clsId())
-          throw std::runtime_error("Unknown placed item save identity");
-        linkPlacedItem(source,*itemArr[index]);
-        break;
+    previous=slot;
+    PlacedItem* source=nullptr;
+    if(placedItemsLoadBypass) {
+      if(!linked.insert(key).second) throw std::runtime_error("Invalid placed item save identity");
+      for(auto& entry:placedItems) {
+        if(probe) ++probe->searchSteps;
+        if(entry.placement==key) { source=&entry; break; }
         }
-      pos = (pos + 1) & mask;
       }
+    else {
+      if(probe) { ++probe->searchSteps; ++probe->lookupSteps; }
+      if(auto it=index.find(key);it!=index.end()) {
+        source=std::exchange(it->second,nullptr);
+        if(!source) throw std::runtime_error("Invalid placed item save identity");
+        }
+      }
+    if(!source || source->instance!=itemArr[slot]->clsId())
+      throw std::runtime_error("Unknown placed item save identity");
+    linkPlacedItem(*source,*itemArr[slot]);
     }
   placedItemCellsDirty=true;
+  if(probe) {
+    probe->linkedNodes=linked.size();
+    if(placedItemsLoadBypass) {
+      probe->linkedBuckets=linked.bucket_count();
+      probe->linkedBytes=linked.bucket_count()*sizeof(void*)+linked.size()*sizeof(std::string);
+      }
+    probe->elapsedNs=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count());
+    }
   }
 
 // Keep the training/arena dependencies in this translation unit, as for the animation tail.
@@ -1128,8 +867,10 @@ void WorldObjects::tick(uint64_t dt, uint64_t dtPlayer) {
 
   {
   FrameProfile::Scope timing(FrameProfile::Zone::TriggersTick);
-  for(auto i:triggersTk)
-    i->tick(dt);
+  // A tick can stop its own mover. Freeze membership before any callback.
+  tickingTriggers=triggersTk;
+  for(auto id:tickingTriggers)
+    if(triggers[id]->hasTicksEnabled()) triggers[id]->tick(dt);
 
   tickTriggers(dt);
   }
@@ -1337,7 +1078,9 @@ void WorldObjects::registerNpcEntity(Npc& npc) {
   if(!npc.entityId().valid())
     npc.setEntityId(owner.allocEntityId()); else
     owner.observeEntityId(npc.entityId());
-  npcByEntityId[npc.entityId().raw] = &npc;
+  auto [it,inserted]=npcByEntityId.emplace(npc.entityId().raw,&npc);
+  if(!inserted && it->second!=&npc)
+    throw std::invalid_argument("duplicate NPC entity");
   }
 
 void WorldObjects::unregisterNpcEntity(const Npc& npc) {
@@ -1353,13 +1096,17 @@ void WorldObjects::registerInteractiveEntity(Interactive& obj) {
     obj.setEntityId(owner.allocEntityId()); else
     owner.observeEntityId(obj.entityId());
   mobsiByEntityId[obj.entityId().raw] = &obj;
+  if(owner.staticObjects() && obj.logic && (obj.isDoor() || obj.logic->interaction->type==WorldEntities::Interaction::Switch))
+    owner.staticObjects()->bind(obj.vobNameStr(),obj.entityId());
   }
 
 void WorldObjects::registerItemEntity(Item& item) {
   if(!item.entityId().valid())
     item.setEntityId(owner.allocEntityId()); else
     owner.observeEntityId(item.entityId());
-  itemByEntityId[item.entityId().raw] = &item;
+  if(!itemByEntityId.emplace(item.entityId().raw,&item).second)
+    throw std::runtime_error("Duplicate world item entity");
+  item.bindPhysicsEntity();
   }
 
 void WorldObjects::unregisterItemEntity(const Item& item) {
@@ -1407,103 +1154,51 @@ void WorldObjects::saveEntityIds(Serialize& fout) const {
     fout.write(it->entityId().raw);
   fout.write(uint32_t(interactiveObj.size()));
   for(const auto* m:interactiveObj)
-    fout.write(m->zenId(),m->entityId().raw);
+    fout.write(m->placementKey().path,m->entityId().raw);
   }
 
 void WorldObjects::loadEntityIds(Serialize& fin) {
   npcByEntityId.clear();
   itemByEntityId.clear();
   mobsiByEntityId.clear();
+  if(auto* parts=owner.staticObjects()) parts->resetRoutes();
 
-  for(auto& n:npcArr)
-    n->setEntityId({});
-  for(auto& n:npcInvalid)
-    n->setEntityId({});
-  for(auto& it:itemArr)
-    it->setEntityId({});
+  if(!fin.setEntry("worlds/",fin.worldName(),"/entity-ids"))
+    throw std::runtime_error("Missing world entity ids");
+  uint32_t magic=0;
+  uint16_t schema=0;
+  fin.read(magic,schema);
+  if(magic!=0x31444945u || schema!=1)
+    throw std::runtime_error("Invalid world entity id header");
 
-  if(fin.setEntry("worlds/",fin.worldName(),"/entity-ids")) {
-    try {
-      static constexpr uint32_t Magic  = 0x31444945u; // "EID1"
-      static constexpr uint16_t Schema = 1;
-      uint32_t magic  = 0;
-      uint16_t schema = 0;
-      fin.read(magic,schema);
-      if(magic==Magic && schema==Schema) {
-        uint32_t nCnt = 0;
-        fin.read(nCnt);
-        std::vector<uint64_t> nIds(nCnt);
-        for(auto& id:nIds)
-          fin.read(id);
-
-        uint32_t invCnt = 0;
-        fin.read(invCnt);
-        std::vector<uint64_t> invIds(invCnt);
-        for(auto& id:invIds)
-          fin.read(id);
-
-        uint32_t itmCnt = 0;
-        fin.read(itmCnt);
-        std::vector<uint64_t> itmIds(itmCnt);
-        for(auto& id:itmIds)
-          fin.read(id);
-
-        uint32_t mobCnt = 0;
-        fin.read(mobCnt);
-        std::vector<std::pair<uint32_t,uint64_t>> mobIds(mobCnt);
-        for(auto& [zen,id]:mobIds)
-          fin.read(zen,id);
-
-        if(nIds.size()==npcArr.size()) {
-          for(size_t i=0; i<npcArr.size(); ++i)
-            if(nIds[i]!=0)
-              npcArr[i]->setEntityId(modkit::EntityId{nIds[i]});
-          }
-        if(invIds.size()==npcInvalid.size()) {
-          for(size_t i=0; i<npcInvalid.size(); ++i)
-            if(invIds[i]!=0)
-              npcInvalid[i]->setEntityId(modkit::EntityId{invIds[i]});
-          }
-        if(itmIds.size()==itemArr.size()) {
-          for(size_t i=0; i<itemArr.size(); ++i)
-            if(itmIds[i]!=0)
-              itemArr[i]->setEntityId(modkit::EntityId{itmIds[i]});
-          }
-
-        bool matchedByOrder = (mobIds.size()==interactiveObj.size());
-        if(matchedByOrder) {
-          size_t idx = 0;
-          for(const auto* m:interactiveObj) {
-            if(m->zenId()!=mobIds[idx++].first) {
-              matchedByOrder = false;
-              break;
-              }
-            }
-          }
-        if(matchedByOrder) {
-          size_t idx = 0;
-          for(auto* m:interactiveObj) {
-            const uint64_t savedId = mobIds[idx++].second;
-            if(savedId!=0)
-              m->setEntityId(modkit::EntityId{savedId});
-            }
-          } else {
-          std::unordered_map<uint32_t,uint64_t> byZen;
-          byZen.reserve(mobIds.size());
-          for(const auto& [zen,id]:mobIds)
-            if(zen!=0 && id!=0)
-              byZen.emplace(zen,id);
-          for(auto* m:interactiveObj) {
-            auto it = byZen.find(m->zenId());
-            if(it!=byZen.end())
-              m->setEntityId(modkit::EntityId{it->second});
-            }
-          }
-        }
-      }
-    catch(const std::exception& e) {
-      Log::e("world entity-ids load: ",e.what());
-      }
+  const auto checkCount=[&](size_t expected) {
+    uint32_t count=0;
+    fin.read(count);
+    if(count!=expected)
+      throw std::runtime_error("World entity count mismatch");
+    };
+  const auto readId=[&]() {
+    modkit::EntityId id;
+    fin.read(id.raw);
+    if(!id.valid())
+      throw std::runtime_error("Invalid world entity id");
+    return id;
+    };
+  const auto loadIds=[&](auto& entities) {
+    checkCount(entities.size());
+    for(auto& entity:entities)
+      entity->setEntityId(readId());
+    };
+  loadIds(npcArr);
+  loadIds(npcInvalid);
+  loadIds(itemArr);
+  checkCount(interactiveObj.size());
+  for(auto* obj:interactiveObj) {
+    std::string key;
+    fin.read(key);
+    if(key!=obj->placementKey().path)
+      throw std::runtime_error("Interactive placement mismatch");
+    obj->setEntityId(readId());
     }
 
   for(auto& n:npcArr)
@@ -1514,6 +1209,7 @@ void WorldObjects::loadEntityIds(Serialize& fin) {
     registerItemEntity(*it);
   for(auto* m:interactiveObj)
     registerInteractiveEntity(*m);
+  interactions.invalidate();
   }
 
 Npc* WorldObjects::addNpc(size_t npcInstance, std::string_view at) {
@@ -1735,25 +1431,32 @@ void WorldObjects::tickTriggers(uint64_t /*dt*/) {
 void WorldObjects::execDelayedEvents() {
   auto def = std::move(triggersDef);
   triggersDef.clear();
-  for(auto i:def) {
-    i->processDelayedEvents();
-    if(i->hasDelayedEvents())
-      triggersDef.push_back(i);
+  for(auto id:def) {
+    auto& t=*triggers[id];
+    t.processDelayedEvents();
+    if(t.hasDelayedEvents()) enableDefTrigger(t);
     }
   }
 
 bool WorldObjects::execTriggerEvent(const TriggerEvent& e) {
-  bool emitted=false;
-
-  for(auto& i:triggers) {
-    auto& t = *i;
-    if(t.name()!=e.target)
-      continue; // NOTE: trigger name is not unique - more then one trigger can be activated
-    t.processEvent(e);
-    emitted = true;
+  const auto group=triggerRoutes.find(e.target);
+  if(group==triggerRoutes.end()) {
+    const auto* parts=owner.staticObjects();
+    if(!parts || (e.type!=TriggerEvent::T_Trigger && e.type!=TriggerEvent::T_Untrigger)) return false;
+    const auto ids=parts->targets(e.target);
+    for(auto id:ids) {
+      auto* target=findInteractiveByEntityId(id);
+      if(!target || target->isLocked() || target->userCount()!=0) continue;
+      target->setMobState(target->schemeName(),e.type==TriggerEvent::T_Trigger ? std::max(1,target->stateCount()) : 0);
+      }
+    return !ids.empty();
     }
-
-  return emitted;
+  // Registration order is significant for duplicate names. A script may
+  // register another recipient while processing this event.
+  const auto& targets=group->second;
+  const auto size=targets.size();
+  for(size_t i=0;i<size;++i) triggers[targets[i]]->processEvent(e);
+  return size!=0;
   }
 
 static bool animationProbed(const Npc& npc) {
@@ -1986,7 +1689,10 @@ void WorldObjects::catchUpAnimation() {
   FrameProfile::add(FrameProfile::Amount::NpcAnimSyncOnRead,AnimationLod::takeSyncs());
   const bool persistent = owner.persistentIdleEnabled();
   const bool hadSocietyWake = societyPoseWakePending;
-  const bool catchUp = animationLodDeferred!=0 || hadSocietyWake || societyWalkOwnedCount!=0;
+  // A camera can see a fight owned by the logical scheduler. Collect
+  // its poses through the existing cell index without waking the fighters.
+  const bool farPoses=npcPhysicsFocus && !farStrikes.empty();
+  const bool catchUp = animationLodDeferred!=0 || hadSocietyWake || societyWalkOwnedCount!=0 || farPoses;
   societyPoseWakePending = false;
   if(!catchUp && !npcBodiesSuspended)
     return;
@@ -2029,7 +1735,7 @@ void WorldObjects::catchUpAnimation() {
     }
   if(!catchUp)
     return;
-  if(!hadSocietyWake && societyWalkOwnedCount==0 && !postPassCellChanges &&
+  if(!hadSocietyWake && !farPoses && societyWalkOwnedCount==0 && !postPassCellChanges &&
      lastAnimPassView && lastAnimPassView->sameView(view) && societyPoseDebts.empty()) {
     FrameProfile::add(FrameProfile::Amount::NpcLatePoseCandidates,cachedLatePoses.size());
     return;
@@ -2037,6 +1743,8 @@ void WorldObjects::catchUpAnimation() {
   const auto& candidates = collectLatePoses(view,persistent);
   FrameProfile::add(FrameProfile::Amount::NpcLatePoseCandidates,candidates.size());
   const auto needsPose = [&](const Npc& npc) {
+    if(npc.farOpponent)
+      return npc.logicalPhysics() && (view.visible(npc) || view.nearCamera(npc));
     if(npc.societyWalkOwned())
       return view.visible(npc) || view.nearCamera(npc) || mustUpdateAnimation(npc,view) ||
              !owner.societyHoldsAnimation(npc);
@@ -2082,7 +1790,7 @@ void WorldObjects::catchUpAnimation() {
   {
     DynamicWorld::ReadOnlyQueryScope readOnly(meleeBenchActive ? nullptr : owner.physic());
     Workers::parallelTasks(latePoses,[&](Npc* npc) {
-      npc->updateAnimation(0);
+      npc->updateAnimation(0,npc->farOpponent!=nullptr);
       });
     }
   inAnimPass = false;
@@ -2310,20 +2018,21 @@ void WorldObjects::enableCharacterItems(const Vec3& center, float r, bool skipPl
   }
 
 void WorldObjects::detectMover(const std::function<void(MoveTrigger&)>& f) {
-  for(auto* trigger:triggers)
-    if(auto* mover = dynamic_cast<MoveTrigger*>(trigger))
-      f(*mover);
+  for(auto id:moverIds) f(*static_cast<MoveTrigger*>(triggers[id]));
   }
 
-void WorldObjects::addTrigger(AbstractTrigger* tg) {
+void WorldObjects::addTrigger(SignalReceiver* tg) {
+  tg->registration=uint32_t(triggers.size());
   triggers.emplace_back(tg);
+  triggerRoutes[std::string(tg->name())].push_back(tg->registration);
+  if(tg->isMover()) moverIds.push_back(tg->registration);
   }
 
-void WorldObjects::enableDefTrigger(AbstractTrigger& t) {
+void WorldObjects::enableDefTrigger(SignalReceiver& t) {
   for(auto& i:triggersDef)
-    if(i==&t)
+    if(i==t.registration)
       return;
-  triggersDef.push_back(&t);
+  triggersDef.push_back(t.registration);
   }
 
 bool WorldObjects::triggerOnStart(bool firstTime) {
@@ -2338,16 +2047,16 @@ bool WorldObjects::triggerOnStart(bool firstTime) {
   return ret;
   }
 
-void WorldObjects::enableTicks(AbstractTrigger& t) {
+void WorldObjects::enableTicks(SignalReceiver& t) {
   for(auto& i:triggersTk)
-    if(i==&t)
+    if(i==t.registration)
       return;
-  triggersTk.push_back(&t);
+  triggersTk.push_back(t.registration);
   }
 
-void WorldObjects::disableTicks(AbstractTrigger& t) {
+void WorldObjects::disableTicks(SignalReceiver& t) {
   for(auto& i:triggersTk)
-    if(i==&t) {
+    if(i==t.registration) {
       i = triggersTk.back();
       triggersTk.pop_back();
       return;
@@ -2388,8 +2097,9 @@ void WorldObjects::stopEffect(const VisualFx& vfx) {
     i->stopEffect(vfx);
   }
 
-Item* WorldObjects::addItem(const asset::VItem& vob) {
-  size_t inst = owner.rules().findSymbolIndex(vob.instance);
+Item* WorldObjects::addItem(const WorldEntities::SceneEntry& vob,const WorldEntities::Pickup& pickup) {
+  if(owner.contentRegistry().isItemDisabled(pickup.instance)) return nullptr;
+  const auto inst=owner.rules().findSymbolIndex(pickup.instance);
   Item*  it   = addItem(inst,"");
   if(it==nullptr)
     return nullptr;
@@ -2399,12 +2109,14 @@ Item* WorldObjects::addItem(const asset::VItem& vob) {
                               0, 0, 0, 1);
   it->setObjMatrix(m);
   PlacedItem source;
-  source.zenId=vob.id;
+  source.placement=vob.placement.path;
+  source.zenId=vob.handle;
   source.instance=inst;
   source.visual=it->handle().visual;
   source.origin=m;
   source.item=it;
-  it->placedZenId=vob.id;
+  it->placement.path=source.placement;
+  it->placedZenId=vob.handle;
   untrackUnenabledNonPlacedItem(*it);
   placedItems.push_back(std::move(source));
   return it;
@@ -2436,6 +2148,7 @@ std::unique_ptr<Item> WorldObjects::takeItem(Item &it) {
         source.item=nullptr;
         break;
         }
+    ret->placement.path.clear();
     ret->placedZenId=uint32_t(-1);
     ret->placedAllowed=true;
     placedItemCellsDirty=true;
@@ -2516,12 +2229,11 @@ Item* WorldObjects::addItem(size_t itemInstance, const Tempest::Vec3& pos, const
   itemArr.emplace_back(std::move(ptr));
   it->itemArrIdx = uint32_t(itemArr.size()-1);
   it->inWorldItems = true;
-  items.add(itemArr.back().get());
+  it->setPosition(pos.x,pos.y,pos.z);
+  it->setDirection(dir.x,dir.y,dir.z);
+  items.add(it);
   trackUnenabledNonPlacedItem(*it);
   registerItemEntity(*it);
-
-  it->setPosition (pos.x, pos.y, pos.z);
-  it->setDirection(dir.x, dir.y, dir.z);
 
   return it;
   }
@@ -2544,12 +2256,11 @@ Item* WorldObjects::addItemDyn(size_t itemInstance, const Tempest::Matrix4x4& po
   itemArr.emplace_back(std::move(ptr));
   it->itemArrIdx = uint32_t(itemArr.size()-1);
   it->inWorldItems = true;
-  items.add(itemArr.back().get());
+  it->setObjMatrix(pos);
+  items.add(it);
   if(!it->isDynamic())
     trackUnenabledNonPlacedItem(*it);
   registerItemEntity(*it);
-
-  it->setObjMatrix(pos);
 
   return it;
   }
@@ -2576,42 +2287,62 @@ void WorldObjects::noteInteractiveTickActive(Interactive& obj) {
   }
 
 void WorldObjects::addInteractive(Interactive* obj) {
+  if(!obj) return;
   if(activeSaveMobsiIndex!=nullptr)
     activeSaveMobsiIndex->invalidate();
-  if(obj!=nullptr)
-    obj->interactiveOrderIndex = uint32_t(interactiveObj.size());
-  interactiveObj.add(obj);
-  if(obj!=nullptr) {
-    registerInteractiveEntity(*obj);
-    noteInteractiveWake(*obj);
+  obj->interactiveOrderIndex=uint32_t(interactiveObj.size());
+  if(!obj->chestPlacement.empty()) {
+    for(auto* other:interactiveObj)
+      if(other->chestPlacement==obj->chestPlacement) {
+        other->sharedPlacement=true;
+        obj->sharedPlacement=true;
+        break;
+        }
     }
+  interactiveObj.push_back(obj);
+  interactions.invalidate();
+  registerInteractiveEntity(*obj);
+  noteInteractiveWake(*obj);
   }
 
 void WorldObjects::addStatic(StaticObj* obj) {
   objStatic.push_back(obj);
   }
 
-void WorldObjects::addRoot(const std::shared_ptr<asset::VirtualObject>& vob, bool startup) {
-  auto p = Vob::load(nullptr,owner,*vob,(startup ? Vob::Startup : Vob::None) | Vob::Static);
-  if(p==nullptr)
-    return;
-  rootVobs.emplace_back(std::move(p));
+void WorldObjects::installScene(std::span<const std::shared_ptr<WorldEntities::SceneEntry>> rows,bool startup) {
+  scene->install(rows,(startup ? PlacedObject::Startup : PlacedObject::None) | PlacedObject::Static,placedObjects);
   }
 
-std::vector<Vob::AttachmentSnapshot> WorldObjects::vobAttachmentSnapshot(uint32_t zenId) const {
-  std::vector<Vob::AttachmentSnapshot> result;
-  for(const auto& root:rootVobs)
-    if(root->attachmentSnapshot(zenId,result))break;
+std::vector<PlacedObject::AttachmentSnapshot> WorldObjects::vobAttachmentSnapshot(uint32_t handle) const {
+  std::vector<PlacedObject::AttachmentSnapshot> result;
+  for(const auto& object:placedObjects)
+    if(object->handle()==handle) {
+      scene->snapshot(*object,result);
+      break;
+      }
   return result;
+  }
+
+void WorldObjects::nearbyInteractions(const Tempest::Vec3& p,float radius,const std::function<void(Interactive&)>& visit) {
+  if(!interactions.valid()) {
+    std::vector<InteractionIndex::Bounds> bounds;
+    bounds.reserve(interactiveObj.size());
+    for(const auto* mob:interactiveObj)
+      bounds.push_back({mob->entityId(),mob->position(),std::max(675.f,mob->extendedSearchRadius())});
+    interactions.rebuild(std::move(bounds));
+    }
+  interactions.find(p,radius,[&](modkit::EntityId id) {
+    if(auto* mob=findInteractiveByEntityId(id)) visit(*mob);
+    });
   }
 
 void WorldObjects::invalidateVobIndex() {
   items.invalidate();
-  interactiveObj.invalidate();
+  interactions.invalidate();
   }
 
 Interactive* WorldObjects::validateInteractive(Interactive *def) {
-  return interactiveObj.hasObject(def) ? def : nullptr;
+  return def && std::find(interactiveObj.begin(),interactiveObj.end(),def)!=interactiveObj.end() ? def : nullptr;
   }
 
 Npc *WorldObjects::validateNpc(Npc *def) {
@@ -2644,7 +2375,7 @@ Interactive* WorldObjects::findInteractive(const Npc &pl, Interactive* def, cons
 
   Interactive* ret  = nullptr;
   float        rlen = opt.rangeMax*opt.rangeMax;
-  interactiveObj.find(pl.position(),opt.rangeMax,[&](Interactive& n){
+  nearbyInteractions(pl.position(),opt.rangeMax,[&](Interactive& n){
     float nlen = rlen;
     if(testObj(n,pl,opt,nlen)){
       rlen = nlen;
@@ -2775,7 +2506,7 @@ Interactive *WorldObjects::availableMob(const Npc &pl, std::string_view dest) {
     return i;
 
   float curDist=dist*dist;
-  interactiveObj.find(pl.position(),dist,[&](Interactive& i){
+  nearbyInteractions(pl.position(),dist,[&](Interactive& i){
     if(i.checkMobName(dest) && reservations.isFree(i,pl)) {
       float d = pl.qDistTo(i);
       if(d<curDist){
@@ -3036,7 +2767,7 @@ void WorldObjects::resetPositionToTA() {
   }
 
 void WorldObjects::setMobState(std::string_view scheme, int32_t st) {
-  for(auto& i:rootVobs)
+  for(auto& i:placedObjects)
     i->setMobState(scheme,st);
   }
 
@@ -3153,7 +2884,7 @@ bool WorldObjects::testObj(T &src, const Npc &pl, const WorldObjects::SearchOpt 
 
 
 size_t WorldObjects::probeVobBytes() const {
-  size_t bytes=rootVobs.capacity()*sizeof(rootVobs[0]);
-  for(const auto& vob:rootVobs) bytes+=vob->probeBaseBytes();
+  size_t bytes=placedObjects.capacity()*sizeof(placedObjects[0]);
+  for(const auto& vob:placedObjects) bytes+=vob->probeBaseBytes();
   return bytes;
   }

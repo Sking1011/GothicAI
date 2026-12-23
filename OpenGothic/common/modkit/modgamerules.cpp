@@ -1202,12 +1202,11 @@ auto ModGameRules::loadNpc(Serialize& fin, Npc* owner, uint32_t& kind) -> std::s
   uint32_t symbol = 0;
   fin.read(symbol);
   const uint32_t originalSymbol = symbol;
-  const bool savedAsModNpc = (originalSymbol >= ContentRegistry::ModNpcIdBase);
   if(config.remapSavedNpcId)
     symbol = config.remapSavedNpcId(originalSymbol);
   kind = symbol;
   rec->setRecordIdentity(kind);
-  fin.readNpc(*rec, savedAsModNpc ? Serialize::RecordSource::Mod : Serialize::RecordSource::Gothic);
+  fin.readNpc(*rec);
   if(owner != nullptr) {
     rec->user_ptr = owner;
     npcOwners[rec.get()] = owner;
@@ -1306,19 +1305,17 @@ auto ModGameRules::loadItem(Serialize& fin, Item& owner, uint32_t& kind) -> std:
   uint32_t symbol = 0;
   fin.read(symbol);
   const uint32_t originalSymbol = symbol;
-  const bool savedAsModItem = (originalSymbol >= ContentRegistry::ModItemIdBase);
   if(config.remapSavedItemId)
     symbol = config.remapSavedItemId(originalSymbol);
-  const auto source = savedAsModItem ? Serialize::RecordSource::Mod : Serialize::RecordSource::Gothic;
   if(isItemDisabledOrRemoved(symbol)) {
     ItemRecord scratch{};
-    fin.readItem(scratch, source);
+    fin.readItem(scratch);
     kind = uint32_t(-1);
     return std::make_shared<ItemInstance>();
     }
   kind = symbol;
   auto rec = createItem(symbol);
-  fin.readItem(*rec, source);
+  fin.readItem(*rec);
   static_cast<ItemInstance*>(rec.get())->user_ptr = &owner;
   return rec;
   }
@@ -2372,8 +2369,8 @@ void ModGameRules::saveQuests(Serialize& fout) {
   fout.write(guildTable.attitudes());
   }
 
-void ModGameRules::loadQuests(Serialize& fin, ModStateStore& store) {
-  storyRuntime.questLog().load(fin, store);
+void ModGameRules::loadQuests(Serialize& fin) {
+  storyRuntime.questLog().load(fin);
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
     storyProgramRunner->loadKnownDialogs(fin);
     } else {

@@ -10,7 +10,7 @@ of docs/landscape-plan.md; the rule (walkable ground within ±0.3 m, paths and q
 reports/engine/2026-11-12-world-detail/README.md, section 4.4.
 
 B is read as world_census.py --content reads it: content chunks replace base chunks of the same name, the content
-vobs.json replaces the base one, vobs.d layers are applied. The waynet is the base's waynet.json in both states.
+scene.json replaces the base one, vobs.d layers are applied. The waynet is the base's waynet.json in both states.
 
 What is measured, and how it follows the engine:
 - Collision is the world mesh without water and without materials with disable_collision

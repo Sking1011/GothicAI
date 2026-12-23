@@ -1,16 +1,16 @@
 {
  "format": 1,
  "visual": [
-  {"id": 3047, "visual": "OWN_WALL_TORCH_01"},
-  {"id": 7860, "visual": "OWN_WALL_TORCH_01"}
+  {"key": "NEWWORLD.ZEN/base_gothic/3047", "visual": "OWN_WALL_TORCH_01"},
+  {"key": "NEWWORLD.ZEN/base_gothic/7860", "visual": "OWN_WALL_TORCH_01"}
  ],
  "effect": [
-  {"id": 3055, "pfx": "OWN_TORCH_SPARKS"},
-  {"id": 7861, "pfx": "OWN_TORCH_LICKS"}
+  {"key": "NEWWORLD.ZEN/base_gothic/3055", "pfx": "OWN_TORCH_SPARKS"},
+  {"key": "NEWWORLD.ZEN/base_gothic/7861", "pfx": "OWN_TORCH_LICKS"}
  ],
- "remove": [3049, 3053, 7864, 7866],
+ "remove": ["NEWWORLD.ZEN/base_gothic/3049", "NEWWORLD.ZEN/base_gothic/3053", "NEWWORLD.ZEN/base_gothic/7864", "NEWWORLD.ZEN/base_gothic/7866"],
  "light": [
-  {"id": 3051, "color": [230, 84, 15], "near": 8, "flicker_from": "wall-torch-newworld-3047-flame", "jitter_cm": 0.6, "sway_hz": 1.5, "offset_cm": [1.0, 33.8, -0.7]}
+  {"key": "NEWWORLD.ZEN/base_gothic/3051", "color": [230, 84, 15], "near": 8, "flicker_from": "wall-torch-newworld-3047-flame", "jitter_cm": 0.6, "sway_hz": 1.5, "offset_cm": [1.0, 33.8, -0.7]}
  ],
  "add": [
   {"key": "wall-torch-newworld-3047-flame", "kind": "emitter", "pfx": "OWN_TORCH_FLAME", "position": [36658.0, 5401.2, 29581.7], "yaw_deg": 0, "flicker": {"pulse_hz": 4.5, "jitter_hz": 12, "amount": 0.2, "seed": 9148}},

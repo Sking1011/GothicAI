@@ -34,6 +34,7 @@ class SoundFx {
         std::unordered_map<std::string,std::list<Entry>::iterator> files;
       };
 
+    static bool prepare(std::string_view name);
     enum class Source { Effect, File };
     SoundFx(Cache& cache, std::string_view name, Source source=Source::Effect);
     SoundFx(SoundFx&&)=default;
@@ -49,13 +50,17 @@ class SoundFx {
     Sample selectSample() const;
     Tempest::SoundEffect load(Tempest::SoundDevice& dev, bool& loop) const;
 
-  private:
+    // Each group is tried in order. A successful group contains the native
+    // base selection followed by its contiguous _A variants.
     struct SoundVar {
       std::string file;
       float       vol  = 1.f;
       bool        loop = false;
       };
+    using Candidates = std::vector<std::vector<SoundVar>>;
+    static Candidates candidates(std::string_view name);
 
+  private:
     Cache*                cache;
     std::vector<SoundVar> inst;
     std::string           debugName;

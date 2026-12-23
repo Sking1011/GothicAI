@@ -39,10 +39,8 @@ void writeTextFile(const std::filesystem::path& p, std::string_view text) {
   out.write(text.data(), std::streamsize(text.size()));
   }
 
-void testSaveVersion60() {
-  CHECK(SaveArchive::Current == 60);
-  CHECK(SaveArchive::MinVersion == 60);
-  CHECK(SaveArchive::UnifiedStory == 60);
+void testSaveVersion() {
+  CHECK(SaveArchive::Current == 64);
   }
 
 void testWorldDefInitialDeadBonusItems() {
@@ -83,7 +81,7 @@ void testUnifiedStoryIrStandaloneAndPatches() {
     "id": "m8a_demo",
     "version": "1.0.0",
     "title": "M8a StoryIR Demo",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "data": ["data/dialogs.json", "data/triggers.json"],
     "patches": ["patches/patch.json"]
   })JSON");
@@ -123,7 +121,7 @@ void testUnifiedStoryIrStandaloneAndPatches() {
     "triggers": [
       {
         "id": "m8a_demo:gate_trigger",
-        "vob_function": "EVT_OPEN_GATE",
+        "handler": "EVT_OPEN_GATE",
         "once": true,
         "condition_ir": ["==", ["var", "GATE_OPEN"], ["int", 1]],
         "steps_ir": [
@@ -256,7 +254,7 @@ void testWorldTransitionsLuauAndHooks() {
     "version": "1.0.0",
     "kind": "game",
     "title": "Test Base Gothic",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "Test Base Gothic",
       "entry_world": "NEWWORLD.ZEN",
@@ -456,7 +454,7 @@ end)
       "title": "Demo",
       "version": "1.0.0",
       "kind": "game",
-      "sdk_api": "^3.0",
+      "sdk_api": "^4.0",
       "scripts": ["scripts/main.luau"],
       "game": {
         "title": "Demo",
@@ -499,7 +497,7 @@ end)
 } // namespace
 
 int main() {
-  testSaveVersion60();
+  testSaveVersion();
   testWorldDefInitialDeadBonusItems();
   testUnifiedStoryIrStandaloneAndPatches();
   testUnifiedModStateStoreInStoryProgramRunner();
@@ -509,6 +507,6 @@ int main() {
     std::fprintf(stderr, "modkit_m8a_contract FAILED with %d failure(s)\n", gFailures);
     return 1;
     }
-  std::cout << "[PASS] modkit_m8a_contract: unified StoryIR + ModStateStore + world.enter/leave + v60 saves\n";
+  std::cout << "[PASS] modkit_m8a_contract: unified StoryIR + ModStateStore + world.enter/leave + current saves\n";
   return 0;
   }

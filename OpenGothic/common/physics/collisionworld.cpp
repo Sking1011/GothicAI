@@ -273,6 +273,7 @@ struct CollisionWorld::CollisionBody::Stored {
   Tempest::Matrix4x4 pose;
   Tempest::Vec3 linear, angular;
   JPH::CollisionGroup group;
+  History history;
   float mass=0,friction=0;
   bool sleeping=false,kinematic=false,sensor=false,reduce=true;
   };
@@ -852,6 +853,7 @@ void CollisionWorld::registerDynamic(DynamicBody& body) {
 void CollisionWorld::CollisionBody::suspend() {
   if(stored) return;
   auto state=std::make_unique<Stored>();
+  state->history=history();
   {
     // Sample all parts of the stored state under the same read lock.
     JPH::BodyLockRead lock(owner->impl->system.GetBodyLockInterface(),id);
@@ -895,16 +897,51 @@ void CollisionWorld::CollisionBody::resume() {
     if(DynamicWorld::isFragment(categoryId))
       owner->passCharacterOverlaps(*this);
     }
-  stored.reset();
+  auto saved=std::move(stored);
+  restoreHistory(saved->history);
+  }
+
+// An active group can straddle the edge of the prepared terrain. Its support
+// is a specific live mover, so this test never asks for landscape coverage.
+bool CollisionWorld::CollisionBody::restsOn(const CollisionBody& platform) const {
+  if(!resident() || !platform.resident()) return false;
+  const auto& bodies=owner->impl->system.GetBodyInterface();
+  const auto load=bodies.GetTransformedShape(id);
+  const auto deck=bodies.GetTransformedShape(platform.id);
+  auto box=load.GetWorldSpaceBounds();
+  const float bottom=box.mMin.GetY()+.3f*(box.mMax.GetY()-box.mMin.GetY());
+  box.ExpandBy(JPH::Vec3::sReplicate(.01f));
+  if(!box.Overlaps(deck.GetWorldSpaceBounds())) return false;
+  const auto com=load.GetCenterOfMassTransform();
+  const auto base=com.GetTranslation();
+  JPH::CollideShapeSettings settings;
+  settings.mActiveEdgeMode=JPH::EActiveEdgeMode::CollideOnlyWithActive;
+  settings.mMaxSeparationDistance=.01f;
+  JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> hits;
+  deck.CollideShape(load.mShape,load.GetShapeScale(),com,settings,base,hits);
+  for(const auto& hit:hits.mHits)
+    if(hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero()).GetY()<=-.6f &&
+       (base+hit.mContactPointOn1).GetY()<=bottom) return true;
+  return false;
+  }
+
+void CollisionWorld::CollisionBody::setSupport(const Support& link) {
+  if(link.key.empty()) riding.reset();
+  else if(riding) *riding=link;
+  else riding=std::make_unique<Support>(link);
+  if(stored) stored->history.support=link;
   }
 
 CollisionWorld::CollisionBody::History CollisionWorld::CollisionBody::history() const {
+  if(stored) return stored->history;
   const auto now=owner->simulationStep();
   const auto left=[now](uint64_t end) { return end>now ? uint32_t(end-now) : 0u; };
-  return {traceCause,left(itemWakeUntilStep),left(nextNoiseStep),left(nextSplashStep),touchedByNpc()};
+  return {traceCause,left(itemWakeUntilStep),left(nextNoiseStep),left(nextSplashStep),touchedByNpc(),riding ? *riding : Support{}};
   }
 
 void CollisionWorld::CollisionBody::restoreHistory(const History& state) {
+  if(stored) stored->history=state;
+  setSupport(state.support);
   const auto now=owner->simulationStep();
   traceCause=state.cause;
   itemWakeUntilStep=state.wake ? now+state.wake : 0;
@@ -1168,7 +1205,7 @@ CollisionWorld::QueryResult CollisionWorld::rayCast(const Tempest::Vec3& from, c
   constexpr uint32_t landMask=1u<<DynamicWorld::C_Landscape,waterMask=1u<<DynamicWorld::C_Water;
   if(terrain && terrain->window()) {
     if(mask&(landMask|waterMask|(1u<<DynamicWorld::C_Object)))
-      terrain->requireReady(from,to);
+      terrain->requireReady(from,to,0,site);
     }
   else if(terrain && (mask&(landMask|waterMask))) {
     if((mask&landMask) && (mask&waterMask)) {
@@ -1186,7 +1223,7 @@ CollisionWorld::QueryResult CollisionWorld::rayCast(const Tempest::Vec3& from, c
         }
       return wet.hasHit && (!solid.hasHit || wet.fraction<solid.fraction) ? wet : solid;
       }
-    terrain->requireReady(from,to);
+    terrain->requireReady(from,to,0,site);
     surface=mask&landMask ? &terrain->land() : &terrain->water();
     if(!surface->body || (excluded && std::find(excluded->begin(),excluded->end(),surface->body.get())!=excluded->end()))
       surface=nullptr;
@@ -1476,11 +1513,11 @@ CollisionWorld::QueryResult CollisionWorld::raySweep(const Tempest::Vec3& from, 
     if(!terrain->window() && (mask&(1u<<DynamicWorld::C_Water)))
       throw std::logic_error("water sweeps require resident physics");
     if(terrain->window() && (mask&((1u<<DynamicWorld::C_Water)|(1u<<DynamicWorld::C_Object))))
-      terrain->requireReady(from,to,radius);
+      terrain->requireReady(from,to,radius,site);
     JPH::IgnoreMultipleBodiesFilter omit;
     terrain->exclude(omit);
     if(mask&(1u<<DynamicWorld::C_Landscape)) {
-      terrain->requireReady(from,to,radius);
+      terrain->requireReady(from,to,radius,site);
       if(terrain->land().body)
         terrain->land().shape.CastShape(cast,settings,JPH::RVec3::sZero(),collector);
       }
@@ -1558,7 +1595,7 @@ std::vector<CollisionWorld::Overlap> CollisionWorld::overlaps(const CollisionBod
     if((mask&(1u<<DynamicWorld::C_Landscape)) ||
        (terrain->window() && (mask&((1u<<DynamicWorld::C_Water)|(1u<<DynamicWorld::C_Object))))) {
       const auto box=shape->GetWorldSpaceBounds(com,JPH::Vec3::sOne());
-      terrain->requireReady(toCentimeters(box.mMin),toCentimeters(box.mMax),marginCm);
+      terrain->requireReady(toCentimeters(box.mMin),toCentimeters(box.mMax),marginCm,site);
       if(terrain->land().body)
         terrain->land().shape.CollideShape(shape,JPH::Vec3::sOne(),com,settings,base,collector);
       }

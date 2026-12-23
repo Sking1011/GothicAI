@@ -129,11 +129,53 @@ bool SoundFx::addVariant(const Def::SoundEffect& sfx) {
   return true;
   }
 
-void SoundFx::implLoad(std::string_view s) {
-  addVariant(GameServices::inst().soundEffect(s));
+namespace {
+template<class F>
+void forEachVariant(std::string_view s, F add) {
+  add(GameServices::inst().soundEffect(s));
   for(int i=1;i<100;++i) {
     string_frm name(s,"_A",i);
-    if(!addVariant(GameServices::inst().soundEffect(name)))
+    if(!add(GameServices::inst().soundEffect(name)))
       break;
     }
+  }
+}
+
+SoundFx::Candidates SoundFx::candidates(std::string_view name) {
+  Candidates groups;
+  if(name.empty()) return groups;
+  auto scripted=[&](std::string_view key) {
+    auto& group=groups.emplace_back();
+    forEachVariant(key,[&](const Def::SoundEffect& effect) {
+      if(effect.file.empty()) return false;
+      group.push_back({effect.file,float(effect.vol)/127.f,effect.loop!=0});
+      return true;
+      });
+    if(group.empty()) groups.pop_back();
+    };
+  scripted(name);
+  std::string upper(name);
+  for(auto& c:upper) c=GothicText::asciiUpper(c);
+  if(upper!=name) scripted(upper);
+  const auto base=name.substr(name.find_last_of("/\\")+1);
+  if(upper.ends_with(".WAV") || upper.ends_with(".OGG") || base.find('.')==base.npos) {
+    groups.push_back({{std::string(name)}});
+    if(upper!=name) groups.push_back({{upper}});
+    }
+  return groups;
+  }
+
+bool SoundFx::prepare(std::string_view name) {
+  std::vector<std::string_view> files;
+  forEachVariant(name,[&](const Def::SoundEffect& sfx) {
+    if(sfx.file.empty())
+      return false;
+    files.push_back(sfx.file);
+    return true;
+    });
+  return Resources::prepareSoundBuffers(files);
+  }
+
+void SoundFx::implLoad(std::string_view s) {
+  forEachVariant(s,[this](const Def::SoundEffect& sfx) { return addVariant(sfx); });
   }

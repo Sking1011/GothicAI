@@ -78,6 +78,7 @@ data/
 Gothic.ini
 log.txt
 *.sav
+/world-components/
 
 /tts-samples/
 

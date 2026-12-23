@@ -1,4 +1,5 @@
 #include "import/basegothicexport.h"
+#include "../../tools/nativeworldplacementimport.h"
 #include "import/basegothic_effects.h"
 #include "import/basegothic_routines.h"
 #include "import/basegothic_rules.h"
@@ -211,7 +212,7 @@ void writeManifest(const fs::path& out, bool includeEffectScripts, bool includeS
   addStr(doc, "version", "1.0.0", a);
   addStr(doc, "kind", "game", a);
   addStr(doc, "title", "Gothic II: Night of the Raven", a);
-  addStr(doc, "sdk_api", "^2.0", a);
+  addStr(doc, "sdk_api", "^4.0", a);
   doc.AddMember("state_schema", 1u, a);
 
   Json game(rapidjson::kObjectType);
@@ -300,12 +301,11 @@ void exportWorlds(const fs::path& out, const StockContext& ctx) {
     try { pDoc = DefinitionJson::read(placementPath); hasPlacement = true; } catch(...) {}
     }
 
+  // The native projection writes world-placement.json after this package.
+  // Resolve the same startup inputs now, while the script is available.
   rapidjson::Document nwpDoc;
-  bool hasNwp = false;
-  const fs::path nwpPath = out / "definitions" / ctx.sha / "world-placement.json";
-  if(!ctx.sha.empty() && fs::is_regular_file(nwpPath)) {
-    try { nwpDoc = DefinitionJson::read(nwpPath); hasNwp = true; } catch(...) {}
-    }
+  if(ctx.script && hasPlacement)
+    nwpDoc = NativeWorldPlacement::prepare(out,ctx.sha,*ctx.script);
 
   for(const auto& w : stockWorlds) {
     Json wObj(rapidjson::kObjectType);
@@ -364,8 +364,7 @@ void exportWorlds(const fs::path& out, const StockContext& ctx) {
         }
       }
 
-    // Extract room_guilds and mob_routines from world-placement.json
-    if(hasNwp && nwpDoc.HasMember("rooms") && nwpDoc["rooms"].IsObject() && !w.roomRegions.empty()) {
+    if(nwpDoc.IsObject() && !w.roomRegions.empty()) {
       const auto& regions = nwpDoc["rooms"];
       Json mrArr(rapidjson::kArrayType);
       Json rgArr(rapidjson::kArrayType);
