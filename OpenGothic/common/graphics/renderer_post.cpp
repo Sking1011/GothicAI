@@ -974,8 +974,12 @@ void Renderer::drawTaau(Tempest::Encoder<Tempest::CommandBuffer>& cmd) {
   prep.reproject = taa.valid ? taa.reproject : Matrix4x4::mkIdentity();
   prep.gamma     = settings.taauGamma;
   prep.depthOff  = Taa::upscaleDepthOffset(camHistory.cur.proj);
-  prep.depthTol  = taa.valid ? settings.taauDepthTol : 0.f;
-  prep.boxDecay  = taa.valid ? Taa::temporalBoxDecay(settings.taauAntiFlicker) : 0.f;
+  // The depths and the boxes of the last frame are of the input's size: after a change of the scale there are none
+  // for one frame, while the history itself, of the output's size, goes on.
+  const bool prevInput = taa.valid && !temporal.rescaled;
+  temporal.rescaled = false;
+  prep.depthTol  = prevInput ? settings.taauDepthTol : 0.f;
+  prep.boxDecay  = prevInput ? Taa::temporalBoxDecay(settings.taauAntiFlicker) : 0.f;
   prep.boxMotion = Taa::AntiFlickerStillSpeed*float(sceneLinear.w())/float(std::max(temporal.outSize.w, 1));
   // this frame's colour box, depth and motion; the previous frame's are the other one, as the history
   auto& boxMidNow = temporal.boxMid[taa.cur];
@@ -989,9 +993,12 @@ void Renderer::drawTaau(Tempest::Encoder<Tempest::CommandBuffer>& cmd) {
   cmd.setBinding(0, zbuffer,                    Sampler::nearest(ClampMode::ClampToEdge));
   cmd.setBinding(1, gbufMotion,                 Sampler::nearest(ClampMode::ClampToEdge));
   cmd.setBinding(2, sceneLinear,                Sampler::nearest(ClampMode::ClampToEdge));
-  cmd.setBinding(3, temporal.depth[taa.cur^1],  Sampler::nearest(ClampMode::ClampToEdge));
-  cmd.setBinding(4, temporal.boxMid[taa.cur^1], Sampler::nearest(ClampMode::ClampToEdge));
-  cmd.setBinding(5, temporal.boxExt[taa.cur^1], Sampler::nearest(ClampMode::ClampToEdge));
+  const auto prevOf = [&](const Attachment& t) -> const Texture2d& {
+    return prevInput ? textureCast<const Texture2d&>(t) : Resources::fallbackBlack(); // never written: not even bound
+    };
+  cmd.setBinding(3, prevOf(temporal.depth[taa.cur^1]),  Sampler::nearest(ClampMode::ClampToEdge));
+  cmd.setBinding(4, prevOf(temporal.boxMid[taa.cur^1]), Sampler::nearest(ClampMode::ClampToEdge));
+  cmd.setBinding(5, prevOf(temporal.boxExt[taa.cur^1]), Sampler::nearest(ClampMode::ClampToEdge));
   cmd.setPushData(prep);
   cmd.setPipeline(shaders.taauPrepare);
   cmd.draw(nullptr, 0, 3);
@@ -1061,10 +1068,10 @@ void Renderer::drawTemporalUpscale(Tempest::Encoder<Tempest::CommandBuffer>& cmd
   // In linear HDR after the translucent and underwater passes, where the TAA resolve would be (graphics plan 1g).
   drawMotionCamera(cmd);
 
-  // Apple's conventions: the jitter is the pixel's centre minus where it was sampled, in input pixels: the picture
+  // Apple's conventions, and NVIDIA's are the same: the jitter is the pixel's centre minus where it was sampled, in input pixels: the picture
   // moved by +jitter (Taa::jitterMatrix), so the centre shows the point at centre - jitter. The vectors are in the
   // input's texture coordinates, the scale makes pixels of them. The depth is not reversed: the sky is 1.
-  // OPENGOTHIC_UPSCALE_JITTER_SIGN=<x>,<y> (a study of the convention): multipliers of the jitter given to MetalFX
+  // OPENGOTHIC_UPSCALE_JITTER_SIGN=<x>,<y> (a study of the convention): multipliers of the jitter given to it
   static const Vec2 sign = [] {
     Vec2 s(1, 1);
     if(const char* e = std::getenv("OPENGOTHIC_UPSCALE_JITTER_SIGN"))
@@ -1079,6 +1086,11 @@ void Renderer::drawTemporalUpscale(Tempest::Encoder<Tempest::CommandBuffer>& cmd
   desc.motionScaleY  = float(temporal.motion.h());
   desc.inputW        = uint32_t(sceneLinear.w());
   desc.inputH        = uint32_t(sceneLinear.h());
+  if(settings.dynamicScale) {
+    const float s    = settings.dynamicScaleCfg.maxScale; // as internalResolution()
+    desc.maxInputW   = uint32_t(float(temporal.outSize.w)*s);
+    desc.maxInputH   = uint32_t(float(temporal.outSize.h)*s);
+    }
   desc.reset         = !taa.valid;
   desc.depthReversed = false;
   desc.farPlane      = clipInfo.z;
@@ -1093,6 +1105,7 @@ void Renderer::drawTemporalUpscale(Tempest::Encoder<Tempest::CommandBuffer>& cmd
   cmd.setDebugMarker("Upscale-temporal");
   const Attachment* reactive = (settings.taaReactive && !taa.reactive.isEmpty()) ? &taa.reactive : nullptr;
   cmd.upscaleTemporal(sceneLinear, zbuffer, temporal.motion, temporal.output, desc, reactive);
+  temporal.rescaled = false;
   taa.valid = true;
   }
 

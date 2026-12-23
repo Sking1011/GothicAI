@@ -132,6 +132,10 @@ struct Tempest::VulkanApi::Impl {
       hasDeviceFeatures2 = true;
       }
 
+#if defined(TEMPEST_BUILD_DLSS)
+    VDlss::instanceExtensions(ext, rqExt);
+#endif
+
     createInfo.enabledExtensionCount   = uint32_t(rqExt.size());
     createInfo.ppEnabledExtensionNames = rqExt.data();
 

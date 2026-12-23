@@ -142,6 +142,8 @@ class Encoder<Tempest::CommandBuffer> {
     void forkAsyncCompute(CommandBuffer& asyncCmd);
     // Joins the most recently forked async compute batch before subsequent graphics work reads its outputs.
     void joinAsyncCompute();
+    // Times this command buffer on the GPU, from here to its end (Device::lastGpuTime). Outside of a render pass.
+    void measureGpuTime();
 
   private:
     explicit Encoder(CommandBuffer* ow);

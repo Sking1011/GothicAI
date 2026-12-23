@@ -13,6 +13,7 @@
 #include "blooddecals.h"
 #include "worlddecals.h"
 #include "taa.h"
+#include "dynamicscale.h"
 #include "tonemapping.h"
 #include "grading.h"
 #include "dof.h"
@@ -179,6 +180,10 @@ class Renderer final {
 
     void prepareUniforms(WorldView& wview);
     void resetViewport(Tempest::Size size, Tempest::Size fullRes);
+    void resetInternalTargets(Tempest::Size res);
+    bool canRescaleViewport(Tempest::Size res, Tempest::Size fullRes) const;
+    void rescaleViewport(Tempest::Size res);
+    void updateRenderScale(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
     void resetShadowmap();
     void resetSkyFog();
 
@@ -332,8 +337,10 @@ class Renderer final {
       bool           ssaoHistory        = true;  // SSAO: 8 samples a frame with a history; off: 32 a frame
       float          taaMipBias         = -0.5f; // material textures of the main view with TAA
       // a study of the temporal upscale (graphics plan 1g): MetalFX Temporal in place of the TAA resolve
-      bool           temporalUpscale    = false; // OPENGOTHIC_UPSCALE=temporal, on Metal
+      bool           temporalUpscale    = false; // the backend's own: OPENGOTHIC_UPSCALE=temporal, [INTERNAL] dlss
       float          renderScale        = 0;     // OPENGOTHIC_RENDER_SCALE=0.5..1 over vidResIndex; 0 unset
+      bool           dynamicScale       = false; // [INTERNAL] dynamicScale, OPENGOTHIC_DYNAMIC_SCALE=0|1: by GPU time
+      DynamicScale::Config dynamicScaleCfg;      // [INTERNAL] dynamicScaleMs, dynamicScaleMin, dynamicScaleMax
       bool           upscaleMipBiasSet  = false; // OPENGOTHIC_UPSCALE_MIP_BIAS over log2(in/out) - 1
       float          upscaleMipBias     = 0;
       // our own temporal upscale in the same place (taau_resolve.frag), any backend
@@ -577,7 +584,14 @@ class Renderer final {
       uint32_t                  phases    = Taa::Phases;
       float                     mipBias   = 0;
       bool                      active    = false;   // this frame is resolved by the temporal upscale
+      bool                      rescaled  = false;   // the internal size has just changed: boxMid, boxExt and depth hold no last frame
       } temporal;
+
+    struct {
+      DynamicScale::Controller              ctl;
+      uint32_t                              serial = 0; // of the last GPU time taken (Device::lastGpuTime)
+      std::chrono::steady_clock::time_point lastTime;
+      } dynScale;
 
     struct Upscale {
       Tempest::Attachment       input;  // tonemapped frame at internal resolution

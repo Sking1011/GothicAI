@@ -272,8 +272,9 @@ void Renderer::setupSettings() {
   // The temporal upscale (graphics plan 1g, reports/render-features/2026-11-05-upscale). Our own resolve stands in
   // place of the TAA resolve when the scene is drawn smaller than the frame, on any backend, with TAA:
   // [INTERNAL] temporalUpscale, on by default where the game draws so by default (Settings::load).
-  // Test benches: OPENGOTHIC_UPSCALE=taau turns it on, =temporal puts MetalFX Temporal there (Metal), any other
-  // value (=off) leaves TAA and the spatial upscale; OPENGOTHIC_RENDER_SCALE=0.5..1 draws the scene at that share of
+  // [INTERNAL] dlss puts NVIDIA DLSS in its place where the build and the card have it; otherwise ours draws.
+  // Test benches: OPENGOTHIC_UPSCALE=taau turns it on, =dlss is [INTERNAL] dlss, =temporal takes the backend's own
+  // upscale whatever it is (MetalFX Temporal on Metal), any other value (=off) leaves TAA and the spatial upscale; OPENGOTHIC_RENDER_SCALE=0.5..1 draws the scene at that share of
   // the frame over vidResIndex; OPENGOTHIC_UPSCALE_MIP_BIAS overrides the mip bias, log2(in/out) - 1;
   // OPENGOTHIC_TAAU_ALPHA, _KERNEL, _CLIP_TRUST, _GAMMA, _BOX_STATIC, _BOX_MOTION, _MOVE_SHARE, _MOVE_SPEED and
   // _HIST_SHARP are our resolve's knobs (taau_resolve.frag)
@@ -281,13 +282,46 @@ void Renderer::setupSettings() {
     settings.renderScale = 0;
     if(const char* e = std::getenv("OPENGOTHIC_RENDER_SCALE"))
       settings.renderScale = std::clamp(std::strtof(e, nullptr), 0.5f, 1.f);
-    settings.temporalUpscale = false;
-    settings.taau            = settings.taaEnabled && ::Settings::getI("INTERNAL","temporalUpscale")!=0;
-    if(const char* e = std::getenv("OPENGOTHIC_UPSCALE")) {
-      settings.temporalUpscale = std::string_view(e)=="temporal" && settings.taaEnabled &&
-                                 Resources::device().properties().temporalUpscale;
-      settings.taau            = std::string_view(e)=="taau" && settings.taaEnabled;
+    const auto& gpu          = Resources::device().properties();
+    const char* upscaleEnv   = std::getenv("OPENGOTHIC_UPSCALE");
+    const auto  upscale      = std::string_view(upscaleEnv!=nullptr ? upscaleEnv : "");
+    const bool  wantDlss     = settings.taaEnabled &&
+                               (upscaleEnv!=nullptr ? upscale=="dlss" : ::Settings::getI("INTERNAL","dlss")!=0);
+    const bool  dlss         = wantDlss && gpu.temporalUpscale && std::string_view(gpu.temporalUpscaleName)=="dlss";
+    settings.temporalUpscale = dlss || (upscale=="temporal" && settings.taaEnabled && gpu.temporalUpscale);
+    settings.taau            = settings.taaEnabled && !dlss &&
+                               (wantDlss || (upscaleEnv!=nullptr ? upscale=="taau"
+                                                                 : ::Settings::getI("INTERNAL","temporalUpscale")!=0));
+    if(wantDlss && !dlss) {
+      static bool told = false;
+      if(!told)
+        Log::i("render: no DLSS in this build or on this device, our own temporal upscale instead");
+      told = true;
       }
+    // The scale by the GPU time (dynamicscale.h): our own upscale at a share between the two ends, over vidResIndex,
+    // or DLSS, which keeps its history over a change too. A fixed OPENGOTHIC_RENDER_SCALE, another upscale or no TAA
+    // leave it off.
+    bool dynamicScale = ::Settings::getI("INTERNAL","dynamicScale")!=0;
+    if(const char* e = std::getenv("OPENGOTHIC_DYNAMIC_SCALE"); e!=nullptr && *e!='\0')
+      dynamicScale = std::string_view(e)!="0";
+    dynamicScale = dynamicScale && settings.taaEnabled && settings.renderScale==0 &&
+                   (settings.taau || upscaleEnv==nullptr || settings.temporalUpscale) &&
+                   (!settings.temporalUpscale || gpu.temporalUpscaleDynamic);
+    settings.dynamicScaleCfg.targetMs = ::Settings::getF("INTERNAL","dynamicScaleMs");
+    if(const char* e = std::getenv("OPENGOTHIC_DYNAMIC_SCALE_MS"))
+      settings.dynamicScaleCfg.targetMs = std::strtof(e, nullptr);
+    settings.dynamicScaleCfg.targetMs = std::clamp(settings.dynamicScaleCfg.targetMs, 1.f, 100.f);
+    settings.dynamicScaleCfg.minScale = std::clamp(::Settings::getF("INTERNAL","dynamicScaleMin"), 0.5f, 1.f);
+    settings.dynamicScaleCfg.maxScale = std::clamp(::Settings::getF("INTERNAL","dynamicScaleMax"),
+                                                   settings.dynamicScaleCfg.minScale, 1.f);
+    if(dynamicScale) {
+      settings.taau = !settings.temporalUpscale;
+      dynScale.ctl.configure(settings.dynamicScaleCfg);
+      if(!settings.dynamicScale)
+        Log::i("render: dynamic scale = 1, target = ", settings.dynamicScaleCfg.targetMs, " ms, from ",
+               settings.dynamicScaleCfg.minScale, " to ", settings.dynamicScaleCfg.maxScale);
+      }
+    settings.dynamicScale = dynamicScale;
     settings.taauAlpha     = 0.2f;
     settings.taauKernel    = 6.f;
     settings.taauClipTrust = 4.f;
@@ -336,9 +370,9 @@ void Renderer::setupSettings() {
       settings.upscaleMipBias    = std::clamp(std::strtof(e, nullptr), -3.f, 0.f);
       }
     static bool logged = false;
-    if(!logged && (settings.renderScale>0 || settings.taau || std::getenv("OPENGOTHIC_UPSCALE")!=nullptr)) {
+    if(!logged && (settings.renderScale>0 || settings.taau || settings.temporalUpscale || upscaleEnv!=nullptr)) {
       logged = true;
-      Log::i("render: upscale = ", settings.temporalUpscale ? "temporal" : (settings.taau ? "taau" : "off"),
+      Log::i("render: upscale = ", settings.temporalUpscale ? gpu.temporalUpscaleName : (settings.taau ? "taau" : "off"),
              ", render scale = ",
              settings.renderScale, settings.upscaleMipBiasSet ? ", mip bias set = " : "",
              settings.upscaleMipBiasSet ? std::to_string(settings.upscaleMipBias) : std::string());
@@ -818,7 +852,9 @@ bool Renderer::useTemporalUpscale(Tempest::Size res, Tempest::Size fullRes) cons
 float Renderer::internalResolutionScale() const {
   if(settings.renderScale>0)
     return settings.renderScale;
-  return Taa::internalScale(settings.vidResIndex, settings.taau);
+  if(settings.dynamicScale)
+    return dynScale.ctl.scale();
+  return Taa::internalScale(settings.vidResIndex, settings.taau || settings.temporalUpscale);
   }
 
 Size Renderer::effectResolution() const {
@@ -828,11 +864,13 @@ Size Renderer::effectResolution() const {
   }
 
 Size Renderer::internalResolution(Tempest::Size src) const {
-  if(settings.renderScale>0)
-    return Size(std::max(1, int(float(src.w)*settings.renderScale)), std::max(1, int(float(src.h)*settings.renderScale)));
+  if(settings.renderScale>0 || settings.dynamicScale) {
+    const float s = internalResolutionScale();
+    return Size(std::max(1, int(float(src.w)*s)), std::max(1, int(float(src.h)*s)));
+    }
   if(settings.vidResIndex==0)
      return src;
   if(settings.vidResIndex==1)
-    return settings.taau ? Size(2*src.w/3, 2*src.h/3) : Size(3*src.w/4, 3*src.h/4);
+    return (settings.taau || settings.temporalUpscale) ? Size(2*src.w/3, 2*src.h/3) : Size(3*src.w/4, 3*src.h/4);
   return Size(src.w/2, src.h/2);
   }

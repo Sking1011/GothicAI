@@ -38,6 +38,7 @@ class Device {
   public:
     using Props=AbstractGraphicsApi::Props;
     using MemoryBudget=AbstractGraphicsApi::MemoryBudget;
+    using GpuTime=AbstractGraphicsApi::GpuTime;
 
     // Scoped thread-local opt-in for VK_SHARING_MODE_CONCURRENT on render-target/storage images
     // that are read or written on the dedicated Vulkan async compute queue. All other images stay
@@ -73,6 +74,9 @@ class Device {
     // device-local heaps and the allocator's own bytes), Metal's recommendedMaxWorkingSetSize and currentAllocatedSize;
     // `known` is false when nothing is readable. Call it from the thread that owns the device, not every frame.
     MemoryBudget          memoryBudget();
+    // The last command buffer measured by Encoder<CommandBuffer>::measureGpuTime. Known once that command buffer is
+    // recorded again, so a few frames late. Vulkan only, `serial` stays 0 elsewhere.
+    GpuTime               lastGpuTime();
 
     [[nodiscard]]
     Fence                 submit(const CommandBuffer& cmd);

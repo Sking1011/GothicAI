@@ -152,6 +152,10 @@ Device::MemoryBudget Device::memoryBudget() {
   return impl.dev->memoryBudget();
   }
 
+Device::GpuTime Device::lastGpuTime() {
+  return impl.dev->lastGpuTime();
+  }
+
 Fence Device::submit(const CommandBuffer &cmd) {
   auto fn = api.submit(dev,cmd.impl.handler);
   return Fence(fn);

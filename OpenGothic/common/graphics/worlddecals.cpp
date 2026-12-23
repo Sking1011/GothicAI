@@ -329,13 +329,13 @@ void WorldDecals::releaseOutputs() {
 
 void WorldDecals::resetAttachments() {
   releaseOutputs();
-  dbufColor  = Attachment();
-  dbufStain  = Attachment();
-  dbufOrm    = Attachment();
-  dbufNormal = Attachment();
-  outDiff    = Attachment();
-  outNorm    = Attachment();
-  outOrmImg  = Attachment();
+  Resources::recycle(std::move(dbufColor));
+  Resources::recycle(std::move(dbufStain));
+  Resources::recycle(std::move(dbufOrm));
+  Resources::recycle(std::move(dbufNormal));
+  Resources::recycle(std::move(outDiff));
+  Resources::recycle(std::move(outNorm));
+  Resources::recycle(std::move(outOrmImg));
   active     = false;
   }
 

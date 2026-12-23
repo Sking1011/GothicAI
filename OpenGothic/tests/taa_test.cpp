@@ -1,6 +1,7 @@
 // TAA by the camera (graphics/taa): the jitter sequence, the reprojection of the history and the camera jump
 // rule. CPU only: no device, no game data.
 #include "graphics/taa.h"
+#include "graphics/dynamicscale.h"
 #include "graphics/specularaa.h"
 #include "graphics/tonemapping.h"
 #include "graphics/grading.h"
@@ -364,7 +365,7 @@ void upscaleTaps() {
     }
   // over the sequence every output pixel of an input texel's block gets a sample near its own centre, and each
   // frame's offset stays within half an input pixel
-  for(const auto in : {std::pair<uint32_t,uint32_t>{1728, 959}, std::pair<uint32_t,uint32_t>{2304, 1278}}) {
+  for(const auto& in : {std::pair<uint32_t,uint32_t>{1728, 959}, std::pair<uint32_t,uint32_t>{2304, 1278}}) {
     const uint32_t outW = 3456, outH = 1918;
     const float    sx   = float(outW)/float(in.first), sy = float(outH)/float(in.second);
     const uint32_t n    = Taa::upscalePhases(in.first, in.second, outW, outH);
@@ -2216,7 +2217,8 @@ void renderGraphMath() {
     Tempest::TemporalUpscaleDesc ud;
     require(ud.jitterX == 0.f && ud.jitterY == 0.f && ud.motionScaleX == 1.f && ud.motionScaleY == 1.f &&
             ud.nearPlane == 0.f && ud.farPlane == 0.f && ud.fovY == 0.f &&
-            ud.deltaTimeSec == 0.f && ud.preExposure == 1.f && ud.sharpness == 0.f && ud.frameIndex == 0u,
+            ud.deltaTimeSec == 0.f && ud.preExposure == 1.f && ud.sharpness == 0.f && ud.frameIndex == 0u &&
+            ud.maxInputW == 0u && ud.maxInputH == 0u && ud.outputW == 0u && ud.outputH == 0u,
             "TemporalUpscaleDesc defaults match unified upscaler/FrameGen contract");
   }
   }
@@ -2561,6 +2563,104 @@ void forestFieldMath() {
     }
   }
 
+// The scale by the GPU time (dynamicscale.h) against scenes with a constant and a per-pixel part of the time
+struct ScaleRun {
+  DynamicScale::Controller ctl;
+  float    ms      = 0;  // the wall clock
+  uint32_t frame   = 0;
+  float    pending[2] = {}; // the results come two frames late, as with two frames in flight
+
+  // `cost(scale)` is the GPU time of a frame; returns the share of the frames over the target after `skipMs`
+  template<class F>
+  float run(float forMs, float targetMs, float skipMs, F cost) {
+    const float from = ms;
+    uint32_t    over = 0, all = 0;
+    while(ms-from<forMs) {
+      const float gpu   = cost(ctl.scale());
+      const float frame_ = std::max(gpu, 8.33f);
+      ctl.addSample(pending[frame&1u], frame_);
+      pending[frame&1u] = gpu;
+      ++frame;
+      ms += frame_;
+      if(ms-from>skipMs) {
+        ++all;
+        over += gpu>targetMs*DynamicScale::Controller::OverShare ? 1u : 0u;
+        }
+      }
+    return all==0 ? 0.f : float(over)/float(all);
+    }
+  };
+
+void dynamicScaleMath() {
+  using namespace DynamicScale;
+  const auto scene = [](float fixed, float perPixel) {
+    return [=](float s) { return fixed + perPixel*s*s; };
+    };
+  const auto near = [](float a, float b, float e) { return std::abs(a-b)<=e; };
+  Config cfg;
+
+  // the prediction against the measured run through the forest: 22.86, 17.18, 12.90 ms at 1, 0.75, 0.5
+  require(std::abs(predictMs(22.86f,1.f,0.75f,0.42f)-17.18f)<0.2f, "the time between two scales is a line in the pixels");
+  require(predictMs(22.86f,1.f,0.5f,FixedShareDown)>12.90f, "down expects less relief than measured");
+  require(predictMs(12.90f,0.5f,0.75f,FixedShareUp)>17.18f, "up expects more cost than measured");
+
+  { // a frame that fits stays sharp: up to the ceiling, one level at a time, and no more changes
+    ScaleRun r; r.ctl.configure(cfg);
+    require(near(r.ctl.scale(), 2.f/3.f, 1e-4f), "the start is the accepted share");
+    r.run(20000, cfg.targetMs, 0, scene(2.f,3.f));
+    require(near(r.ctl.scale(), 5.f/6.f, 1e-4f), "a light scene goes up to the ceiling");
+    require(r.ctl.changes()==2, "one level at a time");
+    r.run(60000, cfg.targetMs, 0, scene(2.f,3.f));
+    require(r.ctl.changes()==2, "a light scene stays there");
+    }
+  { // a heavy scene goes under the target at once, by one jump, and stays
+    ScaleRun r; r.ctl.configure(cfg);
+    r.run(4000, cfg.targetMs, 0, scene(2.f,3.f));
+    const float before = r.ms;
+    const float over   = r.run(30000, cfg.targetMs, 600, scene(3.6f,13.f));
+    require(over<0.01f, "under the target 0.6 s after the load has grown");
+    require(r.ms>before && near(r.ctl.scale(), 0.5f, 1e-4f), "the level the scene needs");
+    const uint32_t n = r.ctl.changes();
+    r.run(60000, cfg.targetMs, 0, scene(3.6f,13.f));
+    require(r.ctl.changes()==n, "no way up where the next level does not fit");
+    }
+  { // a scene that does not fit anywhere: the floor, without a flicker of levels
+    ScaleRun r; r.ctl.configure(cfg);
+    r.run(60000, cfg.targetMs, 0, scene(9.6f,13.3f));
+    require(near(r.ctl.scale(), 0.5f, 1e-4f), "the floor");
+    require(r.ctl.changes()==1, "one change to the floor");
+    }
+  { // single spikes (a rebuild of the static shadows on every tenth frame) are not a load
+    ScaleRun r; r.ctl.configure(cfg);
+    uint32_t i = 0;
+    r.run(30000, cfg.targetMs, 0, [&](float s) { return 4.f + 6.f*s*s + ((++i)%10==0 ? 25.f : 0.f); });
+    require(r.ctl.changes()==0, "spikes change nothing");
+    }
+  { // a load that swings across the edge between two levels: the way up waits longer every time
+    ScaleRun r; r.ctl.configure(cfg);
+    r.run(240000, cfg.targetMs, 0, [&](float s) {
+      const bool heavy = (uint32_t(r.ms)/5000u)%2u!=0;
+      return (heavy ? 3.6f : 2.4f) + (heavy ? 10.f : 6.f)*s*s;
+      });
+    require(r.ctl.changes()<=32, "a swinging load changes the scale at most every 7.5 s");
+    }
+  { // the time is the wait for a 60 Hz screen, whatever the scale: back to the sharper level, with longer pauses
+    ScaleRun r; r.ctl.configure(cfg);
+    float sharp = 0, all = 0;
+    r.run(120000, cfg.targetMs, 0, [&](float s) { all += 1; sharp += s>0.6f ? 1.f : 0.f; return 16.6f; });
+    require(sharp/all>0.95f, "no relief: the sharp level is kept");
+    require(r.ctl.changes()<=8, "no relief: few attempts");
+    }
+  { // the limits
+    Config c; c.minScale = 0.6f; c.maxScale = 0.7f;
+    ScaleRun r; r.ctl.configure(c);
+    r.run(30000, c.targetMs, 0, scene(9.6f,13.3f));
+    r.run(30000, c.targetMs, 0, scene(1.f,1.f));
+    require(near(r.ctl.scale(), 2.f/3.f, 1e-4f) && r.ctl.changes()==0, "one level between the limits");
+    require(!r.ctl.addSample(0.f,8.f) && !r.ctl.addSample(NAN,8.f), "a bad sample is no sample");
+    }
+  }
+
 int main() {
   try {
     jitterSequence();
@@ -2568,6 +2668,7 @@ int main() {
     upscaleTaps();
     upscaleShares();
     upscaleDepth();
+    dynamicScaleMath();
     staticCamera();
     movingCamera();
     cameraJump();

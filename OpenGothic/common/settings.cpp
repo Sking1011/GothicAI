@@ -166,6 +166,15 @@ void Settings::load(std::u16string_view systemIni, std::u16string_view userIni) 
   // accepted the clips (2026-11-15): [INTERNAL] temporalUpscale=0 or OPENGOTHIC_UPSCALE=off bring TAA and the
   // spatial upscale back (Renderer::setupSettings). vidResIndex 1 is 2/3 of the frame with it, 3/4 without
   defaults->set("INTERNAL",     "temporalUpscale", vidResDefault);
+  // NVIDIA DLSS in place of our own temporal upscale, at the same shares of the frame: a build with TEMPEST_BUILD_DLSS
+  // on an RTX card, elsewhere ours stays. Off until the user accepts the clips
+  defaults->set("INTERNAL",     "dlss", 0);
+  // the share of the frame picked by the GPU time of the last frames, over vidResIndex and with our own upscale or DLSS
+  // (graphics/dynamicscale.h, Vulkan): off until the user accepts the clips. The target leaves a margin in 8.33 ms
+  defaults->set("INTERNAL",     "dynamicScale",    0);
+  defaults->set("INTERNAL",     "dynamicScaleMs",  7.5f);
+  defaults->set("INTERNAL",     "dynamicScaleMin", 0.5f);
+  defaults->set("INTERNAL",     "dynamicScaleMax", 0.8334f);
   // temporal AA by the camera (Renderer::setupSettings: also -taa 0 and OPENGOTHIC_TAA) and its sharpening, 0..1
   defaults->set("INTERNAL",     "taa", 1);
   // motion vectors of objects into the G-buffer (graphics plan 1b), on since the user accepted the clips
