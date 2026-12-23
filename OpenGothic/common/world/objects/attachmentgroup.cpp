@@ -100,9 +100,11 @@ void AttachmentGroup::tick() {
     const bool visible=state!=State::Outside;
     const bool decal=src.sprite && src.facing==asset::SpriteAlignment::NONE;
     auto demand=[&](Part part,Kind kind,bool wanted,bool resident) {
+      const auto reason=part==Voice ? Queue::Reason::Listener :
+                        state==State::Near ? Queue::Reason::NearView : Queue::Reason::View;
       auto& request=node.requests[part];
       if(request.ticket) {
-        if(wanted==request.wanted) return;
+        if(wanted==request.wanted && reason==request.reason) return;
         queue->cancel(request.ticket);
         request.ticket=0;
         }
@@ -111,8 +113,7 @@ void AttachmentGroup::tick() {
         apply(i,part,wanted);
         return;
         }
-      const auto reason=part==Voice ? Queue::Reason::Listener :
-                        state==State::Near ? Queue::Reason::NearView : Queue::Reason::View;
+      request.reason=reason;
       request.wanted=wanted;
       request.ticket=queue->schedule(kind,reason,1,[this,i,part,wanted](Queue::Time) {
         nodes[i].requests[part].ticket=0;

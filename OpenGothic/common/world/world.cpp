@@ -148,7 +148,7 @@ const char* materialTag(asset::MaterialGroup src) {
 
 World::World(GameSession& game, GameRules& rules, std::string_view file, bool startup, std::function<void(int)> loadProgress)
   :wname(std::move(file)), game(game), tickCountPtr(GameHost::inst().sessionTickCountPtr(game)), gameRules(&rules), guildKinds(rules.guildTraits()),
-   simulation(std::make_unique<WorldEntities::Simulation>(wname)), wsound(game,*this), wobj(*this) {
+   wsound(game,*this), wobj(*this) {
   const auto loadStarted = std::chrono::steady_clock::now();
   // Keep the entire fresh roster in collision queries until routine placement
   // has finished. The session clock can already be running on a level change.
@@ -164,6 +164,9 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
     WorldData::Data world;
     asset::WorldMesh worldMesh;
     loadWorld(world,worldMesh,wname,&chunks);
+    // Launchers and level changes can pass a lower-case filename. Bind packages
+    // using the same canonical world as the imported placement keys.
+    simulation=std::make_unique<WorldEntities::Simulation>(world.source.world);
     if(LoadProbe::enabled())
       LoadProbe::mark("world_read_total",LoadProbe::msSince(loadStarted));
     residency = ChunkResidency::create(chunks);
@@ -418,7 +421,8 @@ WorldEntities::Mechanism* World::mechanism(const WorldEntities::SceneEntry& sour
 
 void World::bindComponents(Serialize* saved) {
   // Native IDs have been assigned (or restored) by WorldObjects at this point.
-  auto resolve=[this](const WorldEntities::Key& key,modkit::EntityId previous) -> modkit::EntityId {
+  std::vector<modkit::EntityId> retired;
+  auto resolve=[this,&retired](const WorldEntities::Key& key,modkit::EntityId previous) -> modkit::EntityId {
     const auto* catalogue=components().catalogue();
     const auto* row=catalogue ? catalogue->find(key) : nullptr;
     if(!row && !scene().contains(key)) return {};
@@ -428,8 +432,12 @@ void World::bindComponents(Serialize* saved) {
       return {};
       }
     if(row && row->has(WorldEntities::Kind::Pickup)) {
-      for(const auto& item:wobj.placedItemCensus())
-        if(item.placement==key.path && item.item) return item.item->entityId();
+      const auto& items=wobj.placedItemCensus();
+      const auto it=std::find_if(items.begin(),items.end(),[&](const auto& entry){ return entry.placement==key.path; });
+      if(it==items.end()) return {};
+      if(it->item) return it->item->entityId();
+      if(!previous) return {};
+      retired.push_back(previous);
       }
     if(!previous) return allocEntityId();
     if(findInteractiveByEntityId(previous) || findNpcByEntityId(previous) || findItemByEntityId(previous))
@@ -445,6 +453,8 @@ void World::bindComponents(Serialize* saved) {
     return true;
     };
   simulation->bindSession(modHost(),saved,resolve,open);
+  // A picked-up stack no longer owns its placement, including after reload.
+  for(auto id:retired) simulation->remove(id);
   }
 
 void World::adoptComponentThread() {

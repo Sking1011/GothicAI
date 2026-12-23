@@ -32,6 +32,7 @@ class AttachmentGroup final {
     enum Part { Model, Light, Particles, Voice, Count };
     struct Request {
       WorldEntities::ComponentQueue::Ticket ticket=0;
+      WorldEntities::ComponentQueue::Reason reason=WorldEntities::ComponentQueue::Reason::View;
       bool wanted=false;
       };
     void apply(size_t index,Part part,bool wanted);

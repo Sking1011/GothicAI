@@ -13,6 +13,7 @@
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
+#include "world/entitysimulation.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1471,7 +1472,7 @@ size_t spawnStandaloneWorldMobs(World& world, bool startup) {
     vob->role=isChest ? WorldEntities::Role::Container : WorldEntities::Role::Use;
     vob->use=std::make_shared<WorldEntities::UseDetails>();
     const auto instance=occurrences[mp.mobId]++;
-    vob->placement=WorldEntities::Key::placed(world.name(),"authored",mp.mobId);
+    vob->placement=WorldEntities::Key::placed(world.components().activeWorld(),"authored",mp.mobId);
     if(instance) vob->placement=vob->placement.child("instance",std::to_string(instance));
     auto& interaction=world.mechanism(*vob)->interaction.emplace();
     interaction.name=mdef->id;

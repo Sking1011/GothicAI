@@ -1161,15 +1161,20 @@ components.define("ruins:rune_lock", {
     before.setObjMatrix(pose);
     vector(rows,"mover.item.saved",before.position());
     modkit::EntityId retired,dropped;
+    WorldEntities::Key picked;
     modkit::ItemUid stack;
     Tempest::Vec3 release,velocity;
     if(!profile.empty()) {
       auto& world=*gothic.world();
       for(auto& source:world.wobj.placedItems) {
         if(!source.item || source.item==&before || !source.validation.enabled) continue;
+        picked={source.placement};
         retired=source.item->entityId();
+        require(world.components().placed(picked)==retired,"pickup behavior is not bound to the native item");
+        world.components().postComponent(retired,"base_gothic:pickup_test","later",world.tickCount()+500);
         stack=source.item->uid();
         auto taken=world.takeItem(*source.item);
+        require(!world.components().placed(picked) && !world.components().find(retired),"picked up behavior still registered");
         require(taken && !source.item && stack && !taken->entityId() && taken->uid()==stack &&
                 !world.findItemByEntityId(retired),"picked up item still registered");
         auto transform=source.origin;
@@ -1210,6 +1215,8 @@ components.define("ruins:rune_lock", {
       platform().tick(700);
       require(same(continued,childPose()),"resumed platform diverged");
       const auto* cargo=gothic.world()->findItemByEntityId(dropped);
+      require(!gothic.world()->components().placed(picked) && !gothic.world()->components().find(retired),
+              "restoring a pickup resurrected its behavior");
       require(!gothic.world()->findItemByEntityId(retired) && cargo && cargo->uid()==stack &&
               !cargo->isPlacedItem() && cargo->isDynamic() && !cargo->physicsSleeping() &&
               (cargo->position()-release).length()<.001f && (cargo->physicsVelocity()-velocity).length()<.01f,
@@ -1571,6 +1578,22 @@ components.define("ruins:rune_lock", {
             if(!output.empty()) writeRows(output/"dialog-camera.txt",camera);
             } else expectedCamera=std::move(camera);
           const auto profile=(output.empty() ? root : output)/"component-profile";
+          if(!useBase) {
+            // Bind the first eligible stock placement in the disposable base for
+            // the next session. The reference world keeps the unmodified script.
+            for(const auto& item:gothic.world()->wobj.placedItems) {
+              if(!item.item || !item.validation.enabled || item.placement=="NEWWORLD.ZEN/base_gothic/2839") continue;
+              std::ofstream script(base/"scripts/items.luau",std::ios::app);
+              script << R"(
+components.define("base_gothic:pickup_test", {
+  version=1, placements={[")" << item.placement << R"("]={}},
+  state={hits=0}, events={later=function(ctx) end},
+})
+)";
+              require(script.good(),"cannot install pickup behavior");
+              break;
+              }
+            }
           checkMoverItem(gothic,actual,useBase ? profile : fs::path{});
           if(useBase && output.empty()) {
             componentScenario(profile,{},0);

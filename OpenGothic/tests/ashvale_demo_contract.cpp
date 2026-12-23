@@ -365,7 +365,7 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
   CHECK(Resources::contentDir().empty());
   CHECK(Resources::hasWorld("ASHVALE.ZEN"));
 
-  auto session = std::make_unique<GameSession>("ASHVALE.ZEN", gothic.createStandaloneRules());
+  auto session = std::make_unique<GameSession>("ashvale.zen", gothic.createStandaloneRules());
   CHECK(session->rules() != nullptr);
   CHECK(session->modHost().activeGameId() == "ashvale_demo");
 
@@ -540,7 +540,7 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
   {
     Tempest::MemReader reader(saveBytes);
     Serialize fin(reader);
-    CHECK(fin.entrySize("worlds/ASHVALE.ZEN/placements/ASHVALE.ZEN/authored/ashvale_demo:forge_anvil/transform").value_or(0)>0);
+    CHECK(fin.entrySize("worlds/ashvale.zen/placements/ASHVALE.ZEN/authored/ashvale_demo:forge_anvil/transform").value_or(0)>0);
     CHECK(fin.setEntry("mods/manifest.json"));
     std::string manifestJson;
     fin.read(manifestJson);

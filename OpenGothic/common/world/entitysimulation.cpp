@@ -514,8 +514,8 @@ void Simulation::tickSession(uint64_t time,const std::function<void(const Trigge
   ticking=true;
   struct Guard { bool& flag; ~Guard() { flag=false; } } guard{ticking};
   for(const auto& event:batch) {
-    if(event.recipient) dispatchSession(event);
-    else deliver(nativeEvent(event));
+    if(!event.recipient) deliver(nativeEvent(event));
+    else if(find(event.recipient)) dispatchSession(event); // an earlier delivery may have removed it
     }
   }
 

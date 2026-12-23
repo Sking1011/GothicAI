@@ -2131,6 +2131,8 @@ std::unique_ptr<Item> WorldObjects::takeItem(Item &it) {
   items.del(ret.get());
   ret->inWorldItems = false;
   untrackUnenabledNonPlacedItem(*ret);
+  if(ret->isPlacedItem() && owner.components().find(ret->entityId()))
+    owner.components().remove(ret->entityId());
   unregisterItemEntity(*ret);
   ret->setEntityId({});
   ret->setPhysicsDisable();
