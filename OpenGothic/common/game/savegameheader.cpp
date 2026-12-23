@@ -88,7 +88,7 @@ void SaveGameHeader::requireWritable(std::string_view slot,const NativeBaseCatal
   }
 
 SaveGameHeader SaveGameHeader::load(Serialize& fin,const NativeBaseCatalog::Profile* active) {
-  const bool matches=active==nullptr || matchesStockProgram(fin,*active);
+  const bool matches=active ? matchesStockProgram(fin,*active) : !fin.entrySize(StockProgramEntry).has_value();
   if(!fin.setEntry("header")) throw std::runtime_error("Missing save header");
   SaveGameHeader header(fin);
   header.stockProgramMatches=matches;

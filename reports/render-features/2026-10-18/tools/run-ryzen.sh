@@ -28,8 +28,8 @@ while IFS= read -r line; do
   label="$(cut -f1 <<<"$line")"; flags="$(cut -f2 <<<"$line")"; prefix="$(cut -f3 <<<"$line")"
   [[ "$line" == *$'\t'* ]] || flags="" prefix=""
   [[ -z "$label" || "$label" == \#* ]] && continue
-  D="$OUT/$label"; rm -rf "$D"; mkdir -p "$D/run"
-  cp "$R/save_slot_1.sav" "$D/run/save_slot_1.sav"
+  D="$OUT/$label"; rm -rf "$D"; mkdir -p "$D/run/world-components"
+  cp "$R/save_slot_1.sav" "$D/run/world-components/save_slot_1.sav"
   printf '[INTERNAL]\nvidResIndex=0\n[SOUND]\nsoundVolume=0\nmusicVolume=0\nmusicEnabled=0\n' >"$D/run/Gothic.ini"
   { [[ -n "$prefix" ]] && tr ';' '\n' <<<"$prefix"; cat "$SCEN"; } >"$D/scenario.bench"
   echo "$flags" >"$D/flags.txt"

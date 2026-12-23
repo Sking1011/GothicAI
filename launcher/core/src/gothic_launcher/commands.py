@@ -651,8 +651,12 @@ def latest_save(game_home: Path, stock_program: str | None = None) -> str | None
                 version = int.from_bytes(raw[len(SAVE_TAG):], "little")
                 if version != SAVE_VERSION:
                     continue
-                if stock_program is not None:
-                    marker = archive.getinfo("game/stock-program.sha256")
+                marker_name = "game/stock-program.sha256"
+                if stock_program is None:
+                    if marker_name in archive.namelist():
+                        continue
+                else:
+                    marker = archive.getinfo(marker_name)
                     if marker.file_size != 64 or archive.read(marker) != stock_program.encode("ascii"):
                         continue
                 latest = modified, slot.group(1)

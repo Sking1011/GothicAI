@@ -427,7 +427,7 @@ void testSaveHeaderCompatibility() {
   require(!roundTrip(SaveArchive::Current,"",{},&ru).isCompatible(),"stock saves must identify their edition");
   require(!roundTrip(SaveArchive::Current,"",{},&pl).isCompatible(),"unmarked stock saves cannot bind Polish symbol IDs");
   require(!roundTrip(SaveArchive::Current,"",std::string(65,'0'),&ru).isCompatible(),"malformed stock markers must be refused");
-  require(roundTrip(SaveArchive::Current,"",pl.gameSha256).isCompatible(),"standalone compatibility remains independent of stock IDs");
+  require(!roundTrip(SaveArchive::Current,"",pl.gameSha256).isCompatible(),"standalone games must reject stock saves");
 
   const auto path=std::filesystem::temp_directory_path()/
                   ("gothic-slot-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".sav");
@@ -440,19 +440,19 @@ void testSaveHeaderCompatibility() {
     out.write(reinterpret_cast<const char*>(bytes.data()),std::streamsize(bytes.size()));
     require(bool(out),"stock overwrite test must write an existing slot");
   }
-  bool refused=false;
-  try {
-    SaveGameHeader::requireWritable(slot,&ru);
-    std::ofstream overwrite(path,std::ios::binary|std::ios::trunc);
-    }
-  catch(const std::runtime_error&) { refused=true; }
-  {
+  const NativeBaseCatalog::Profile* incompatible[] = {&ru,nullptr};
+  for(auto* profile:incompatible) {
+    bool refused=false;
+    try {
+      SaveGameHeader::requireWritable(slot,profile);
+      std::ofstream overwrite(path,std::ios::binary|std::ios::trunc);
+      }
+    catch(const std::runtime_error&) { refused=true; }
     std::ifstream in(path,std::ios::binary);
     const std::vector<uint8_t> after{std::istreambuf_iterator<char>(in),{}};
     require(refused && after==bytes,"a refused overwrite must preserve every byte of the other edition's save");
   }
   SaveGameHeader::requireWritable(slot,&pl);
-  SaveGameHeader::requireWritable(slot,nullptr);
   std::filesystem::remove(path);
   }
 

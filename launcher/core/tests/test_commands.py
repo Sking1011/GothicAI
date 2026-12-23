@@ -298,7 +298,7 @@ def test_latest_save(tmp_path):
     corrupt.write_bytes(b"broken archive")
     os.utime(corrupt, (time.time() + 10, time.time() + 10))
     (directory / "save_slot_x.sav").write_bytes(b"")
-    assert latest_save(tmp_path) == "12"
+    assert latest_save(tmp_path) == "1"
     assert latest_save(tmp_path, russian) == "11"
     assert latest_save(tmp_path, polish) == "0"
     # An old slot in the game home is invisible, even when it is newer.
@@ -306,7 +306,7 @@ def test_latest_save(tmp_path):
     with ZipFile(v60, "w") as archive:
         archive.writestr("header", b"OpenGothic/Save\0" + (60).to_bytes(2, "little"))
     os.utime(v60, (time.time() + 20, time.time() + 20))
-    assert latest_save(tmp_path) == "12"
+    assert latest_save(tmp_path) == "1"
     assert latest_save(tmp_path, russian) == "11"
     assert latest_save(tmp_path, polish) == "0"
 
