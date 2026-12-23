@@ -751,11 +751,9 @@ void Renderer::prepareGiAmbientHalf(Encoder<CommandBuffer>& cmd, const WorldView
   auto& halfDiffSky = usesImage2d(gi.halfDiffSky, TextureFormat::RGBA16F, halfSize);
   auto& halfDepth   = usesImage2d(gi.halfDepth,   TextureFormat::R32F,    halfSize);
   auto& halfNormal  = usesImage2d(gi.halfNormal,  TextureFormat::R32U,    halfSize);
-  if(useOrm) {
+  // Keep the image until resetViewport() so crossing a shoreline doesn't stall on a new allocation.
+  if(useOrm)
     usesImage2d(gi.halfFolCrown, TextureFormat::RGBA16F, halfSize);
-    } else if(!gi.halfFolCrown.isEmpty()) {
-    Resources::recycle(std::move(gi.halfFolCrown));
-    }
 
   const auto& scene = wview.sceneGlobals();
   cmd.setFramebuffer({});
