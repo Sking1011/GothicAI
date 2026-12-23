@@ -50,11 +50,13 @@ void WorldObjects::updateAnimationTail(uint64_t dt, const Npc* player, bool skip
   uint64_t shadows = 0, logical = 0;
 
   // the own heads' faces: the eyes aim from the heads as posed now; the deformation goes out on this thread
+  FrameProfile::Scope faces(FrameProfile::Zone::NpcFaces);
   nativeStep(Face,[](Npc& npc,bool) {
     npc.updateFace();
     },[](Npc& npc) {
     npc.checkSkippedTailStep(Face);
     });
+  faces.finish();
 
   // Retiring a shadow window can also run damage scripts here. Scripts may
   // append or remove NPCs, so retain neither vector iterators nor references.

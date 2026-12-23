@@ -105,6 +105,30 @@ After teleport, the world warms up 10 seconds on the usual hours of play
 `FrameProfile::sample`, `perf stop` finish. Teams available in
 `common/testbench.cpp`; the work of the profiler and the usual scripts does not change.
 
+### Water and actor timings
+
+For the [whole-water budget](../reports/engine/2026-12-water-architecture/gpu-plan.md), sum `water_contacts`, `water`, `water_setup`, `water_prepare` and `water_record` in each frame before taking percentiles. This is a conservative sum of timed CPU scopes. It includes waits inside them but does not measure total worker CPU time. The nested `water_visual`, `water_foam`, `falls_skin`, `shore_map` and `river_map` timers explain the cost. The `water_task_ns` counter sums elapsed times of drift and static ray tasks, including caller participation. This work overlaps and is already included in `water`. Use `water_hits`, `water_flying` and `water_steps` to separate impacts, continued flight and double steps. GPU timing includes the three particle dispatches, all draws, underwater effects and the reflection filter. Compare shared depth and scene passes separately against a dry control.
+
+[Format 2 particles](../OpenGothic/shader/water/waterfall_expand.comp) use a shared read-only profile table, a frame-local snapshot and a stable three-layer prefix scan. The renderer issues three indirect draws without reading back the counts. Conservative lane and particle bounds exclude offscreen volumes. On mesh shader devices a [tile test](../OpenGothic/shader/water/waterfall_resolve.mesh) skips empty 32×32 regions with a one-cell halo for both filter footprints. Other devices use the full resolve triangle. Set `OPENGOTHIC_WATER_GPU=0` before world load to reconstruct particles on CPU. The CPU path also handles mixed or older formats, profile tables above 64 MiB and batches above 262144 inputs. The [reflection mask](../OpenGothic/shader/water/water_reflection_mask.glsl) selects the same representative pixel for tracing and reprojection using a single gather. Mesh workgroups test the same 2×2 footprint. The two raster levels retain the Karis filter and have separate timers. The switch affects particles only.
+
+A world whose full surface loops fit within 192 MiB retains frames on first use. Bigger worlds and the 24-frame streaming mode still evict unreferenced frames. Clean slots upload only the surface header until the site changes or a contact modifies the coverage mask.
+
+The [waterfall solver](../OpenGothic/common/graphics/waterfallstream.cpp) advances format 2 releases on a 120 Hz lane clock. It restores the full state for possible collisions, lake arrivals and visible particles. Redirected water stays in the simulation until it lands or settles. Independent rock queries and foam advection share the engine worker pool. Both finish before applying new impulses. Contact events and wave impulses still run in release order. Format 1 retains the original stepper.
+
+For the [water CPU benchmark](../reports/engine/2026-12-water-architecture/cpu-plan.md), time obstacle collection, the complete stream update and buoyancy once per frame. Include wake time outside the update exactly once. The `water_ns` counter includes simulation and buoyancy. Obstacle collection has its own timer. Buoyancy is also part of physics. Report particle preparation separately and check the combined cost before accepting a speedup.
+
+With Water V2 enabled, the engine keeps every fifth surface phase resident and reads up to 16 consecutive phases per background request. The 192 MiB per-world limit covers vertex and index payloads, including buffers still referenced by submitted frames. It excludes alignment, driver overhead, CPU pages, flow, spray and shared textures. Headless simulation skips graphics residency. `OPENGOTHIC_WATER_PRELOAD=0` caps the window at 24 phases. During frame profiling set `OPENGOTHIC_WATER_DELAY_READ=1` to delay each background request by 250 ms. Leave it unset for timing runs.
+
+`falls_skin` includes surface preparation. `falls_upload` includes buffer allocation. `falls_read_ns` and `falls_check_ns` belong to a completed background page and can overlap other frames. `falls_wait` and `falls_miss` are legacy counters. Check actual frame intervals, uploads, wake and memory even when both are zero. `falls_resident_bytes` counts resident geometry and `falls_bytes` counts newly uploaded payload.
+
+`falls_site_mask` marks candidate surfaces in range before frustum rejection. `falls_detail_mask` marks those at full temporal detail. `falls_phase` packs two 32-bit indices, first site low, second high. `falls_phase_extra` covers the third and fourth. With all three sites installed the order is Xardas, Greg, Bengar. Sum GPU passes by attempt before taking percentiles separately for each [route segment](../scripts/bench/water-bengar.bench). Keep the sampling runs separate from screenshots and video.
+
+`falls_wake` measures historical replay at activation or a clock reset. A flat pool without historical collisions needs trajectory samples only at arrival and the final step. `shore_map` and `river_map` time the foreground updates. Each map allows one background rasterization using its own triangle snapshot. The foreground rechecks the tile and its geometry before publishing. Until then, the last published map remains in world coordinates. On first entry there may be several frames without a map.
+
+`npc_faces` times the face pass. The `npc_far_*` counts classify Far2 actors reaching the pose update by forced update or estimated screen height (below 1%, 1–2.5%, larger). The frustum test does not measure occlusion. `pipe_frame` identifies actual parallel recording. Compare `record_join`, `landscape_update`, `pipe_prepare`, `encode_record`, `pipe_submit` and `pipe_present` against frame intervals. Recording overlaps simulation. A present call alone cannot verify display cadence.
+
+For the four waterfall views, match rows in the Vulkan pass CSV by attempt, command buffer and frame. Reject a sample with missing or duplicate markers, invalid queries, overflow or incomplete GPU work. Add the durations of `GWater`, water `Reflections-*`, `RiverSim`, `WaterfallMist`, `WaterfallSim` where active, and all stream intervals (spray, streams, skin, transition, detail, resolve and finish) within each submitted frame. Include clears and attachment transitions. The finish interval extends through the next GPU marker, so it can include a wait. Compute P95 on these sums separately for each run and camera. Keep the 1 ms water target separate from the 8.33 ms frame budget. No capture, recording or diagnostic overrides belong in the acceptance runs.
+
 ### Launch on Mac
 
 Close your game before launch. Before each script, the script waits until
@@ -511,6 +535,47 @@ transpose
  `build-perf` build on Ryzen removed after check.
 
 ## Plan and log
+
+- 2026-12-21. [Whole-water budget](../reports/engine/2026-12-water-architecture/gpu-plan.md) adds per-frame accounting, GPU reconstruction of visual particles and shared reflection mask sampling.
+
+- 2026-12-21. [Waterfall CPU measurements](../reports/engine/2026-12-water-architecture/README.md#физика-водопадов-на-cpu)
+  cover the three-site route and collisions in two pools. The [water test](../OpenGothic/tests/water_material_test.cpp)
+  checks delayed and early activation, overlap, rock bounces and retained flux.
+
+- 2026-12-20. [Waterfall reconstruction](../OpenGothic/shader/water/waterfall_resolve.frag)
+  reduced the 2×2 curtain and 4×4 spray grid patterns. Three 24 s repeats per
+  view passed on an idle RTX 3080 at 1920×1080 with Vulkan and half-resolution
+  RT reflections. Worst water GPU P95 was 0.975 / 0.952 ms at Xardas and
+  0.963 / 0.727 ms at Greg (close / side). The smallest margin was 0.025 ms.
+  At Xardas up close, up to 4.95% of frames still reached 1 ms, usually with
+  a spike in the attachment transition interval.
+
+- 2026-12-20. [Full-resolution foam and small drops](../reports/engine/2026-12-waterfall-st-flip/README.md)
+  kept water GPU P95 below 1 ms in all four views on the same RTX 3080 at 1920×1080.
+  The worst P95 across valid windows was 0.913 / 0.923 ms at Xardas and 0.899 / 0.697 ms
+  at Greg (close / side). Up to 4.71% of close Xardas frames reached 1 ms. Only 11 of
+  12 windows met the timing protocol. In the third Greg side view, CPU stalls stretched
+  24 s of motion to 24.846 s. Water GPU P95 was 0.703 ms in that excluded window.
+
+- 2026-12-20. After the [pond and foam changes](../reports/content/remaster/xardas-waterfall/flow-and-optics-plan.md#пруд-грега-и-движение-пены)
+  all 12 windows passed on an idle RTX 3080 at 1920×1080 with the same game settings.
+  Worst water GPU P95 was 0.846 / 0.866 ms at Xardas and 0.819 / 0.648 ms at Greg
+  (close / side). The close Xardas view still had up to 3.9% of frames at or above
+  1 ms. The new markers separate attachment transitions from the resolve draw.
+  The [isolated Niagara comparison](../scripts/bench/falls59/README.md) measures
+  changes in whole-frame time with a different scene and settings.
+
+- 2026-12-20. [Waterfall rendering](../reports/engine/2026-12-waterfall-st-flip/README.md)
+  kept both surface phases and changed buffer residency, tessellation, fragment shading
+  and reflection history. With Water V2, RT reflections at half resolution and Vulkan
+  on an idle RTX 3080 at 1920×1080, the worst water GPU P95 across three 24 s repeats
+  per camera was 1.009 / 0.817 ms at Xardas and 0.807 / 0.638 ms at Greg (close / side).
+  Water passed 11 of 12 windows. The close view at Xardas took 1.008640, 0.996608 and
+  0.821248 ms at P95. The slow tail includes intermittent stalls in the waterfall
+  resolve interval. Coarse shading on particles passed all 12 windows but introduced
+  blocky spray, so particles now shade every pixel of their reduced targets.
+  Full frame P95 was 9.60–10.72 ms, above the 8.33 ms frame budget for stable 120 FPS.
+  Other GPUs and resolutions need their own measurements.
 
 - 2026-12-19. Reduced the per-attempt memory cost of CPU timing zones and NPC
   animation counters. See the [Khorinis allocation profiles](../reports/engine/2026-12-18-physics-streaming/stage-9.md#буферы-геометрии-и-кадровый-профиль).
@@ -1086,6 +1151,8 @@ transpose
    `forest/view-4` has nine `present` failures over ~1 s (window system, p. #1686) —
   not the engine, the view is excluded from the comparison. The base of the new format has been prepared
   `content-convert resolve` from the combined database of the same installation and published in the repository.
+
+- 2026-12-19. Split surface paging, wake, map, face and recording timings. Compare the same camera height changes, direction reversals, city walk and waterfall contacts with serial and parallel recording. The recording thread uses the sun decision prepared with the scene and no longer retains the simulation camera. Chunk destruction still waits for recording.
 
 ## Next steps
 

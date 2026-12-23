@@ -470,6 +470,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void                 addFreePoint  (const Tempest::Vec3& pos, const Tempest::Vec3& dir, std::string_view name);
 
     void                 invalidateVobIndex();
+    void                 invalidateMobStateIndex();
     std::vector<PlacedObject::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const { return wobj.vobAttachmentSnapshot(zenId); }
 
   private:
@@ -479,6 +480,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
     friend struct WorldMobsiIdContract;
+    friend struct WorldMobStateContract;
     friend struct MobReservationsContract;
     friend struct WorldItemRemovedContract;
     friend struct WorldPlacedItemsLoadContract;

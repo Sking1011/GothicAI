@@ -26,6 +26,7 @@ class ClusterPageLru {
       bool                  active             = false;
       bool                  isRoot             = false;
       bool                  inLru              = false;
+      bool                  wasInstalled       = false;
       uint32_t              slot               = InvalidSlot;
       uint32_t              residentChildCount = 0;
       uint32_t              lruPrev            = InvalidSlot;
@@ -54,6 +55,13 @@ class ClusterPageLru {
       rootResidentCount_ = 0;
       reservedRoots_ = 0;
       evictionCount_ = 0;
+      reloadCount_ = 0;
+      }
+
+    void resetUploadHistory() {
+      reloadCount_ = 0;
+      for(auto& page : pages_)
+        page.wasInstalled = false;
       }
 
     uint32_t maxSlots()          const { return maxSlots_; }
@@ -63,6 +71,7 @@ class ClusterPageLru {
     uint32_t reservedRoots()     const { return reservedRoots_; }
     bool     canReserveRoots(uint32_t count) const { return count <= maxSlots_ && reservedRoots_ <= maxSlots_ - count; }
     uint64_t evictionCount()     const { return evictionCount_; }
+    uint64_t reloadCount()       const { return reloadCount_; }
     uint32_t pageTableSize()     const { return uint32_t(pages_.size()); }
 
     uint32_t registerPage(bool isRoot, std::vector<uint32_t> deps) {
@@ -224,6 +233,8 @@ class ClusterPageLru {
         slot = victimSlot;
         }
 
+      if(std::exchange(p.wasInstalled, true))
+        ++reloadCount_;
       p.slot = slot;
       p.lastUsedFrame = frame;
       p.residentChildCount = 0u;
@@ -354,6 +365,7 @@ class ClusterPageLru {
     uint32_t              rootResidentCount_ = 0;
     uint32_t              reservedRoots_     = 0;
     uint64_t              evictionCount_     = 0;
+    uint64_t              reloadCount_       = 0;
   };
 
 #ifndef CLUSTER_PAGE_POOL_CPU_ONLY
@@ -411,10 +423,11 @@ class ClusterPagePool final {
       uint32_t residentPages     = 0;
       uint32_t rootPages         = 0;
       uint32_t streamingPages    = 0;
-      uint32_t activeInstances   = 0;
+      uint32_t activeInstances   = 0; // in the last prepared frame, like activePageTasks
       uint32_t activePageTasks   = 0;
       uint32_t pendingIoRequests = 0;
       uint64_t totalUploads      = 0;
+      uint64_t totalReloads      = 0;
       uint64_t totalEvictions    = 0;
       };
 
@@ -698,6 +711,7 @@ class ClusterPagePool final {
     uint64_t                     frameIndex_        = 0;
     uint32_t                     poolCapacitySlots_ = 0;
     uint64_t                     totalUploads_      = 0;
+    uint32_t                     lastActiveInstances_ = 0;
     uint32_t                     lastTaskCount_     = 0;
 
     std::vector<AssetRecord>     assets_;
@@ -837,7 +851,7 @@ class ClusterPagePool final {
     std::unordered_map<const void*, uint32_t> scratchOwnerLookup_;
 
     // Background disk streaming worker.
-    std::mutex                   ioMutex_;
+    mutable std::mutex           ioMutex_;
     std::condition_variable      ioCv_;
     bool                         ioStop_ = false;
     std::vector<IoRequest>       ioPending_;

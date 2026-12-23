@@ -144,6 +144,50 @@ def canonical(base_path: Path | str, edited_path: Path | str, out_path: Path | s
             'changed': sum(map(len, changed.values()))}
 
 
+def move_positions(src: Path, dst: Path, moves: dict) -> int:
+    """Apply a welded position edit to every corner, including coincident and two-sided faces."""
+    doc, rows = _primitives(src)
+    names = [m['name'] for m in doc['materials']]
+    parts, groups, count = [], [], 0
+    for mat, tri, order, flags, light in rows:
+        mi = names.index(mat['name'])
+        before = tri['pos'].copy()
+        for p in tri['pos'].reshape(-1, 3):
+            target = moves.get(tuple(p))
+            if target is not None:
+                p[:] = target
+        changed = np.any(before != tri['pos'], axis=(1, 2))
+        count += int(changed.sum())
+        if changed.any():
+            # Rotate each baked normal with the face, preserving smooth shading and UV seams.
+            a, b, c = before[changed].astype(float).transpose(1, 0, 2)
+            d, e, f = tri['pos'][changed].astype(float).transpose(1, 0, 2)
+            u, v = np.cross(b-a, c-a), np.cross(e-d, f-d)
+            old, new = np.linalg.norm(u, axis=1), np.linalg.norm(v, axis=1)
+            if np.any((old > 1e-6) & (new <= 1e-6)):
+                raise ValueError(f'{src.name}: edit collapses a triangle')
+            u /= np.maximum(old, 1e-12)[:, None]
+            v /= np.maximum(new, 1e-12)[:, None]
+            axis = np.cross(u, v)[:, None, :]
+            cosine = np.sum(u*v, axis=1)
+            if np.any(cosine < -.99999):
+                raise ValueError(f'{src.name}: edit reverses a face')
+            normals = tri['nrm'][changed]
+            delta = np.cross(axis, normals)
+            tri['nrm'][changed] = normals + delta + np.cross(axis, delta)/(1+cosine[:, None, None])
+        for keep in (True, False):
+            mask = ~changed if keep else changed
+            if mask.any():
+                parts.append(tri[mask].reshape(-1))
+                groups.append((mi, *(a[mask] if keep and a is not None else None for a in (order, flags, light))))
+    if count:
+        corners, indices = np.unique(np.concatenate(parts), return_inverse=True)
+        runs = np.split(indices, np.cumsum([len(p) for p in parts])[:-1])
+        prims = [(mi, run, *attrs) for (mi, *attrs), run in zip(groups, runs)]
+        _write(dst, doc, doc, corners, prims)
+    return count
+
+
 def _write(path, base_doc, doc, corners, prims):
     binary = bytearray()
     views, accessors = [], []

@@ -383,6 +383,7 @@ bool ContentRegistry::registerMob(MobDef def, std::string& error) {
     return false;
     }
   mobsById.emplace(def.id, std::move(def));
+  ++mobDataRevision;
   return true;
   }
 
@@ -1852,6 +1853,7 @@ void ContentRegistry::clearV2() {
   npcsById.clear();
   npcByRuntime.clear();
   mobsById.clear();
+  ++mobDataRevision;
   spellsById.clear();
   spellByRuntime.clear();
   statusesById.clear();

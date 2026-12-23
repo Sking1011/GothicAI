@@ -49,6 +49,10 @@ enum class Zone : size_t {
   EncodeRecord, BucketPublish, PfxTick,
   EncodeHiZ, EncodeVsm, EncodeVisBuffer, EncodeGBufferDraws, EncodeGrassDraw, EncodePfxDraw,
   EncodePreShadow, EncodeLightingInner,
+  FallsSkin, FallsWait, FallsMiss, FallsDiscard, FallsAllocate,
+  FallsUpload, FallsWake, ShoreMap, RiverMap, NpcFaces,
+  RecordJoin, LandscapeUpdate, PipePrepare, PipeSubmit, PipePresent,
+  WaterSetup, WaterRecord, WaterContacts, WaterPrepare, WaterVisual, WaterFoam,
   Count
   };
 enum class Amount : size_t { PaletteCalls, PaletteBytes, IdenticalCalls, IdenticalBytes,
@@ -97,6 +101,10 @@ enum class Amount : size_t { PaletteCalls, PaletteBytes, IdenticalCalls, Identic
   LodCacheMismatch, StorageGrowths, LevelsVerified,
   BucketsTotal, BucketsRefreshed,
   PhysicsDemandQueries, PhysicsDemandOutside, PhysicsDemandWakes, PhysicsDemandNs,
+  FallsReadNs, FallsCheckNs, FallsBytes, FallsSiteMask, FallsPhase,
+  FallsPhaseExtra, FallsDetailMask, FallsResidentBytes,
+  FallsSlot, PipeFrame, NpcFarTiny, NpcFarSmall, NpcFarLarge,
+  NpcFarPinned, WaterSteps, WaterHits, WaterFlying, WaterTaskNs,
   Count };
 enum class Outcome : uint8_t { Unfinished, Submitted, FenceBusy, Capture, Error, Simulation };
 enum class Flag : uint32_t { SubmitCompleted=1, PresentCompleted=2,

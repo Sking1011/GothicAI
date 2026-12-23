@@ -29,6 +29,7 @@
 #include "game/constants.h"
 #include "game/meleedodge.h"
 #include "game/ragdollsave.h"
+#include "graphics/clusterpagepool.h"
 #include "graphics/objvisual.h"
 #include "graphics/mesh/hitzones.h"
 #include "graphics/mesh/aim.h"
@@ -334,6 +335,7 @@ struct WorldBench {
   uint64_t streamingVobCreatedBefore = 0, streamingVobReleasedBefore = 0;
   double streamingVobMissingBefore = 0;
   uint64_t streamingNpcTransitionsBefore = 0;
+  ClusterPagePool::Stats streamingPoolBefore;
 #ifdef OPENGOTHIC_ENABLE_APP_CADENCE
   bool        cadenceVerified=false,cadenceWait=false;
   uint32_t    cadenceDown=0;
@@ -1995,6 +1997,7 @@ struct Bench : OverlayBench, CameraBench {
     size_t npcFull = 0, npcSimplified = 0;
     uint64_t npcTierTransitions = 0;
     double npcFullTickMs = 0, npcSimplifiedTickMs = 0;
+    ClusterPagePool::Stats pool{};
     };
   std::vector<StreamingSample> streamingSamples;
   std::vector<double> streamingWarmupFarMs;

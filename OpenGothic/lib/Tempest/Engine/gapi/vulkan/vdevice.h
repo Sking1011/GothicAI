@@ -362,6 +362,8 @@ class VDevice : public AbstractGraphicsApi::Device {
       bool     hasDeviceAddress   = false;
       bool     hasDynRendering    = false;
       bool     hasDescIndexing    = false;
+      bool     hasCoarseShading  = false;
+      bool     hasWideShading    = false;
       bool     hasBarycentrics    = false;
       bool     hasSpirv_1_4       = false;
       bool     hasDebugMarker     = false;

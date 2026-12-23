@@ -25,13 +25,14 @@ WINDOWS_SYSTEM_ROOTS = (
 WINDOWS_SYSTEM_PREFIXES = (
     "C:/Program Files/WindowsApps/Microsoft.LanguageExperiencePack",
 )
-# Machine-wide HKLM Vulkan implicit layer JSON manifests (read by vulkan-1.dll before layer disable filtering).
+# vulkan-1.dll probes machine-wide layer manifests before applying layer filters.
 WINDOWS_VULKAN_MANIFEST_ROOTS = (
     "C:/Windows",
     "C:/ProgramData",
     "C:/Program Files",
     "C:/Program Files (x86)",
 )
+STEAM_LAYER_MANIFESTS = {'steamoverlayvulkanlayer64.json', 'steamfossilizevulkanlayer64.json'}
 WINDOWS_DEVICE_ROOTS = (
     "/Device/Null",
     "/Device/ConDrv",
@@ -102,6 +103,25 @@ def inside_win(path, root):
     return p == r or p.startswith(r + '/')
 
 
+def registered_vulkan_manifests(report):
+    """Use the Windows runner's HKLM snapshot, even when checking on another host."""
+    manifests = set()
+    for raw in report.get('vulkan_implicit_manifests') or ():
+        if not isinstance(raw, str):
+            continue
+        path = raw.replace('\\', '/').lower()
+        if not re.fullmatch(r'[a-z]:/[^:]+\.json', path) or posixpath.normpath(path) != path:
+            continue
+        parts = path.split('/')
+        if parts[1] == 'users' or 'steamapps' in parts or 'userdata' in parts:
+            continue
+        if (any(inside_win(path, root) for root in WINDOWS_VULKAN_MANIFEST_ROOTS)
+                or parts[-1] in STEAM_LAYER_MANIFESTS
+                or (parts[-2] == 'bin' and re.fullmatch(r'vklayer_[a-z0-9_]+\.json', parts[-1]))):
+            manifests.add(path)
+    return manifests
+
+
 def win_ancestors(roots):
     """Exact parent directories leading to allowed roots (e.g. D:/gothic-ai for D:/gothic-ai/e2e/...)."""
     ancestors = set()
@@ -116,8 +136,8 @@ def win_ancestors(roots):
 
 
 def trace_paths_win_etw(text, run_root, device_map):
-    """Parse win-etw-v1 JSONL trace exported by scripts/windows/island-remote.ps1."""
-    paths, errors = set(), []
+    """Group win-etw-v1 event IDs by path so manifest probes can be checked separately."""
+    paths, errors = {}, []
     dev_map = dict(device_map or {})
     root_pid = None
     saw_meta = False
@@ -149,14 +169,22 @@ def trace_paths_win_etw(text, run_root, device_map):
         elif kind == 'process_start':
             img = rec.get('image')
             if isinstance(img, str) and img:
-                paths.add(normalize_win_path(img, dev_map))
+                paths.setdefault(normalize_win_path(img, dev_map), set()).add('process_start')
         elif kind == 'file':
             raw = rec.get('path')
             if not isinstance(raw, str) or not raw:
                 errors.append('missing file path in etw record: ' + line[:160])
                 continue
-            file_calls += 1
-            paths.add(normalize_win_path(raw, dev_map))
+            event_id = rec.get('id')
+            if not isinstance(event_id, int):
+                errors.append('missing file event ID in etw record: ' + line[:160])
+                continue
+            # NameDelete retires a FileKey mapping. Actual deletion is DeletePath (26).
+            if event_id == 11:
+                continue
+            if event_id != 10:  # NameCreate alone cannot establish that file I/O was traced.
+                file_calls += 1
+            paths.setdefault(normalize_win_path(raw, dev_map), set()).add(event_id)
         else:
             errors.append(f'unsupported etw record kind: {kind}')
     if not saw_meta:
@@ -264,7 +292,7 @@ def trace_paths(text, run_root):
 
 
 def verify(folder):
-    report = json.loads((folder / 'report.json').read_text())
+    report = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
     context = {k: report[k] for k in ('run_root', 'binary_dir', 'uid', 'program_exit')}
     for extra in ('platform', 'trace_format', 'root_pid', 'device_map', 'vulkan_implicit_manifests', 'total_seconds'):
         if extra in report:
@@ -275,7 +303,7 @@ def verify(folder):
         result = dict(context, passed=False, failures=[f"program exited with code {context['program_exit']}"])
         (folder / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
         return result
-    events = [json.loads(line) for line in (folder / 'events.jsonl').read_text().splitlines()]
+    events = [json.loads(line) for line in (folder / 'events.jsonl').read_text(encoding='utf-8').splitlines()]
     failures = []
     def require(ok, reason):
         if not ok:
@@ -338,18 +366,13 @@ def verify(folder):
         bin_parent = win_bin.rstrip('/').rsplit('/', 1)[0] if '/' in win_bin else ''
         if bin_parent:
             exact_allowed.add(f'{bin_parent}/SystemResources/engine-island.exe.mun'.lower())
-        # Machine-wide HKLM implicit Vulkan layer manifests (strictly .json under C:/Program Files*, ProgramData or Windows).
-        for raw_manifest in report.get('vulkan_implicit_manifests') or ():
-            if not isinstance(raw_manifest, str):
-                continue
-            norm_m = normalize_win_path(raw_manifest, dev_map)
-            if norm_m.lower().endswith('.json') and any(inside_win(norm_m, root) for root in WINDOWS_VULKAN_MANIFEST_ROOTS):
-                exact_allowed.add(norm_m.lower())
+        manifests = registered_vulkan_manifests(report)
         win_prefixes = tuple(p.lower() for p in WINDOWS_SYSTEM_PREFIXES)
         forbidden = sorted(
-            p for p in paths
+            p for p, event_ids in paths.items()
             if not re.fullmatch(r'[A-Z]:/', p) and p != '/'
             and p.lower().rstrip('/') not in exact_allowed
+            and not (p.lower() in manifests and event_ids <= {10, 12})  # NameCreate, Create
             and not any(inside_win(p, root) for root in allowed)
             and not any(p.lower().startswith(pref) for pref in win_prefixes)
         )

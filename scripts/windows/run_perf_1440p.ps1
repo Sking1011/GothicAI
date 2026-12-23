@@ -250,6 +250,9 @@ public static class GothicBenchWin32
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
     public static IntPtr FindVisibleWindowByPid(int pid)
     {
         IntPtr found = IntPtr.Zero;
@@ -337,6 +340,12 @@ $clientVerified = $false
 $lastClientW = 0
 $lastClientH = 0
 
+# PowerShell 5.1 can virtualize both SetWindowPos and GetClientRect. Use physical
+# pixels for this thread only (DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).
+$previousDpiContext = [GothicBenchWin32]::SetThreadDpiAwarenessContext([IntPtr](-4))
+if ($previousDpiContext -eq [IntPtr]::Zero) {
+    throw 'Unable to select physical pixels for benchmark window sizing'
+}
 try {
     if ($nvidiaSmiExe) {
         $smiArgs = @(
@@ -437,6 +446,7 @@ try {
         } catch {}
     }
 } finally {
+    [void][GothicBenchWin32]::SetThreadDpiAwarenessContext($previousDpiContext)
     if ($null -ne $smiProc) {
         try {
             if (-not $smiProc.HasExited) {

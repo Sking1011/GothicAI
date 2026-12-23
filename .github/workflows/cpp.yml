@@ -181,6 +181,7 @@ jobs:
             gothic-inventory-lazy-contract \
             gothic-pose-combat-layers-contract \
             gothic-animation-lookup-contract \
+            gothic-skeleton-lookup-contract \
             gothic-placeindex-contract \
             gothic-npc-deeds-contract \
             gothic-npc-server-deed-contract \
@@ -199,6 +200,7 @@ jobs:
             gothic-world-sound-contract \
             gothic-world-npcid-contract \
             gothic-world-mobsiid-contract \
+            gothic-world-mobstate-contract \
             gothic-world-mobreservations-contract \
             gothic-world-item-removed-contract \
             gothic-world-placed-items-load-contract \
@@ -297,6 +299,7 @@ jobs:
             gothic-inventory-lazy-contract
             gothic-pose-combat-layers-contract
             gothic-animation-lookup-contract
+            gothic-skeleton-lookup-contract
             gothic-placeindex-contract
             gothic-npc-deeds-contract
             gothic-npc-server-deed-contract
@@ -315,6 +318,7 @@ jobs:
             gothic-world-sound-contract
             gothic-world-npcid-contract
             gothic-world-mobsiid-contract
+            gothic-world-mobstate-contract
             gothic-world-mobreservations-contract
             gothic-world-item-removed-contract
             gothic-world-placed-items-load-contract

@@ -25,6 +25,11 @@ foreach(property COMPILE_OPTIONS COMPILE_DEFINITIONS INCLUDE_DIRECTORIES)
     set_property(TARGET engine-platform PROPERTY ${property} "${value}")
   endif()
 endforeach()
+# COMPILE_DEFINITIONS above only affects the library itself. Its consumers also instantiate
+# WorldView, whose embedded RtScene has additional fields in profiling builds.
+if(OPENGOTHIC_ENABLE_FRAME_PROFILE)
+  target_compile_definitions(engine-platform INTERFACE OPENGOTHIC_ENABLE_FRAME_PROFILE=1)
+endif()
 # CMake exposes no target property for PRIVATE SYSTEM include directories.
 target_include_directories(engine-platform SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lib/rapidjson/include")
 # Explicit current link inputs: vendored libraries, generated platform shader data, OS

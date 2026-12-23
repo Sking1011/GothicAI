@@ -339,7 +339,8 @@ void Interactive::load(Serialize &fin) {
     }
   visual.setObjMatrix(transform());
   visual.syncPhysics();
-  cachedStateMask.store(uint32_t(-1),std::memory_order_relaxed);
+  refreshSchemeCache();
+  world.invalidateMobStateIndex();
   wake();
   }
 
@@ -440,6 +441,7 @@ void Interactive::setVisual(const WorldEntities::SceneEntry& vob) {
       }
     }
   setAnim(Interactive::Active); // setup default anim
+  refreshSchemeCache();
   }
 
 void Interactive::wake() {
@@ -729,15 +731,21 @@ const Tempest::Vec3* Interactive::bBox() const {
   return bbox;
   }
 
+void Interactive::collectMobStateReceivers(std::vector<Interactive*>& interactives,
+                                           std::vector<StaticObj*>&) {
+  interactives.push_back(this);
+  }
+
 bool Interactive::setMobState(std::string_view scheme, int32_t st) {
-  wake();
-  const bool ret = PlacedObject::setMobState(scheme,st);
+  if(use.state==st || schemeName()!=scheme)
+    return true;
+  return applyMobStateSelf(st);
+  }
+
+bool Interactive::applyMobStateSelf(int32_t st) {
   if(use.state==st)
     return true;
-
-  if(schemeName()!=scheme)
-    return ret;
-
+  wake();
   if(logic && isDoor() && use.state>0 && st<=0) {
     auto occupies=[&](const Npc* n) {
       if(!n || n->inTransit()) return false;
@@ -760,7 +768,7 @@ bool Interactive::setMobState(std::string_view scheme, int32_t st) {
         emitTriggerEvent(st<=0 ? TriggerEvent::T_Untrigger : TriggerEvent::T_Trigger);
       }
     setState(st);
-    return ret;
+    return true;
     }
   return false;
   }
@@ -799,13 +807,37 @@ void Interactive::emitSoundEffect(std::string_view sound, float range, bool free
   sfx.play();
   }
 
-std::string_view Interactive::schemeName() const {
+void Interactive::refreshSchemeCache() {
+  cachedStateMask.store(uint32_t(-1),std::memory_order_relaxed);
+  cachedScheme.clear();
+  if(!vobName.empty()) {
+    if(const auto* mdef = world.contentRegistry().findMob(vobName); mdef != nullptr && !mdef->scheme.empty()) {
+      cachedScheme    = mdef->scheme;
+      cachedSchemeRev = world.contentRegistry().mobRevision();
+      return;
+      }
+    }
+  if(auto mesh = visual.protoMesh(); mesh != nullptr && !mesh->scheme.empty())
+    cachedScheme = mesh->scheme;
+  cachedSchemeRev = world.contentRegistry().mobRevision();
+  }
+
+std::string_view Interactive::cachedSchemeNameQuiet() const {
+  if(cachedSchemeRev != 0 && (vobName.empty() || cachedSchemeRev == world.contentRegistry().mobRevision()))
+    return cachedScheme;
   if(!vobName.empty()) {
     if(const auto* mdef = world.contentRegistry().findMob(vobName); mdef != nullptr && !mdef->scheme.empty())
       return mdef->scheme;
     }
   if(auto mesh = visual.protoMesh(); mesh != nullptr && !mesh->scheme.empty())
     return mesh->scheme;
+  return "";
+  }
+
+std::string_view Interactive::schemeName() const {
+  const std::string_view resolved = cachedSchemeNameQuiet();
+  if(!resolved.empty())
+    return resolved;
   Tempest::Log::i("unable to recognize mobsi{",focName,", ",mdlVisual,"}");
   return "";
   }
@@ -872,6 +904,8 @@ void Interactive::setSlotItem(ItemView&& itm, std::string_view slot) {
   }
 
 uint32_t Interactive::stateMask() const {
+  if(cachedSchemeRev!=world.contentRegistry().mobRevision())
+    return world.rules().schemeToBodystate(schemeName());
   const uint32_t cached = cachedStateMask.load(std::memory_order_relaxed);
   if(cached!=uint32_t(-1))
     return cached;

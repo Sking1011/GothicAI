@@ -340,6 +340,8 @@ void mainGhost(vec4 t) {
 // post-water depth intersection fade + skyIrradiance/Mie/SSS + single-pass surface fog + TAA reactive mask.
 void mainWaterfall(vec4 t) {
   const WaterParams wp = waterParams[bucket[bucketId].emberAuto];
+  if(wp.opacity<=0.0)
+    discard;
   const vec3 dpdx = dFdx(shInp.pos);
   const vec3 dpdy = dFdy(shInp.pos);
   const vec3 view = normalize(scene.camPos - shInp.pos);

@@ -1269,6 +1269,15 @@ endif()
   add_custom_target(check-animation-lookup
     COMMAND $<TARGET_FILE:gothic-animation-lookup-contract>
     DEPENDS gothic-animation-lookup-contract USES_TERMINAL)
+  # Skeleton::findNode O(1) nodeNameIndex & linear-time Skeleton::mkSkeleton contract (zero game assets).
+  add_executable(gothic-skeleton-lookup-contract EXCLUDE_FROM_ALL tests/skeleton_lookup_contract.cpp)
+  target_link_libraries(gothic-skeleton-lookup-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-skeleton-lookup-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-skeleton-lookup
+    COMMAND $<TARGET_FILE:gothic-skeleton-lookup-contract>
+    DEPENDS gothic-skeleton-lookup-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage
@@ -1457,6 +1466,17 @@ endif()
 add_custom_target(check-world-mobsiid
   COMMAND $<TARGET_FILE:gothic-world-mobsiid-contract>
   DEPENDS gothic-world-mobsiid-contract USES_TERMINAL)
+
+# WorldObjects::setMobState / resetPositionToTA indexed dispatch & Interactive::schemeName cache contract (zero Gothic II files).
+add_executable(gothic-world-mobstate-contract EXCLUDE_FROM_ALL tests/world_mobstate_contract.cpp)
+target_link_libraries(gothic-world-mobstate-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-mobstate-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-mobstate-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-mobstate
+  COMMAND $<TARGET_FILE:gothic-world-mobstate-contract>
+  DEPENDS gothic-world-mobstate-contract USES_TERMINAL)
 
 # MobReservations O(1) lookup/waiter index & single-pass Interactive::isAvailable() contract (zero Gothic II files).
 add_executable(gothic-world-mobreservations-contract EXCLUDE_FROM_ALL tests/world_mobreservations_contract.cpp)

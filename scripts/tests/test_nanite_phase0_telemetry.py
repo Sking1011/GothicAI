@@ -416,6 +416,8 @@ def test_run_perf_1440p_ps1_contracts():
         "WS_POPUP",
         "SetWindowPos",
         "GetClientRect",
+        "SetThreadDpiAwarenessContext([IntPtr](-4))",
+        "SetThreadDpiAwarenessContext($previousDpiContext)",
         "zMaxFps=0",
         "vidResIndex=0",
         "[bench] drawable",

@@ -305,6 +305,8 @@ void ClusterPagePool::resetDevice() {
   poolCapacitySlots_ = 0;
   lastTaskCount_     = 0;
   totalUploads_      = 0;
+  lastActiveInstances_ = 0;
+  lru_.resetUploadHistory();
   std::fill(pageInFlight_.begin(), pageInFlight_.end(), 0u);
   pageTableDirty_      = !pageTableCpu_.empty();
   groupChildPageDirty_ = !groupChildPageCpu_.empty();
@@ -1147,12 +1149,15 @@ ClusterPagePool::Stats ClusterPagePool::stats() const {
   st.residentPages     = lru_.residentCount();
   st.rootPages         = lru_.rootResidentCount();
   st.streamingPages    = st.residentPages > st.rootPages ? (st.residentPages - st.rootPages) : 0u;
+  st.activeInstances   = lastActiveInstances_;
   st.activePageTasks   = lastTaskCount_;
   st.totalUploads      = totalUploads_;
+  st.totalReloads      = lru_.reloadCount();
   st.totalEvictions    = lru_.evictionCount();
-  for(const auto& gi : instancesCpu_)
-    if((gi.flags & 1u) != 0u)
-      ++st.activeInstances;
+  {
+    std::lock_guard<std::mutex> ioLk(ioMutex_);
+    st.pendingIoRequests = uint32_t(ioPending_.size());
+  }
   return st;
   }
 
@@ -1292,6 +1297,7 @@ ClusterPagePool::AssetRecord* ClusterPagePool::findAssetForGlobal(uint32_t gid, 
   }
 
 size_t ClusterPagePool::groupActiveInstances(bool withLeafStats) {
+  lastActiveInstances_ = 0;
   size_t activeGroups = 0u;
   const void* lastTag = nullptr;
   uint32_t lastGroupIdx = ClusterPages::InvalidIndex;
@@ -1342,6 +1348,7 @@ size_t ClusterPagePool::groupActiveInstances(bool withLeafStats) {
     const void* tag = instIdx < instanceOwners_.size() ? instanceOwners_[instIdx] : nullptr;
     auto& g = scratchOwnerGroups_[getGroupIdx(tag)];
     g.instIds.push_back(instIdx);
+    ++lastActiveInstances_;
     if(withLeafStats) {
       const uint32_t lc = assets_[gi.assetId].bvhLeafCount;
       g.totalLeaves += lc;

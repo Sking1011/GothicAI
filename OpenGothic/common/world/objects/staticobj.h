@@ -8,6 +8,11 @@ class StaticObj : public PlacedObject {
     StaticObj(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& vob, Flags flags);
     ~StaticObj();
 
+    std::string_view schemeName() const noexcept { return scheme; }
+    bool             applyMobStateSelf(int32_t st);
+    void             collectMobStateReceivers(std::vector<Interactive*>& interactives,
+                                              std::vector<StaticObj*>& animatedStatics) override;
+
   private:
     void  moveEvent() override;
     void  physicsMoveEvent() override;

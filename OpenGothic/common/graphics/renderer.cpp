@@ -485,7 +485,7 @@ void Renderer::recordScene(Attachment& result, Encoder<CommandBuffer>& cmd, uint
   auto camera = GameServices::inst().camera();
 
   if(sceneActive && wview!=nullptr && camera!=nullptr) {
-    recordFrame(result, cmd, fId, *wview, *camera);
+    recordFrame(result, cmd, fId, *wview);
     cmd.setFramebuffer({{result, Tempest::Preserve, Tempest::Preserve}});
     } else {
     cmd.setFramebuffer({{result, Vec4(), Tempest::Preserve}});
@@ -533,7 +533,7 @@ void Renderer::dbgDraw(Tempest::Painter& p) {
 
 void Renderer::draw(Tempest::Attachment& result, Encoder<CommandBuffer>& cmd, uint8_t fId, WorldView& wview, const Camera& camera) {
   prepareFrame(result,cmd,fId,wview,camera);
-  recordFrame(result,cmd,fId,wview,camera);
+  recordFrame(result,cmd,fId,wview);
   }
 
 void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& cmd, uint8_t fId, WorldView& wview, const Camera& camera) {
@@ -624,10 +624,11 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
 
   // Water shoreline foam, caustics & wet shore band (Stage 6 / B8): before SurfaceRefl so hasActiveOrm() sees shore ORM.
   {
+    FrameProfile::Scope waterSetup(FrameProfile::Zone::WaterSetup);
     const bool allowShore = WaterShore::resolveEnabled(settings.waterShoreEnabled, benchWaterShore) &&
                             !captureLandscapeDepth && !settings.pathTraceEnabled && treeProbe==nullptr;
     wview.sceneGlobals().setWaterShore(allowShore);
-    wview.waterShore().update(camera.listenerPosition().pos, allowShore);
+    { FrameProfile::Scope timing(FrameProfile::Zone::ShoreMap); wview.waterShore().update(camera.listenerPosition().pos, allowShore); }
     if(wview.waterShore().active())
       wet.activeThisFrame = true;
 
@@ -642,7 +643,7 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
                             !captureLandscapeDepth && !settings.pathTraceEnabled && treeProbe==nullptr;
     wview.rivers().setPlunges(allowWf ? wview.waterfalls().plungeZones().data() : nullptr,
                               allowWf ? wview.waterfalls().plungeDirs().data()  : nullptr);
-    wview.rivers().update(camera.listenerPosition().pos, tickCount, allowRiver);
+    { FrameProfile::Scope timing(FrameProfile::Zone::RiverMap); wview.rivers().update(camera.listenerPosition().pos, tickCount, allowRiver); }
     const auto& rfp = wview.rivers().flowParams();
     const auto& rsp = wview.rivers().simParams();
     wview.sceneGlobals().setRiverFlow(
@@ -652,6 +653,7 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
         wview.rivers().simActive()  ? Vec4(rsp.originX, rsp.originZ, rsp.invExtent, 1.f) : Vec4(),
         wview.rivers().simActive()  ? &wview.rivers().simReadImage() : nullptr);
 
+    waterSetup.finish();
     wview.elementalField().setGlobalRain(wet.state.wetness);
     if(wview.envField().active())
       wet.activeThisFrame = true;
@@ -764,6 +766,7 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
   prepBloodReady = bloodReady;
   prepShotNative = shotNative;
   prepInWater    = camera.isInWater();
+  prepSunActive  = wview.mainLight().dir().y > Camera::minShadowY;
 
   // Dialogue Depth of Field state (0.000 ms during normal gameplay; smooth 0.25 s fade on enter/exit).
   {
@@ -821,7 +824,7 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
     }
   }
 
-void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& cmd, uint8_t fId, WorldView& wview, const Camera& camera) {
+void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& cmd, uint8_t fId, WorldView& wview) {
   FrameProfile::Scope recTiming(FrameProfile::Zone::EncodeRecord);
   const bool markersOn = EncodeBatchOpt::isProfileMarkersEnabled(settings.encodeProfileMarkers);
   using namespace RenderGraph;
@@ -882,6 +885,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   if(!captureLandscapeDepth) {
     FrameProfile::Scope z(FrameProfile::Zone::SkyPrepare);
     prepareSky(cmd, wview);
+    FrameProfile::Scope waterRecord(FrameProfile::Zone::WaterRecord);
     prepareWaterfalls(cmd, wview, wview.sceneGlobals().tickCount);
     prepareRivers(cmd, wview, wview.sceneGlobals().tickCount);
     frameGraph.recordPass("SkyPrepare", ResNone, ResSky);
@@ -1063,7 +1067,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     }
 
   // Below Camera::minShadowY (< 0), sky_exposure sets sunOcclusion=0 so direct_light writes vec4(0) everywhere.
-  const bool sunActive = wview.mainLight().dir().y > Camera::minShadowY;
+  const bool sunActive = prepSunActive;
   if(sunActive) {
     cmd.setFramebuffer({{sceneLinear, Tempest::Discard, Tempest::Preserve}}, {zbuffer, Tempest::Readonly});
     drawShadowResolve(cmd, wview, useGrassMask, GrassContact::None);
@@ -1095,6 +1099,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   lightingInnerTiming.finish();
   lightingTiming.finish();
 
+  FrameProfile::Scope waterSurface(FrameProfile::Zone::WaterRecord);
   const bool waterVisible = prepWaterVisible;
   FrameProfile::Scope waterTiming(FrameProfile::Zone::EncodeWater);
   if(waterVisible) {
@@ -1109,6 +1114,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     }
 
   cmd.setFramebuffer({{sceneLinear, Tempest::Preserve, Tempest::Preserve}}, {zbuffer, Tempest::Preserve, Tempest::Preserve});
+  waterSurface.finish();
   cmd.setDebugMarker("Sun&Moon");
   drawSunMoon(cmd, wview);
   // Multiply darkens what lies behind it, mostly a surface it is a decal on: the fog pass of that depth goes over it.
@@ -1168,7 +1174,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     }
   cmd.setDebugMarker("Translucent");
   wview.drawTranslucent(cmd, fId);
-  drawWaterfallMist(cmd, wview);
+  { FrameProfile::Scope waterRecord(FrameProfile::Zone::WaterRecord); drawWaterfallMist(cmd, wview); }
   drawHaze(cmd, fId, wview);
   frameGraph.recordPass("Translucent", ResSceneLinear | ResSceneOpaque | ResDepth, ResTranslucent | ResSceneLinear);
   translucentTiming.finish();
@@ -1185,6 +1191,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   if(prepInWater) {
     cmd.setFramebuffer({{sceneLinear, Tempest::Preserve, Tempest::Preserve}});
     cmd.setDebugMarker("Underwater");
+    FrameProfile::Scope waterRecord(FrameProfile::Zone::WaterRecord);
     drawUnderwater(cmd, wview);
     }
 

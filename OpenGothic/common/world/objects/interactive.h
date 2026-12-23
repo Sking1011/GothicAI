@@ -62,9 +62,14 @@ class Interactive : public PlacedObject, public AnimationSound, public Animation
     const ObjVisual&    objVisual() const { return visual; }
     int32_t             stateCount() const { return stateNum; }
     bool                setMobState(std::string_view scheme,int32_t st) override;
+    bool                applyMobStateSelf(int32_t st);
+    void                collectMobStateReceivers(std::vector<Interactive*>& interactives,
+                                                 std::vector<StaticObj*>& animatedStatics) override;
     void                emitTriggerEvent(TriggerEvent::Type type) const;
     void                emitSoundEffect(std::string_view sound, float range, bool freeSlot) override;
     std::string_view    schemeName() const;
+    std::string_view    cachedSchemeNameQuiet() const;
+    void                refreshSchemeCache();
     std::string_view    posSchemeName() const;
 
     bool                isContainer() const;
@@ -209,8 +214,11 @@ class Interactive : public PlacedObject, public AnimationSound, public Animation
     std::vector<Pos>    attPos;
     ObjVisual           visual;
     modkit::EntityId    entId{};
+    std::string         cachedScheme;
+    uint64_t            cachedSchemeRev = 0;
     mutable std::atomic<uint32_t> cachedStateMask{uint32_t(-1)};
   friend class WorldObjects;
   friend struct WorldMobsiIdContract;
+  friend struct WorldMobStateContract;
   friend struct MobReservationsContract;
   };

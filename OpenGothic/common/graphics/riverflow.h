@@ -7,7 +7,9 @@
 
 #include <array>
 #include <cstdint>
+#include <future>
 #include <mutex>
+#include <memory>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -19,6 +21,7 @@ struct WorldMesh;
 }
 
 class PackedMesh;
+class WaterVelocityField;
 
 // Stage 2: Rivers, mountain streams & progressive 2.5D GPU flow solver around the player
 // (reports/render-features/2026-12-03-river-flow/README.md).
@@ -49,6 +52,7 @@ namespace RiverFlow {
   static constexpr float    EmptyWaterY        = -1.0e5f;
 
   struct Tri {
+    bool operator==(const Tri&) const = default;
     float x[3] = {};
     float y[3] = {};
     float z[3] = {};
@@ -63,6 +67,7 @@ namespace RiverFlow {
     };
 
   struct ObstacleTri {
+    bool operator==(const ObstacleTri&) const = default;
     float x[3] = {};
     float y[3] = {};
     float z[3] = {};
@@ -130,7 +135,8 @@ namespace RiverFlow {
                            const std::vector<ObstacleTri>& obstacleTris,
                            float originX, float originZ,
                            std::vector<uint8_t>& outRgba8,
-                           std::vector<float>& outWaterY);
+                           std::vector<float>& outWaterY,
+                           const WaterVelocityField* currents=nullptr);
 
   // Filter actor height against water surface elevation (prevents wakes from bridges above rivers).
   bool  isActorInWaterBand(float actorY, float waterY);
@@ -157,6 +163,8 @@ class RiverSystem final {
       };
 
     RiverSystem() = default;
+    // Assigned during world construction, before the first map request.
+    void setCurrents(std::shared_ptr<const WaterVelocityField> field) { currents=std::move(field); }
     ~RiverSystem();
 
     RiverSystem(const RiverSystem&) = delete;
@@ -216,13 +224,23 @@ class RiverSystem final {
     ChunkData                               staticData;
     uint64_t                                dataEpoch = 0;
 
+    std::shared_ptr<const WaterVelocityField> currents;
+
     // LOD 1 CPU -> GPU flow map
     uint64_t             builtEpoch   = 0;
     bool                 hasBuilt     = false;
     float                lastFlowCamX = 0.f;
     float                lastFlowCamZ = 0.f;
     FlowParams           curFlow;
-    std::vector<uint8_t> stagingRgba8;
+    struct FlowMap {
+      float ox=0,oz=0;
+      ChunkData geometry;
+      std::vector<uint8_t> pixels;
+      std::vector<float> heights;
+      bool active=false;
+      };
+    FlowMap built;
+    std::future<FlowMap> pending;
     std::vector<float>   waterYGrid;
     Tempest::Texture2d   flowTexRing[3];
     uint32_t             flowTexSlot  = 0;

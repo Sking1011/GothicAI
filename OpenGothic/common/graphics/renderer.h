@@ -106,7 +106,7 @@ class Renderer final {
     void prepareFrame(Tempest::Attachment& result, Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId,
                       WorldView& view, const Camera& camera);
     void recordFrame(Tempest::Attachment& result, Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId,
-                     WorldView& view, const Camera& camera);
+                     WorldView& view);
 
     void dbgDraw(Tempest::Painter& painter);
     const VisBuffer& visBufferState() const { return visBuffer; }
@@ -132,6 +132,7 @@ class Renderer final {
     bool prepShotNative = false;
     bool prepInWater    = false;
     bool prepWaterVisible = false;
+    bool prepSunActive  = false;
     void captureTreeOcclusion(Tempest::Attachment& result, uint8_t fId, WorldView& view, const Camera& camera, bool verify);
     struct {
       Tempest::Attachment winners, earlyOwners, referenceOwners;

@@ -2912,10 +2912,10 @@ void testFootprintAndAllocationSharing() {
         const size_t lClav  = skBad.findNode("BIP01 L CLAVICLE");
         const size_t rUpper = skBad.findNode("BIP01 R UPPERARM");
         switch(mode) {
-          case 0:  skBad.nodes[waist].name = "MISSING"; break;
-          case 1:  skBad.nodes[chest].name = "MISSING"; break;
-          case 2:  skBad.nodes[slot].name  = "MISSING"; break;
-          case 3:  skBad.nodes[head].name  = "MISSING"; break;
+          case 0:  skBad.setNodeName(waist, "MISSING"); break;
+          case 1:  skBad.setNodeName(chest, "MISSING"); break;
+          case 2:  skBad.setNodeName(slot,  "MISSING"); break;
+          case 3:  skBad.setNodeName(head,  "MISSING"); break;
           case 4:  skBad.nodes[chest].parent = root; break; // !isUnder(chest, waist)
           case 5:  skBad.nodes[slot].parent  = root; break; // !isUnder(slot, chest)
           case 6:  skBad.nodes[head].parent  = root; break; // !isUnder(head, chest)
@@ -2944,10 +2944,10 @@ void testFootprintAndAllocationSharing() {
         const size_t hand   = skBad.findNode("BIP01 R HAND");
         const size_t finger = skBad.findNode("BIP01 R FINGER0");
         switch(mode) {
-          case 0:  skBad.nodes[pelvis].name = "MISSING"; break;
-          case 1:  skBad.nodes[upper].name  = "MISSING"; break;
-          case 2:  skBad.nodes[fore].name   = "MISSING"; break;
-          case 3:  skBad.nodes[hand].name   = "MISSING"; break;
+          case 0:  skBad.setNodeName(pelvis, "MISSING"); break;
+          case 1:  skBad.setNodeName(upper,  "MISSING"); break;
+          case 2:  skBad.setNodeName(fore,   "MISSING"); break;
+          case 3:  skBad.setNodeName(hand,   "MISSING"); break;
           case 4:  skBad.nodes[fore].parent = root; break; // !isUnder(fore, upper)
           case 5:  skBad.nodes[hand].parent = upper; break; // !isUnder(hand, fore)
           case 6:  skBad.nodes[pelvis].parent = pelvis; break;
@@ -3357,7 +3357,7 @@ void testSubtreeAndFunctionalParity() {
       return o;
       }());
     const size_t chestSlotIdx = skAimNoArms.findNode("ZS_CHEST_SLOT");
-    skAimNoArms.nodes[chestSlotIdx].name = "ZS_RIGHTHAND";
+    skAimNoArms.setNodeName(chestSlotIdx, "ZS_RIGHTHAND");
     runAimParity(skAimNoArms, world, size_t(-1), "Aim empty armsTree fallback");
 
     // QuiverHand without BIP01 R FINGER0

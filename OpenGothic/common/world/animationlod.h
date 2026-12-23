@@ -47,6 +47,8 @@ class View final {
     // The old probe's sphere test against the frustum only, for the
     // tier/policy/frustum split of the frame profile.
     bool probeVisible(const Npc& npc) const;
+    // Diameter of the bounding sphere as a fraction of viewport height.
+    float screenFraction(const Npc& npc) const;
 
   private:
     Frustrum      frustum;

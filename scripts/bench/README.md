@@ -19,6 +19,42 @@ in `testbench_internal.h` keeps the current use separate from walk-speed referen
 Family functions take that state by reference; the dispatcher also passes the melee-shadow actors.
 
 Water and corpse-water fixtures, observations and helpers live in `common/testbench_water.cpp`.
+
+[Waterfall crossings](waterfall-xardas-crossing.bench) uses `WORLD=NEWWORLD.ZEN`, `OPENGOTHIC_WATER_V2=1`
+and an `OPENGOTHIC_CONTENT` tree with the stream export. After both camera passes,
+`water setup xardas-crossing` drops a barrel and an NPC into the jets beside a swimmer and
+an initially sleeping second barrel. For the control use `water setup xardas-control`.
+Each `water checkpoint` records the first completed trajectory in centimetres and seconds and
+the cumulative `waterfall_contact` counts. The four entries in `flux` are diverted, landed,
+airborne and trapped shares. The first should equal the sum of the other three.
+For swimming use `water setup xardas-swim`, `tap jump`, `water npc-dive` and `water shore`.
+The last command sets the player's heading and sends the NPC towards the bank.
+[Cycles reference](waterfall-xardas-reference.bench) records the crossing at normal speed
+under the same world and water settings. The fixture emits one `waterfall_barrel` with local
+bounds in centimetres, then `waterfall_motion` samples with elapsed simulation milliseconds,
+vertical field of view, root, final BIP01 bone and body world matrices. Translation occupies
+indices 12–14. The 150 recorded frames have 151 samples including the endpoint.
+See the [offline workflow](../../reports/content/remaster/xardas-waterfall/cycles-reference-plan.md#результаты-реализации).
+
+[Two-site traversal](waterfall-greg.bench) expects both sites in the same world.
+Between `both-xardas` and `both-greg` the camera turns within streaming range of both meshes.
+Compare the close view with the wide shot and check the first impact, the 40-frame
+loop, the neighbouring pool with the same material and the return to Xardas.
+
+[Bengar to Greg](water-bengar.bench) uses the [three-site test pack](../../reports/engine/2026-12-water-architecture/README.md),
+Water V2, Vulkan, 1920 × 1080 and frame profiling. Run
+`python3 scripts/bench/water_bengar.py <run-directory> [...]` on completed profiles.
+Add `--compute` for the GPU particle path and `--bench <scenario.bench>` for another route.
+Compare CPU and GPU P95 per segment and for the active, hit and double-step subsets.
+The optional task sum includes caller participation and overlaps physics. Historical captures without whole-water counters show physics only.
+Check the GPU idle samples and asset hashes separately. Use [world return](water-bengar-streaming.bench)
+with the two-site pack and `OPENGOTHIC_WATER_PRELOAD=0` to exercise the rolling window.
+Record [camera cuts](water-bengar-motion.bench) and [barrel transit](water-bengar-drift.bench)
+separately. The latter follows one barrel from `water setup bengar` to the lower pond.
+With physics streaming enabled, the fixture can move its saved city barrel from an unloaded
+area to the loaded outlet. Check that the body becomes active there before measuring drift.
+The [swimming route](water-bengar-swim.bench) checks passive drift, upstream input, bank exit and a ford.
+
 Their `Water` state and `WaterContext` references to shared bench fields are in `testbench_internal.h`;
 Water-film fixtures live in `testbench_water_film.cpp` and use the same shared water helpers.
 
@@ -275,6 +311,20 @@ bounded shutdown. `BENCH_STALL=0` disables the watchdog. The watchdog stops afte
 including in `KEEP=1` mode. `BENCH_PROGRESS` and `BENCH_STALL` are forwarded to Ryzen like `TIMEOUT`.
 When it kills a stalled game, stderr says `bench: game stalled: no output or heartbeat for 600 s, killed`.
 Fake-game checks live in `scripts/tests/test_ryzen.py`; a short live bench checks the engine pulse.
+
+[`cluster-pages-return`](cluster-pages-return.bench) follows the market–city hall route in both
+directions once for warm-up and three more times for measurement. Run it with
+[`run_perf_1440p.ps1`](../windows/run_perf_1440p.ps1), a cooked v7 world and
+`OPENGOTHIC_LANDSCAPE_VISBUFFER=1`. Change only `OPENGOTHIC_CLUSTER_POOL_MB` between runs.
+Use a fresh output directory for each run. Each lap captures the same market view on arrival
+and after streaming settles.
+[`cluster_pages_report.py`](../cluster_pages_report.py) reads the run directories and joins
+`streaming.csv`, frame profiles, segment events and PNG pairs. It checks each streaming wait,
+the camera across runs and the launcher's exit status when `run_meta.json` is available.
+For the first `WetSurfaces` frame
+of each lap it reports the frame interval and the CPU time between G-buffer and shadow recording.
+See the
+[reproduction steps and limits](../../reports/engine/2026-12-23-cluster-pages-return/README.md).
 
 `streaming-flythrough` measures runtime GPU chunk streaming: a god-mode hero
 follows the existing WayMatrix path from `NW_CITY_MERCHANT_TRADE_04` through

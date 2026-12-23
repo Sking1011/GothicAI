@@ -16,19 +16,20 @@ layout(location = 1) in  Varyings  shInp[];
 layout(location = 0) out flat uint bucketId[];
 layout(location = 1) out Varyings  shOut[];
 
-const int MAX_INNER = 16;
-const int MAX_OUTER = 16;
+// Cap projected edges crossing the near plane. A tiny w can otherwise
+// drive a whole patch to the device limit, including off-screen water.
+const float TessDensity = 16.;
+const float TessLimit = 24.;
 
 float tessFactor(vec3 a, vec3 b) {
-  float l = length(a-b)+0.5;
-  return l*MAX_OUTER+1;
+  return clamp(length(a-b)*TessDensity+1.,2.,TessLimit);
   }
 
 float tessInnerFactor(vec2 a, vec2 b, vec2 c) {
   a -= c;
   b -= c;
   float z = a.x*b.y - b.x*a.y;
-  return (abs(z)+0.5)*MAX_INNER;
+  return clamp(sqrt(abs(z))*TessDensity,2.,TessLimit);
   }
 
 float tessFactor(in vec4 a, in vec4 b) {
@@ -37,6 +38,25 @@ float tessFactor(in vec4 a, in vec4 b) {
 
 float tessInnerFactor(in vec4 a, in vec4 b, in vec4 c) {
   return tessInnerFactor(a.xy/a.w, b.xy/b.w, c.xy/c.w);
+  }
+
+// Water displacement happens after tessellation. Expand the four side
+// planes in clip space so a wave can still enter the viewport. The wave
+// weights sum to one, the dome and rings add at most 1.41 boil heights,
+// and the simulated surface is clamped to 30 cm in Pool::propagate.
+bool outsideWater(vec4 a, vec4 b, vec4 c, uint id) {
+  float amplitude=bucket[id].waveMaxAmplitude;
+  uint waterId=bucket[id].emberAuto;
+  float reach=max(10.,amplitude*.5);
+  if(waterId!=0u) {
+    WaterParams wp=waterParams[waterId];
+    reach=wp.waveScale*(amplitude>0. ? amplitude*.5 : 18.)+1.5*wp.boilHeightCm;
+    }
+  vec4 extent=(abs(scene.viewProject[0])+abs(scene.viewProject[1])+abs(scene.viewProject[2]))*max(31.,reach+1.);
+  vec2 margin=extent.xy+extent.ww;
+  vec2 low=max(max(a.xy+a.ww,b.xy+b.ww),c.xy+c.ww);
+  vec2 high=min(min(a.xy-a.ww,b.xy-b.ww),c.xy-c.ww);
+  return any(lessThan(low,-margin)) || any(greaterThan(high,margin));
   }
 
 void main() {
@@ -62,13 +82,21 @@ void main() {
     float outer2 = tessFactor(pos0,pos1);
 
     const uint bId = bucketIdIn[0] & 0xffffu;
-    if(bucket[bId].emberAuto!=0u) {
-      const float minW = min(pos0.w, min(pos1.w, pos2.w));
-      const float minTess = minW<12000.0 ? 8.0 : 6.0;
-      inner0 = max(inner0, minTess);
-      outer0 = max(outer0, minTess);
-      outer1 = max(outer1, minTess);
-      outer2 = max(outer2, minTess);
+    if(outsideWater(pos0,pos1,pos2,bId)) {
+      outer0=0.;
+      } else if(bucket[bId].emberAuto!=0u) {
+      // Both triangles must choose the same factor on a shared edge.
+      vec3 nearFactor = vec3(4.) - 2.*smoothstep(10000.,12000.,vec3(pos0.w,pos1.w,pos2.w));
+      // Already subdivided pond edges need no extra minimum. Keep the
+      // projected factor for close views and the floor for large polygons.
+      vec3 lengths=vec3(distance(shInp[1].pos,shInp[2].pos),
+                        distance(shInp[2].pos,shInp[0].pos),
+                        distance(shInp[0].pos,shInp[1].pos));
+      vec3 minTess=mix(vec3(2.),max(nearFactor.yzx,nearFactor.zxy),smoothstep(60.,120.,lengths));
+      inner0=max(inner0,max(minTess.x,max(minTess.y,minTess.z)));
+      outer0=max(outer0,minTess.x);
+      outer1=max(outer1,minTess.y);
+      outer2=max(outer2,minTess.z);
       }
 
     gl_TessLevelInner[0] = inner0;
