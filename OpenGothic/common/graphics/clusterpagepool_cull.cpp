@@ -482,7 +482,7 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
                              (vsmVoxelOn && voxelLod ? 131072u : 0u) |
                              (vsmVoxelOn && !Shaders::inst().shootSunDual.isEmpty() ? 524288u : 0u) |
                              (vsmVoxelOn && MeshLevels::vsmFrameStatsEnabled() ? 262144u : 0u) |
-                             ((casterMask & 3u) << 12u) |
+                             ((casterMask & 3u) << 12u) | (nearCrownsCached() ? 1048576u : 0u) |
                              (hideStatic ? 16384u : 0u) | (hideLandscape ? 32768u : 0u);
   const StorageBuffer& dispClBuf  = vsmDispOn  ? vsmDispClustersGpu_  : dummySsbo_;
   const StorageBuffer& dispIndBuf = vsmDispOn  ? vsmDispIndGpu_       : dummySsbo_;
@@ -585,12 +585,12 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         }
       };
 
-    // Shoot LOD is camera-dependent even in still air. Its two finest
-    // sun levels are always part of the dynamic overlay when caching.
-    const bool selectShoots = casterMask!=1u && vsmVoxelOn && shoots_.active();
     // A scaled crown can still select a density field at mip >= 2.
     // Preserve that field on dirty pages without running the near budget.
     const bool cacheFields = casterMask==1u && vsmVoxelOn && crownJobsOwner_==ownerTag && crownJobCount_!=0u;
+    // The two finest sun levels belong to the dynamic overlay, unless crowns at rest are cached
+    // there. A cached page keeps the shoot levels of the moment it was drawn.
+    const bool selectShoots = vsmVoxelOn && shoots_.active() && (casterMask!=1u || (cacheFields && nearCrownsCached()));
     if((selectShoots || cacheFields) && !emit) {
       cmd.setFramebuffer({});
       shoots_.begin(cmd, vsmVoxelCap_, true);

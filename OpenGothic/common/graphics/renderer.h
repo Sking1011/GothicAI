@@ -694,6 +694,10 @@ class Renderer final {
       double                    crownSunTravel = 0;
       Tempest::StorageBuffer    cacheAlloc;
       Tempest::StorageBuffer    cacheAllocZero;
+      Tempest::Vec3             nearEye;
+      uint32_t                  nearTurns = 0; // refreshes left after the camera stopped
+      uint32_t                  nearTurn  = 0;
+      Tempest::StorageBuffer    nearBudget; // near static pages a frame may refresh (vsm_cache_retry.comp)
       Tempest::StorageBuffer    cacheDraw;
       Tempest::StorageBuffer    cacheDrawZero;
       Tempest::StorageBuffer    dirtySlots;

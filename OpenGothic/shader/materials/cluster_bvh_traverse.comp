@@ -179,6 +179,9 @@ bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
 bool isWindDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
     return false;
+  // A crown at rest is in the page cache at every level. vsm_cache_crowns refreshes its pages when it changes.
+  if((push.flags & VsmNearCrowns)!=0u && (inst.flags & VsmRestedCrown)!=0u)
+    return false;
   // At rest, close-up shoot geometry can still change as the camera moves.
   if(inst.rigPoseRef != 0u && (scene.foliageWind.w > 0.0 || ((inst.flags >> 8u)&63u)!=0u))
     return true;
@@ -359,11 +362,12 @@ bool loadInstanceState(const PagedInstance inst,
     return false;
   const uint casterMask = (push.flags >> 12u) & 3u;
   if(casterMask != 0u) {
+    const bool omniCrown   = (inst.flags & VsmSkinnedCrown)!=0u && vsm.header.pageOmniCount != 0u;
     const bool isAlwaysDyn = isAlwaysDynamicPagedInst(inst);
     const bool isWindDyn   = isWindDynamicPagedInst(inst);
     if(casterMask == 1u && isAlwaysDyn)
       return false;
-    if(casterMask == 2u && !isAlwaysDyn && !isWindDyn &&
+    if(casterMask == 2u && !isAlwaysDyn && !isWindDyn && !omniCrown &&
        vsm.header.uncachedOmniCount == 0u && vsm.header.uncachedSunCount == 0u)
       return false;
     }
@@ -498,7 +502,8 @@ void main() {
   vsmAlwaysDyn  = isAlwaysDynamicPagedInst(inst);
   vsmWindDyn    = isWindDynamicPagedInst(inst);
   skipOmni = ((vsmCasterMask == 1u) && (vsmAlwaysDyn || (inst.flags & VsmSkinnedCrown)!=0u || vsm.header.pageOmniCount == 0u)) ||
-             ((vsmCasterMask == 2u) && !vsmAlwaysDyn && !vsmWindDyn && vsm.header.uncachedOmniCount == 0u);
+             ((vsmCasterMask == 2u) && !vsmAlwaysDyn && !vsmWindDyn && vsm.header.uncachedOmniCount == 0u &&
+              ((inst.flags & VsmSkinnedCrown)==0u || vsm.header.pageOmniCount == 0u));
   skipSun  = ((vsmCasterMask == 1u) && (vsmAlwaysDyn || vsm.header.pagePlaced <= vsm.header.pageOmniCount)) ||
              ((vsmCasterMask == 2u) && !vsmAlwaysDyn && !vsmWindDyn && vsm.header.uncachedSunCount == 0u);
   if(skipOmni && skipSun)

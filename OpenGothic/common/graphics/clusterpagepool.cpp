@@ -108,6 +108,11 @@ bool ClusterPagePool::vsmVoxelLodForced() {
   return forced;
   }
 
+bool ClusterPagePool::nearCrownsCached() {
+  static const bool on = envOrIniEnabled("OPENGOTHIC_VSM_NEAR_CROWNS", "vsmNearCrowns", false);
+  return on;
+  }
+
 bool ClusterPagePool::treePoseOptEnabled() {
   if(gTreePoseOptOverride.has_value())
     return *gTreePoseOptOverride;
@@ -1884,8 +1889,8 @@ void ClusterPagePool::syncCrownShadows(Encoder<CommandBuffer>& cmd, const SceneG
   const auto& buckets = owner.drawBuckets().ssbo();
   const bool visible = ((DrawCommands::hiddenTypes>>DrawCommands::Static)&1u)==0u &&
                        !treePoseMetaGpu_.isEmpty() && !mem.isEmpty() && !buckets.isEmpty();
-  const struct { uint32_t count, previous, visible; float sunFrom, sunTo; } push =
-    {crownJobCount_,previousCount,uint32_t(visible),sunFrom,sunTo};
+  const struct { uint32_t count, previous, visible; float sunFrom, sunTo; int32_t firstMip; } push =
+    {crownJobCount_,previousCount,uint32_t(visible),sunFrom,sunTo,nearCrownsCached() ? 0 : 2};
   cmd.setBinding(0,scene.uboGlobal[SceneGlobals::V_Vsm]);
   cmd.setBinding(1,mem.isEmpty() ? dummySsbo_ : mem);
   cmd.setBinding(2,buckets.isEmpty() ? dummySsbo_ : buckets);

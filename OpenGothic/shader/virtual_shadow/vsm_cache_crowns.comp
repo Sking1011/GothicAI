@@ -26,6 +26,7 @@ struct CacheTag {
 layout(push_constant, std430) uniform UboPush {
   uint count, previousCount, visible;
   float sunFrom, sunTo;
+  int firstMip; // finer levels are drawn every frame
   } push;
 layout(binding = 0, std140) uniform UboScene { SceneDesc scene; };
 layout(binding = 1, std430) readonly buffer InstanceMem { uvec4 objects[]; };
@@ -40,7 +41,7 @@ layout(binding = 7, std430) buffer CacheTags            { CacheTag tags[]; };
 // are not requested this frame. Keep the physical slot for in-place redraw.
 void dirtyPages(ivec4 box, int lastMip) {
   const int n = VSM_PAGE_TBL_SIZE;
-  for(int mip=2; mip<=lastMip; ++mip) {
+  for(int mip=push.firstMip; mip<=lastMip; ++mip) {
     // Cover one texel of drift since the last refresh of this mip.
     const int pad = (1<<mip)/VSM_PAGE_SIZE;
     const ivec2 lo = (box.xy-pad) >> mip;
@@ -118,7 +119,7 @@ void main() {
       if(had && history[i].key==cur.key &&
          history[i].a==cur.a && history[i].b==cur.b && history[i].c==cur.c) {
         lastMip = driftMip(cur,float(job.y));
-        if(lastMip<2)
+        if(lastMip<push.firstMip)
           return;
         }
       cur.box = worldBox(cur,float(job.y));

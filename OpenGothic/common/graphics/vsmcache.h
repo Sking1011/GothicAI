@@ -251,6 +251,15 @@ struct SyncPush {
   };
 static_assert(sizeof(SyncPush)==80);
 
+// The same shader with NEAR_BUDGET: crowns at rest are cached on the finest mips too.
+constexpr uint32_t NearTurns = 16; // VSM_NEAR_TURNS
+struct NearSyncPush {
+  SyncPush sync;
+  float    nearReach = 0;
+  uint32_t nearTurn  = 0;
+  };
+static_assert(sizeof(NearSyncPush)==88);
+
 // CPU epoch controller tracking sun direction (per-mip staggered), depth snap anchor, world/static revision, and displacement state.
 class Controller final {
   public:

@@ -629,6 +629,8 @@ void Shaders::compileShaders() noexcept {
     vsmCacheReset      = computeShader("vsm_cache_reset.comp.sprv");
     vsmCacheSync       = computeShader(MeshLevels::vsmFrameStatsEnabled() ? "vsm_cache_sync_stats.comp.sprv" : "vsm_cache_sync.comp.sprv");
     vsmCacheCrowns     = computeShader("vsm_cache_crowns.comp.sprv");
+    vsmCacheSyncNear   = computeShader(MeshLevels::vsmFrameStatsEnabled() ? "vsm_cache_sync_near_stats.comp.sprv" : "vsm_cache_sync_near.comp.sprv");
+    vsmCacheRetry      = computeShader("vsm_cache_retry.comp.sprv");
     vsmOmniCacheSync   = computeShader("vsm_omni_cache_sync.comp.sprv");
     vsmPagePrepare     = computeShader("vsm_page_prepare.comp.sprv");
     vsmDispSplit       = computeShader("vsm_disp_split.comp.sprv");

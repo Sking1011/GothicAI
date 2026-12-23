@@ -451,6 +451,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
         }
       }
 
+    const bool nearCrowns = sunActive && ClusterPagePool::bvhEnabled() && ClusterPagePool::nearCrownsCached();
     if(sunActive) {
       if(ClusterPagePool::bvhEnabled() && !shaders.vsmCacheCrowns.isEmpty()) {
         if(sunHardReset)
@@ -475,7 +476,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
                                                  vsm.crownHistory,vsm.crownCount,float(from),float(vsm.crownSunTravel));
         vsm.crownSun = sun;
         }
-      cmd.setBinding(0, sceneUbo);
+      cmd.setBinding(0, nearCrowns ? scene.uboGlobal[SceneGlobals::V_Vsm] : sceneUbo);
       cmd.setBinding(1, pageTbl);
       cmd.setBinding(2, cacheTags);
       cmd.setBinding(3, cacheAlloc);
@@ -484,13 +485,36 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       cmd.setBinding(6, dirtySlots);
       cmd.setBinding(7, frameTileStatic);
       cmd.setBinding(8, staticTileGen);
-      cmd.setPipeline(shaders.vsmCacheSync);
+      if(nearCrowns)
+        cmd.setBinding(9, usesSsboInit(vsm.nearBudget, 4u*sizeof(uint32_t)));
+      cmd.setPipeline(nearCrowns ? shaders.vsmCacheSyncNear : shaders.vsmCacheSync);
+      VsmCache::NearSyncPush nearPush;
+      if(nearCrowns && ClusterPagePool::inst().hasShoots()) {
+        const Vec3 eye = scene.camPos();
+        if((eye-vsm.nearEye).quadLength()>0.01f)
+          vsm.nearTurns = VsmCache::NearTurns;
+        vsm.nearEye = eye;
+        if(vsm.nearTurns>0) {
+          // outerRadius() of shoot_select.glsl for the shadow pass
+          const float height = float(scene.screenRes().y);
+          nearPush.nearReach = 3.f*std::max(std::clamp(height*(100.f/1440.f), 0.f, 100.f),
+                                            0.05f*std::abs(scene.verticalProjection())*height);
+          nearPush.nearTurn  = vsm.nearTurn++ % VsmCache::NearTurns;
+          vsm.nearTurns--;
+          }
+        }
+      const auto pushSync = [&] {
+        nearPush.sync = syncPush;
+        if(nearCrowns)
+          cmd.setPushData(nearPush); else
+          cmd.setPushData(syncPush);
+        };
       if(syncPush.phase==VsmCache::SyncPush::Probe) {
-        cmd.setPushData(syncPush);
+        pushSync();
         cmd.dispatchThreads(size_t(pageTbl.w()), size_t(pageTbl.h()), size_t(pageTbl.d()));
         syncPush.phase = VsmCache::SyncPush::Apply;
         }
-      cmd.setPushData(syncPush);
+      pushSync();
       cmd.dispatchThreads(size_t(pageTbl.w()), size_t(pageTbl.h()), size_t(pageTbl.d()));
       }
 
@@ -539,6 +563,22 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     cmd.setDebugMarker("VSM-static-dirty");
     const auto* dirtyInd = VsmCache::isEmptySkipEnabled(settings.vsmEmptySkip) ? &cacheDraw : nullptr;
     wview.visibilityVsm(cmd, nullptr, &dirtyPageList, DrawCommands::VsmPassMode::StaticDirty, dirtyInd);
+    if(nearCrowns) {
+      const auto& budget = ClusterPagePool::inst().shootBudgetSsbo();
+      cmd.setFramebuffer({});
+      cmd.setBinding(0, sceneUbo);
+      cmd.setBinding(1, cacheTags);
+      cmd.setBinding(2, dirtyPageList);
+      cmd.setBinding(3, vsm.nearBudget);
+      cmd.setBinding(4, budget.isEmpty() ? vsm.pagePrepDrawZero : budget);
+      cmd.setPipeline(shaders.vsmCacheRetry);
+      for(uint32_t finish=0; finish<2; ++finish) {
+        cmd.setPushData(finish);
+        if(finish==0)
+          cmd.dispatchThreads(VsmCache::MaxSunPhysicalPages); else
+          cmd.dispatch(1u);
+        }
+      }
     if(!vsm.staticPageInit) {
       cmd.setFramebuffer({}, {staticPageData, 0.f, Tempest::Preserve});
       vsm.staticPageInit = true;

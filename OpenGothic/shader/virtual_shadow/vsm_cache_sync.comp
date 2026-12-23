@@ -23,6 +23,10 @@ layout(push_constant, std430) uniform UboPush {
   uint  phase; // VsmCache::SyncPush: 0 normal, 1 probe, 2 apply
   uint  lo16;  // Inclusive world bounds in mip-0 pages. Two signed 16-bit coordinates, X first.
   uint  hi16;
+#ifdef NEAR_BUDGET
+  float nearReach; // cm around the camera where the needles' level follows the distance to it, 0 when it is at rest
+  uint  nearTurn;
+#endif
   } push;
 
 layout(binding = 0, std140) uniform           UboScene       { SceneDesc scene; };
@@ -34,6 +38,26 @@ layout(binding = 5, std430) buffer            DirtyPages     { VsmHeader header;
 layout(binding = 6, std430) writeonly buffer  DirtySlotBuf   { uint      dirtySlots[]; };
 layout(binding = 7, std430) writeonly buffer  FrameTileBuf   { uint      frameTileStatic[]; };
 layout(binding = 8, std430) buffer            StaticGenBuf   { uint      staticTileGen[]; };
+
+#ifdef NEAR_BUDGET
+layout(binding = 9, std430) buffer            NearBudget     { uint      nearShift, nearMisses, nearFailed; };
+#endif
+
+#ifdef NEAR_BUDGET
+// A cached page keeps the needles chosen when it was drawn. While the camera moves, redraw the pages around it in
+// turns: a sixteenth of them a frame.
+bool isNearTurn(ivec3 at, ivec2 world) {
+  if(push.nearReach<=0.0 || at.z>=VSM_NEAR_MIPS)
+    return false;
+  if(((world.x&3)+4*(world.y&3))!=int(push.nearTurn))
+    return false;
+  const float scale = 1.0/float(1<<at.z);
+  const vec2  eye   = ((scene.viewProject*vec4(scene.camPos,1.0)).xy*(0.5*VSM_PAGE_TBL_SIZE)+vec2(scene.vsmPageOrigin))*scale;
+  const float reach = push.nearReach*length(vec3(scene.viewProject[0].x,scene.viewProject[1].x,scene.viewProject[2].x))*(0.5*VSM_PAGE_TBL_SIZE)*scale;
+  const vec2  d     = max(max(vec2(world)-eye,eye-vec2(world+1)),vec2(0));
+  return dot(d,d)<=reach*reach;
+  }
+#endif
 
 ivec2 unpackWorldPages(uint v) {
   return ivec2(bitfieldExtract(int(v), 0, 16), bitfieldExtract(int(v), 16, 16));
@@ -84,12 +108,23 @@ void main() {
     return;
 
   uint staticSlot = 0xFFFFFFFFu;
-  const bool changed = tag.w == curEpoch && tag.x == wx && tag.y == wy && (tag.z & VSM_CROWN_DIRTY)!=0;
+  bool changed = tag.w == curEpoch && tag.x == wx && tag.y == wy && (tag.z & VSM_CROWN_DIRTY)!=0;
+#ifdef NEAR_BUDGET
+  changed = changed || (tag.w == curEpoch && tag.x == wx && tag.y == wy && isNearTurn(at, ivec2(wx, wy)));
+#endif
   tag.z &= ~VSM_CROWN_DIRTY;
   if(!changed && tag.w == curEpoch && tag.x == wx && tag.y == wy && tag.z >= 0 && uint(tag.z) < VSM_MAX_SUN_STATIC_PAGES) {
     staticSlot = uint(tag.z);
     atomicAdd(cacheDraw[10], 1u);
     } else {
+#ifdef NEAR_BUDGET
+    // Too many crowded pages at once would not fit into the pair list. Leave the rest to the dynamic overlay and
+    // keep their tags, so that they are asked for again next frame.
+    if(at.z < VSM_NEAR_MIPS && atomicAdd(nearMisses, 1u) >= (VSM_NEAR_PAGES >> nearShift)) {
+      frameTileStatic[dstSlot] = VSM_TILE_UNCACHED;
+      return;
+      }
+#endif
     if(uint(tag.w) >= push.resetEpoch && tag.z >= 0 && uint(tag.z) < VSM_MAX_SUN_STATIC_PAGES) {
       // Reuse the scrolled-out or mip-refreshed toroidal cell's physical slot in-place (zero slot leaks).
       staticSlot = uint(tag.z);

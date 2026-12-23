@@ -439,6 +439,7 @@ class ClusterPagePool final {
     static bool             bvhEnabled();
     static bool             treePoseOptEnabled();
     static bool             vsmVoxelLodForced(); // OPENGOTHIC_VSM_VOXEL_LOD=1
+    static bool             nearCrownsCached(); // crowns at rest stay in the sun cache at mips 0 and 1
     static void             setTreePoseOptOverride(std::optional<bool> overrideValue);
     static uint32_t         poolBudgetMb();
     static ClusterPagePool& inst();
@@ -516,6 +517,7 @@ class ClusterPagePool final {
     bool                         hasShoots() const { return shoots_.active(); }
     bool                         hasShootFields() const { return shoots_.hasFields(); }
     const Tempest::StorageBuffer& shootDataSsbo() const;
+    const Tempest::StorageBuffer& shootBudgetSsbo() const { return shoots_.budget(); } // empty without shoots
     const Tempest::StorageBuffer& voxelStatsSsbo() const { return shoots_.voxelStats(); }
     void recordVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId) {
       shoots_.endVoxelStats(cmd,fId,frameIndex_);

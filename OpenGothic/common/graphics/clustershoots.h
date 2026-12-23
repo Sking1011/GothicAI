@@ -18,6 +18,7 @@ class ClusterShoots {
     bool active() const { return !data.isEmpty(); }
     bool hasFields() const { return fields; } // can a ray-traced field reach the voxel queue
     const Tempest::StorageBuffer& buffer() const { return data; }
+    const Tempest::StorageBuffer& budget() const { return sunBudget; } // useContours is the first word
     const Tempest::StorageBuffer& voxelStats() const { return raster; }
     void beginVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
     void endVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId, uint64_t frame);
