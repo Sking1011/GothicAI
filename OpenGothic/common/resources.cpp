@@ -157,6 +157,7 @@ Resources::Resources(Tempest::Device &device, Audio audio)
   }
 
 Resources::~Resources() {
+  speech.shutdown();
   for(auto& reload:textureReloads)
     if(reload->pending.valid())
       reload->pending.wait();

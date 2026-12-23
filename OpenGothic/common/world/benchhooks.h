@@ -31,6 +31,8 @@ class BenchHooks : public BenchProbe {
     virtual uint64_t stepCount() = 0;
     virtual uint64_t frameDt(uint64_t dt) = 0;
     virtual bool deterministic() = 0;
+    // The bench steps the time itself (false: `cadence normal`, the time of the game)
+    virtual bool steppedClock() { return true; }
     virtual bool simulationFrozen() = 0;
     virtual bool takeRenderReset() = 0;
     virtual void beforeWorldTick(uint64_t dt) = 0;
@@ -118,6 +120,12 @@ namespace Bench {
   inline bool deterministic() {
     if(auto* hooks = BenchHooks::get())
       return hooks->deterministic();
+    return false;
+    }
+
+  inline bool steppedClock() {
+    if(auto* hooks = BenchHooks::get())
+      return isActive() && hooks->steppedClock();
     return false;
     }
 

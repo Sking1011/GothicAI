@@ -386,6 +386,12 @@ bool Npc::performOutput(const AiQueue::AiAction &act) {
     return false;
   if(aiOutputBarrier>owner.tickCount() && act.target==this && !isPlayer())
     return false;
+  // The farthest say nothing and need no length of the line; the others wait for its sound in the queue
+  if(aiPolicy!=NpcProcessPolicy::AiFar2) {
+    const auto text = act.act==AI_Output ? std::string_view(act.s0) : owner.rules().messageFromSvm(act.s0,hnpc->voice);
+    if(!WorldSound::prepareSpeech(owner.rules().resolveOutputAudioCue(text)))
+      return false;
+    }
   if(aiPolicy>=NpcProcessPolicy::AiFar)
     return true; // don't waste CPU on far-away svm-talks
   //if(act.act!=AI_OutputSvmOverlay && bodyStateMasked()!=BS_STAND)

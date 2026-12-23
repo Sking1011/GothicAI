@@ -28,6 +28,7 @@
 
 #include "graphics/material.h"
 #include "sound/soundfx.h"
+#include "sound/speechloader.h"
 #include "texturebudget.h"
 #include "textureflow.h"
 
@@ -351,6 +352,10 @@ class Resources final {
     static bool                      loadAnimationData(std::string_view name, asset::ModelAnimation& out);
     static asset::MorphMesh           loadMorphData(std::string_view name);
     static Tempest::Sound            loadSoundBuffer(std::string_view name);
+    // Starts to load a recorded line on the thread of the loader (sound/speechloader.h); true: it is here
+    static bool                      requestSpeech(std::string_view name);
+    // The line if it is here, else it is loaded in place (as the voice of the bridge always is)
+    static std::shared_ptr<const SpeechLoader::Line> loadSpeech(std::string_view name, bool lips = true);
 
     static std::unique_ptr<VideoData::Reader> loadVideo(std::string_view name);
     static void                      startVideoBase();
@@ -586,6 +591,15 @@ class Resources final {
     std::unique_ptr<Animation> implLoadAnimation(std::string name);
     ProtoMesh*            implDecalMesh(const asset::VisualDecal& decal);
     Tempest::Sound        implLoadSoundBuffer(std::string_view name);
+    // Where the sound lies: a file of the content or an entry of the base; neither: there is no such sound
+    struct SoundSource final {
+      std::filesystem::path   file;
+      const AudioData::Sound* base = nullptr;
+      };
+    SoundSource           locateSound(std::string_view name) const;
+    // Any thread: `buffer` is of the caller
+    Tempest::Sound        readSound(std::string_view name, const SoundSource& source, std::vector<uint8_t>& buffer);
+    static Tempest::Sound decodeSound(std::string_view name, const std::vector<uint8_t>& bytes);
     GthFont&              implLoadFont(std::string_view fname, FontType type, const float scale);
     PfxEmitterMesh*       implLoadEmiterMesh(std::string_view name);
     const VobTree*        implLoadVobBundle(std::string_view name, bool (*readLayer)(VobTree&,std::string_view));
@@ -627,6 +641,7 @@ class Resources final {
     std::unique_ptr<ContentCensus>     census;
 
     std::vector<uint8_t>              fBuff;
+    SpeechLoader                      speech;
     Tempest::IndexBuffer<uint16_t>    cube;
 
     struct DeleteQueue {

@@ -42,6 +42,7 @@
 #include "utils/gthfont.h"
 #include "utils/fileutil.h"
 
+#include <thread>
 #include <zenkit/Vfs.hh>
 #include <zenkit/DaedalusScript.hh>
 #include "daedalus/vm.h"
@@ -2777,6 +2778,29 @@ struct BaseContentContract {
     add("P15_ZERO.WAV",zeroPcm,"sound","P15_ZERO.WAV");
     add("P15_TINY.WAV",tiny,"sound","P15_TINY.WAV");
     auto previousExternal=std::move(gothic.externalSoundFn);
+    {
+      // A recorded line loaded ahead (SpeechLoader) with the bridge connected: off this thread for the lines of the
+      // game, never kept for those of the bridge, which can be hushed or replaced until they begin
+      const auto samples=[](std::string_view cue) {
+        const auto line=Resources::loadSpeech(cue);
+        size_t count=0; uint16_t channels=0; uint32_t rate=0;
+        const auto* data=line->sound.samples16(count,channels,rate);
+        return data==nullptr ? std::vector<int16_t>() : std::vector<int16_t>(data,data+count);
+        };
+      const std::vector<int16_t> native={-32768,32767,-1,1,4660,-4660};
+      gothic.externalSoundFn=[](std::string_view,std::vector<uint8_t>&) { return false; };
+      require(!Resources::requestSpeech("P15_SPEECH.WAV"),"a line of the game must be loaded off the calling thread");
+      for(int i=0; i<5000 && !Resources::requestSpeech("P15_SPEECH.WAV"); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      require(Resources::requestSpeech("P15_SPEECH.WAV") && samples("P15_SPEECH.WAV")==native,"speech loaded ahead differs");
+      require(Resources::requestSpeech("P15_MISSING.WAV") && samples("P15_MISSING.WAV").empty(),"a missing line must not wait");
+      gothic.externalSoundFn=[&](std::string_view,std::vector<uint8_t>& data) { data=externalPcm; return true; };
+      require(Resources::requestSpeech("P15_SPEECH.WAV") && samples("P15_SPEECH.WAV")==std::vector<int16_t>{123,-456} &&
+              samples("P15_MISSING.WAV")==std::vector<int16_t>{123,-456},"a voice of the bridge goes before a kept line");
+      gothic.externalSoundFn=[](std::string_view,std::vector<uint8_t>&) { return false; };
+      require(samples("P15_SPEECH.WAV")==native,"a voice of the bridge must not be kept");
+      gothic.externalSoundFn={};
+      }
     require(Resources::writeCensus(),"cannot write audio runtime baseline");
     const auto before=json(censusPath);
     const auto check=[](const Tempest::Sound& sound,uint16_t channels,const std::vector<int16_t>& samples,const std::string& field) {
@@ -2817,7 +2841,8 @@ struct BaseContentContract {
     const auto& audio=after["runtime_audio"];
     require(std::string_view(audio["coverage"].GetString())=="verified_base_payload_reads" && !audio["complete_corpus"].GetBool(),
             "audio census must describe verified payload reads without full-corpus claims");
-    equal(audio["selections"].Size(),5u,"only verified native reads, including tiny decoder failure, enter audio census");
+    // five in place and one ahead, however many times its line was asked for
+    equal(audio["selections"].Size(),6u,"only verified native reads, including tiny decoder failure, enter audio census");
     for(const auto& row:audio["selections"].GetArray()) {
       const auto* selected=resources.baseAudio.find(row["request"].GetString());
       require(selected!=nullptr && row["class"].GetString()==selected->cls &&
@@ -2840,7 +2865,7 @@ struct BaseContentContract {
       else require(false,"audio fixture produced an unrelated replacement kind");
       }
     equal(sounds,4u,"verified sound replacement reads");
-    equal(speech,1u,"verified speech replacement reads");
+    equal(speech,2u,"verified speech replacement reads");  // in place and ahead
     setenv("OPENGOTHIC_BASE",base.c_str(),1);
     std::puts("Audio runtime: lazy payload checks, external priority, exact PCM and zero-data outcomes, integrity failures, verified identities and zero original opens checked");
     }

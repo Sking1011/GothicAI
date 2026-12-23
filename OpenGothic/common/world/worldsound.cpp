@@ -34,6 +34,15 @@ bool usesSimulationAudioClock() {
   // the existing OpenAL lifecycle; a benchmark must not change gameplay when rendering is slower.
   return Resources::isHeadless() || Bench::isActive();
   }
+
+// Where every run must go the same way a line begins in its own tick, however long its file takes
+bool usesSpeechLoader() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("OPENGOTHIC_SPEECH_ASYNC");
+    return value==nullptr || std::string_view(value)!="0";
+    }();
+  return enabled && !Resources::isHeadless() && !Bench::steppedClock();
+  }
 }
 
 const float WorldSound::maxDist   = 7000; // 70 meters
@@ -216,15 +225,20 @@ void WorldSound::addSound(const asset::VSound &vob) {
   worldEffDirty = true;
   }
 
+bool WorldSound::prepareSpeech(std::string_view s) {
+  return !usesSpeechLoader() || Resources::requestSpeech(s);
+  }
+
 Sound WorldSound::addDlgSound(std::string_view s, const Tempest::Vec3& pos, float range, uint64_t& timeLen,
                               std::shared_ptr<LipSync::Track>* voice) {
   if(!isInListenerRange(pos,range))
     return Sound();
-  auto snd = Resources::loadSoundBuffer(s);
+  const auto  line = Resources::loadSpeech(s,voice!=nullptr);
+  const auto& snd  = line->sound;
   if(snd.isEmpty())
     return Sound();
   if(voice!=nullptr)
-    *voice = LipSync::Track::fromSound(snd,s);
+    *voice = line->lips;
 
   auto ret = usesSimulationAudioClock() ? implAddSimulationSound(snd, 1.f, pos, range) :
                                          implAddSound(GameHost::inst().loadSound(game,snd), pos, range);

@@ -1959,9 +1959,9 @@ uint32_t ModGameRules::messageTime(std::string_view id) const {
     return 0;
     }
   {
-    auto s = Resources::loadSoundBuffer(audioCue);
-    if(s.timeLength() > 0)
-      time = uint32_t(s.timeLength());
+    const uint64_t length = Resources::loadSpeech(audioCue, false)->sound.timeLength();
+    if(length > 0)
+      time = uint32_t(length);
     }
   if(time == 0) {
     const std::string_view txt = messageByName(id);
