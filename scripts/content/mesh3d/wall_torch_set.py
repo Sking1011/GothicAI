@@ -16,7 +16,7 @@ Run from the repository root. reports/content/remaster/wall-torch-model: intent.
   own model in place (vobs.d "visual": the torch's lamp hangs under that vob, so it cannot be removed), the
   original's flame effect and flare go, the fire's emitters sit on the wrap, the base lamp's light moves to the
   flame (vobs.d "offset_cm"). Written to reports/content/remaster/wall-torch-model/content/, in git;
-- places: the same for every wall torch of a place (PLACES) from the base's vobs.json, one layer file a place:
+- places: the same for every wall torch of a place (PLACES) from the base's scene.json, one layer file a place:
   each torch's flame, sparks and flare go, its own lamp (the child lamp that is not static, or the static FIRE_STAT
   where it is the only one) moves into the flame and follows it; a torch without such a lamp gets a light in the
   flame. Written next to the trial's layer, in git;
@@ -36,6 +36,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import groups  # noqa: E402
 
 import numpy as np
 
@@ -59,12 +62,12 @@ CONCEPT = 'wall-torch-model/concept-attempt-8.png (variant B, the wrap; the form
 FLAME = ('OWN_TORCH_FLAME.TGA', 'own-torch-flame/albedo.dds')
 FLAME_SOURCE = Path.home() / '.local/share/gothic-ai/content/materials' / FLAME[1]
 
-# The trial torch at the Red Lantern, NEWWORLD (vobs.json of the base): the mesh's pose, what goes with it and
+# The trial torch at the Red Lantern, NEWWORLD (scene.json of the base): the mesh's pose, what goes with it and
 # the lamp that stays where it is
 POSE = dict(position=[420.322968, 94.2908325, -3086.30713],
             rotation=[[-0.159367204, 0.123762719, -0.979433656], [-0.0478692688, 0.989975274, 0.132883757],
                       [0.986060917, 0.0680620596, -0.15184553]])
-MESH_ID, EFFECT_ID, FLARE_ID, LAMP_ID = 20157, 20158, 20161, 20160
+MESH_ID, EFFECT_ID, FLARE_ID, LAMP_ID = (f'NEWWORLD.ZEN/base_gothic/{n}' for n in (20157, 20158, 20161, 20160))
 LAMP_AT = np.array([401.884857, 125.647934, -3086.54468])
 CARD, SIDE_CARD = (34.0, 44.0), (21.0, 32.0)  # the flame cards of OWN_TORCH_FLAME and _SIDE, cm (particles.d)
 TORCH_MESH = 'OW_MISC_WALL_TORCH_01.3DS'
@@ -178,8 +181,8 @@ def write_layer(path, layer) -> None:
 
 def cmd_layer(_args) -> int:
     spot = fire(POSE)
-    layer = {'format': 1, 'visual': [{'id': MESH_ID, 'visual': VISUAL}], 'remove': [EFFECT_ID, FLARE_ID],
-             'light': [{'id': LAMP_ID, 'color': LAMP['color'], 'near': LAMP['near'], 'flicker_from': 'wall-torch-fire-flame',
+    layer = {'format': 1, 'visual': [{'key': MESH_ID, 'visual': VISUAL}], 'remove': [EFFECT_ID, FLARE_ID],
+             'light': [{'key': LAMP_ID, 'color': LAMP['color'], 'near': LAMP['near'], 'flicker_from': 'wall-torch-fire-flame',
                         **SWAY, 'offset_cm': at(spot['light'] - LAMP_AT)}],
              'add': emitters('wall-torch-fire', spot['emitters'], 7)}
     write_layer(LAYER, layer)
@@ -198,9 +201,9 @@ def base_torches(vobs_json, box) -> list:
         for child in vob.get('children', []):
             walk(child)
 
-    for vob in json.loads(Path(vobs_json).read_text())['vobs']:
+    for vob in groups(Path(vobs_json)):
         walk(vob)
-    return sorted(found, key=lambda vob: vob['id'])
+    return sorted(found, key=lambda vob: vob['key'])
 
 
 def bound(torch) -> bool:
@@ -213,23 +216,23 @@ def place_layer(name, torches) -> dict:
     place = PLACES[name]
     layer = {'format': 1, 'visual': [], 'remove': [], 'light': [], 'add': []}
     for torch in torches:
-        key = f'wall-torch-{name}-{torch["id"]}'
+        key = f'wall-torch-{name}-{torch["label"]}'
         spot = fire(torch)
         children = torch.get('children', [])
-        layer['visual'].append({'id': torch['id'], 'visual': VISUAL})
-        layer['remove'] += [c['id'] for c in children if str(c.get('visual_name', '')).upper() in GONE]
-        layer['add'] += emitters(key, spot['emitters'], 7 + torch['id'] * 3)
+        layer['visual'].append({'key': torch['key'], 'visual': VISUAL})
+        layer['remove'] += [c['key'] for c in children if str(c.get('visual_name', '')).upper() in GONE]
+        layer['add'] += emitters(key, spot['emitters'], 7 + torch['variation'] * 3)
         signal = {'flicker_from': f'{key}-flame', **SWAY}
-        lamps = [c for c in children if c['type'] == 'zCVobLight']
-        own = [c for c in lamps if not c['is_static']] or [c for c in lamps if c['preset'] == OWN_STATIC]
+        lamps = [c for c in children if c['role'] == 'Light']
+        own = [c for c in lamps if not c['light']['is_static']] or [c for c in lamps if c['light']['preset'] == OWN_STATIC]
         offset = at(spot['light'] - np.array(own[0]['position'])) if own else None
         if len(own) > 1 or (own and max(abs(v) for v in offset) > 100):
             # several lamps, or one hung over a metre from its torch (Jharkendar): the layer cannot bring a lamp's
             # light to the flame, so the flame gets a light of its own
-            print(f'torch {torch["id"]}: {len(own)} lamps of its own, the nearest {offset} cm from the flame; a light is added')
+            print(f'torch {torch["label"]}: {len(own)} lamps of its own, the nearest {offset} cm from the flame; a light is added')
             own = []
         if own:
-            layer['light'].append({'id': own[0]['id'], 'color': LAMP['color'], 'near': LAMP['near'], **signal, 'offset_cm': offset})
+            layer['light'].append({'key': own[0]['key'], 'color': LAMP['color'], 'near': LAMP['near'], **signal, 'offset_cm': offset})
         else:  # a fill lamp or none: the flame gets a light of its own, after its emitter in the file
             layer['add'].append({'key': f'{key}-light', 'kind': 'light', 'position': at(spot['light']), 'yaw_deg': 0,
                                  'range': place['range'], 'color': LAMP['color'], 'near': LAMP['near'], **signal})
@@ -239,10 +242,10 @@ def place_layer(name, torches) -> dict:
 def cmd_places(args) -> int:
     taken = {MESH_ID}
     for name, place in PLACES.items():
-        torches = [t for t in base_torches(args.base / 'worlds/NEWWORLD/vobs.json', place['box']) if t['id'] not in taken]
-        taken |= {t['id'] for t in torches}
+        torches = [t for t in base_torches(args.base / 'worlds/NEWWORLD/scene.json', place['box']) if t['key'] not in taken]
+        taken |= {t['key'] for t in torches}
         for torch in filter(bound, torches):
-            print(f'{name}: torch {torch["id"]} at {at(torch["position"])} stays the original: its fire holds other vobs')
+            print(f'{name}: torch {torch["label"]} at {at(torch["position"])} stays the original: its fire holds other vobs')
         torches = [t for t in torches if not bound(t)]
         if len(torches) != place['count']:
             sys.exit(f'{name}: {len(torches)} torches in the box, {place["count"]} expected')
@@ -305,7 +308,7 @@ def cmd_pack(args) -> int:
               'files': files}
     old = [json.loads(line) for line in REGISTRY.read_text().splitlines()] if REGISTRY.is_file() else []
     REGISTRY.write_text(''.join(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n'
-                                for r in [r for r in old if r['id'] != record['id']] + [record]))
+                                for r in [r for r in old if r['key'] != record['key']] + [record]))
     print(f'{args.set}: {VISUAL} <- {NAME}, materials {used}, emissive {args.emissive} on {sorted(glowing)} -> {output}')
     return 0
 
@@ -316,7 +319,7 @@ def main() -> int:
     for name, func in (('tiles', cmd_tiles), ('model', cmd_model), ('bake', cmd_bake), ('layer', cmd_layer)):
         sub.add_parser(name).set_defaults(func=func)
     places = sub.add_parser('places')
-    places.add_argument('--base', type=Path, required=True, help='the game base (its worlds/NEWWORLD/vobs.json)')
+    places.add_argument('--base', type=Path, required=True, help='the game base (its worlds/NEWWORLD/scene.json)')
     places.set_defaults(func=cmd_places)
     pack = sub.add_parser('pack')
     pack.add_argument('--set', required=True)

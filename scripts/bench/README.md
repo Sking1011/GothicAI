@@ -2091,7 +2091,7 @@ for K=1 and K=1.5; repeat with `MOVABLE_VOBS=1`. The launcher stages game runs u
 temporary preparation files use `~/gothic-ai/own-meshes/`. Do not call the remote launcher directly or
 start an extra game outside `bench.sh`. The working content directory is not used by this stand.
 
-The narrow `own-mesh setup <zen id> <approach x> <approach z>` command selects an existing
+The narrow `own-mesh setup <placement key> <approach x> <approach z>` command selects an existing
 barrel, checks the ground along the approach, and places only the hero/camera. `own-mesh arrow`
 launches a real native arrow toward half-height; `own_mesh_arrow_hit` records the actual
 collision point, ZEN id, radial distance, and height error. `own-mesh walk` resets only the
@@ -2915,7 +2915,7 @@ to start when its build lacks this option, including after an automatic fallback
 | Command | Effect |
 |---|---|
 | `cloth on\|off` | Set the normal `[GAME] cloth` option, also available as Marvin `toggle cloth`. |
-| `cloth setup <zen-id\|visual\|densest> <label>` | Select an authored vob or level cloth island (for example `6367`, `NW_CITY_FLAG_01:1` or `NW_SHIP_FLAG_01:1`), place and hold the observer, and frame the entire cloth from a clear side. Test visible simulated and native-reference vertices against foreground geometry; high ship cloth can be viewed from below its yard. Exact visual labels take precedence over prefix matches. |
+| `cloth setup <placement-key\|visual\|densest> <label>` | Select an authored vob or level cloth island (for example `OLDWORLD.ZEN/base_gothic/6367`, `NW_CITY_FLAG_01:1` or `NW_SHIP_FLAG_01:1`), place and hold the observer, and frame the entire cloth from a clear side. Test visible simulated and native-reference vertices against foreground geometry; high ship cloth can be viewed from below its yard. Exact visual labels take precedence over prefix matches. |
 | `cloth camera harbour` | Frame all ten authored ship cloth islands without changing the observer or selected physics target. |
 | `cloth camera-turn <degrees> <duration_ms>` | Smoothly turn a held camera in place, retaining its pitch, then hold the new view. `cloth-visibility` records an authored flag leaving and returning to the camera; checkpoints include `visible` and `simulation_steps` to verify that hidden time is frozen. |
 | `cloth camera-range <cm>` | Move a held cloth camera horizontally to the requested distance from the selected cloth, retain its height and clear side, and verify the whole cloth is unobstructed and framed. Run before recording the turn. |

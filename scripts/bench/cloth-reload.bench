@@ -5,7 +5,7 @@ cheat god
 set time 12 0
 overlay off
 view full
-cloth setup 6367 oldcamp-cold-load
+cloth setup OLDWORLD.ZEN/base_gothic/6367 oldcamp-cold-load
 cloth on
 wait 1000
 cloth verify anchors

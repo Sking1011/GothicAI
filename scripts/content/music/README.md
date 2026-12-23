@@ -46,7 +46,7 @@ uv run --python 3.12 scripts/content/music/k1.py barn K1.08N --bank "$bank"
 uv run --python 3.12 scripts/content/music/k1.py rehearsal --bank "$bank"
 ```
 
-The second command renders the night theme at Lobart's farm in `music/compositions/k1-barn/`. The third renders the entire set, writes timing sheets alongside the MIDI, checks the [overlay schema](../../../sdk/v3/schemas/media/music.schema.json) and stages the game files in `content-staging/music-k1-rehearsal/`. Selecting individual cues always produces drafts. The renderer never installs an asset.
+The second command renders the night theme at Lobart's farm in `music/compositions/k1-barn/`. The third renders the entire set, writes timing sheets alongside the MIDI, checks the [overlay schema](../../../sdk/v4/schemas/media/music.schema.json) and stages the game files in `content-staging/music-k1-rehearsal/`. Selecting individual cues always produces drafts. The renderer never installs an asset.
 
 The [source list](instruments.tsv) gives each local WAV name, SHA-256 and origin. For a different machine, supply the verified bank or reconstruct it from the pinned VCSL and VSCO 2 CE URLs and the samples in the [FreePats Spanish Classical Guitar](https://freepats.zenvoid.org/Guitar/acoustic-guitar.html) SFZ archive dated 2019-06-18. The `night/` prefix denotes the pilot's local extraction directory. Use the first column as the destination filename. Preserve source and licence records alongside the bank. MIDI carries the parts and tempo changes. The WAV captures the actual timbres and room.
 

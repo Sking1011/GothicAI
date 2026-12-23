@@ -13,6 +13,8 @@
 #include "graphics/mesh/protomesh.h"
 #include "graphics/mesh/skeleton.h"
 #include "resources.h"
+#include "utils/fileext.h"
+#include "worldbase.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
@@ -20,6 +22,22 @@
 using namespace Tempest;
 
 namespace testbench_detail {
+
+// The checkpoint projects a single model in body space. The torch's item
+// visual names a socket group, whose root model shares the body transform.
+static const ProtoMesh* waterItemMesh(std::string_view visual) {
+  if(!FileExt::hasExt(visual,"ZEN"))
+    return Resources::loadMesh(visual);
+  const auto group=loadAttachments(visual);
+  const WorldData::Attachment* root=nullptr;
+  for(const auto& node:group->nodes) {
+    if(node.mesh.empty()) continue;
+    if(root || node.parent!=UINT32_MAX || (group->slotLocal && node.pose!=WorldEntities::Pose{}))
+      return nullptr;
+    root=&node;
+    }
+  return root ? Resources::loadMesh(root->mesh) : nullptr;
+  }
 
 bool waterOwns(Water& state,const DynamicWorld::WaterBodySnapshot& body) {
   if(body.ragdoll)
@@ -121,7 +139,7 @@ std::string waterRows(Water& state,World& world) {
           ",\"torch_burning\":"+(item.isTorchBurn()?"true":"false");
         });
     if(body.category==DynamicWorld::C_Item)
-      if(const auto* mesh=Resources::loadMesh(body.visual)) {
+      if(const auto* mesh=waterItemMesh(body.visual)) {
         const auto* bounds=mesh->bbox();
         const float infinity=std::numeric_limits<float>::infinity();
         Vec3 low(infinity,infinity,infinity),high(-infinity,-infinity,-infinity);

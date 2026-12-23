@@ -478,6 +478,8 @@ Day dayWithMarks(const Society::World& w) {
   Day day;
   day.journal = Society::Journal::header(w,Seed);
   day.marks   = Society::Marks::header(w);
+  need(day.marks.find("t_min,key,routine,")==0 && day.marks.find(",z,display_name")!=std::string::npos,
+       "marks must keep the stable key separate from the display name");
   const size_t nNeeds = Society::needCount(w);
   day.decay.resize(w.npcs.size()*nNeeds);
   for(uint32_t i=0; i<w.npcs.size(); ++i)

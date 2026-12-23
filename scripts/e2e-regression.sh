@@ -38,7 +38,7 @@ if any(RUN[name]["save"] for name in names):
         common = subprocess.check_output(
             ["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True
         ).strip()
-        save = str(Path(common).parent / "save_slot_1.sav")
+        save = str(Path(common).parent / "world-components/save_slot_1.sav")
     save = str(Path(save).expanduser().resolve())
     if not Path(save).is_file():
         raise SystemExit(f"Missing SAVE: {save} (set SAVE to slot 1)")

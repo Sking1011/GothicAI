@@ -1,0 +1,15 @@
+{
+  "placements": [
+    {
+      "id": "ashvale_demo:forge_crate",
+      "kind": "entity",
+      "world_id": "ashvale_demo:valley",
+      "pos": [-1040, 45, 490],
+      "components": {
+        "model": "ASH_CRATE",
+        "collision": "ASH_CRATE",
+        "mass_kg": 18
+      }
+    }
+  ]
+}

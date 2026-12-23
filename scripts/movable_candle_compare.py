@@ -14,7 +14,8 @@ def validate(directory):
     flames = [row for row in end['attachments'] if 'FIRE_COMPLETE_A0.TGA' in row['visual']]
     lights = [row for row in end['attachments'] if row['light']]
     checks = {
-        'authored_tavern_table': setup['table_zen_id'] in (21133, 21134),
+        'authored_tavern_table': setup['table_placement'] in (
+            'NEWWORLD.ZEN/base_gothic/21133', 'NEWWORLD.ZEN/base_gothic/21134'),
         'native_impulse_couple': len(pushes) == 1 and pushes[0]['affected'] > 0 and pushes[0]['reaction_affected'] > 0,
         'table_tilt_above_45_deg': end['table_maximum_tilt_deg'] > 45,
         'candle_left_tabletop': end['candle_left_tabletop'] and end['candle_maximum_displacement_cm'] > 5,

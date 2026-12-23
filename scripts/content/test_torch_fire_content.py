@@ -31,7 +31,7 @@ def test_part_holds_the_flame_and_leaves_the_harbours_smoke(tmp_path, monkeypatc
         assert json.loads((part / name).read_text()) == json.loads((torch.PILOT / name).read_text())
     # the part's layer edits the torch's lamp and its soot names the harbour's texture
     layer = json.loads((part / FILES[1]).read_text())
-    assert [entry['id'] for entry in layer['light']] == [20160]
+    assert [entry['key'] for entry in layer['light']] == ['NEWWORLD.ZEN/base_gothic/20160']
     effects = json.loads((part / FILES[0]).read_text())['effects']
     assert any(effect.get('set', {}).get('visName_S') == 'OWN_HUT_SMOKE.TGA' for effect in effects)
     with pytest.raises(SystemExit, match='exists'):

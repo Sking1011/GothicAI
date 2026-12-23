@@ -1,12 +1,14 @@
 #include "standalonemenu.h"
 
 #include "game/gamehost.h"
+#include "game/savegameheader.h"
+#include "game/serialize.h"
+#include <Tempest/File>
 #include "modkit/contentregistry.h"
 #include "modkit/modhost.h"
 #include "ui/modpanelmenu.h"
 #include "world/world.h"
 
-#include <filesystem>
 
 namespace StandaloneMenu {
 
@@ -121,8 +123,15 @@ modkit::PanelSpec buildPanelFromScreen(const modkit::UiScreenDef& screen,
   }
 
 void show(ModPanelMenu& panel, bool inGame) {
-  std::error_code ec;
-  const bool hasQuickSave = std::filesystem::is_regular_file("save_slot_0.sav", ec);
+  bool hasQuickSave=false;
+  try {
+    Tempest::RFile file(SaveArchive::slotPath(0));
+    Serialize in(file);
+    hasQuickSave=SaveGameHeader::load(in,nullptr).isCompatible();
+    }
+  catch(const std::exception&) {
+    // Missing and unreadable slots cannot be resumed.
+    }
   auto* world = GameHost::inst().activeWorld();
   const bool hasMods = world != nullptr && world->modHost() != nullptr && world->modHost()->hasMods();
   const auto* mf = GameHost::inst().standaloneGameManifest();

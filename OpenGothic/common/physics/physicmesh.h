@@ -17,6 +17,7 @@ class PhysicMesh final {
     bool   isEmpty() const;
 
     void   setObjMatrix  (const Tempest::Matrix4x4& m);
+    void   bindPlatform(const std::string& key,const Tempest::Matrix4x4& pose);
     void   setSkeleton   (const Skeleton* sk);
     void   setPose       (const Pose&      p);
     void   setInteractive(Interactive* it);

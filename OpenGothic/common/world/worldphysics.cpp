@@ -1,6 +1,7 @@
 #include "world.h"
 #include "graphics/worldview.h"
 #include "physics/terrainwindow.h"
+#include "physics/terrainobjects.h"
 #include "game/rpgvocabulary.h"
 #include "objects/item.h"
 #include "objects/npc.h"
@@ -22,9 +23,15 @@ TerrainDemand World::terrainDemand(const Tempest::Vec3& position,float reachCm,f
   const auto corner=[&](double radius) {
     return ChunkId{cell(position.x+radius),cell(position.z+radius)};
     };
-  // Keep the reserve behind the player too. Turning around needs no new read.
-  const double reserve=std::max(double(ChunkId::Size),double(speedCmSec)*leadSeconds+maxStepCm);
-  return {corner(-reachCm),corner(reachCm),corner(-reachCm-reserve),corner(reachCm+reserve)};
+  // Keep one neighbouring cell for small windows. At player scale the
+  // leading 16 m gives the readers 800 ms at 20 m/s, in either direction.
+  const double reserve=std::max({double(ChunkId::Size)-reachCm,1600.,double(speedCmSec)*leadSeconds+maxStepCm});
+  const auto objects=[&](double radius) {
+    return ChunkId{TerrainObjects::cell(position.x+radius),TerrainObjects::cell(position.z+radius)};
+    };
+  const double extent=double(reachCm)+800.;
+  return {corner(-reachCm),corner(reachCm),corner(-reachCm-reserve),corner(reachCm+reserve),
+          objects(-extent),objects(extent)};
   }
 
 void World::setOriginalClothVisible(bool visible) {

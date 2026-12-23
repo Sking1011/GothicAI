@@ -16,7 +16,7 @@ class PfxBucket;
 class PfxObjects;
 class Pose;
 
-namespace asset { struct VirtualObject; }
+namespace asset { struct VisualDecal; enum class SpriteAlignment : uint8_t; }
 
 // An emitter's place in a particle bucket: the bucket, the emitter's index in it and the effect's shape mesh.
 // The platform core of the game's PfxEmitter; the bucket itself owns the nested emitters (ppsCreateEm) as slots.
@@ -26,8 +26,8 @@ class PfxSlot final {
     PfxSlot(PfxObjects& owner, const ParticleFx* decl);
     // a layer emitter of a vob: its effect and the flame's signal (nullptr - none)
     PfxSlot(PfxObjects& owner, const ParticleFx& decl, const PfxMotion::Flicker* flicker);
-    // a decal vob
-    PfxSlot(PfxObjects& owner, const Material& mat, const asset::VirtualObject& vob);
+    // A camera-facing decal.
+    PfxSlot(PfxObjects& owner, const Material& mat, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias);
     ~PfxSlot();
     PfxSlot(PfxSlot&&);
     PfxSlot& operator=(PfxSlot&& b);

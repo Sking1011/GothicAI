@@ -100,7 +100,7 @@ namespace PhysicsContract {
   void loadMovables(DynamicWorld& world, const std::vector<uint8_t>& bytes) {
     Tempest::MemReader reader(bytes);
     Serialize input(reader);
-    world.loadMovableVobs(input);
+    world.loadDynamicGroups(input);
     }
 
   asset::WorldMesh waterBasin(float floorY, bool cave) {

@@ -199,6 +199,7 @@ void ModHost::closeModLua(ModRuntime& mod) {
     mod.L = nullptr;
     }
   mod.trampolineRef = LUA_NOREF;
+  mod.behaviors.clear();
   mod.eventRefs.clear();
   mod.hookRefs.clear();
   mod.registeredPanels.clear();
@@ -272,6 +273,8 @@ void ModHost::bindSdkGlobals(ModRuntime& mod, lua_State* L) {
     lua_pushlightuserdata(L, &mod);
     lua_pushcclosure(L, fn, dbgName, 1);
     };
+
+  bindComponents(mod,L);
 
   // events.on(name, fn)
   lua_newtable(L);
@@ -484,6 +487,8 @@ void ModHost::bindSdkGlobals(ModRuntime& mod, lua_State* L) {
   pushFn([](lua_State* s) -> int {
     auto* rt = runtimeFromUpvalue(s);
     auto* host = rt->host;
+    if(host->componentFrame)
+      return componentTransaction(s);
     if(host->inReadOnlyHook)
       luaL_error(s, "world.transaction is forbidden inside a read-only synchronous hook");
     luaL_checktype(s, 1, LUA_TFUNCTION);
@@ -905,7 +910,7 @@ bool ModHost::populateRegistryFromManifests(const std::vector<ModManifest>& mani
                                             ContentRegistry& registry,
                                             bool registerGothicStockBase,
                                             std::vector<std::string>& warnings,
-                                            std::string& error) const {
+                                            std::string& error) {
   if(registerGothicStockBase)
     registry.registerStockBase();
   for(const auto& m : manifests) {

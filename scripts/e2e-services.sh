@@ -36,6 +36,6 @@ PY
   read -r timeout save <<<"$declared"
   TIMEOUT="${TIMEOUT:-$timeout}"
   if [[ "$save" == 1 && -z "${SAVE+set}" ]]; then
-    SAVE="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")/save_slot_1.sav"
+    SAVE="$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")/world-components/save_slot_1.sav"
   fi
 }

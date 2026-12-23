@@ -462,8 +462,8 @@ void prepareCharacterProp(Character& state,const CharacterContext& context,World
     const auto* mesh=Resources::loadMesh(visual);const auto* rule=MovableVobs::classifyVisual(visual);
     if(!mesh || !rule) {arenaAbort("character stock prop mesh/class unavailable: "+role);return;}
     const auto* bounds=mesh->bbox();
-    asset::VirtualObject data;data.type=asset::VirtualObjectType::zCVob;data.id=uint32_t(-1);
-    data.show_visual=true;data.cd_dynamic=true;data.cd_static=true;
+    WorldEntities::SceneEntry data;
+    data.visible=true;data.solid=true;data.fixed=true;
     data.position={center.x-(bounds[0].x+bounds[1].x)*.5f,center.y-bounds[0].y+.2f,center.z-(bounds[0].z+bounds[1].z)*.5f};
     data.visual=std::make_shared<asset::VisualMesh>();data.visual->type=asset::VisualType::MESH;data.visual->name=visual;
     auto fixture=std::make_unique<MovableFixture>();fixture->visual.setVisual(data,world,false,false);
@@ -1396,8 +1396,8 @@ bool prepareCharacterRideSupport(Character& state,World& world,Npc& player,bool 
     else top.z+=std::min(40.f,(bounds[1].z-bounds[0].z)*.2f);
     }
   matrix.project(top);
-  asset::VirtualObject data;data.type=asset::VirtualObjectType::zCVob;data.id=uint32_t(-1);
-  data.show_visual=true;data.cd_dynamic=true;data.cd_static=true;
+  WorldEntities::SceneEntry data;
+  data.visible=true;data.solid=true;data.fixed=true;
   data.visual=std::make_shared<asset::VisualMesh>();data.visual->type=asset::VisualType::MESH;data.visual->name=visual;
   if(kinematic) {
     state.characterPlatformVisual=std::make_unique<ObjVisual>();state.characterPlatformVisual->setVisual(data,world,false,false);

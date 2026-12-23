@@ -20,7 +20,7 @@ def test_new_validate_and_pack(tmp_path: Path) -> None:
     mod_dir = tmp_path / "sample_craft"
     assert (mod_dir / "mod.json").is_file()
     manifest = json.loads((mod_dir / "mod.json").read_text(encoding="utf-8"))
-    assert manifest["sdk_api"] == "^3.0"
+    assert manifest["sdk_api"] == "^4.0"
     assert (mod_dir / "data" / "items.json").is_file()
     assert (mod_dir / "scripts" / "main.luau").is_file()
 
@@ -39,7 +39,7 @@ def test_rejects_foreign_namespace(tmp_path: Path) -> None:
     mod_dir = tmp_path / "bad_mod"
     (mod_dir / "data").mkdir(parents=True)
     (mod_dir / "mod.json").write_text(
-        json.dumps({"id": "bad_mod", "version": "1.0.0", "data": ["data/items.json"]}),
+        json.dumps({"id": "bad_mod", "sdk_api": "^4.0", "version": "1.0.0", "data": ["data/items.json"]}),
         encoding="utf-8",
     )
     (mod_dir / "data" / "items.json").write_text(
@@ -49,6 +49,23 @@ def test_rejects_foreign_namespace(tmp_path: Path) -> None:
     assert gothic_mod.main(["validate", "--python-only", str(tmp_path)]) != 0
 
 
+def test_entity_components_in_folder_and_archive(tmp_path: Path) -> None:
+    folder = tmp_path / "props"
+    (folder / "data").mkdir(parents=True)
+    manifest = {"id": "props", "version": "1.0", "sdk_api": "^4.0", "data": ["data/placements.json"]}
+    (folder / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+    row = {"kind": "entity", "id": "props:crate", "world_id": "TEST.ZEN", "pos": [0, 0, 0]}
+    for parts in ({"model": "BOX", "mass_kg": 18}, {"collision": "BOX", "mass_multiplier": 18}):
+        payload = json.dumps({"placements": [{**row, "components": parts}]})
+        (folder / "data/placements.json").write_text(payload, encoding="utf-8")
+        assert gothic_mod.validate_mod_dir_python(folder)
+        archive = tmp_path / "props.gmod"
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("mod.json", json.dumps(manifest))
+            package.writestr("data/placements.json", payload)
+        assert gothic_mod.main(["verify", str(archive)]) != 0
+
+
 def test_example_mods_validate_static() -> None:
     examples_dir = REPO_ROOT / "mods" / "examples"
     assert examples_dir.is_dir()
@@ -56,10 +73,10 @@ def test_example_mods_validate_static() -> None:
 
 
 def test_sdk_files_exist_and_match_version() -> None:
-    luau_defs = (REPO_ROOT / "sdk" / "v3" / "gothic_sdk.d.luau").read_text(encoding="utf-8")
-    md_ref = (REPO_ROOT / "sdk" / "v3" / "api.md").read_text(encoding="utf-8")
-    assert "v3.0.0" in luau_defs
-    assert "v3.0.0" in md_ref
+    luau_defs = (REPO_ROOT / "sdk" / "v4" / "gothic_sdk.d.luau").read_text(encoding="utf-8")
+    md_ref = (REPO_ROOT / "sdk" / "v4" / "api.md").read_text(encoding="utf-8")
+    assert "v4.0.0" in luau_defs
+    assert "v4.0.0" in md_ref
     assert "register_setting" in luau_defs
     assert "register_hotkey" in luau_defs
     assert "spawn_npc" in luau_defs
@@ -73,7 +90,7 @@ def test_sdk_files_exist_and_match_version() -> None:
 
 
 def test_sdk_api_compatibility_versions(tmp_path: Path) -> None:
-    for idx, ver in enumerate(("1.0", "1.0.0", "^1.4", "^2.0", "2.0.0", "^3.0", "3.0.0", "3.1.2")):
+    for idx, ver in enumerate(("4.0", "4.0.0", "^4.0", "^4.0.0")):
         mod_dir = tmp_path / f"ok_{idx}"
         mod_dir.mkdir(parents=True)
         (mod_dir / "mod.json").write_text(
@@ -82,7 +99,7 @@ def test_sdk_api_compatibility_versions(tmp_path: Path) -> None:
         )
         assert gothic_mod.validate_mod_dir_python(mod_dir) == [], f"expected {ver!r} to be accepted"
 
-    for idx, ver in enumerate(("0.9.0", "^0.9", "4.0", "^4.0", "4.0.0", "10.0.0", "3", "v3.0", "^3.0\n", 3)):
+    for idx, ver in enumerate(("0.9.0", "^1.0", "^2.0", "^3.0", "4.1.0", "10.0.0", "3", "v3.0", "^3.0\n", 3)):
         mod_dir = tmp_path / f"bad_{idx}"
         mod_dir.mkdir(parents=True)
         (mod_dir / "mod.json").write_text(
@@ -101,7 +118,7 @@ def test_validate_reports_schema_path_and_type_errors(tmp_path: Path) -> None:
         json.dumps({
             "id": "broken_schema",
             "version": "1.0.0",
-            "sdk_api": "^3.0",
+            "sdk_api": "^4.0",
             "data": ["data/items.json"],
             "patches": ["patches/bad.json"],
         }),
@@ -228,7 +245,7 @@ def test_pack_catalog_exclude_merge_and_validate_community_catalog(tmp_path: Pat
                     {
                         "id": "community_pack",
                         "version": "1.0.0",
-                        "sdk_api": "^1.4",
+                        "sdk_api": "^4.0",
                         "title": "Community Pack",
                         "url": "https://github.com/alice/community-pack/releases/download/v1.0.0/community_pack-1.0.0.gmod",
                         "sha256": "a" * 64,
@@ -393,7 +410,7 @@ def test_build_world_python_and_v2_data_validation(tmp_path: Path, capsys) -> No
             {
                 "id": "my_rpg",
                 "version": "0.1.0",
-                "sdk_api": "^2.0",
+                "sdk_api": "^4.0",
                 "kind": "game",
                 "game": {"entry_world": "HAMLET.ZEN", "start_waypoint": "WP_START"},
                 "data": [

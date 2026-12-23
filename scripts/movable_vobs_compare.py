@@ -172,7 +172,7 @@ def reload(directory, saved_directory):
     checks = [row for row in rows if row['kind'] == 'movable_session_reload']
     require(len(checks) == 2 and checks[1]['t'] - checks[0]['t'] >= 1000, 'fresh save reload needs a complete one-second continuation')
     require(all(row['world'] == saved['world'] and row['tables'] > 0 and row['bodies'] > 0 for row in checks), 'save reload lost world or map furniture')
-    source, actual = saved_directory/saved['archive'], directory/'run/save_slot_1.sav'
+    source, actual = saved_directory/saved['archive'], directory/'run/world-components/save_slot_1.sav'
     require(source.read_bytes() == actual.read_bytes(), 'reload did not load the exact scattered-scene GameSession archive')
     require(loaded['enabled'] is True, 'reload must construct native movable bodies')
     return {'pass': True, 'world': saved['world'], 'world_load_ms': loaded['world_load_ms'],
@@ -278,7 +278,7 @@ def trace_reload(directory, saved_directory):
     require(restored['world'] == continued['world'] == saved['world'], 'trace save loaded in another world')
     require(restored['movable_vobs'] and restored['arrow_sticking'], 'reload flags disabled')
     archive = one(saved_rows, 'movable_session_save')['archive']
-    require((saved_directory/archive).read_bytes() == (directory/'run/save_slot_1.sav').read_bytes(),
+    require((saved_directory/archive).read_bytes() == (directory/'run/world-components/save_slot_1.sav').read_bytes(),
             'fresh process did not load exact trace archive')
     before, after = map_bodies(saved), map_bodies(restored)
     require(before.keys() == after.keys(), 'reload changed map furniture identity set')

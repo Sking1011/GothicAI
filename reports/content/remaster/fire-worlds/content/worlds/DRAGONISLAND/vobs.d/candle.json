@@ -1,6 +1,6 @@
 {
  "format": 1,
- "remove": [49, 117, 168, 175, 183, 227, 232],
+ "remove": ["DRAGONISLAND.ZEN/base_gothic/49", "DRAGONISLAND.ZEN/base_gothic/117", "DRAGONISLAND.ZEN/base_gothic/168", "DRAGONISLAND.ZEN/base_gothic/175", "DRAGONISLAND.ZEN/base_gothic/183", "DRAGONISLAND.ZEN/base_gothic/227", "DRAGONISLAND.ZEN/base_gothic/232"],
  "light": [
  ],
  "add": [

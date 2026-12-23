@@ -158,6 +158,8 @@ void Npc::traceVisibilityDiagnostic(std::string_view sourcePhase, bool force) no
       result.coneCos=double(std::cos(float(M_PI)*(view-bearing)/180.f));
       result.bodyConeCos=double(std::cos(float(M_PI)*(rotation()-bearing)/180.f));
       result.fovPass=result.coneCos<=threshold; result.bodyFovPass=result.bodyConeCos<=threshold;
+      if(!owner.physic()->terrainReady(eye,point))
+        return result;
       const auto hit=owner.physic()->ray(eye,point);
       result.hit=hit.hasCol; result.vob=hit.hasCol && hit.vob!=nullptr;
       if(hit.hasCol) { result.hitPoint=hit.v; result.hitNormal=hit.n; result.fraction=hit.hitFraction; }
@@ -344,7 +346,8 @@ Npc::BodyObservationTarget Npc::bodyObservationTarget(const Npc& tg) const {
   s.inCloseup = fghAlgo.isInCloseupRange(*this,tg,script);
   s.focus30 = fghAlgo.isInFocusAngle(*this,tg);
   s.focus5 = fghAlgo.isInFocusAngle(*this,tg,5.f);
-  s.meleeLineClear = !owner.physic()->ray(collosionCenter(),tg.collosionCenter()).hasCol;
+  const auto from=collosionCenter(),to=tg.collosionCenter();
+  s.meleeLineClear = owner.physic()->terrainReady(from,to) && !owner.physic()->ray(from,to).hasCol;
   return s;
   }
 

@@ -38,6 +38,8 @@ class WayPoint final {
     bool          freePoint  = false;
     std::string   name;
     Interactive*  ladder = nullptr;
+    // Initial actor positions with a clear view of this post across a room boundary.
+    std::vector<Tempest::Vec3> visibleFrom;
 
     struct Conn final {
       WayPoint* point=nullptr;

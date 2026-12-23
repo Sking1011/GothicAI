@@ -23,6 +23,7 @@
 #include <iostream>
 #include <memory>
 #include <span>
+#include <set>
 #include <stdexcept>
 
 namespace fs = std::filesystem;
@@ -218,16 +219,17 @@ int verify(const Options& o) {
   return 0;
   }
 
-// The first zCVobStartpoint in vob order: the game's WayMatrix::startPoint.
-const asset::VirtualObject* startPoint(const std::vector<std::shared_ptr<asset::VirtualObject>>& vobs) {
-  for(const auto& vob:vobs) {
-    if(vob==nullptr)
-      continue;
-    if(vob->type==asset::VirtualObjectType::zCVobStartpoint)
-      return vob.get();
-    if(const auto* child=startPoint(vob->children))
-      return child;
-    }
+// Read only the point blocks and use placement order for the initial spawn.
+const WorldEntities::SceneEntry* startPoint(const WorldData::Data& data,const std::filesystem::path& dir) {
+  const auto catalogue=WorldEntities::Catalogue::open(dir/"entities",readWorldChunkManifest(dir));
+  std::set<WorldEntities::Key> starts;
+  for(const auto& block:catalogue.blocks())
+    if(block.kind==WorldEntities::Kind::Start)
+      for(const auto& row:catalogue.read(block.kind,block.cell))
+        if(!std::get<WorldEntities::Start>(row.value).freePoint)
+          starts.insert(catalogue.entities()[row.entity].key);
+  for(const auto& row:data.scene)
+    if(starts.contains(row->placement)) return row.get();
   return nullptr;
   }
 
@@ -284,7 +286,7 @@ int timeWorld(const Options& o) {
 
   // The Near ring: the 5 x 5 cells around the start point.
   const auto data = WorldData::read(o.world);
-  const auto* start = startPoint(data.vobs);
+  const auto* start = startPoint(data,o.world);
   std::vector<size_t> nearCells;
   ChunkId startCell;
   if(start!=nullptr) {
@@ -522,7 +524,7 @@ int timeWorld(const Options& o) {
         nearWcb += fs::file_size(wcbs[i]);
       }
     std::printf("start point %s at (%.0f, %.0f, %.0f), cell %d,%d; Near ring 5 x 5: %zu cells, %llu triangles, "
-                "GLB %llu bytes, .wcb %llu bytes\n",start->vob_name.c_str(),double(start->position.x),
+                "GLB %llu bytes, .wcb %llu bytes\n",start->name.c_str(),double(start->position.x),
                 double(start->position.y),double(start->position.z),startCell.x,startCell.z,nearCells.size(),
                 static_cast<unsigned long long>(nearTriangles),static_cast<unsigned long long>(nearGlb),
                 static_cast<unsigned long long>(nearWcb));

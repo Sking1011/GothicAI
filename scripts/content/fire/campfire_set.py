@@ -24,6 +24,9 @@ from pathlib import Path
 import shutil
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import groups  # noqa: E402
+
 from fire_wind import with_wind
 
 import numpy as np
@@ -114,7 +117,7 @@ def haze(name, size, spread, life_ms, shift=HAZE['shift'], cell=HAZE['cell']) ->
 def base_dir(given) -> Path:
     if given:
         return Path(given)
-    found = sorted(p for p in BASE_CACHE.iterdir() if (p / 'worlds/NEWWORLD/vobs.json').is_file())
+    found = sorted(p for p in BASE_CACHE.iterdir() if (p / 'worlds/NEWWORLD/scene.json').is_file())
     if len(found) != 1:
         sys.exit(f'{BASE_CACHE}: {len(found)} bases; name one with --base')
     return found[0]
@@ -129,9 +132,9 @@ def campfires(vobs_json) -> list:
         for child in vob.get('children', []):
             walk(child)
 
-    for vob in json.loads(Path(vobs_json).read_text())['vobs']:
+    for vob in groups(Path(vobs_json)):
         walk(vob)
-    return sorted(found, key=lambda vob: vob['id'])
+    return sorted(found, key=lambda vob: vob['key'])
 
 
 def at(point) -> list:
@@ -141,7 +144,7 @@ def at(point) -> list:
 def fire(vob) -> dict:
     """The fire of one campfire, world cm. The flames stand upright on the ash whatever the model's tilt."""
     origin = np.array(vob['position'], float)
-    turn = (vob['id'] * 2.39996) % (2 * math.pi)  # every fire turned its own way
+    turn = (vob['variation'] * 2.39996) % (2 * math.pi)  # every fire turned its own way
     ring = lambda r, a, y: origin + np.array([r * math.cos(turn + a), y, r * math.sin(turn + a)])
     third = 2 * math.pi / 3
     points = [('flame', 'OWN_CAMP_FLAME', origin + [0, BED + CORE[1] / 2 - 4, 0]),
@@ -164,24 +167,24 @@ def layer(fires) -> tuple[dict, list]:
         children = vob.get('children', [])
         gone = [c for c in children if str(c.get('visual_name', '')).upper() in GONE]
         if not any(str(c.get('visual_name', '')).upper() == 'FIRE_HOT.PFX' for c in gone):
-            left.append((vob['id'], 'no fire in the base: a cold fireplace'))
+            left.append((vob['key'], 'no fire in the base: a cold fireplace'))
             continue
-        key = f'campfire-{vob["id"]}'
+        key = f'campfire-{vob["label"]}'
         spot = fire(vob)
-        out['remove'] += [c['id'] for c in gone]
-        out['remove'] += [g['id'] for c in gone for g in c.get('children', []) if str(g.get('visual_name', '')).upper() in UNDER]
+        out['remove'] += [c['key'] for c in gone]
+        out['remove'] += [g['key'] for c in gone for g in c.get('children', []) if str(g.get('visual_name', '')).upper() in UNDER]
         for end, pfx, position in spot['emitters']:
             entry = {'key': f'{key}-{end}', 'kind': 'emitter', 'pfx': pfx, 'position': at(position), 'yaw_deg': 0}
             if 'flame' in end:
                 entry['flicker'] = {'pulse_hz': 1.6 if end == 'flame' else 2.6, 'jitter_hz': 9, 'amount': 0.25,
-                                    'seed': 11 + vob['id'] * 3 + len(out['add'])}
+                                    'seed': 11 + vob['variation'] * 3 + len(out['add'])}
             out['add'].append(entry)
         signal = {'flicker_from': f'{key}-flame', **SWAY}
-        lamps = [c for c in children if c['type'] == 'zCVobLight' and not c['is_static'] and c.get('on', True)]
+        lamps = [c for c in children if c['role'] == 'Light' and not c['light']['is_static'] and c['light'].get('on', True)]
         near = sorted(lamps, key=lambda c: float(np.linalg.norm(spot['light'] - np.array(c['position']))))
         offset = at(spot['light'] - np.array(near[0]['position'])) if near else None
         if near and max(abs(v) for v in offset) <= 100:
-            out['light'].append({'id': near[0]['id'], 'color': LAMP['color'], 'near': LAMP['near'], **signal, 'offset_cm': offset})
+            out['light'].append({'key': near[0]['key'], 'color': LAMP['color'], 'near': LAMP['near'], **signal, 'offset_cm': offset})
         else:
             out['add'].append({'key': f'{key}-light', 'kind': 'light', 'position': at(spot['light']), 'yaw_deg': 0,
                                'range': LIGHT_RANGE, 'color': LAMP['color'], 'near': LAMP['near'], **signal})
@@ -204,7 +207,7 @@ def cmd_effects(_args) -> int:
 
 
 def cmd_layer(args) -> int:
-    fires = campfires(base_dir(args.base) / 'worlds/NEWWORLD/vobs.json')
+    fires = campfires(base_dir(args.base) / 'worlds/NEWWORLD/scene.json')
     data, left = layer(fires)
     write_layer(LAYER, data)
     lights = sum(e['kind'] == 'light' for e in data['add'])

@@ -18,11 +18,9 @@
 //         * Starting chest placement (placements in Interactive: pos/yaw, locked, key_item, pick_lock_combo, loot, disabled)
 //         * Localization string (ou + svm) patched while preserving original .WAV playback cue
 //         * Multi-mod conflict provenance visible in ModHost::buildModHubPanel()
-//     - v57, v58 ("gothic:*", CP1251 RecordSource::Gothic), and v59 ("base_gothic:*", npc_registry_map) save/load
+//     - current saves with modded item and NPC records
 //       + removed/disabled item archive alignment check
 
-#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
-#include "miniz.h"
 
 #include "commandline.h"
 #include "gamemusic.h"
@@ -118,93 +116,6 @@ void writeTextFile(const fs::path& path, std::string_view text) {
   if(!out)
     throw std::runtime_error("cannot write " + path.string());
   out.write(text.data(), std::streamsize(text.size()));
-  }
-
-std::string serializeLenPrefixedString(std::string_view s) {
-  std::string out;
-  const uint32_t len = uint32_t(s.size());
-  out.resize(sizeof(uint32_t) + len);
-  std::memcpy(out.data(), &len, sizeof(uint32_t));
-  if(len > 0)
-    std::memcpy(out.data() + sizeof(uint32_t), s.data(), len);
-  return out;
-  }
-
-std::string replaceFirst(std::string s, std::string_view from, std::string_view to) {
-  size_t pos = 0;
-  while((pos = s.find(from, pos)) != std::string::npos) {
-    s.replace(pos, from.size(), to);
-    pos += to.size();
-    }
-  return s;
-  }
-
-std::vector<uint8_t> repackSaveZip(const std::vector<uint8_t>& srcBytes,
-                                   uint16_t overrideVersion,
-                                   bool dropManifest,
-                                   const std::string* overrideManifestJson,
-                                   const std::string* overrideReputationJson) {
-  mz_zip_archive zr{};
-  if(!mz_zip_reader_init_mem(&zr, srcBytes.data(), srcBytes.size(), 0))
-    throw std::runtime_error("repackSaveZip: reader init failed");
-
-  struct Entry {
-    std::string          name;
-    std::vector<uint8_t> data;
-    };
-  std::vector<Entry> entries;
-  const mz_uint n = mz_zip_reader_get_num_files(&zr);
-  for(mz_uint i = 0; i < n; ++i) {
-    mz_zip_archive_file_stat st{};
-    if(!mz_zip_reader_file_stat(&zr, i, &st))
-      continue;
-    std::string ename(st.m_filename);
-    if(dropManifest && ename == "mods/manifest.json")
-      continue;
-    size_t sz = 0;
-    void* ptr = mz_zip_reader_extract_to_heap(&zr, i, &sz, 0);
-    if(ptr == nullptr) {
-      mz_zip_reader_end(&zr);
-      throw std::runtime_error("repackSaveZip: extract failed for " + ename);
-      }
-    std::vector<uint8_t> bytes(reinterpret_cast<const uint8_t*>(ptr),
-                               reinterpret_cast<const uint8_t*>(ptr) + sz);
-    mz_free(ptr);
-
-    static constexpr size_t kSaveTagBytes = 16u; // sizeof("OpenGothic/Save")
-    if(ename == "header" && bytes.size() >= kSaveTagBytes + sizeof(uint16_t)) {
-      std::memcpy(bytes.data() + kSaveTagBytes, &overrideVersion, sizeof(uint16_t));
-      } else if(ename == "mods/manifest.json" && overrideManifestJson != nullptr) {
-      const std::string framed = serializeLenPrefixedString(*overrideManifestJson);
-      bytes.assign(framed.begin(), framed.end());
-      } else if(ename == "mods/reputation.json" && overrideReputationJson != nullptr) {
-      const std::string framed = serializeLenPrefixedString(*overrideReputationJson);
-      bytes.assign(framed.begin(), framed.end());
-      }
-    entries.push_back(Entry{std::move(ename), std::move(bytes)});
-    }
-  mz_zip_reader_end(&zr);
-
-  mz_zip_archive zw{};
-  if(!mz_zip_writer_init_heap(&zw, 0, srcBytes.size() + 4096u))
-    throw std::runtime_error("repackSaveZip: writer init failed");
-  for(const auto& e : entries) {
-    if(!mz_zip_writer_add_mem(&zw, e.name.c_str(), e.data.data(), e.data.size(), mz_uint(MZ_DEFAULT_COMPRESSION))) {
-      mz_zip_writer_end(&zw);
-      throw std::runtime_error("repackSaveZip: add failed for " + e.name);
-      }
-    }
-  void* outPtr = nullptr;
-  size_t outSz = 0;
-  if(!mz_zip_writer_finalize_heap_archive(&zw, &outPtr, &outSz)) {
-    mz_zip_writer_end(&zw);
-    throw std::runtime_error("repackSaveZip: finalize failed");
-    }
-  std::vector<uint8_t> out(reinterpret_cast<const uint8_t*>(outPtr),
-                           reinterpret_cast<const uint8_t*>(outPtr) + outSz);
-  mz_free(outPtr);
-  mz_zip_writer_end(&zw);
-  return out;
   }
 
 void testCanonicalAliasingAndSaveCompare() {
@@ -334,7 +245,7 @@ void testAll17DomainsPatchesAndModHub(const fs::path& repoRoot, const fs::path& 
   writeTextFile(gameDir / "mod.json", R"({
   "id": "base_gothic",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Synthetic Base Gothic",
   "game": { "entry_world": "MEADOW.ZEN", "start_waypoint": "START", "rules": "data/rules.json" },
@@ -508,7 +419,7 @@ void testAll17DomainsPatchesAndModHub(const fs::path& repoRoot, const fs::path& 
       "id": "base_gothic:chest_0",
       "world_id": "base_gothic:meadow",
       "kind": "mob",
-      "vob_name": "CHEST_0",
+      "placement_key": "NEWWORLD.ZEN/fixture/chest_0",
       "pos": [10, 20, 30],
       "yaw": 0,
       "locked": false,
@@ -551,7 +462,7 @@ void testAll17DomainsPatchesAndModHub(const fs::path& repoRoot, const fs::path& 
   writeTextFile(modADir / "mod.json", R"({
   "id": "patch_mod_a",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "patches": ["patches/all_domains.json"]
 })");
   writeTextFile(modADir / "patches" / "all_domains.json", R"({
@@ -586,7 +497,7 @@ void testAll17DomainsPatchesAndModHub(const fs::path& repoRoot, const fs::path& 
   writeTextFile(modBDir / "mod.json", R"({
   "id": "patch_mod_b",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "dependencies": ["patch_mod_a"],
   "patches": ["patches/conflict.json"]
 })");
@@ -746,7 +657,7 @@ void testCodexReviewRegressions(const fs::path& tmpRoot) {
     writeTextFile(gameDir / "mod.json", R"({
   "id": "base_gothic",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "game": { "entry_world": "MEADOW.ZEN", "start_waypoint": "START", "rules": "data/rules.json" },
   "data": ["data/rules.json"]
@@ -756,7 +667,7 @@ void testCodexReviewRegressions(const fs::path& tmpRoot) {
     writeTextFile(modADir / "mod.json", R"({
   "id": "rules_mod_a",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "data": ["data/rules.json"]
 })");
     writeTextFile(modADir / "data" / "rules.json", R"({"rules":{"xp_base":600,"xp_step":250}})");
@@ -764,7 +675,7 @@ void testCodexReviewRegressions(const fs::path& tmpRoot) {
     writeTextFile(modBDir / "mod.json", R"({
   "id": "rules_mod_b",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "dependencies": ["rules_mod_a"],
   "data": ["data/rules.json"]
 })");
@@ -808,7 +719,7 @@ void testCodexReviewRegressions(const fs::path& tmpRoot) {
     writeTextFile(gameDir / "mod.json", R"({
   "id": "base_gothic",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "game": { "entry_world": "MEADOW.ZEN", "start_waypoint": "START" },
   "data": ["data/items.json"]
@@ -826,7 +737,7 @@ void testCodexReviewRegressions(const fs::path& tmpRoot) {
     writeTextFile(modADir / "mod.json", R"({
   "id": "dmg_mod_a",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "patches": ["patches/p.json"]
 })");
     writeTextFile(modADir / "patches" / "p.json", R"({
@@ -835,7 +746,7 @@ void testCodexReviewRegressions(const fs::path& tmpRoot) {
     writeTextFile(modBDir / "mod.json", R"({
   "id": "dmg_mod_b",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "dependencies": ["dmg_mod_a"],
   "patches": ["patches/p.json"]
 })");
@@ -986,6 +897,17 @@ void testAdversarialBoundaryProbes() {
     CHECK(!cycErr.empty());
   }
 
+  {
+    ContentRegistry reg;
+    CHECK(reg.loadDataJson("props", R"({"placements":[{"kind":"entity","id":"props:crate",
+      "world_id":"MEADOW.ZEN","pos":[0,0,0],"components":{"model":"BOX","collision":"BOX","mass_kg":18}}]})",err));
+    std::vector<std::string> warnings;
+    CHECK(reg.applyPatchesJson("heavy", R"({"patches":[{"domain":"placements","target":"props:crate",
+      "op":"merge","set":{"components.mass_kg":25}}]})",warnings,err));
+    CHECK(reg.freeze(err));
+    CHECK(reg.placements().at("props:crate").massKg==25.f);
+  }
+
   // 3. "gothic:*" vs "base_gothic:*" alias conflict provenance + remove vs disable freeze rules
   {
     ContentRegistry reg;
@@ -1099,6 +1021,7 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
 
   // Step 1: Probe stock base_gothic layout + discover a real starting chest VOB in NEWWORLD.ZEN
   fs::path baseRoot;
+  std::string firstKey,secondKey;
   uint32_t chestAId = 0;
   std::string chestAVobName;
   Tempest::Vec3 chestAPos{};
@@ -1140,26 +1063,20 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
 
     // Find two oCMobContainer chests in NEWWORLD.ZEN
     const auto worldData = WorldData::read(Resources::worldBaseDir("NEWWORLD.ZEN"));
-    std::function<void(const std::vector<std::shared_ptr<asset::VirtualObject>>&)> visit;
-    visit = [&](const std::vector<std::shared_ptr<asset::VirtualObject>>& vobs) {
-      for(const auto& v : vobs) {
-        if(v->type == asset::VirtualObjectType::oCMobContainer) {
-          const auto* c = dynamic_cast<const asset::VContainer*>(v.get());
-          if(c != nullptr) {
-            if(chestAId == 0 && !c->contents.empty()) {
-              chestAId      = c->id;
-              chestAVobName = c->vob_name;
-              chestAPos     = {c->position.x, c->position.y, c->position.z};
-              } else if(chestBId == 0 && c->id != chestAId && !c->contents.empty()) {
-              chestBId      = c->id;
-              chestBVobName = c->vob_name;
-              }
-            }
-          }
-        visit(v->children);
+    for(const auto& row:worldData.scene) {
+      if(row->role!=WorldEntities::Role::Container || row->use->contents.empty()) continue;
+      if(firstKey.empty()) {
+        firstKey=row->placement.path;
+        chestAId=row->handle;
+        chestAVobName=row->name;
+        chestAPos={row->position.x,row->position.y,row->position.z};
+        } else {
+        secondKey=row->placement.path;
+        chestBId=row->handle;
+        chestBVobName=row->name;
+        break;
         }
-      };
-    visit(worldData.vobs);
+      }
     CHECK(chestAId != 0 && chestBId != 0);
   }
 
@@ -1224,7 +1141,7 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
   writeTextFile(modADir / "mod.json", R"({
   "id": "patch_mod_a",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "dependencies": ["base_gothic"],
   "data": ["data/placements.json", "data/npcs.json", "data/trophies.json"],
   "patches": ["patches/mod_a.json"]
@@ -1270,9 +1187,9 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
   {
     std::ostringstream pl;
     pl << R"({"placements":[)"
-       << R"({"id":"patch_mod_a:newworld_mob_)" << chestAId << R"(","world_id":"base_gothic:newworld","kind":"mob",)"
+       << R"({"id":"patch_mod_a:newworld_mob_)" << chestAId << R"(","placement_key":")" << firstKey << R"(","world_id":"base_gothic:newworld","kind":"mob",)"
        << R"("pos":[)" << chestAPos.x << "," << chestAPos.y << "," << chestAPos.z << R"(],"locked":false},)"
-       << R"({"id":"patch_mod_a:newworld_mob_)" << chestBId << R"(","world_id":"base_gothic:newworld","kind":"mob","locked":false},)"
+       << R"({"id":"patch_mod_a:newworld_mob_)" << chestBId << R"(","placement_key":")" << secondKey << R"(","world_id":"base_gothic:newworld","kind":"mob","locked":false},)"
        << R"({"id":"patch_mod_a:spawn_custom_scout","world_id":"base_gothic:newworld","kind":"npc",)"
        << R"("archetype_id":"patch_mod_a:custom_scout","pos":[150.0,250.0,350.0],"yaw":90.0},)"
        << R"({"id":"patch_mod_a:spawn_wp_scout","world_id":"base_gothic:newworld","kind":"npc",)"
@@ -1313,7 +1230,7 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
   writeTextFile(modBDir / "mod.json", R"({
   "id": "patch_mod_b",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "dependencies": ["patch_mod_a"],
   "patches": ["patches/mod_b.json"]
 })");
@@ -1656,9 +1573,9 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
     Interactive* mob = world->mobsiById(i);
     if(mob == nullptr)
       break;
-    if(mob->zenId() == chestAId)
+    if(mob->placementKey().path == firstKey)
       foundChestA = mob;
-    else if(mob->zenId() == chestBId)
+    else if(mob->placementKey().path == secondKey)
       foundChestB = mob;
     }
   CHECK(foundChestA != nullptr && foundChestB != nullptr);
@@ -1715,73 +1632,45 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
     CHECK(g2SawConflictBadge);
   }
 
-  // (7) Verify v57, v58 ("gothic:*", CP1251 RecordSource::Gothic), and v59 ("base_gothic:*", npc_registry_map) saves
+  // Verify a complete save with the active game and its registry.
   session->modHost().stateStore().modifyReputation("gothic:blacksmiths", 25);
-  std::vector<uint8_t> saveV59Bytes;
+  std::vector<uint8_t> saveBytes;
   {
-    Tempest::MemWriter w(saveV59Bytes);
+    Tempest::MemWriter w(saveBytes);
     Serialize fout(w);
     Tempest::Pixmap emptyThumb;
-    session->save(fout, "M2 Save V59", emptyThumb);
+    session->save(fout, "M2 Save", emptyThumb);
   }
-  CHECK(!saveV59Bytes.empty());
+  CHECK(!saveBytes.empty());
 
-  std::string savedManifestV59;
-  std::string savedRepV59;
+  std::string savedManifest;
+  std::string savedRep;
   {
-    Tempest::MemReader r(saveV59Bytes);
+    Tempest::MemReader r(saveBytes);
     Serialize fin(r);
     CHECK(fin.setEntry("mods/manifest.json"));
-    fin.read(savedManifestV59);
+    fin.read(savedManifest);
     CHECK(fin.setEntry("mods/reputation.json"));
-    fin.read(savedRepV59);
+    fin.read(savedRep);
   }
-  CHECK(savedManifestV59.find("\"game_id\":\"base_gothic\"") != std::string::npos);
-  CHECK(savedManifestV59.find("\"npc_registry_map\"") != std::string::npos);
-  CHECK(savedManifestV59.find("\"base_gothic:itmw_1h_sld_sword\"") != std::string::npos);
+  CHECK(savedManifest.find("\"game_id\":\"base_gothic\"") != std::string::npos);
+  CHECK(savedManifest.find("\"npc_registry_map\"") != std::string::npos);
+  CHECK(savedManifest.find("\"base_gothic:itmw_1h_sld_sword\"") != std::string::npos);
 
-  const std::string v58Manifest = replaceFirst(
-      replaceFirst(savedManifestV59, "\"game_id\":\"base_gothic\"", "\"game_id\":\"gothic\""),
-      "\"base_gothic:", "\"gothic:");
-  const std::string v58Rep = replaceFirst(savedRepV59, "\"base_gothic:", "\"gothic:");
-
-  const std::vector<uint8_t> saveV58Bytes = repackSaveZip(saveV59Bytes, 58u, false, &v58Manifest, &v58Rep);
-  const std::vector<uint8_t> saveV57Bytes = repackSaveZip(saveV59Bytes, 57u, true, nullptr, nullptr);
-
-  // Codex P1 (4819989673): Pre-M2 v58/v59 saves WITHOUT "npc_registry_map" must preserve mod NPC runtimeIds
-  auto stripNpcRegistryMap = [](std::string jsonText) -> std::string {
-    rapidjson::Document d;
-    d.Parse(jsonText.data(), jsonText.size());
-    if(!d.HasParseError() && d.IsObject() && d.HasMember("npc_registry_map"))
-      d.RemoveMember("npc_registry_map");
-    rapidjson::StringBuffer sb;
-    rapidjson::Writer<rapidjson::StringBuffer> wr(sb);
-    d.Accept(wr);
-    return std::string(sb.GetString(), sb.GetSize());
-    };
-  const std::string v58NoNpcMapManifest = stripNpcRegistryMap(v58Manifest);
-  const std::string v59NoNpcMapManifest = stripNpcRegistryMap(savedManifestV59);
-  CHECK(!modkit::ContentRegistry::manifestHasNpcRegistryMap(v58NoNpcMapManifest));
-  CHECK(!modkit::ContentRegistry::manifestHasNpcRegistryMap(v59NoNpcMapManifest));
-  CHECK(modkit::ContentRegistry::manifestHasNpcRegistryMap(savedManifestV59));
-  const std::vector<uint8_t> saveV58NoNpcMapBytes = repackSaveZip(saveV59Bytes, 58u, false, &v58NoNpcMapManifest, &v58Rep);
-  const std::vector<uint8_t> saveV59NoNpcMapBytes = repackSaveZip(saveV59Bytes, 59u, false, &v59NoNpcMapManifest, nullptr);
-
-  // Direct GameScript::loadItem test for v58 CP1251 RecordSource::Gothic + disabled/removed item archive alignment
+  CHECK(modkit::ContentRegistry::manifestHasNpcRegistryMap(savedManifest));
+  // A removed item must still consume its entire record.
   {
     std::vector<uint8_t> streamBytes;
     {
       Tempest::MemWriter w(streamBytes);
       Serialize fout(w);
-      fout.setVersion(58u);
-      fout.setGlobalVersion(58u);
-      fout.setEntry("v58_items");
+      fout.setEntry("items");
       uint32_t symSword = *swordIdOpt;
-      ItemRecord cpRec{};
-      cpRec.name        = "\xCC\xE5\xF7";     // "Меч" in Windows-1251
-      cpRec.description = "\xCE\xEF\xE8\xF1"; // "Опис" in Windows-1251
-      cpRec.value       = 123;
-      fout.write(symSword, cpRec);
+      ItemRecord itemRecord{};
+      itemRecord.name        = "Меч";
+      itemRecord.description = "Опис";
+      itemRecord.value       = 123;
+      fout.write(symSword, itemRecord);
 
       uint32_t missingSym = modkit::ContentRegistry::ModItemIdBase + 7777u;
       ItemRecord remRec{};
@@ -1791,20 +1680,12 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
     }
     Tempest::MemReader r(streamBytes);
     Serialize fin(r);
-    fin.setVersion(58u);
-    fin.setGlobalVersion(58u);
-    CHECK(fin.setEntry("v58_items"));
+    CHECK(fin.setEntry("items"));
 
     Item scratchItem(*world, *swordIdOpt, Item::T_Inventory);
     uint32_t kindLoaded = 0;
-    auto loadedCp = vm->loadItem(fin, scratchItem, kindLoaded);
-    CHECK(loadedCp != nullptr);
-    if(loadedCp != nullptr && loadedCp->name != "\xD0\x9C\xD0\xB5\xD1\x87") {
-      std::fprintf(stderr, "DIAG cp1251 loaded name='%s' (len=%zu) desc='%s'\n",
-                   loadedCp->name.c_str(), loadedCp->name.size(), loadedCp->description.c_str());
-      }
-    CHECK(loadedCp->name == "\xD0\x9C\xD0\xB5\xD1\x87");        // UTF-8 "Меч"
-    CHECK(loadedCp->description == "\xD0\x9E\xD0\xBF\xD0\xB8\xD1\x81"); // UTF-8 "Опис"
+    auto loadedItem = vm->loadItem(fin, scratchItem, kindLoaded);
+    CHECK(loadedItem != nullptr && loadedItem->name == "Меч" && loadedItem->description == "Опис");
 
     uint32_t remKind = 0;
     auto loadedMissing = vm->loadItem(fin, scratchItem, remKind);
@@ -1826,52 +1707,19 @@ void testG2BaseAndRuntimePatches(const fs::path& repoRoot, const fs::path& tmpRo
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   CHECK(gothic.finishLoading());
 
-  auto checkReload = [&](const std::vector<uint8_t>& bytes, bool checkRep, const char* label) {
-    Tempest::MemReader r(bytes);
-    Serialize fin(r);
-    auto reloaded = std::make_unique<GameSession>(fin);
-    CHECK(reloaded->takeModLoadWarning().empty());
-    CHECK(reloaded->player() != nullptr);
-    if(reloaded->player() != nullptr) {
-      CHECK(reloaded->player()->itemCount(*swordIdOpt) >= 1u);
-      }
-    if(checkRep) {
-      CHECK(reloaded->modHost().stateStore().reputation("base_gothic:blacksmiths") == 25);
-      CHECK(reloaded->modHost().stateStore().reputation("gothic:blacksmiths") == 25);
-      }
-    CHECK(reloaded->world() != nullptr && reloaded->world()->findNpcByInstance(*matteoIdOpt) != nullptr);
-    std::cout << "PASS: Reloaded " << label << " save cleanly\n";
-    };
-
-  checkReload(saveV59Bytes, true, "v60 (base_gothic:*, npc_registry_map)");
-
-  auto checkRejectLegacy = [&](const std::vector<uint8_t>& bytes, const char* label) {
-    bool threw = false;
-    try {
-      Tempest::MemReader r(bytes);
-      Serialize fin(r);
-      auto reloaded = std::make_unique<GameSession>(fin);
-      (void)reloaded;
-      }
-    catch(const std::exception&) {
-      threw = true;
-      }
-    CHECK(threw);
-    std::cout << "PASS: Rejected legacy " << label << " save as expected (MinVersion=60)\n";
-    };
-  checkRejectLegacy(saveV58Bytes, "v58");
-  checkRejectLegacy(saveV57Bytes, "v57");
-  checkRejectLegacy(saveV58NoNpcMapBytes, "v58 (no npc_registry_map)");
-  checkRejectLegacy(saveV59NoNpcMapBytes, "v59 (no npc_registry_map)");
-
   {
-    Tempest::MemReader r60(saveV59Bytes);
-    Serialize fin60(r60);
-    auto rel60 = std::make_unique<GameSession>(fin60);
-    CHECK(rel60->modHost().hasSavedNpcRemap());
-    CHECK(rel60->remapSavedNpcId(modkit::ContentRegistry::ModNpcIdBase + 9999u) == uint32_t(-1));
+    Tempest::MemReader reader(saveBytes);
+    Serialize in(reader);
+    auto reloaded = std::make_unique<GameSession>(in);
+    CHECK(reloaded->takeModLoadWarning().empty());
+    CHECK(reloaded->player() && reloaded->player()->itemCount(*swordIdOpt) >= 1u);
+    CHECK(reloaded->modHost().stateStore().reputation("base_gothic:blacksmiths") == 25);
+    CHECK(reloaded->modHost().stateStore().reputation("gothic:blacksmiths") == 25);
+    CHECK(reloaded->world() && reloaded->world()->findNpcByInstance(*matteoIdOpt) != nullptr);
+    CHECK(reloaded->modHost().hasSavedNpcRemap());
+    CHECK(reloaded->remapSavedNpcId(modkit::ContentRegistry::ModNpcIdBase + 9999u) == uint32_t(-1));
   }
-  std::cout << "PASS: Live G2 base_gothic + patches/*.json runtime hooks & v60 saves\n";
+  std::cout << "PASS: Live G2 base_gothic + patches/*.json runtime hooks & current saves\n";
   }
 
 } // namespace

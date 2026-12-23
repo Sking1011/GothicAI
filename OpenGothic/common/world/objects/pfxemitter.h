@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include <Tempest/Matrix4x4>
 #include <Tempest/Vec>
 
@@ -19,7 +21,9 @@ class PfxEmitter {
     PfxEmitter(World& world, std::string_view name);
     PfxEmitter(World& world, const ParticleFx* decl);
     PfxEmitter(PfxObjects& obj, const ParticleFx* vob);
-    PfxEmitter(World& world, const asset::VirtualObject& vob);
+    PfxEmitter(World& world, std::string_view name, const PfxMotion::Flicker* flicker);
+    PfxEmitter(World& world, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias);
+    PfxEmitter(World& world, const WorldEntities::SceneEntry& vob);
     ~PfxEmitter();
     PfxEmitter(PfxEmitter&&);
     PfxEmitter& operator=(PfxEmitter&& b);

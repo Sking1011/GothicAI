@@ -5,7 +5,7 @@ Used by `scripts/gothic_mod.py build-world` as a portable fallback when the C++
 Produces the exact `gothic-world` v2 format consumed by `OpenGothic`
 (`world.json`, `chunks/<x>_<z>.glb`, `unreferenced.bin`) plus extracted
 `START`/`WP_*`/`FP_*`/`ZONE_*`/`SPAWN_*`/`MOB_*`/`LIGHT_*` metadata and an
-optional SDK v2.0 `data/worlds.json` template.
+optional SDK v4.0 `data/worlds.json` template.
 """
 
 from __future__ import annotations
@@ -376,7 +376,7 @@ def build_world_python(
             mobs.append({"name": name, "mob": _slug(name[4:]), "pos": pos_cm, "yaw": yaw})
             continue
         if up.startswith("LIGHT_"):
-            lights.append({"name": name, "pos": pos_cm, "range": max(300.0, scale_cm[0])})
+            lights.append({"key": name, "name": name, "pos": pos_cm, "range": max(300.0, scale_cm[0])})
             continue
 
         if "mesh" not in node:
@@ -590,19 +590,20 @@ def build_world_python(
         (out_dir / rel_chunk).write_bytes(_pack_glb(chunk_json, bytes(bin_out)))
         chunk_files.append(rel_chunk)
 
-    # unreferenced.bin (empty table: magic 'GWUR', version 1, 0 unreferenced vertices, 0 unreferenced features)
-    (out_dir / "unreferenced.bin").write_bytes(b"GWUR" + struct.pack("<III", 1, 0, 0))
+    # unreferenced.bin (empty table: magic 'GWUR', version 2, 0 unreferenced vertices, 0 unreferenced features)
+    (out_dir / "unreferenced.bin").write_bytes(b"GWUR" + struct.pack("<III", 2, 0, 0))
 
     crc32 = zlib.crc32(raw_glb) & 0xFFFFFFFF
     world_manifest = {
         "format": "gothic-world",
+        "provider": (world_id or mod_id).split(":", 1)[0],
         "version": 2,
         "source": {"world": wname, "size": len(raw_glb), "crc32": crc32},
-        "chunk_size": chunk_size,
+        "chunk_size_cm": chunk_size,
         "triangles": len(triangles),
         "vertices": len(vertices),
         "features": len(vertices),
-        "unreferenced": {"file": "unreferenced.bin", "vertices": 0, "features": 0},
+        "unreferenced": "unreferenced.bin",
         "materials": [_material_gothic_extras(m, i) for i, m in enumerate(materials)],
         "chunks": chunk_files,
         "start_point": start_point,

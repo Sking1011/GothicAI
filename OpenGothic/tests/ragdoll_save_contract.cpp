@@ -267,9 +267,6 @@ namespace {
       output.write(own);
       output.setEntry("animation/original");
       output.writeBytes(&source,sizeof(source));
-      output.setEntry("animation/v39");
-      output.write(source.position.x,source.position.y,source.position.z,
-                   source.rotation.x,source.rotation.y,source.rotation.z,source.rotation.w);
       });
     Tempest::MemReader reader(bytes);
     Serialize input(reader);
@@ -279,16 +276,10 @@ namespace {
     require(std::memcmp(&source,&original,sizeof(source))==0,
             "owned sample writes must match original save bytes and retain quaternion WXYZ layout");
     require(input.setEntry("animation/original"),"original sample entry must exist");
-    input.setVersion(40);
     asset::AnimationSample restored;
     input.read(restored);
     require(std::memcmp(&source,&restored,sizeof(source))==0,
             "owned samples must read original raw saves without losing signed zero");
-    require(input.setEntry("animation/v39"),"legacy sample entry must exist");
-    input.setVersion(39);
-    input.read(restored);
-    require(std::memcmp(&source,&restored,sizeof(source))==0,
-            "owned samples must retain legacy XYZW component reads before save version 40");
     }
 
   template<class T>

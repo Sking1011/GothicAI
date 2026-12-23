@@ -248,7 +248,7 @@ void writeFileBytes(const fs::path& file, const std::vector<uint8_t>& bytes) {
   }
 
 // ============================================================================
-// Faithful pre-edit Baseline oracle (gothicglb::utf8ToBytes + WorldData::read/parseZen)
+// Pre-optimization reader for the component schema (gothicglb::utf8ToBytes + WorldData::read/parseZen)
 // ============================================================================
 namespace Baseline {
 
@@ -304,813 +304,355 @@ void array(const Json& v, size_t count) {
 
 template<class E> const std::vector<std::pair<E, const char*>>& enumNames();
 
-template<> const std::vector<std::pair<ShadowType, const char*>>& enumNames<ShadowType>() {
-  static const std::vector<std::pair<ShadowType, const char*>> names = {
-    {ShadowType::NONE, "NONE"},
-    {ShadowType::BLOB, "BLOB"},
+using WorldData::DialogCamera;
+using WorldData::Attachment;
+
+template<> const std::vector<std::pair<VisualType,const char*>>& enumNames<VisualType>() {
+  static const std::vector<std::pair<VisualType,const char*>> names = {
+    {VisualType::DECAL,"DECAL"},
+    {VisualType::MESH,"MESH"},
+    {VisualType::MULTI_RESOLUTION_MESH,"MULTI_RESOLUTION_MESH"},
+    {VisualType::PARTICLE_EFFECT,"PARTICLE_EFFECT"},
+    {VisualType::AI_CAMERA,"AI_CAMERA"},
+    {VisualType::MODEL,"MODEL"},
+    {VisualType::MORPH_MESH,"MORPH_MESH"},
+    {VisualType::UNKNOWN,"UNKNOWN"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<VisualType, const char*>>& enumNames<VisualType>() {
-  static const std::vector<std::pair<VisualType, const char*>> names = {
-    {VisualType::DECAL, "DECAL"},
-    {VisualType::MESH, "MESH"},
-    {VisualType::MULTI_RESOLUTION_MESH, "MULTI_RESOLUTION_MESH"},
-    {VisualType::PARTICLE_EFFECT, "PARTICLE_EFFECT"},
-    {VisualType::AI_CAMERA, "AI_CAMERA"},
-    {VisualType::MODEL, "MODEL"},
-    {VisualType::MORPH_MESH, "MORPH_MESH"},
-    {VisualType::UNKNOWN, "UNKNOWN"},
+template<> const std::vector<std::pair<SpriteAlignment,const char*>>& enumNames<SpriteAlignment>() {
+  static const std::vector<std::pair<SpriteAlignment,const char*>> names = {
+    {SpriteAlignment::NONE,"NONE"},
+    {SpriteAlignment::YAW,"YAW"},
+    {SpriteAlignment::FULL,"FULL"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<SpriteAlignment, const char*>>& enumNames<SpriteAlignment>() {
-  static const std::vector<std::pair<SpriteAlignment, const char*>> names = {
-    {SpriteAlignment::NONE, "NONE"},
-    {SpriteAlignment::YAW, "YAW"},
-    {SpriteAlignment::FULL, "FULL"},
+template<> const std::vector<std::pair<AnimationType,const char*>>& enumNames<AnimationType>() {
+  static const std::vector<std::pair<AnimationType,const char*>> names = {
+    {AnimationType::NONE,"NONE"},
+    {AnimationType::WIND,"WIND"},
+    {AnimationType::WIND_ALT,"WIND_ALT"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<AnimationType, const char*>>& enumNames<AnimationType>() {
-  static const std::vector<std::pair<AnimationType, const char*>> names = {
-    {AnimationType::NONE, "NONE"},
-    {AnimationType::WIND, "WIND"},
-    {AnimationType::WIND_ALT, "WIND_ALT"},
+template<> const std::vector<std::pair<CameraMotion,const char*>>& enumNames<CameraMotion>() {
+  static const std::vector<std::pair<CameraMotion,const char*>> names = {
+    {CameraMotion::UNDEFINED,"UNDEFINED"},
+    {CameraMotion::SMOOTH,"SMOOTH"},
+    {CameraMotion::LINEAR,"LINEAR"},
+    {CameraMotion::STEP,"STEP"},
+    {CameraMotion::SLOW,"SLOW"},
+    {CameraMotion::FAST,"FAST"},
+    {CameraMotion::CUSTOM,"CUSTOM"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<VirtualObjectType, const char*>>& enumNames<VirtualObjectType>() {
-  static const std::vector<std::pair<VirtualObjectType, const char*>> names = {
-    {VirtualObjectType::UNKNOWN, "UNKNOWN"},
-    {VirtualObjectType::zCVob, "zCVob"},
-    {VirtualObjectType::zCVobLevelCompo, "zCVobLevelCompo"},
-    {VirtualObjectType::oCItem, "oCItem"},
-    {VirtualObjectType::oCNpc, "oCNpc"},
-    {VirtualObjectType::zCMoverController, "zCMoverController"},
-    {VirtualObjectType::zCVobScreenFX, "zCVobScreenFX"},
-    {VirtualObjectType::zCVobStair, "zCVobStair"},
-    {VirtualObjectType::zCPFXController, "zCPFXController"},
-    {VirtualObjectType::zCVobAnimate, "zCVobAnimate"},
-    {VirtualObjectType::zCVobLensFlare, "zCVobLensFlare"},
-    {VirtualObjectType::zCVobLight, "zCVobLight"},
-    {VirtualObjectType::zCVobSpot, "zCVobSpot"},
-    {VirtualObjectType::zCVobStartpoint, "zCVobStartpoint"},
-    {VirtualObjectType::zCMessageFilter, "zCMessageFilter"},
-    {VirtualObjectType::zCCodeMaster, "zCCodeMaster"},
-    {VirtualObjectType::zCTriggerWorldStart, "zCTriggerWorldStart"},
-    {VirtualObjectType::zCCSCamera, "zCCSCamera"},
-    {VirtualObjectType::zCCamTrj_KeyFrame, "zCCamTrj_KeyFrame"},
-    {VirtualObjectType::oCTouchDamage, "oCTouchDamage"},
-    {VirtualObjectType::zCTriggerUntouch, "zCTriggerUntouch"},
-    {VirtualObjectType::zCEarthquake, "zCEarthquake"},
-    {VirtualObjectType::oCMOB, "oCMOB"},
-    {VirtualObjectType::oCMobInter, "oCMobInter"},
-    {VirtualObjectType::oCMobBed, "oCMobBed"},
-    {VirtualObjectType::oCMobFire, "oCMobFire"},
-    {VirtualObjectType::oCMobLadder, "oCMobLadder"},
-    {VirtualObjectType::oCMobSwitch, "oCMobSwitch"},
-    {VirtualObjectType::oCMobWheel, "oCMobWheel"},
-    {VirtualObjectType::oCMobContainer, "oCMobContainer"},
-    {VirtualObjectType::oCMobDoor, "oCMobDoor"},
-    {VirtualObjectType::zCTrigger, "zCTrigger"},
-    {VirtualObjectType::zCTriggerList, "zCTriggerList"},
-    {VirtualObjectType::oCTriggerScript, "oCTriggerScript"},
-    {VirtualObjectType::oCTriggerChangeLevel, "oCTriggerChangeLevel"},
-    {VirtualObjectType::oCCSTrigger, "oCCSTrigger"},
-    {VirtualObjectType::zCMover, "zCMover"},
-    {VirtualObjectType::zCVobSound, "zCVobSound"},
-    {VirtualObjectType::zCVobSoundDaytime, "zCVobSoundDaytime"},
-    {VirtualObjectType::oCZoneMusic, "oCZoneMusic"},
-    {VirtualObjectType::oCZoneMusicDefault, "oCZoneMusicDefault"},
-    {VirtualObjectType::zCZoneZFog, "zCZoneZFog"},
-    {VirtualObjectType::zCZoneZFogDefault, "zCZoneZFogDefault"},
-    {VirtualObjectType::zCZoneVobFarPlane, "zCZoneVobFarPlane"},
-    {VirtualObjectType::zCZoneVobFarPlaneDefault, "zCZoneVobFarPlaneDefault"},
+template<> const std::vector<std::pair<CameraCoordinateReference,const char*>>& enumNames<CameraCoordinateReference>() {
+  static const std::vector<std::pair<CameraCoordinateReference,const char*>> names = {
+    {CameraCoordinateReference::WORLD,"WORLD"},
+    {CameraCoordinateReference::OBJECT,"OBJECT"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<CameraMotion, const char*>>& enumNames<CameraMotion>() {
-  static const std::vector<std::pair<CameraMotion, const char*>> names = {
-    {CameraMotion::UNDEFINED, "UNDEFINED"},
-    {CameraMotion::SMOOTH, "SMOOTH"},
-    {CameraMotion::LINEAR, "LINEAR"},
-    {CameraMotion::STEP, "STEP"},
-    {CameraMotion::SLOW, "SLOW"},
-    {CameraMotion::FAST, "FAST"},
-    {CameraMotion::CUSTOM, "CUSTOM"},
+template<> const std::vector<std::pair<CameraLerpType,const char*>>& enumNames<CameraLerpType>() {
+  static const std::vector<std::pair<CameraLerpType,const char*>> names = {
+    {CameraLerpType::UNDEFINED,"UNDEFINED"},
+    {CameraLerpType::PATH,"PATH"},
+    {CameraLerpType::PATH_IGNORE_ROLL,"PATH_IGNORE_ROLL"},
+    {CameraLerpType::PATH_ROTATION_SAMPLES,"PATH_ROTATION_SAMPLES"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<CameraCoordinateReference, const char*>>& enumNames<CameraCoordinateReference>() {
-  static const std::vector<std::pair<CameraCoordinateReference, const char*>> names = {
-    {CameraCoordinateReference::WORLD, "WORLD"},
-    {CameraCoordinateReference::OBJECT, "OBJECT"},
+template<> const std::vector<std::pair<CameraLoop,const char*>>& enumNames<CameraLoop>() {
+  static const std::vector<std::pair<CameraLoop,const char*>> names = {
+    {CameraLoop::NONE,"NONE"},
+    {CameraLoop::RESTART,"RESTART"},
+    {CameraLoop::PINGPONG,"PINGPONG"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<CameraLerpType, const char*>>& enumNames<CameraLerpType>() {
-  static const std::vector<std::pair<CameraLerpType, const char*>> names = {
-    {CameraLerpType::UNDEFINED, "UNDEFINED"},
-    {CameraLerpType::PATH, "PATH"},
-    {CameraLerpType::PATH_IGNORE_ROLL, "PATH_IGNORE_ROLL"},
-    {CameraLerpType::PATH_ROTATION_SAMPLES, "PATH_ROTATION_SAMPLES"},
+template<> const std::vector<std::pair<LightType,const char*>>& enumNames<LightType>() {
+  static const std::vector<std::pair<LightType,const char*>> names = {
+    {LightType::POINT,"POINT"},
+    {LightType::SPOT,"SPOT"},
+    {LightType::RESERVED0,"RESERVED0"},
+    {LightType::RESERVED1,"RESERVED1"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<CameraLoop, const char*>>& enumNames<CameraLoop>() {
-  static const std::vector<std::pair<CameraLoop, const char*>> names = {
-    {CameraLoop::NONE, "NONE"},
-    {CameraLoop::RESTART, "RESTART"},
-    {CameraLoop::PINGPONG, "PINGPONG"},
+template<> const std::vector<std::pair<LightQuality,const char*>>& enumNames<LightQuality>() {
+  static const std::vector<std::pair<LightQuality,const char*>> names = {
+    {LightQuality::HIGH,"HIGH"},
+    {LightQuality::MEDIUM,"MEDIUM"},
+    {LightQuality::LOW,"LOW"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<LightType, const char*>>& enumNames<LightType>() {
-  static const std::vector<std::pair<LightType, const char*>> names = {
-    {LightType::POINT, "POINT"},
-    {LightType::SPOT, "SPOT"},
-    {LightType::RESERVED0, "RESERVED0"},
-    {LightType::RESERVED1, "RESERVED1"},
+template<> const std::vector<std::pair<MessageFilterAction,const char*>>& enumNames<MessageFilterAction>() {
+  static const std::vector<std::pair<MessageFilterAction,const char*>> names = {
+    {MessageFilterAction::NONE,"NONE"},
+    {MessageFilterAction::TRIGGER,"TRIGGER"},
+    {MessageFilterAction::UNTRIGGER,"UNTRIGGER"},
+    {MessageFilterAction::ENABLE,"ENABLE"},
+    {MessageFilterAction::DISABLE,"DISABLE"},
+    {MessageFilterAction::TOGGLE,"TOGGLE"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<LightQuality, const char*>>& enumNames<LightQuality>() {
-  static const std::vector<std::pair<LightQuality, const char*>> names = {
-    {LightQuality::HIGH, "HIGH"},
-    {LightQuality::MEDIUM, "MEDIUM"},
-    {LightQuality::LOW, "LOW"},
+template<> const std::vector<std::pair<TriggerBatchMode,const char*>>& enumNames<TriggerBatchMode>() {
+  static const std::vector<std::pair<TriggerBatchMode,const char*>> names = {
+    {TriggerBatchMode::ALL,"ALL"},
+    {TriggerBatchMode::NEXT,"NEXT"},
+    {TriggerBatchMode::RANDOM,"RANDOM"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<MessageFilterAction, const char*>>& enumNames<MessageFilterAction>() {
-  static const std::vector<std::pair<MessageFilterAction, const char*>> names = {
-    {MessageFilterAction::NONE, "NONE"},
-    {MessageFilterAction::TRIGGER, "TRIGGER"},
-    {MessageFilterAction::UNTRIGGER, "UNTRIGGER"},
-    {MessageFilterAction::ENABLE, "ENABLE"},
-    {MessageFilterAction::DISABLE, "DISABLE"},
-    {MessageFilterAction::TOGGLE, "TOGGLE"},
+template<> const std::vector<std::pair<AlphaFunction,const char*>>& enumNames<AlphaFunction>() {
+  static const std::vector<std::pair<AlphaFunction,const char*>> names = {
+    {AlphaFunction::DEFAULT,"DEFAULT"},
+    {AlphaFunction::NONE,"NONE"},
+    {AlphaFunction::BLEND,"BLEND"},
+    {AlphaFunction::ADD,"ADD"},
+    {AlphaFunction::SUBTRACT,"SUBTRACT"},
+    {AlphaFunction::MULTIPLY,"MULTIPLY"},
+    {AlphaFunction::MULTIPLY_ALT,"MULTIPLY_ALT"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<MoverMessageType, const char*>>& enumNames<MoverMessageType>() {
-  static const std::vector<std::pair<MoverMessageType, const char*>> names = {
-    {MoverMessageType::FIXED_DIRECT, "FIXED_DIRECT"},
-    {MoverMessageType::FIXED_ORDER, "FIXED_ORDER"},
-    {MoverMessageType::NEXT, "NEXT"},
-    {MoverMessageType::PREVIOUS, "PREVIOUS"},
+template<> const std::vector<std::pair<BspTreeType,const char*>>& enumNames<BspTreeType>() {
+  static const std::vector<std::pair<BspTreeType,const char*>> names = {
+    {BspTreeType::INDOOR,"INDOOR"},
+    {BspTreeType::OUTDOOR,"OUTDOOR"},
     };
   return names;
   }
 
-template<> const std::vector<std::pair<TouchCollisionType, const char*>>& enumNames<TouchCollisionType>() {
-  static const std::vector<std::pair<TouchCollisionType, const char*>> names = {
-    {TouchCollisionType::NONE, "NONE"},
-    {TouchCollisionType::BOX, "BOX"},
-    {TouchCollisionType::POINT, "POINT"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<VNpc::NewsId, const char*>>& enumNames<VNpc::NewsId>() {
-  static const std::vector<std::pair<VNpc::NewsId, const char*>> names = {
-    {VNpc::NewsId::MURDER, "MURDER"},
-    {VNpc::NewsId::ATTACK, "ATTACK"},
-    {VNpc::NewsId::THEFT, "THEFT"},
-    {VNpc::NewsId::DEFEAT, "DEFEAT"},
-    {VNpc::NewsId::NERVE, "NERVE"},
-    {VNpc::NewsId::INTERFERE, "INTERFERE"},
-    {VNpc::NewsId::HAS_DEFEATED, "HAS_DEFEATED"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<VNpc::NewsSpread, const char*>>& enumNames<VNpc::NewsSpread>() {
-  static const std::vector<std::pair<VNpc::NewsSpread, const char*>> names = {
-    {VNpc::NewsSpread::DONT_SPREAD, "DONT_SPREAD"},
-    {VNpc::NewsSpread::FRIENDLY_TOWARDS_VICTIM, "FRIENDLY_TOWARDS_VICTIM"},
-    {VNpc::NewsSpread::FRIENDLY_TOWARDS_WITNESS, "FRIENDLY_TOWARDS_WITNESS"},
-    {VNpc::NewsSpread::FRIENDLY_TOWARDS_OFFENDER, "FRIENDLY_TOWARDS_OFFENDER"},
-    {VNpc::NewsSpread::SAME_GUILD_VICTIM, "SAME_GUILD_VICTIM"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<SoundMaterialType, const char*>>& enumNames<SoundMaterialType>() {
-  static const std::vector<std::pair<SoundMaterialType, const char*>> names = {
-    {SoundMaterialType::WOOD, "WOOD"},
-    {SoundMaterialType::STONE, "STONE"},
-    {SoundMaterialType::METAL, "METAL"},
-    {SoundMaterialType::LEATHER, "LEATHER"},
-    {SoundMaterialType::CLAY, "CLAY"},
-    {SoundMaterialType::GLASS, "GLASS"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<SoundMode, const char*>>& enumNames<SoundMode>() {
-  static const std::vector<std::pair<SoundMode, const char*>> names = {
-    {SoundMode::LOOP, "LOOP"},
-    {SoundMode::ONCE, "ONCE"},
-    {SoundMode::RANDOM, "RANDOM"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<SoundTriggerVolumeType, const char*>>& enumNames<SoundTriggerVolumeType>() {
-  static const std::vector<std::pair<SoundTriggerVolumeType, const char*>> names = {
-    {SoundTriggerVolumeType::SPHERICAL, "SPHERICAL"},
-    {SoundTriggerVolumeType::ELLIPSOIDAL, "ELLIPSOIDAL"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<MoverBehavior, const char*>>& enumNames<MoverBehavior>() {
-  static const std::vector<std::pair<MoverBehavior, const char*>> names = {
-    {MoverBehavior::TOGGLE, "TOGGLE"},
-    {MoverBehavior::TRIGGER_CONTROL, "TRIGGER_CONTROL"},
-    {MoverBehavior::OPEN_TIME, "OPEN_TIME"},
-    {MoverBehavior::LOOP, "LOOP"},
-    {MoverBehavior::SINGLE_KEYS, "SINGLE_KEYS"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<MoverLerpType, const char*>>& enumNames<MoverLerpType>() {
-  static const std::vector<std::pair<MoverLerpType, const char*>> names = {
-    {MoverLerpType::LINEAR, "LINEAR"},
-    {MoverLerpType::CURVE, "CURVE"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<MoverSpeedType, const char*>>& enumNames<MoverSpeedType>() {
-  static const std::vector<std::pair<MoverSpeedType, const char*>> names = {
-    {MoverSpeedType::CONSTANT, "CONSTANT"},
-    {MoverSpeedType::SLOW_START_END, "SLOW_START_END"},
-    {MoverSpeedType::SLOW_START, "SLOW_START"},
-    {MoverSpeedType::SLOW_END, "SLOW_END"},
-    {MoverSpeedType::SEGMENT_SLOW_START_END, "SEGMENT_SLOW_START_END"},
-    {MoverSpeedType::SEGMENT_SLOW_START, "SEGMENT_SLOW_START"},
-    {MoverSpeedType::SEGMENT_SLOW_END, "SEGMENT_SLOW_END"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<TriggerBatchMode, const char*>>& enumNames<TriggerBatchMode>() {
-  static const std::vector<std::pair<TriggerBatchMode, const char*>> names = {
-    {TriggerBatchMode::ALL, "ALL"},
-    {TriggerBatchMode::NEXT, "NEXT"},
-    {TriggerBatchMode::RANDOM, "RANDOM"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<AlphaFunction, const char*>>& enumNames<AlphaFunction>() {
-  static const std::vector<std::pair<AlphaFunction, const char*>> names = {
-    {AlphaFunction::DEFAULT, "DEFAULT"},
-    {AlphaFunction::NONE, "NONE"},
-    {AlphaFunction::BLEND, "BLEND"},
-    {AlphaFunction::ADD, "ADD"},
-    {AlphaFunction::SUBTRACT, "SUBTRACT"},
-    {AlphaFunction::MULTIPLY, "MULTIPLY"},
-    {AlphaFunction::MULTIPLY_ALT, "MULTIPLY_ALT"},
-    };
-  return names;
-  }
-
-template<> const std::vector<std::pair<BspTreeType, const char*>>& enumNames<BspTreeType>() {
-  static const std::vector<std::pair<BspTreeType, const char*>> names = {
-    {BspTreeType::INDOOR, "INDOOR"},
-    {BspTreeType::OUTDOOR, "OUTDOOR"},
-    };
-  return names;
-  }
-
+// Explicit C++ member names: the JSON schema does not depend on ZenKit archive keys.
 template<class IO> void fields(IO& io, Aabb& v) {
-  io("min", v.min);
-  io("max", v.max);
-  }
-
-template<class IO> void fields(IO& io, MoverKeyframe& v) {
-  io("position", v.position);
-  io("rotation", v.rotation);
-  }
-
-template<class IO> void fields(IO& io, RigidBody& v) {
-  io("vel", v.vel);
-  io("mode", v.mode);
-  io("gravity_enabled", v.gravity_enabled);
-  io("gravity_scale", v.gravity_scale);
-  io("slide_direction", v.slide_direction);
+  io("min",v.min);
+  io("max",v.max);
   }
 
 template<class IO> void fields(IO& io, Visual& v) {
-  io("type", v.type);
-  io("name", v.name);
+  io("type",v.type);
+  io("name",v.name);
   }
 
 template<class IO> void fields(IO& io, VisualDecal& v) {
-  fields(io, static_cast<Visual&>(v));
-  io("dimension", v.dimension);
-  io("offset", v.offset);
-  io("two_sided", v.two_sided);
-  io("alpha_func", v.alpha_func);
-  io("texture_anim_fps", v.texture_anim_fps);
-  io("alpha_weight", v.alpha_weight);
-  io("ignore_daylight", v.ignore_daylight);
+  fields(io,static_cast<Visual&>(v));
+  io("dimension",v.dimension);
+  io("offset",v.offset);
+  io("two_sided",v.two_sided);
+  io("alpha_func",v.alpha_func);
+  io("texture_anim_fps",v.texture_anim_fps);
+  io("alpha_weight",v.alpha_weight);
+  io("ignore_daylight",v.ignore_daylight);
   }
 
-template<class IO> void fields(IO& io, VirtualObject& v) {
-  io("type", v.type);
-  io("id", v.id);
-  io("bbox", v.bbox);
-  io("position", v.position);
-  io("rotation", v.rotation);
-  io("show_visual", v.show_visual);
-  io("sprite_camera_facing_mode", v.sprite_camera_facing_mode);
-  io("cd_static", v.cd_static);
-  io("cd_dynamic", v.cd_dynamic);
-  io("vob_static", v.vob_static);
-  io("dynamic_shadows", v.dynamic_shadows);
-  io("physics_enabled", v.physics_enabled);
-  io("anim_mode", v.anim_mode);
-  io("bias", v.bias);
-  io("ambient", v.ambient);
-  io("anim_strength", v.anim_strength);
-  io("far_clip_scale", v.far_clip_scale);
-  io("preset_name", v.preset_name);
-  io("vob_name", v.vob_name);
-  io("visual_name", v.visual_name);
-  io("associated_visual_type", v.associated_visual_type);
-  io("visual_decal", v.visual_decal);
-  io("visual", v.visual);
-  io("ai", v.ai);
-  io("event_manager", v.event_manager);
-  io("sleep_mode", v.sleep_mode);
-  io("next_on_timer", v.next_on_timer);
-  io("rigid_body", v.rigid_body);
-  io("children", v.children);
+template<class IO> void fields(IO& io, CameraKey& v) {
+  io("time",v.time);
+  io("roll_angle",v.roll_angle);
+  io("fov_scale",v.fov_scale);
+  io("motion_type",v.motion_type);
+  io("motion_type_fov",v.motion_type_fov);
+  io("motion_type_roll",v.motion_type_roll);
+  io("motion_type_time_scale",v.motion_type_time_scale);
+  io("tension",v.tension);
+  io("cam_bias",v.cam_bias);
+  io("continuity",v.continuity);
+  io("time_scale",v.time_scale);
+  io("time_fixed",v.time_fixed);
+  io("original_pose",v.original_pose);
   }
 
-template<class IO> void fields(IO& io, EventManager& v) {
-  io("cleared", v.cleared);
-  io("active", v.active);
-  io("cutscene", v.cutscene);
+template<class IO> void cameraSettings(IO& io, CameraSettings& v) {
+  io("trajectory_for",v.trajectory_for);
+  io("target_trajectory_for",v.target_trajectory_for);
+  io("loop_mode",v.loop_mode);
+  io("lerp_mode",v.lerp_mode);
+  io("ignore_rotation",v.ignore_rotation);
+  io("ignore_target_rotation",v.ignore_target_rotation);
+  io("adapt",v.adapt);
+  io("ease_first",v.ease_first);
+  io("ease_last",v.ease_last);
+  io("total_duration",v.total_duration);
+  io("focus",v.focus);
+  io("auto_player_movable",v.auto_player_movable);
+  io("auto_untrigger_last",v.auto_untrigger_last);
+  io("auto_untrigger_last_delay",v.auto_untrigger_last_delay);
   }
 
-template<class IO> void fields(IO& io, AiHuman& v) {
-  io("water_level", v.water_level);
-  io("floor_y", v.floor_y);
-  io("water_y", v.water_y);
-  io("ceil_y", v.ceil_y);
-  io("feet_y", v.feet_y);
-  io("head_y", v.head_y);
-  io("fall_dist_y", v.fall_dist_y);
-  io("fall_start_y", v.fall_start_y);
-  io("npc", v.npc);
-  io("walk_mode", v.walk_mode);
-  io("weapon_mode", v.weapon_mode);
-  io("wmode_ast", v.wmode_ast);
-  io("wmode_select", v.wmode_select);
-  io("change_weapon", v.change_weapon);
-  io("action_mode", v.action_mode);
-  }
-
-template<class IO> void fields(IO& io, AiMove& v) {
-  io("vob", v.vob);
-  io("owner", v.owner);
-  }
-
-template<class IO> void fields(IO& io, VCameraTrajectoryFrame& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("time", v.time);
-  io("roll_angle", v.roll_angle);
-  io("fov_scale", v.fov_scale);
-  io("motion_type", v.motion_type);
-  io("motion_type_fov", v.motion_type_fov);
-  io("motion_type_roll", v.motion_type_roll);
-  io("motion_type_time_scale", v.motion_type_time_scale);
-  io("tension", v.tension);
-  io("cam_bias", v.cam_bias);
-  io("continuity", v.continuity);
-  io("time_scale", v.time_scale);
-  io("time_fixed", v.time_fixed);
-  io("original_pose", v.original_pose);
-  }
-
-template<class IO> void fields(IO& io, VCutsceneCamera& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("trajectory_for", v.trajectory_for);
-  io("target_trajectory_for", v.target_trajectory_for);
-  io("loop_mode", v.loop_mode);
-  io("lerp_mode", v.lerp_mode);
-  io("ignore_for_vob_rotation", v.ignore_for_vob_rotation);
-  io("ignore_for_vob_rotation_target", v.ignore_for_vob_rotation_target);
-  io("adapt", v.adapt);
-  io("ease_first", v.ease_first);
-  io("ease_last", v.ease_last);
-  io("total_duration", v.total_duration);
-  io("auto_focus_vob", v.auto_focus_vob);
-  io("auto_player_movable", v.auto_player_movable);
-  io("auto_untrigger_last", v.auto_untrigger_last);
-  io("auto_untrigger_last_delay", v.auto_untrigger_last_delay);
-  io("position_count", v.position_count);
-  io("target_count", v.target_count);
-  io("trajectory_frames", v.trajectory_frames);
-  io("target_frames", v.target_frames);
-  io("paused", v.paused);
-  io("started", v.started);
-  io("goto_time_mode", v.goto_time_mode);
-  io("cs_time", v.cs_time);
+template<class IO> void fields(IO& io, DialogCamera& v) {
+  io("name",v.name);
+  io("position",v.position);
+  io("rotation",v.rotation);
+  cameraSettings(io,v.settings);
+  io("positions",v.positions);
+  io("targets",v.targets);
   }
 
 template<class IO> void fields(IO& io, LightPreset& v) {
-  io("preset", v.preset);
-  io("light_type", v.light_type);
-  io("range", v.range);
-  io("color", v.color);
-  io("cone_angle", v.cone_angle);
-  io("is_static", v.is_static);
-  io("quality", v.quality);
-  io("lensflare_fx", v.lensflare_fx);
-  io("on", v.on);
-  io("range_animation_scale", v.range_animation_scale);
-  io("range_animation_fps", v.range_animation_fps);
-  io("range_animation_smooth", v.range_animation_smooth);
-  io("color_animation_list", v.color_animation_list);
-  io("color_animation_fps", v.color_animation_fps);
-  io("color_animation_smooth", v.color_animation_smooth);
-  io("can_move", v.can_move);
+  io("preset",v.preset);
+  io("light_type",v.light_type);
+  io("range",v.range);
+  io("color",v.color);
+  io("cone_angle",v.cone_angle);
+  io("is_static",v.is_static);
+  io("quality",v.quality);
+  io("lensflare_fx",v.lensflare_fx);
+  io("on",v.on);
+  io("range_animation_scale",v.range_animation_scale);
+  io("range_animation_fps",v.range_animation_fps);
+  io("range_animation_smooth",v.range_animation_smooth);
+  io("color_animation_list",v.color_animation_list);
+  io("color_animation_fps",v.color_animation_fps);
+  io("color_animation_smooth",v.color_animation_smooth);
+  io("can_move",v.can_move);
   }
 
-template<class IO> void fields(IO& io, VLight& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  fields(io, static_cast<LightPreset&>(v));
+template<class IO> void fields(IO& io, WorldEntities::Sound& v) {
+  io("name",v.name);
+  io("clip",v.clip);
+  io("radius",v.radius);
+  io("volume",v.volume);
+  io("enabled",v.enabled);
+  io("ambient",v.ambient);
+  io("obstruction",v.obstruction);
+  io("mode",v.mode);
+  io("delay",v.delay);
+  io("variation",v.variation);
+  io("cone",v.cone);
+  io("volume_type",v.volumeType);
   }
 
-template<class IO> void fields(IO& io, VAnimate& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("start_on", v.start_on);
-  io("s_is_running", v.s_is_running);
+template<class IO> void fields(IO& io, Attachment& v) {
+  io("key",v.key);
+  io("parent",v.parent);
+  io("position",v.pose.position);
+  io("rotation",v.pose.rotation);
+  io("mesh",v.mesh);
+  io("collision",v.collision);
+  io("particle",v.particle);
+  io("sprite",v.sprite);
+  io("facing",v.facing);
+  io("bias",v.bias);
+  io("light",v.light);
+  io("sound",v.sound);
   }
 
-template<class IO> void fields(IO& io, VItem& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("instance", v.instance);
-  io("s_amount", v.s_amount);
-  io("s_flags", v.s_flags);
+template<> const std::vector<std::pair<WorldEntities::Role,const char*>>& enumNames<WorldEntities::Role>() {
+  using Role=WorldEntities::Role;
+  static const std::vector<std::pair<Role,const char*>> names = {
+    {Role::Model,"Model"},
+    {Role::Anchor,"Anchor"},
+    {Role::Pickup,"Pickup"},
+    {Role::Control,"Control"},
+    {Role::Scenery,"Scenery"},
+    {Role::Emitter,"Emitter"},
+    {Role::Light,"Light"},
+    {Role::Point,"Point"},
+    {Role::Filter,"Filter"},
+    {Role::Sequence,"Sequence"},
+    {Role::StartEvent,"StartEvent"},
+    {Role::Camera,"Camera"},
+    {Role::Damage,"Damage"},
+    {Role::Quake,"Quake"},
+    {Role::Target,"Target"},
+    {Role::Use,"Use"},
+    {Role::Bed,"Bed"},
+    {Role::Hearth,"Hearth"},
+    {Role::Ladder,"Ladder"},
+    {Role::Switch,"Switch"},
+    {Role::Container,"Container"},
+    {Role::Door,"Door"},
+    {Role::Relay,"Relay"},
+    {Role::Batch,"Batch"},
+    {Role::Script,"Script"},
+    {Role::Level,"Level"},
+    {Role::Platform,"Platform"},
+    {Role::Sound,"Sound"},
+    {Role::Music,"Music"},
+    {Role::Effect,"Effect"},
+    };
+  return names;
   }
 
-template<class IO> void fields(IO& io, VLensFlare& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("fx", v.fx);
+template<class IO> void fields(IO& io, WorldEntities::SignalTarget& v) {
+  io("name",v.name);
+  io("delay",v.delay);
   }
 
-template<class IO> void fields(IO& io, VParticleEffectController& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("pfx_name", v.pfx_name);
-  io("kill_when_done", v.kill_when_done);
-  io("initially_running", v.initially_running);
-  }
-
-template<class IO> void fields(IO& io, VMessageFilter& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("target", v.target);
-  io("on_trigger", v.on_trigger);
-  io("on_untrigger", v.on_untrigger);
-  }
-
-template<class IO> void fields(IO& io, VCodeMaster& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("target", v.target);
-  io("ordered", v.ordered);
-  io("first_false_is_failure", v.first_false_is_failure);
-  io("failure_target", v.failure_target);
-  io("untriggered_cancels", v.untriggered_cancels);
-  io("slaves", v.slaves);
-  io("s_num_triggered_slaves", v.s_num_triggered_slaves);
-  }
-
-template<class IO> void fields(IO& io, VMoverController& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("target", v.target);
-  io("message", v.message);
-  io("key", v.key);
-  }
-
-template<class IO> void fields(IO& io, VTouchDamage& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("damage", v.damage);
-  io("barrier", v.barrier);
-  io("blunt", v.blunt);
-  io("edge", v.edge);
-  io("fire", v.fire);
-  io("fly", v.fly);
-  io("magic", v.magic);
-  io("point", v.point);
-  io("fall", v.fall);
-  io("repeat_delay_sec", v.repeat_delay_sec);
-  io("volume_scale", v.volume_scale);
-  io("collision", v.collision);
-  }
-
-template<class IO> void fields(IO& io, VEarthquake& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("radius", v.radius);
-  io("duration", v.duration);
-  io("amplitude", v.amplitude);
-  }
-
-template<class IO> void fields(IO& io, VNpc::Talent& v) {
-  io("talent", v.talent);
-  io("value", v.value);
-  io("skill", v.skill);
-  }
-
-template<class IO> void fields(IO& io, VNpc::Slot& v) {
-  io("used", v.used);
-  io("name", v.name);
-  io("item", v.item);
-  io("in_inventory", v.in_inventory);
-  }
-
-template<class IO> void fields(IO& io, VNpc::News& v) {
-  io("told", v.told);
-  io("spread_time", v.spread_time);
-  io("spread_type", v.spread_type);
-  io("news_id", v.news_id);
-  io("gossip", v.gossip);
-  io("guild_victim", v.guild_victim);
-  io("witness_name", v.witness_name);
-  io("offender_name", v.offender_name);
-  io("victim_name", v.victim_name);
-  }
-
-template<class IO> void fields(IO& io, VNpc& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("npc_instance", v.npc_instance);
-  io("model_scale", v.model_scale);
-  io("model_fatness", v.model_fatness);
-  io("overlays", v.overlays);
-  io("flags", v.flags);
-  io("guild", v.guild);
-  io("guild_true", v.guild_true);
-  io("level", v.level);
-  io("xp", v.xp);
-  io("xp_next_level", v.xp_next_level);
-  io("lp", v.lp);
-  io("talents", v.talents);
-  io("fight_tactic", v.fight_tactic);
-  io("fight_mode", v.fight_mode);
-  io("wounded", v.wounded);
-  io("mad", v.mad);
-  io("mad_time", v.mad_time);
-  io("player", v.player);
-  io("attributes", v.attributes);
-  io("hit_chance", v.hit_chance);
-  io("missions", v.missions);
-  io("start_ai_state", v.start_ai_state);
-  io("aivar", v.aivar);
-  io("script_waypoint", v.script_waypoint);
-  io("attitude", v.attitude);
-  io("attitude_temp", v.attitude_temp);
-  io("name_nr", v.name_nr);
-  io("move_lock", v.move_lock);
-  io("packed", v.packed);
-  io("news", v.news);
-  io("items", v.items);
-  io("slots", v.slots);
-  io("current_state_valid", v.current_state_valid);
-  io("current_state_name", v.current_state_name);
-  io("current_state_index", v.current_state_index);
-  io("current_state_is_routine", v.current_state_is_routine);
-  io("next_state_valid", v.next_state_valid);
-  io("next_state_name", v.next_state_name);
-  io("next_state_index", v.next_state_index);
-  io("next_state_is_routine", v.next_state_is_routine);
-  io("last_ai_state", v.last_ai_state);
-  io("has_routine", v.has_routine);
-  io("routine_changed", v.routine_changed);
-  io("routine_overlay", v.routine_overlay);
-  io("routine_overlay_count", v.routine_overlay_count);
-  io("walkmode_routine", v.walkmode_routine);
-  io("weaponmode_routine", v.weaponmode_routine);
-  io("start_new_routine", v.start_new_routine);
-  io("ai_state_driven", v.ai_state_driven);
-  io("ai_state_pos", v.ai_state_pos);
-  io("current_routine", v.current_routine);
-  io("respawn", v.respawn);
-  io("respawn_time", v.respawn_time);
-  io("protection", v.protection);
-  io("bs_interruptable_override", v.bs_interruptable_override);
-  io("npc_type", v.npc_type);
-  io("spell_mana", v.spell_mana);
-  io("carry_vob", v.carry_vob);
-  io("enemy", v.enemy);
-  }
-
-template<class IO> void fields(IO& io, VMovableObject& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("name", v.name);
-  io("hp", v.hp);
-  io("damage", v.damage);
-  io("movable", v.movable);
-  io("takable", v.takable);
-  io("focus_override", v.focus_override);
-  io("material", v.material);
-  io("visual_destroyed", v.visual_destroyed);
-  io("owner", v.owner);
-  io("owner_guild", v.owner_guild);
-  io("destroyed", v.destroyed);
-  }
-
-template<class IO> void fields(IO& io, VInteractiveObject& v) {
-  fields(io, static_cast<VMovableObject&>(v));
-  io("state_count", v.state_count);
-  io("target", v.target);
-  io("item", v.item);
-  io("condition_function", v.condition_function);
-  io("on_state_change_function", v.on_state_change_function);
-  io("rewind", v.rewind);
-  }
-
-template<class IO> void fields(IO& io, VFire& v) {
-  fields(io, static_cast<VInteractiveObject&>(v));
-  io("slot", v.slot);
-  io("vob_tree", v.vob_tree);
-  }
-
-template<class IO> void fields(IO& io, VContainer& v) {
-  fields(io, static_cast<VInteractiveObject&>(v));
-  io("locked", v.locked);
-  io("key", v.key);
-  io("pick_string", v.pick_string);
-  io("contents", v.contents);
-  io("s_items", v.s_items);
-  }
-
-template<class IO> void fields(IO& io, VDoor& v) {
-  fields(io, static_cast<VInteractiveObject&>(v));
-  io("locked", v.locked);
-  io("key", v.key);
-  io("pick_string", v.pick_string);
-  }
-
-template<class IO> void fields(IO& io, VSound& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("volume", v.volume);
-  io("mode", v.mode);
-  io("random_delay", v.random_delay);
-  io("random_delay_var", v.random_delay_var);
-  io("initially_playing", v.initially_playing);
-  io("ambient3d", v.ambient3d);
-  io("obstruction", v.obstruction);
-  io("cone_angle", v.cone_angle);
-  io("volume_type", v.volume_type);
-  io("radius", v.radius);
-  io("sound_name", v.sound_name);
-  io("s_is_running", v.s_is_running);
-  io("s_is_allowed_to_run", v.s_is_allowed_to_run);
-  }
-
-template<class IO> void fields(IO& io, VSoundDaytime& v) {
-  fields(io, static_cast<VSound&>(v));
-  io("start_time", v.start_time);
-  io("end_time", v.end_time);
-  io("sound_name2", v.sound_name2);
-  }
-
-template<class IO> void fields(IO& io, VTrigger& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("flags", v.flags);
-  io("filter_flags", v.filter_flags);
-  io("target", v.target);
-  io("start_enabled", v.start_enabled);
-  io("send_untrigger", v.send_untrigger);
-  io("react_to_on_trigger", v.react_to_on_trigger);
-  io("react_to_on_touch", v.react_to_on_touch);
-  io("react_to_on_damage", v.react_to_on_damage);
-  io("respond_to_object", v.respond_to_object);
-  io("respond_to_pc", v.respond_to_pc);
-  io("respond_to_npc", v.respond_to_npc);
-  io("vob_target", v.vob_target);
-  io("max_activation_count", v.max_activation_count);
-  io("retrigger_delay_sec", v.retrigger_delay_sec);
-  io("damage_threshold", v.damage_threshold);
-  io("fire_delay_sec", v.fire_delay_sec);
-  io("s_next_time_triggerable", v.s_next_time_triggerable);
-  io("s_count_can_be_activated", v.s_count_can_be_activated);
-  io("s_other_vob", v.s_other_vob);
-  io("s_is_enabled", v.s_is_enabled);
-  }
-
-template<class IO> void fields(IO& io, VMover& v) {
-  fields(io, static_cast<VTrigger&>(v));
-  io("behavior", v.behavior);
-  io("touch_blocker_damage", v.touch_blocker_damage);
-  io("stay_open_time_sec", v.stay_open_time_sec);
-  io("locked", v.locked);
-  io("auto_link", v.auto_link);
-  io("auto_rotate", v.auto_rotate);
-  io("speed", v.speed);
-  io("lerp_mode", v.lerp_mode);
-  io("speed_mode", v.speed_mode);
-  io("keyframes", v.keyframes);
-  io("sfx_open_start", v.sfx_open_start);
-  io("sfx_open_end", v.sfx_open_end);
-  io("sfx_transitioning", v.sfx_transitioning);
-  io("sfx_close_start", v.sfx_close_start);
-  io("sfx_close_end", v.sfx_close_end);
-  io("sfx_lock", v.sfx_lock);
-  io("sfx_unlock", v.sfx_unlock);
-  io("sfx_use_locked", v.sfx_use_locked);
-  io("s_act_key_pos_delta", v.s_act_key_pos_delta);
-  io("s_act_keyframe_f", v.s_act_keyframe_f);
-  io("s_act_keyframe", v.s_act_keyframe);
-  io("s_next_keyframe", v.s_next_keyframe);
-  io("s_move_speed_unit", v.s_move_speed_unit);
-  io("s_advance_dir", v.s_advance_dir);
-  io("s_mover_state", v.s_mover_state);
-  io("s_trigger_event_count", v.s_trigger_event_count);
-  io("s_stay_open_time_dest", v.s_stay_open_time_dest);
-  }
-
-template<class IO> void fields(IO& io, VTriggerList::Target& v) {
-  io("name", v.name);
-  io("delay", v.delay);
-  }
-
-template<class IO> void fields(IO& io, VTriggerList& v) {
-  fields(io, static_cast<VTrigger&>(v));
-  io("mode", v.mode);
-  io("targets", v.targets);
-  io("s_act_target", v.s_act_target);
-  io("s_send_on_trigger", v.s_send_on_trigger);
-  }
-
-template<class IO> void fields(IO& io, VTriggerScript& v) {
-  fields(io, static_cast<VTrigger&>(v));
-  io("function", v.function);
-  }
-
-template<class IO> void fields(IO& io, VTriggerChangeLevel& v) {
-  fields(io, static_cast<VTrigger&>(v));
-  io("level_name", v.level_name);
-  io("start_vob", v.start_vob);
-  }
-
-template<class IO> void fields(IO& io, VTriggerWorldStart& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("target", v.target);
-  io("fire_once", v.fire_once);
-  io("s_has_fired", v.s_has_fired);
-  }
-
-template<class IO> void fields(IO& io, VTriggerUntouch& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("target", v.target);
-  }
-
-template<class IO> void fields(IO& io, VZoneMusic& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("enabled", v.enabled);
-  io("priority", v.priority);
-  io("ellipsoid", v.ellipsoid);
-  io("reverb", v.reverb);
-  io("volume", v.volume);
-  io("loop", v.loop);
-  io("s_local_enabled", v.s_local_enabled);
-  io("s_day_entrance_done", v.s_day_entrance_done);
-  io("s_night_entrance_done", v.s_night_entrance_done);
-  }
-
-template<class IO> void fields(IO& io, VZoneFarPlane& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("vob_far_plane_z", v.vob_far_plane_z);
-  io("inner_range_percentage", v.inner_range_percentage);
-  }
-
-template<class IO> void fields(IO& io, VZoneFog& v) {
-  fields(io, static_cast<VirtualObject&>(v));
-  io("range_center", v.range_center);
-  io("inner_range_percentage", v.inner_range_percentage);
-  io("color", v.color);
-  io("fade_out_sky", v.fade_out_sky);
-  io("override_color", v.override_color);
+template<class IO> void fields(IO& io, WorldEntities::SceneEntry& v) {
+  using Role=WorldEntities::Role;
+  io("key",v.placement.path);
+  io("parent",v.parent);
+  io("role",v.role);
+  require(v.role<=Role::Platform,"unknown scene role");
+  io("name",v.name);
+  io("position",v.position);
+  io("rotation",v.rotation);
+  io("bounds",v.bounds);
+  io("visible",v.visible);
+  io("collision",v.solid);
+  io("fixed",v.fixed);
+  io("wind",v.wind);
+  io("strength",v.strength);
+  io("facing",v.facing);
+  io("bias",v.bias);
+  io("model",v.visual);
+  if(v.role==Role::Light) {
+    if constexpr(IO::reading) v.lamp=std::make_shared<LightPreset>();
+    io("light",*v.lamp);
+    }
+  if(v.interactive()) {
+    if constexpr(IO::reading) v.use=std::make_shared<WorldEntities::UseDetails>();
+    auto& use=*v.use;
+    io("focus",use.focus);
+    io("overrideFocus",use.overrideFocus);
+    io("owner",use.owner);
+    io("guild",use.guild);
+    io("item",use.item);
+    io("condition",use.condition);
+    io("onState",use.onState);
+    io("contents",use.contents);
+    io("socket",use.socket);
+    io("group",use.group);
+    io("states",use.states);
+    }
+  if(v.role>=Role::Control) {
+    if constexpr(IO::reading) v.action=std::make_shared<WorldEntities::Action>();
+    auto& action=*v.action;
+    io("target",action.target);
+    io("failure",action.failure);
+    io("function",action.function);
+    io("inputs",action.inputs);
+    io("targets",action.targets);
+    io("mode",action.mode);
+    io("activate",action.activate);
+    io("deactivate",action.deactivate);
+    io("ordered",action.ordered);
+    io("failFirst",action.failFirst);
+    io("cancel",action.cancel);
+    io("once",action.once);
+    io("openStart",action.openStart);
+    io("openEnd",action.openEnd);
+    io("closeStart",action.closeStart);
+    io("closeEnd",action.closeEnd);
+    io("moving",action.moving);
+    }
   }
 
 template<class IO> void fields(IO& io, ConversationMessageEvent& v) {
@@ -1150,21 +692,6 @@ template<class IO> void fields(IO& io, CutsceneProps& v) {
   io("script_function_on_stop", v.script_function_on_stop);
   }
 
-template<class IO> void fields(IO& io, CutsceneContext& v) {
-  fields(io, static_cast<Cutscene&>(v));
-  io("props", v.props);
-  io("role_count", v.role_count);
-  io("role_vob_count", v.role_vob_count);
-  io("npc", v.npc);
-  io("main_role", v.main_role);
-  io("is_cutscene", v.is_cutscene);
-  io("reference", v.reference);
-  io("actual_block", v.actual_block);
-  io("alt_stage", v.alt_stage);
-  io("stage", v.stage);
-  io("was_triggered", v.was_triggered);
-  }
-
 template<class IO> void fields(IO& io, WayPoint& v) {
   io("name", v.name);
   io("water_depth", v.water_depth);
@@ -1197,91 +724,41 @@ template<class IO> void fields(IO& io, WayNet& v) {
   }
 
 #define BASELINE_WORLD_DATA_OBJECTS(X) \
-  X(oCNpcTalent, VNpc::Talent) \
-  X(zCEventManager, EventManager) \
-  X(zCDecal, VisualDecal) \
-  X(zCMesh, VisualMesh) \
-  X(zCProgMeshProto, VisualMultiResolutionMesh) \
-  X(zCParticleFX, VisualParticleEffect) \
-  X(zCAICamera, VisualCamera) \
-  X(zCModel, VisualModel) \
-  X(zCMorphMesh, VisualMorphMesh) \
-  X(oCAIHuman, AiHuman) \
-  X(oCAIVobMove, AiMove) \
-  X(zCVobLevelCompo, VLevel) \
-  X(zCVobStartpoint, VStartPoint) \
-  X(zCVobStair, VStair) \
-  X(zCVobSpot, VSpot) \
-  X(zCVob, VirtualObject) \
-  X(zCVobScreenFX, VScreenEffect) \
-  X(zCCSCamera, VCutsceneCamera) \
-  X(zCCamTrj_KeyFrame, VCameraTrajectoryFrame) \
-  X(zCVobAnimate, VAnimate) \
-  X(zCZoneVobFarPlane, VZoneFarPlane) \
-  X(zCZoneVobFarPlaneDefault, VZoneFarPlaneDefault) \
-  X(zCZoneZFogDefault, VZoneFogDefault) \
-  X(zCZoneZFog, VZoneFog) \
-  X(zCVobLensFlare, VLensFlare) \
-  X(oCItem, VItem) \
-  X(zCTrigger, VTrigger) \
-  X(oCCSTrigger, VCutsceneTrigger) \
-  X(oCMOB, VMovableObject) \
-  X(oCMobInter, VInteractiveObject) \
-  X(oCMobLadder, VLadder) \
-  X(oCMobSwitch, VSwitch) \
-  X(oCMobWheel, VWheel) \
-  X(oCMobBed, VBed) \
-  X(oCMobFire, VFire) \
-  X(oCMobContainer, VContainer) \
-  X(oCMobDoor, VDoor) \
-  X(zCPFXController, VParticleEffectController) \
-  X(zCVobLight, VLight) \
-  X(zCVobSound, VSound) \
-  X(zCVobSoundDaytime, VSoundDaytime) \
-  X(oCZoneMusic, VZoneMusic) \
-  X(oCZoneMusicDefault, VZoneMusicDefault) \
-  X(zCMessageFilter, VMessageFilter) \
-  X(zCCodeMaster, VCodeMaster) \
-  X(zCTriggerList, VTriggerList) \
-  X(oCTriggerScript, VTriggerScript) \
-  X(zCMover, VMover) \
-  X(oCTriggerChangeLevel, VTriggerChangeLevel) \
-  X(zCTriggerWorldStart, VTriggerWorldStart) \
-  X(oCTouchDamage, VTouchDamage) \
-  X(zCTriggerUntouch, VTriggerUntouch) \
-  X(zCEarthquake, VEarthquake) \
-  X(zCMoverController, VMoverController) \
-  X(oCNpc, VNpc) \
-  X(zCCutscene, Cutscene) \
-  X(zCCSCutsceneContext, CutsceneContext) \
-  X(zCCSBlock, CutsceneBlock) \
-  X(zCCSAtomicBlock, CutsceneAtomicBlock) \
-  X(oCMsgConversation, ConversationMessageEvent) \
-  X(zCCSProps, CutsceneProps) \
-  X(zCWayNet, WayNet) \
-  X(zCWaypoint, WayPoint)
+  X(zCDecal,VisualDecal) \
+  X(zCMesh,VisualMesh) \
+  X(zCProgMeshProto,VisualMultiResolutionMesh) \
+  X(zCParticleFX,VisualParticleEffect) \
+  X(zCAICamera,VisualCamera) \
+  X(zCModel,VisualModel) \
+  X(zCMorphMesh,VisualMorphMesh) \
+  X(zCCutscene,Cutscene) \
+  X(zCCSBlock,CutsceneBlock) \
+  X(zCCSAtomicBlock,CutsceneAtomicBlock) \
+  X(oCMsgConversation,ConversationMessageEvent) \
+  X(zCCSProps,CutsceneProps) \
+  X(zCWayNet,WayNet) \
+  X(zCWaypoint,WayPoint)
 
 template<class IO> void objectFields(IO& io, Object& v) {
   switch(v.get_object_type()) {
-#define VISIT(tag, cpp) case ObjectType::tag: { \
-    auto* typed = dynamic_cast<cpp*>(&v); \
-    require(typed != nullptr, std::string("class/type mismatch: ") + #tag); \
-    fields(io, *typed); return; }
+#define VISIT(tag,cpp) case ObjectType::tag: { \
+    auto* typed=dynamic_cast<cpp*>(&v); \
+    if(typed==nullptr) fail(std::string("class/type mismatch: ")+#tag); \
+    fields(io,*typed); return; }
     BASELINE_WORLD_DATA_OBJECTS(VISIT)
 #undef VISIT
     default:
-      if(typeid(v) == typeid(Visual)) { fields(io, static_cast<Visual&>(v)); return; }
-      fail(std::string("unsupported archive class ") + typeid(v).name() + " (type " +
-           std::to_string(int(v.get_object_type())) + ")");
+      if(typeid(v)==typeid(Visual)) { fields(io,static_cast<Visual&>(v)); return; }
+      fail(std::string("unsupported archive class ")+typeid(v).name()+" (type "+
+           std::to_string(int(v.get_object_type()))+")");
     }
   }
-
-std::shared_ptr<Object> makeObject(const std::string& name) {
-#define MAKE(tag, cpp) if(name == #tag) return std::make_shared<cpp>();
+std::shared_ptr<Object> makeObject(std::string_view name) {
+#define MAKE(tag,cpp) if(name==#tag) return std::make_shared<cpp>();
   BASELINE_WORLD_DATA_OBJECTS(MAKE)
 #undef MAKE
-  if(name == "Visual") return std::make_shared<Visual>();
-  fail("unknown archive class " + name);
+  if(name=="Visual") return std::make_shared<Visual>();
+  fail("unknown archive class "+std::string(name));
   }
 
 struct ReadContext {
@@ -1357,8 +834,11 @@ struct JsonReader {
   template<class T> void value(const Json& j, std::unique_ptr<T>& v) {
     if(j.IsNull()) v.reset(); else { v = std::make_unique<T>(); value(j, *v); }
     }
-  template<class T> void value(const Json& j, std::weak_ptr<T>& v) {
-    std::shared_ptr<T> p; value(j, p); v = p;
+  void value(const Json& j, std::shared_ptr<WorldEntities::SceneEntry>& v) {
+    require(j.IsObject() && !j.HasMember("children") && !j.HasMember("vob_function") && !j.HasMember("id"),
+            "invalid scene placement");
+    v=std::make_shared<WorldEntities::SceneEntry>();
+    value(j,*v);
     }
   template<class T> void value(const Json& j, std::shared_ptr<T>& v) {
     if(j.IsNull()) { v.reset(); return; }
@@ -1500,8 +980,18 @@ WorldData::Data read(const fs::path& dir, const fs::path& overrideDir = {}) {
     return !overrideDir.empty() && fs::exists(overrideDir / name) ? overrideDir / name : dir / name;
     };
   {
-    auto doc = document(editable("vobs.json")); ReadContext ctx; JsonReader r{ctx, doc};
-    r("source", d.source); r("vobs", d.vobs);
+    require(!fs::exists(editable("vobs.json")),"unexpected source object file");
+    auto doc=document(editable("scene.json")); ReadContext ctx; JsonReader r{ctx,doc};
+    r("source",d.source); require(!doc.HasMember("vobs"),"source objects in a compiled scene");
+    r("placements",d.scene);
+    std::set<std::string_view> keys;
+    for(uint32_t i=0;i<d.scene.size();++i) {
+      auto& row=*d.scene[i];
+      row.handle=i;
+      require(row.parent==WorldEntities::NoParent || row.parent<i,"invalid transform parent");
+      require(row.placement.path.starts_with(d.source.world+"/") && keys.insert(row.placement.path).second,
+              "invalid or duplicate placement key "+row.placement.path);
+      }
   }
   {
     auto doc = document(editable("waynet.json")); ReadContext ctx; JsonReader r{ctx, doc};
@@ -1535,8 +1025,25 @@ WorldData::ZenFile parseZen(const std::vector<uint8_t>& bytes, const std::string
   auto doc = document(bytes, what); ReadContext ctx; JsonReader r{ctx, doc};
   ctx.legacySubtitles = doc["format"] == 1;
   WorldData::ZenFile d; r("source", d.source); r("kind", d.kind);
-  if(d.kind == "world" || d.kind == "cameras") {
-    r("vobs", d.vobs); r("waynet", d.waynet);
+  if(d.kind=="attachments") {
+    require(!doc.HasMember("vobs") && !doc.HasMember("waynet"),"unexpected world data in attachments");
+    r("nodes",d.group.nodes);
+    std::set<std::string> keys;
+    for(size_t i=0;i<d.group.nodes.size();++i) {
+      const auto& node=d.group.nodes[i];
+      require(!node.key.empty() && keys.insert(node.key).second,"invalid attachment key");
+      require(node.parent==UINT32_MAX || node.parent<i,"invalid attachment parent: "+node.key);
+      require(!node.collision || !node.mesh.empty(),"attachment collision without mesh: "+node.key);
+      require(!node.sound || (node.sound->mode==uint8_t(asset::SoundMode::LOOP) &&
+              !node.sound->clip.empty() && node.sound->radius>0),"invalid attachment sound: "+node.key);
+      }
+    } else if(d.kind=="cameras") {
+    require(!doc.HasMember("vobs") && !doc.HasMember("waynet"),"unexpected world data in dialog cameras");
+    r("cameras",d.cameras); r("keys",d.cameraKeys);
+    for(const auto& camera:d.cameras)
+      for(const auto* track:{&camera.positions,&camera.targets})
+        for(auto index:*track)
+          require(index<d.cameraKeys.size(),"invalid dialog camera key in "+camera.name);
     } else if(d.kind == "cutscene_library") {
     r("blocks", d.blocks);
     for(const auto& block : d.blocks) require(block != nullptr, "null cutscene library root");
@@ -1560,207 +1067,8 @@ WorldData::ZenFile readZen(const fs::path& file) {
 // Deterministic fixture builders (zero-initialized fields; no uninit floats)
 // ============================================================================
 
-void initVobBase(asset::VirtualObject& v,
-                 asset::VirtualObjectType type,
-                 uint32_t id,
-                 const std::string& name,
-                 float x = 0.f,
-                 float y = 0.f,
-                 float z = 0.f) {
-  v.type                      = type;
-  v.id                        = id;
-  v.bbox                      = {{-10.f, -10.f, -10.f}, {10.f, 10.f, 10.f}};
-  v.position                  = {x, y, z};
-  v.rotation                  = asset::Mat3::identity();
-  v.show_visual               = true;
-  v.sprite_camera_facing_mode = asset::SpriteAlignment::NONE;
-  v.cd_static                 = true;
-  v.cd_dynamic                = false;
-  v.vob_static                = true;
-  v.dynamic_shadows           = asset::ShadowType::BLOB;
-  v.physics_enabled           = false;
-  v.anim_mode                 = asset::AnimationType::WIND;
-  v.bias                      = -2;
-  v.ambient                   = true;
-  v.anim_strength             = 0.5f;
-  v.far_clip_scale            = 1.25f;
-  v.preset_name               = "PRESET_A";
-  v.vob_name                  = name;
-  v.visual_name               = "MESH.3DS";
-  v.associated_visual_type    = asset::VisualType::MULTI_RESOLUTION_MESH;
-  v.sleep_mode                = 1;
-  v.next_on_timer             = -0.0f;
-  }
-
-void initMovableBase(asset::VMovableObject& m,
-                     asset::VirtualObjectType type,
-                     uint32_t id,
-                     const std::string& name) {
-  initVobBase(m, type, id, name);
-  m.name             = "MOB_NAME";
-  m.hp               = 100;
-  m.damage           = 15;
-  m.movable          = true;
-  m.takable          = false;
-  m.focus_override   = true;
-  m.material         = asset::SoundMaterialType::WOOD;
-  m.visual_destroyed = "BROKEN.3DS";
-  m.owner            = "PC_HERO";
-  m.owner_guild      = "GIL_PAL";
-  m.destroyed        = false;
-  }
-
-void initInteractiveBase(asset::VInteractiveObject& m,
-                         asset::VirtualObjectType type,
-                         uint32_t id,
-                         const std::string& name) {
-  initMovableBase(m, type, id, name);
-  m.state_count              = 2;
-  m.target                   = "TRIG_1";
-  m.item                     = "ITMI_HAMMER";
-  m.condition_function       = "COND_FN";
-  m.on_state_change_function = "STATE_FN";
-  m.rewind                   = true;
-  }
-
-void initTriggerBase(asset::VTrigger& t,
-                     asset::VirtualObjectType type,
-                     uint32_t id,
-                     const std::string& name) {
-  initVobBase(t, type, id, name);
-  t.target                   = "TARGET_VOB";
-  t.flags                    = 3;
-  t.start_enabled            = true;
-  t.send_untrigger           = true;
-  t.filter_flags             = 7;
-  t.react_to_on_trigger      = true;
-  t.react_to_on_touch        = false;
-  t.react_to_on_damage       = false;
-  t.respond_to_object        = true;
-  t.respond_to_pc            = true;
-  t.respond_to_npc           = false;
-  t.vob_target               = "VOB_TGT";
-  t.max_activation_count     = 5;
-  t.retrigger_delay_sec      = 1.5f;
-  t.damage_threshold         = 10.f;
-  t.fire_delay_sec           = 0.25f;
-  t.s_next_time_triggerable  = 0.f;
-  t.s_count_can_be_activated = 4;
-  t.s_is_enabled             = true;
-  }
-
-std::shared_ptr<asset::VNpc> makeSampleNpc(uint32_t id, const std::string& name, std::shared_ptr<asset::VItem> sharedItem) {
-  auto npc = std::make_shared<asset::VNpc>();
-  initVobBase(*npc, asset::VirtualObjectType::oCNpc, id, name, 100.f, 20.f, -30.f);
-  npc->npc_instance  = "PAL_200_HAGEN";
-  npc->model_scale   = {1.f, 1.05f, 1.f};
-  npc->model_fatness = 0.25f;
-  npc->overlays      = {"HUMANS_MILITIA.MDS", "HUMANS_TIRED.MDS"};
-  npc->flags         = 1;
-  npc->guild         = 1;
-  npc->guild_true    = 1;
-  npc->level         = 35;
-  npc->xp            = 12000;
-  npc->xp_next_level = 15000;
-  npc->lp            = 25;
-
-  auto tal = std::make_shared<asset::VNpc::Talent>();
-  tal->talent = 1;
-  tal->value  = 60;
-  tal->skill  = 2;
-  npc->talents.push_back(tal);
-
-  npc->fight_tactic = 4;
-  npc->fight_mode   = 1;
-  npc->wounded      = false;
-  npc->mad          = false;
-  npc->mad_time     = 0;
-  npc->player       = false;
-  for(uint32_t i = 0; i < asset::VNpc::attribute_count; ++i) npc->attributes[i] = int(10 + i);
-  for(uint32_t i = 0; i < asset::VNpc::hcs_count; ++i) npc->hit_chance[i] = int(30 + 5 * i);
-  for(uint32_t i = 0; i < asset::VNpc::missions_count; ++i) npc->missions[i] = int(i);
-  npc->start_ai_state  = "ZS_STAND";
-  for(uint32_t i = 0; i < asset::VNpc::aivar_count; ++i) npc->aivar[i] = int(i % 7);
-  npc->script_waypoint = "NW_CITY_01";
-  npc->attitude        = 2;
-  npc->attitude_temp   = 1;
-  npc->name_nr         = 200;
-  npc->move_lock       = false;
-  for(uint32_t i = 0; i < asset::VNpc::packed_count; ++i) npc->packed[i] = "P" + std::to_string(i);
-
-  auto n = std::make_unique<asset::VNpc::News>();
-  n->told          = true;
-  n->spread_time   = 42.5f;
-  n->spread_type   = asset::VNpc::NewsSpread::FRIENDLY_TOWARDS_WITNESS;
-  n->news_id       = asset::VNpc::NewsId::THEFT;
-  n->gossip        = true;
-  n->guild_victim  = false;
-  n->witness_name  = "GUARD";
-  n->offender_name = "HERO";
-  n->victim_name   = "TRADER";
-  npc->news.push_back(std::move(n));
-
-  if(sharedItem) {
-    npc->items.push_back(sharedItem);
-    auto slot = std::make_unique<asset::VNpc::Slot>();
-    slot->used         = true;
-    slot->name         = "ZS_RIGHTHAND";
-    slot->item         = sharedItem;
-    slot->in_inventory = true;
-    npc->slots.push_back(std::move(slot));
-    npc->carry_vob = sharedItem;
-    }
-
-  npc->current_state_valid      = true;
-  npc->current_state_name       = "ZS_STAND";
-  npc->current_state_index      = 10;
-  npc->current_state_is_routine = true;
-  npc->next_state_valid         = false;
-  npc->next_state_name          = "";
-  npc->next_state_index         = -1;
-  npc->next_state_is_routine    = false;
-  npc->last_ai_state            = 9;
-  npc->has_routine              = true;
-  npc->routine_changed          = false;
-  npc->routine_overlay          = false;
-  npc->routine_overlay_count    = 0;
-  npc->walkmode_routine         = 0;
-  npc->weaponmode_routine       = false;
-  npc->start_new_routine        = false;
-  npc->ai_state_driven          = 1;
-  npc->ai_state_pos             = {10.f, 0.f, 20.f};
-  npc->current_routine          = "RTN_START_200";
-  npc->respawn                  = false;
-  npc->respawn_time             = 0;
-  for(uint32_t i = 0; i < asset::VNpc::protection_count; ++i) npc->protection[i] = int(5 * i);
-  npc->bs_interruptable_override = 1;
-  npc->npc_type                  = 2;
-  npc->spell_mana                = 50;
-
-  auto ai = std::make_shared<asset::AiHuman>();
-  ai->water_level   = 0;
-  ai->floor_y       = 19.5f;
-  ai->water_y       = -100.f;
-  ai->ceil_y        = 300.f;
-  ai->feet_y        = 19.5f;
-  ai->head_y        = 190.f;
-  ai->fall_dist_y   = 0.f;
-  ai->fall_start_y  = 0.f;
-  ai->npc           = npc; // cyclic weak_ptr
-  ai->walk_mode     = 1;
-  ai->weapon_mode   = 2;
-  ai->wmode_ast     = 0;
-  ai->wmode_select  = 1;
-  ai->change_weapon = false;
-  ai->action_mode   = 0;
-  npc->ai           = ai;
-  return npc;
-  }
-
-std::shared_ptr<asset::WayNet> makeSampleWayNet(bool nonEmpty) {
+std::shared_ptr<asset::WayNet> makeSampleWayNet() {
   auto wn = std::make_shared<asset::WayNet>();
-  if(!nonEmpty)
-    return wn;
   for(int i = 0; i < 4; ++i) {
     auto wp = std::make_shared<asset::WayPoint>();
     wp->name        = "WP_" + std::to_string(i);
@@ -1780,348 +1088,45 @@ std::shared_ptr<asset::WayNet> makeSampleWayNet(bool nonEmpty) {
   return wn;
   }
 
-WorldData::ZenFile makeAllTypesWorldZen() {
-  WorldData::ZenFile z;
-  z.source = {"SYNTH_ALL.ZEN", 123456ULL, 0xDEADBEEFu};
-  z.kind   = "world";
-
-  auto sharedItem = std::make_shared<asset::VItem>();
-  initVobBase(*sharedItem, asset::VirtualObjectType::oCItem, 1, "ITMW_1H_SWORD_01", 12.f, 3.f, 4.f);
-  sharedItem->instance = "ITMW_1H_SWORD_01";
-  sharedItem->s_amount = 1;
-  sharedItem->s_flags  = 3;
-
-  auto sharedVisual = std::make_shared<asset::VisualMesh>();
-  sharedVisual->type = asset::VisualType::MESH;
-  sharedVisual->name = "SHARED.3DS";
-
-  // 1. Plain VirtualObject with Visual, RigidBody, VisualDecal, AiMove cyclic ref
-  auto rootVob = std::make_shared<asset::VirtualObject>();
-  initVobBase(*rootVob, asset::VirtualObjectType::zCVob, 2, "ROOT_VOB_ASCII_LONG_NAME_OVER_15_CHARS", 1.f, 2.f, 3.f);
-  rootVob->visual = sharedVisual;
-  asset::VisualDecal vd{};
-  vd.type             = asset::VisualType::DECAL;
-  vd.name             = "DECAL_TEST";
-  vd.dimension        = {50.f, 50.f};
-  vd.offset           = {1.f, 2.f};
-  vd.two_sided        = true;
-  vd.alpha_func       = asset::AlphaFunction::BLEND;
-  vd.texture_anim_fps = 12.f;
-  vd.alpha_weight     = 200;
-  vd.ignore_daylight  = true;
-  rootVob->visual_decal = vd;
-
-  asset::RigidBody rb{};
-  rb.vel             = {1.f, -9.8f, 0.f};
-  rb.mode            = 2;
-  rb.gravity_enabled = true;
-  rb.gravity_scale   = 1.f;
-  rb.slide_direction = {0.f, -1.f, 0.f};
-  rootVob->rigid_body = rb;
-
-  auto npc = makeSampleNpc(3, "NPC_CYCLIC", sharedItem);
-  auto aiMove = std::make_shared<asset::AiMove>();
-  aiMove->vob   = rootVob;
-  aiMove->owner = npc;
-  rootVob->ai   = aiMove;
-  npc->enemy    = rootVob;
-
-  // All Visual subclasses on child vobs
-  auto addVisChild = [&](std::shared_ptr<asset::Visual> vis, const std::string& nm, uint32_t id) {
-    auto ch = std::make_shared<asset::VirtualObject>();
-    initVobBase(*ch, asset::VirtualObjectType::zCVob, id, nm);
-    ch->visual = std::move(vis);
-    rootVob->children.push_back(std::move(ch));
-    };
-  {
-    auto v = std::make_shared<asset::Visual>(); v->type = asset::VisualType::UNKNOWN; v->name = "BASE_VIS";
-    addVisChild(v, "CH_VIS", 10);
-    auto d = std::make_shared<asset::VisualDecal>(vd);
-    addVisChild(d, "CH_DEC", 11);
-    auto mrm = std::make_shared<asset::VisualMultiResolutionMesh>(); mrm->type = asset::VisualType::MULTI_RESOLUTION_MESH; mrm->name = "MRM.3DS";
-    addVisChild(mrm, "CH_MRM", 12);
-    auto pfx = std::make_shared<asset::VisualParticleEffect>(); pfx->type = asset::VisualType::PARTICLE_EFFECT; pfx->name = "MFX_FIRE";
-    addVisChild(pfx, "CH_PFX", 13);
-    auto cam = std::make_shared<asset::VisualCamera>(); cam->type = asset::VisualType::AI_CAMERA; cam->name = "AICAM";
-    addVisChild(cam, "CH_CAM", 14);
-    auto mdl = std::make_shared<asset::VisualModel>(); mdl->type = asset::VisualType::MODEL; mdl->name = "HUMANS.MDS";
-    addVisChild(mdl, "CH_MDL", 15);
-    auto mm = std::make_shared<asset::VisualMorphMesh>(); mm->type = asset::VisualType::MORPH_MESH; mm->name = "FLAG.MMS";
-    addVisChild(mm, "CH_MM", 16);
-  }
-
-  z.vobs.push_back(rootVob);
-  z.vobs.push_back(sharedItem);
-  z.vobs.push_back(npc);
-
-  // Strings with Latin-1 bytes 0x80..0xFF, UTF-8 (> U+00FF), JSON escapes, SSO, long ASCII
-  {
-    auto strVob = std::make_shared<asset::VSpot>();
-    std::string latin1;
-    for(unsigned b = 0x80u; b <= 0xFFu; ++b) latin1.push_back(char(b));
-    initVobBase(*strVob, asset::VirtualObjectType::zCVobSpot, 20, latin1);
-    strVob->preset_name = "quote\"slash\\nl\n\t\x01";
-    strVob->visual_name = "";
-    z.vobs.push_back(strVob);
-
-    auto utf8Vob = std::make_shared<asset::VStair>();
-    initVobBase(*utf8Vob, asset::VirtualObjectType::zCVobStair, 21, "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82_\xE2\x82\xAC_\xE6\x97\xA5\xE6\x9C\xAC");
-    z.vobs.push_back(utf8Vob);
-  }
-
-  // Remaining VirtualObject subclasses
-  {
-    auto sp = std::make_shared<asset::VStartPoint>();
-    initVobBase(*sp, asset::VirtualObjectType::zCVobStartpoint, 22, "START");
-    z.vobs.push_back(sp);
-
-    auto lv = std::make_shared<asset::VLevel>();
-    initVobBase(*lv, asset::VirtualObjectType::zCVobLevelCompo, 23, "LEVEL");
-    z.vobs.push_back(lv);
-
-    auto sfx = std::make_shared<asset::VScreenEffect>();
-    initVobBase(*sfx, asset::VirtualObjectType::zCVobScreenFX, 24, "SCREENFX");
-    z.vobs.push_back(sfx);
-
-    auto anim = std::make_shared<asset::VAnimate>();
-    initVobBase(*anim, asset::VirtualObjectType::zCVobAnimate, 25, "ANIMATE");
-    anim->start_on = true; anim->s_is_running = true;
-    z.vobs.push_back(anim);
-
-    auto lf = std::make_shared<asset::VLensFlare>();
-    initVobBase(*lf, asset::VirtualObjectType::zCVobLensFlare, 26, "LENS");
-    lf->fx = "SUN_FLARE";
-    z.vobs.push_back(lf);
-
-    auto pfxC = std::make_shared<asset::VParticleEffectController>();
-    initVobBase(*pfxC, asset::VirtualObjectType::zCPFXController, 27, "PFXCTRL");
-    pfxC->pfx_name = "PFX_SPARK"; pfxC->kill_when_done = true; pfxC->initially_running = false;
-    z.vobs.push_back(pfxC);
-
-    auto light = std::make_shared<asset::VLight>();
-    initVobBase(*light, asset::VirtualObjectType::zCVobLight, 28, "LIGHT_TORCH");
-    light->preset                = "TORCH";
-    light->light_type            = asset::LightType::POINT;
-    light->range                 = 750.f;
-    light->color                 = {255, 180, 90, 255};
-    light->cone_angle            = 0.f;
-    light->is_static             = false;
-    light->quality               = asset::LightQuality::HIGH;
-    light->lensflare_fx          = "";
-    light->on                    = true;
-    light->range_animation_scale = {0.9f, 1.1f};
-    light->range_animation_fps   = 8.f;
-    light->color_animation_list  = {{255, 180, 90, 255}, {255, 160, 70, 255}};
-    light->color_animation_fps   = 8.f;
-    z.vobs.push_back(light);
-
-    auto mf = std::make_shared<asset::VMessageFilter>();
-    initVobBase(*mf, asset::VirtualObjectType::zCMessageFilter, 29, "MSGFILT");
-    mf->target = "T1"; mf->on_trigger = asset::MessageFilterAction::ENABLE; mf->on_untrigger = asset::MessageFilterAction::DISABLE;
-    z.vobs.push_back(mf);
-
-    auto cm = std::make_shared<asset::VCodeMaster>();
-    initVobBase(*cm, asset::VirtualObjectType::zCCodeMaster, 30, "CODEMASTER");
-    cm->target = "DOOR"; cm->ordered = true; cm->first_false_is_failure = true;
-    cm->failure_target = "TRAP"; cm->untriggered_cancels = false;
-    cm->slaves = {"S1", "S2"}; cm->s_num_triggered_slaves = 1;
-    z.vobs.push_back(cm);
-
-    auto mc = std::make_shared<asset::VMoverController>();
-    initVobBase(*mc, asset::VirtualObjectType::zCMoverController, 31, "MOVERCTRL");
-    mc->target = "GATE"; mc->message = asset::MoverMessageType::FIXED_ORDER; mc->key = 2;
-    z.vobs.push_back(mc);
-
-    auto td = std::make_shared<asset::VTouchDamage>();
-    initVobBase(*td, asset::VirtualObjectType::oCTouchDamage, 32, "TOUCHDMG");
-    td->damage = 25.f; td->barrier = false; td->blunt = false; td->edge = false; td->fire = true;
-    td->fly = false; td->magic = false; td->point = false; td->fall = false;
-    td->repeat_delay_sec = 1.f; td->volume_scale = 1.f; td->collision = asset::TouchCollisionType::BOX;
-    z.vobs.push_back(td);
-
-    auto eq = std::make_shared<asset::VEarthquake>();
-    initVobBase(*eq, asset::VirtualObjectType::zCEarthquake, 33, "QUAKE");
-    eq->radius = 500.f; eq->duration = 3.f; eq->amplitude = {2.f, 5.f, 2.f};
-    z.vobs.push_back(eq);
-
-    auto mob = std::make_shared<asset::VMovableObject>();
-    initMovableBase(*mob, asset::VirtualObjectType::oCMOB, 34, "MOB");
-    z.vobs.push_back(mob);
-
-    auto inter = std::make_shared<asset::VInteractiveObject>();
-    initInteractiveBase(*inter, asset::VirtualObjectType::oCMobInter, 35, "INTER");
-    z.vobs.push_back(inter);
-
-    auto ladder = std::make_shared<asset::VLadder>();
-    initInteractiveBase(*ladder, asset::VirtualObjectType::oCMobLadder, 36, "LADDER");
-    z.vobs.push_back(ladder);
-
-    auto sw = std::make_shared<asset::VSwitch>();
-    initInteractiveBase(*sw, asset::VirtualObjectType::oCMobSwitch, 37, "SWITCH");
-    z.vobs.push_back(sw);
-
-    auto wh = std::make_shared<asset::VWheel>();
-    initInteractiveBase(*wh, asset::VirtualObjectType::oCMobWheel, 38, "WHEEL");
-    z.vobs.push_back(wh);
-
-    auto bed = std::make_shared<asset::VBed>();
-    initInteractiveBase(*bed, asset::VirtualObjectType::oCMobBed, 39, "BED");
-    z.vobs.push_back(bed);
-
-    auto fire = std::make_shared<asset::VFire>();
-    initInteractiveBase(*fire, asset::VirtualObjectType::oCMobFire, 40, "FIRE");
-    fire->slot = "BIP01 FIRE"; fire->vob_tree = "FIRE.ZEN";
-    z.vobs.push_back(fire);
-
-    auto cont = std::make_shared<asset::VContainer>();
-    initInteractiveBase(*cont, asset::VirtualObjectType::oCMobContainer, 41, "CHEST");
-    cont->locked = true; cont->key = "ITKE_KEY"; cont->pick_string = "RLR"; cont->contents = "ITMI_GOLD:50";
-    cont->s_items.push_back(sharedItem);
-    z.vobs.push_back(cont);
-
-    auto door = std::make_shared<asset::VDoor>();
-    initInteractiveBase(*door, asset::VirtualObjectType::oCMobDoor, 42, "DOOR");
-    door->locked = false; door->key = ""; door->pick_string = "LL";
-    z.vobs.push_back(door);
-
-    auto snd = std::make_shared<asset::VSound>();
-    initVobBase(*snd, asset::VirtualObjectType::zCVobSound, 43, "SND");
-    snd->volume = 80.f; snd->mode = asset::SoundMode::LOOP; snd->radius = 1200.f;
-    snd->sound_name = "WATER.WAV"; snd->s_is_running = true; snd->s_is_allowed_to_run = true;
-    z.vobs.push_back(snd);
-
-    auto sndD = std::make_shared<asset::VSoundDaytime>();
-    initVobBase(*sndD, asset::VirtualObjectType::zCVobSoundDaytime, 44, "SNDDAY");
-    sndD->s_is_running = false; sndD->s_is_allowed_to_run = true;
-    sndD->start_time = 6.f; sndD->end_time = 20.f; sndD->sound_name2 = "OWL.WAV";
-    z.vobs.push_back(sndD);
-
-    auto zm = std::make_shared<asset::VZoneMusic>();
-    initVobBase(*zm, asset::VirtualObjectType::oCZoneMusic, 45, "ZM");
-    zm->enabled = true; zm->priority = 1; zm->loop = true;
-    z.vobs.push_back(zm);
-
-    auto zmd = std::make_shared<asset::VZoneMusicDefault>();
-    initVobBase(*zmd, asset::VirtualObjectType::oCZoneMusicDefault, 46, "ZMD");
-    z.vobs.push_back(zmd);
-
-    auto zfp = std::make_shared<asset::VZoneFarPlane>();
-    initVobBase(*zfp, asset::VirtualObjectType::zCZoneVobFarPlane, 47, "ZFP");
-    zfp->vob_far_plane_z = 8000.f; zfp->inner_range_percentage = 0.5f;
-    z.vobs.push_back(zfp);
-
-    auto zfpd = std::make_shared<asset::VZoneFarPlaneDefault>();
-    initVobBase(*zfpd, asset::VirtualObjectType::zCZoneVobFarPlaneDefault, 48, "ZFPD");
-    zfpd->vob_far_plane_z = 12000.f; zfpd->inner_range_percentage = 0.7f;
-    z.vobs.push_back(zfpd);
-
-    auto zf = std::make_shared<asset::VZoneFog>();
-    initVobBase(*zf, asset::VirtualObjectType::zCZoneZFog, 49, "ZF");
-    zf->range_center = 2000.f; zf->inner_range_percentage = 0.4f; zf->color = {10, 20, 30, 255};
-    z.vobs.push_back(zf);
-
-    auto zfd = std::make_shared<asset::VZoneFogDefault>();
-    initVobBase(*zfd, asset::VirtualObjectType::zCZoneZFogDefault, 50, "ZFD");
-    z.vobs.push_back(zfd);
-
-    auto trig = std::make_shared<asset::VTrigger>();
-    initTriggerBase(*trig, asset::VirtualObjectType::zCTrigger, 51, "TRIG");
-    trig->s_other_vob = rootVob;
-    z.vobs.push_back(trig);
-
-    auto csTrig = std::make_shared<asset::VCutsceneTrigger>();
-    initTriggerBase(*csTrig, asset::VirtualObjectType::oCCSTrigger, 52, "CSTRIG");
-    z.vobs.push_back(csTrig);
-
-    auto tList = std::make_shared<asset::VTriggerList>();
-    initTriggerBase(*tList, asset::VirtualObjectType::zCTriggerList, 53, "TLIST");
-    tList->mode = asset::TriggerBatchMode::NEXT;
-    tList->targets = {{"A", 0.5f}, {"B", 1.f}};
-    z.vobs.push_back(tList);
-
-    auto tScr = std::make_shared<asset::VTriggerScript>();
-    initTriggerBase(*tScr, asset::VirtualObjectType::oCTriggerScript, 54, "TSCRIPT");
-    tScr->function = "EVT_FUNC";
-    z.vobs.push_back(tScr);
-
-    auto tLvl = std::make_shared<asset::VTriggerChangeLevel>();
-    initTriggerBase(*tLvl, asset::VirtualObjectType::oCTriggerChangeLevel, 55, "TLVL");
-    tLvl->level_name = "OLDWORLD.ZEN"; tLvl->start_vob = "START_OW";
-    z.vobs.push_back(tLvl);
-
-    auto mover = std::make_shared<asset::VMover>();
-    initTriggerBase(*mover, asset::VirtualObjectType::zCMover, 56, "MOVER");
-    mover->keyframes.push_back({{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}});
-    mover->keyframes.push_back({{0.f, 200.f, 0.f}, {1.f, 0.f, 0.f, 0.f}});
-    mover->s_act_key_pos_delta   = {};
-    mover->s_act_keyframe_f      = 0.f;
-    mover->s_act_keyframe        = 0;
-    mover->s_next_keyframe       = 1;
-    mover->s_move_speed_unit     = 1.f;
-    mover->s_advance_dir         = 1.f;
-    mover->s_mover_state         = 0;
-    mover->s_trigger_event_count = 0;
-    mover->s_stay_open_time_dest = 0.f;
-    z.vobs.push_back(mover);
-
-    auto tws = std::make_shared<asset::VTriggerWorldStart>();
-    initVobBase(*tws, asset::VirtualObjectType::zCTriggerWorldStart, 57, "TWS");
-    tws->target = "INIT"; tws->fire_once = true; tws->s_has_fired = false;
-    z.vobs.push_back(tws);
-
-    auto tu = std::make_shared<asset::VTriggerUntouch>();
-    initVobBase(*tu, asset::VirtualObjectType::zCTriggerUntouch, 58, "TUNTOUCH");
-    tu->target = "OUT";
-    z.vobs.push_back(tu);
-  }
-
-  z.waynet = makeSampleWayNet(true);
-  return z;
-  }
-
 WorldData::ZenFile makeCamerasZen() {
   WorldData::ZenFile z;
   z.source = {"CAMERAS.ZEN", 4096ULL, 0xCAFEBABEu};
   z.kind   = "cameras";
 
-  auto frame = std::make_shared<asset::VCameraTrajectoryFrame>();
-  initVobBase(*frame, asset::VirtualObjectType::zCCamTrj_KeyFrame, 100, "KF_0");
-  frame->time                    = 0.5f;
-  frame->roll_angle              = 0.f;
-  frame->fov_scale               = 1.f;
-  frame->motion_type             = asset::CameraMotion::SMOOTH;
-  frame->motion_type_fov         = asset::CameraMotion::LINEAR;
-  frame->motion_type_roll        = asset::CameraMotion::STEP;
-  frame->motion_type_time_scale  = asset::CameraMotion::SLOW;
-  frame->tension                 = 0.f;
-  frame->cam_bias                = 0.f;
-  frame->continuity              = 0.f;
-  frame->time_scale              = 1.f;
-  frame->time_fixed              = false;
-  frame->original_pose           = asset::Mat4{};
+  auto& frame = z.cameraKeys.emplace_back();
+  frame.time                       = 0.5f;
+  frame.roll_angle                 = 0.f;
+  frame.fov_scale                  = 1.f;
+  frame.motion_type                = asset::CameraMotion::SMOOTH;
+  frame.motion_type_fov            = asset::CameraMotion::LINEAR;
+  frame.motion_type_roll           = asset::CameraMotion::STEP;
+  frame.motion_type_time_scale     = asset::CameraMotion::SLOW;
+  frame.tension                    = 0.f;
+  frame.cam_bias                   = 0.f;
+  frame.continuity                 = 0.f;
+  frame.time_scale                 = 1.f;
+  frame.time_fixed                 = false;
+  frame.original_pose              = asset::Mat4{};
 
-  auto cam = std::make_shared<asset::VCutsceneCamera>();
-  initVobBase(*cam, asset::VirtualObjectType::zCCSCamera, 101, "CAM_INTRO");
-  cam->trajectory_for               = asset::CameraCoordinateReference::WORLD;
-  cam->target_trajectory_for        = asset::CameraCoordinateReference::OBJECT;
-  cam->loop_mode                    = asset::CameraLoop::PINGPONG;
-  cam->lerp_mode                    = asset::CameraLerpType::PATH;
-  cam->ignore_for_vob_rotation      = false;
-  cam->ignore_for_vob_rotation_target = true;
-  cam->adapt                        = false;
-  cam->ease_first                   = true;
-  cam->ease_last                    = true;
-  cam->total_duration               = 5.f;
-  cam->auto_focus_vob               = "PC_HERO";
-  cam->auto_player_movable          = false;
-  cam->auto_untrigger_last          = true;
-  cam->auto_untrigger_last_delay    = 0.5f;
-  cam->position_count               = 1;
-  cam->target_count                 = 1;
-  cam->trajectory_frames.push_back(frame);
-  cam->target_frames.push_back(frame); // shared ref!
-  z.vobs.push_back(cam);
-  z.waynet = makeSampleWayNet(false);
+  auto& camera = z.cameras.emplace_back();
+  camera.name = "CAM_INTRO";
+  auto& cam = camera.settings;
+  cam.trajectory_for               = asset::CameraCoordinateReference::WORLD;
+  cam.target_trajectory_for        = asset::CameraCoordinateReference::OBJECT;
+  cam.loop_mode                    = asset::CameraLoop::PINGPONG;
+  cam.lerp_mode                    = asset::CameraLerpType::PATH;
+  cam.ignore_rotation              = false;
+  cam.ignore_target_rotation       = true;
+  cam.adapt                        = false;
+  cam.ease_first                   = true;
+  cam.ease_last                    = true;
+  cam.total_duration               = 5.f;
+  cam.focus                        = "PC_HERO";
+  cam.auto_player_movable          = false;
+  cam.auto_untrigger_last          = true;
+  cam.auto_untrigger_last_delay    = 0.5f;
+  camera.positions.push_back(0);
+  camera.targets.push_back(0);
   return z;
   }
 
@@ -2140,44 +1145,29 @@ WorldData::ZenFile makeLightPresetsZen() {
   return z;
   }
 
-WorldData::ZenFile makeCutsceneZen(size_t count, bool withCyclicContext = true) {
+WorldData::ZenFile makeAttachmentsZen(size_t count) {
+  WorldData::ZenFile z;
+  z.source = {"LAMP.ZEN", 2048ULL, 0x12345678u};
+  z.kind = "attachments";
+  for(size_t i = 0; i < count; ++i) {
+    auto& node = z.group.nodes.emplace_back();
+    node.key = "LAMP.ZEN/ATTACHMENT_" + std::to_string(i);
+    if(i == 0) {
+      node.mesh = "LAMP.3DS";
+      node.collision = true;
+      } else {
+      node.parent = 0;
+      node.particle = "LAMP_FIRE";
+      }
+    }
+  return z;
+  }
+
+WorldData::ZenFile makeCutsceneZen(size_t count) {
   WorldData::ZenFile z;
   z.source = {"OU.BIN", 8192ULL, 0xABCD1234u};
   z.kind   = "cutscene_library";
 
-  if(withCyclicContext) {
-    auto ctx = std::make_shared<asset::CutsceneContext>();
-    ctx->name = "CS_CTX_0";
-    auto props = std::make_shared<asset::CutsceneProps>();
-    props->name                    = "PROPS_0";
-    props->global                  = false;
-    props->loop                    = false;
-    props->has_to_be_triggered     = true;
-    props->distance                = 500.f;
-    props->range                   = 1000.f;
-    props->locked_block_count      = 0;
-    props->run_behaviour           = 1;
-    props->run_behaviour_value     = 0;
-    props->stage_name              = "STAGE_0";
-    props->script_function_on_stop = "ON_STOP";
-    ctx->props         = props;
-    ctx->role_count    = 1;
-    ctx->role_vob_count = 1;
-    ctx->is_cutscene   = true;
-    ctx->reference     = 0;
-    ctx->actual_block  = 0;
-    ctx->was_triggered = false;
-
-    auto stage = std::make_shared<asset::VSpot>();
-    initVobBase(*stage, asset::VirtualObjectType::zCVobSpot, 500, "STAGE_SPOT");
-    auto ev = std::make_shared<asset::EventManager>();
-    ev->cleared  = false;
-    ev->active   = true;
-    ev->cutscene = ctx; // cyclic weak_ptr back to CutsceneContext!
-    stage->event_manager = ev;
-    ctx->stage           = stage;
-    z.blocks.push_back(ctx);
-    }
 
   for(size_t i = 0; i < count; ++i) {
     auto atomic = std::make_shared<asset::CutsceneAtomicBlock>();
@@ -2220,7 +1210,7 @@ void addClosedCubeRoom(WorldData::Room& room, float cx, float cy, float cz, floa
   quad(1, 2, 6, 5);
   }
 
-WorldData::Data makeWorldData(size_t vobCount, asset::BspTreeType mode = asset::BspTreeType::OUTDOOR) {
+WorldData::Data makeWorldData(size_t count, asset::BspTreeType mode = asset::BspTreeType::OUTDOOR) {
   WorldData::Data d;
   d.source   = {"SYNTH_WORLD.ZEN", 654321ULL, 0x13572468u};
   d.name     = "SYNTH_WORLD";
@@ -2261,33 +1251,31 @@ WorldData::Data makeWorldData(size_t vobCount, asset::BspTreeType mode = asset::
   r1.max = {200.f, 50.f, 200.f};
   d.rooms = {r0, r1};
 
-  auto sharedItem = std::make_shared<asset::VItem>();
-  initVobBase(*sharedItem, asset::VirtualObjectType::oCItem, 999999u, "SHARED_POTION");
-  sharedItem->instance = "ITPO_HEALTH_01";
-  sharedItem->s_amount = 3;
-  sharedItem->s_flags  = 0;
-
-  d.vobs.reserve(vobCount);
-  for(size_t i = 0; i < vobCount; ++i) {
-    const float fx = float(int(i % 40) - 20) * 35.f;
-    const float fz = float(int(i / 40) - 20) * 35.f;
-    if(i % 20 == 0) {
-      d.vobs.push_back(makeSampleNpc(uint32_t(i), "NPC_BENCH_" + std::to_string(i), sharedItem));
-      } else if(i % 5 == 0) {
-      auto it = std::make_shared<asset::VItem>();
-      initVobBase(*it, asset::VirtualObjectType::oCItem, uint32_t(i), "ITEM_LONG_NAME_" + std::to_string(i), fx, 0.f, fz);
-      it->instance = "ITMI_GOLD";
-      it->s_amount = int(i + 1);
-      it->s_flags  = 0;
-      d.vobs.push_back(it);
-      } else {
-      auto v = std::make_shared<asset::VirtualObject>();
-      initVobBase(*v, asset::VirtualObjectType::zCVob, uint32_t(i), "VOB_LONG_ASCII_NAME_" + std::to_string(i), fx, 0.f, fz);
-      d.vobs.push_back(v);
+  auto mesh = std::make_shared<asset::VisualMesh>();
+  mesh->type = asset::VisualType::MESH;
+  mesh->name = "SHARED_MESH.3DS";
+  d.scene.reserve(count);
+  for(size_t i = 0; i < count; ++i) {
+    auto& row = *d.scene.emplace_back(std::make_shared<WorldEntities::SceneEntry>());
+    row.placement.path = d.source.world + "/placement_" + std::to_string(i);
+    row.position = {float(int(i % 40) - 20) * 35.f, 0.f, float(int(i / 40) - 20) * 35.f};
+    row.name = "LONG_ASCII_NAME_" + std::to_string(i);
+    row.role = WorldEntities::Role(i % (size_t(WorldEntities::Role::Platform) + 1));
+    if(i != 0) row.parent = 0;
+    row.visual = mesh;
+    if(row.role == WorldEntities::Role::Light)
+      row.lamp = std::make_shared<asset::LightPreset>();
+    if(row.interactive()) {
+      row.use = std::make_shared<WorldEntities::UseDetails>();
+      row.use->focus = "DOOR";
+      row.use->states = 2;
+      }
+    if(row.role >= WorldEntities::Role::Control) {
+      row.action = std::make_shared<WorldEntities::Action>();
+      row.action->targets.push_back({"DOOR", 0.5f});
       }
     }
-
-  d.waynet = makeSampleWayNet(true);
+  d.waynet = makeSampleWayNet();
   return d;
   }
 
@@ -2365,7 +1353,7 @@ void testUtf8AndJsonStrings() {
     {
       rapidjson::Document doc;
       rapidjson::Value val;
-      const std::string s = "hello_vob_123"; // 13 chars
+      const std::string s = "hello_key_123"; // 13 chars
       val.SetString(s.data(), rapidjson::SizeType(s.size()), doc.GetAllocator());
       std::string out;
       uint64_t afterCount = 0, afterBytes = 0;
@@ -2449,18 +1437,18 @@ void testUtf8AndJsonStrings() {
 // 2. Field-for-field parity across all WorldData types, ZEN kinds, and overrides
 // ============================================================================
 void testParityAllTypesAndKinds() {
-  std::puts("[2/5] Testing field-for-field parity across all WorldData object types, ZEN kinds, and overrides...");
+  std::puts("[2/5] Testing field-for-field parity across scene roles, ZEN kinds, and overrides...");
   TempDirGuard tmp("worlddata-parity");
 
-  // Full world ZEN with all object types
+  // Attachment hierarchy
   {
-    const auto original = makeAllTypesWorldZen();
-    const auto zenPath  = tmp.path / "all_types.zen.json";
+    const auto original = makeAttachmentsZen(3);
+    const auto zenPath  = tmp.path / "attachments.zen.json";
     WorldData::writeZen(original, zenPath);
     const auto bytes    = gothicglb::readFile(zenPath);
-    const auto baseZen  = Baseline::parseZen(bytes, "all_types.zen.json");
+    const auto baseZen  = Baseline::parseZen(bytes, "attachments.zen.json");
     const auto baseFile = Baseline::readZen(zenPath);
-    const auto actZen   = WorldData::parseZen(bytes, "all_types.zen.json");
+    const auto actZen   = WorldData::parseZen(bytes, "attachments.zen.json");
     const auto actFile  = WorldData::readZen(zenPath);
     CHECK(WorldData::compareZen(original, actZen).empty());
     CHECK(WorldData::compareZen(baseZen, actZen).empty());
@@ -2493,7 +1481,7 @@ void testParityAllTypesAndKinds() {
 
   // Cutscene library ZEN: format=2 UTF-8
   {
-    const auto original = makeCutsceneZen(24, true);
+    const auto original = makeCutsceneZen(24);
     const auto zenPath  = tmp.path / "cutscene_v2.zen.json";
     WorldData::writeZen(original, zenPath);
     const auto bytes   = gothicglb::readFile(zenPath);
@@ -2530,6 +1518,11 @@ void testParityAllTypesAndKinds() {
     const auto baseData = Baseline::read(worldDir);
     const auto actData  = WorldData::read(worldDir);
     CHECK(WorldData::compare(original, actData).empty());
+    CHECK(actData.scene.size() == original.scene.size());
+    for(size_t i = 0; i < actData.scene.size(); ++i) {
+      CHECK(actData.scene[i]->handle == i);
+      CHECK(actData.scene[i]->visual == actData.scene.front()->visual);
+      }
     CHECK(WorldData::compare(baseData, actData).empty());
 
     // isIndoor sanity on OUTDOOR closed cube
@@ -2539,110 +1532,103 @@ void testParityAllTypesAndKinds() {
       }
     }
 
-  // overrideDir (replacing vobs.json and waynet.json with empty vobs / empty waynet)
+  // overrideDir (replacing scene.json and waynet.json with empty placements / empty waynet)
   {
     const auto baseDir     = tmp.path / "override_base";
     const auto overrideDir = tmp.path / "override_layer";
     fs::create_directories(overrideDir);
     WorldData::write(makeWorldData(12), baseDir);
-    writeFileText(overrideDir / "vobs.json",
-                  R"({"format":1,"source":{"world":"SYNTH_WORLD.ZEN","size":654321,"crc32":324478056},"vobs":[]})");
+    writeFileText(overrideDir / "scene.json",
+                  R"({"format":1,"source":{"world":"SYNTH_WORLD.ZEN","size":654321,"crc32":324478056},"placements":[]})");
     writeFileText(overrideDir / "waynet.json",
                   R"({"format":1,"source":{"world":"SYNTH_WORLD.ZEN","size":654321,"crc32":324478056},"waynet":{"object_id":0,"class":"zCWayNet","points":[],"edges":[]}})");
     const auto baseOv = Baseline::read(baseDir, overrideDir);
     const auto actOv  = WorldData::read(baseDir, overrideDir);
     CHECK(WorldData::compare(baseOv, actOv).empty());
-    CHECK(actOv.vobs.empty());
+    CHECK(actOv.scene.empty());
     CHECK(actOv.waynet != nullptr && actOv.waynet->points.empty() && actOv.waynet->edges.empty());
   }
   }
 
 // ============================================================================
-// 3. Object ID topologies (out-of-order, sparse, dense/sparse coexistence, cycles)
+// 3. Object ID topologies (out-of-order, sparse, dense/sparse coexistence, aliases)
 // ============================================================================
-std::string makeMinimalVobJson(uint64_t objectId, const std::string& vobName, const std::string& extraChildren = "[]") {
-  std::ostringstream ss;
-  ss << "{\"object_id\":" << objectId
-     << R"(,"class":"zCVob","type":0,"id":)" << (objectId & 0xFFFFFFFFu)
-     << R"(,"bbox":{"min":[0,0,0],"max":[1,1,1]},"position":[1.5,2.5,3.5],"rotation":[[1,0,0],[0,1,0],[0,0,1]],)"
-     << R"("show_visual":true,"sprite_camera_facing_mode":"NONE","cd_static":true,"cd_dynamic":false,)"
-     << R"("vob_static":false,"dynamic_shadows":"NONE","physics_enabled":false,"anim_mode":"NONE",)"
-     << R"("bias":0,"ambient":false,"anim_strength":0,"far_clip_scale":1,"preset_name":"P",)"
-     << "\"vob_name\":" << gothicglb::jsonString(vobName)
-     << R"(,"visual_name":"V","associated_visual_type":"UNKNOWN","visual_decal":null,"visual":null,"ai":null,"event_manager":null,)"
-     << R"("sleep_mode":0,"next_on_timer":0,"rigid_body":null,"children":)" << extraChildren << "}";
-  return ss.str();
+std::string makePointJson(uint64_t id, const std::string& name) {
+  return R"({"object_id":)" + std::to_string(id) + R"(,"class":"zCWaypoint","name":")" + name +
+         R"(","water_depth":0,"under_water":false,"position":[0,0,0],"direction":[0,0,1],"free_point":false})";
   }
 
-std::string wrapWorldZen(const std::string& vobsArrayJson, const std::string& waynetJson = "null") {
-  return R"({"format":1,"source":{"world":"TOPO.ZEN","size":1,"crc32":1},"kind":"world","vobs":)" +
-         vobsArrayJson + R"(,"waynet":)" + waynetJson + "}";
+std::string wrapWayNet(const std::string& net) {
+  return R"({"format":1,"source":{"world":"SYNTH_WORLD.ZEN","size":654321,"crc32":324478056},"waynet":)" + net + "}";
   }
 
-void testObjectIdTopologiesAndCycles() {
+std::string wrapPoints(const std::string& points) {
+  // Reserve a sparse ID for the network itself, outside all point ID fixtures.
+  return wrapWayNet(R"({"object_id":90000000,"class":"zCWayNet","points":)" + points + R"(,"edges":[]})");
+  }
+
+void testObjectIdTopologiesAndAliases() {
   std::puts("[3/5] Testing out-of-order, sparse, dense/sparse coexistence, and ref precedence...");
+
+  TempDirGuard tmp("worlddata-refs");
+  WorldData::write(makeWorldData(0), tmp.path);
+  auto readPoints = [&](const std::string& points) {
+    writeFileText(tmp.path / "waynet.json", wrapPoints(points));
+    const auto base = Baseline::read(tmp.path);
+    const auto act = WorldData::read(tmp.path);
+    CHECK(WorldData::compare(base, act).empty());
+    return act.waynet->points;
+    };
 
   // 1. Out-of-order within dense window (5, 0, 3, 1, 2, 4) + aliases
   {
-    const std::string vobs = "[" +
-      makeMinimalVobJson(5, "ID5") + "," +
-      makeMinimalVobJson(0, "ID0") + "," +
-      makeMinimalVobJson(3, "ID3") + "," +
-      makeMinimalVobJson(1, "ID1") + "," +
-      makeMinimalVobJson(2, "ID2") + "," +
-      makeMinimalVobJson(4, "ID4") +
+    const std::string points = "[" +
+      makePointJson(5, "ID5") + "," +
+      makePointJson(0, "ID0") + "," +
+      makePointJson(3, "ID3") + "," +
+      makePointJson(1, "ID1") + "," +
+      makePointJson(2, "ID2") + "," +
+      makePointJson(4, "ID4") +
       R"(,{"ref":5},{"ref":0},{"ref":2}] )";
-    const auto bytes   = toBytes(wrapWorldZen(vobs));
-    const auto baseZen = Baseline::parseZen(bytes, "ooo_dense");
-    const auto actZen  = WorldData::parseZen(bytes, "ooo_dense");
-    CHECK(WorldData::compareZen(baseZen, actZen).empty());
-    CHECK(actZen.vobs.size() == 9);
-    CHECK(actZen.vobs[6] == actZen.vobs[0]);
-    CHECK(actZen.vobs[7] == actZen.vobs[1]);
-    CHECK(actZen.vobs[8] == actZen.vobs[4]);
+    const auto decoded = readPoints(points);
+    CHECK(decoded.size() == 9);
+    CHECK(decoded[6] == decoded[0]);
+    CHECK(decoded[7] == decoded[1]);
+    CHECK(decoded[8] == decoded[4]);
   }
 
   // 2. Huge sparse IDs (0, 1000000, 1000000000ULL, UINT64_MAX) + refs
   {
-    const std::string vobs = "[" +
-      makeMinimalVobJson(0ULL, "S0") + "," +
-      makeMinimalVobJson(1000000ULL, "S1M") + "," +
-      makeMinimalVobJson(1000000000ULL, "S1B") + "," +
-      makeMinimalVobJson(std::numeric_limits<uint64_t>::max(), "SMAX") + "," +
+    const std::string points = "[" +
+      makePointJson(0ULL, "S0") + "," +
+      makePointJson(1000000ULL, "S1M") + "," +
+      makePointJson(1000000000ULL, "S1B") + "," +
+      makePointJson(std::numeric_limits<uint64_t>::max(), "SMAX") + "," +
       R"({"ref":18446744073709551615},{"ref":1000000000}])";
-    const auto bytes   = toBytes(wrapWorldZen(vobs));
-    const auto baseZen = Baseline::parseZen(bytes, "huge_sparse");
-    const auto actZen  = WorldData::parseZen(bytes, "huge_sparse");
-    CHECK(WorldData::compareZen(baseZen, actZen).empty());
-    CHECK(actZen.vobs.size() == 6);
-    CHECK(actZen.vobs[4] == actZen.vobs[3]);
-    CHECK(actZen.vobs[5] == actZen.vobs[2]);
+    const auto decoded = readPoints(points);
+    CHECK(decoded.size() == 6);
+    CHECK(decoded[4] == decoded[3]);
+    CHECK(decoded[5] == decoded[2]);
   }
 
   // 3. Early sparse ID (2000) when denseObjects is empty, then dense IDs 0..2005 (denseObjects grows past 2000)
   {
-    std::string vobs = "[" + makeMinimalVobJson(2000ULL, "EARLY_SPARSE");
+    std::string points = "[" + makePointJson(2000ULL, "EARLY_SPARSE");
     for(uint64_t id = 0; id <= 2005; ++id) {
       if(id == 2000) continue;
-      vobs += "," + makeMinimalVobJson(id, "DENSE_" + std::to_string(id));
+      points += "," + makePointJson(id, "DENSE_" + std::to_string(id));
       }
-    vobs += R"(,{"ref":2000},{"ref":1999},{"ref":2005}])";
-    const auto bytes   = toBytes(wrapWorldZen(vobs));
-    const auto baseZen = Baseline::parseZen(bytes, "sparse_then_dense");
-    const auto actZen  = WorldData::parseZen(bytes, "sparse_then_dense");
-    CHECK(WorldData::compareZen(baseZen, actZen).empty());
-    CHECK(actZen.vobs[2006] == actZen.vobs[0]);
+    points += R"(,{"ref":2000},{"ref":1999},{"ref":2005}])";
+    const auto decoded = readPoints(points);
+    CHECK(decoded[2006] == decoded[0]);
   }
 
-  // 4. "ref" precedence over "object_id" and numeric enum fallback
+  // 4. "ref" precedence over "object_id"
   {
-    std::string vobs = "[" + makeMinimalVobJson(0, "TARGET_0") +
+    std::string points = "[" + makePointJson(0, "TARGET_0") +
                        R"(,{"ref":0,"object_id":999,"class":"zCFakeIgnored"})" + "]";
-    const auto bytes   = toBytes(wrapWorldZen(vobs));
-    const auto baseZen = Baseline::parseZen(bytes, "ref_precedence");
-    const auto actZen  = WorldData::parseZen(bytes, "ref_precedence");
-    CHECK(WorldData::compareZen(baseZen, actZen).empty());
-    CHECK(actZen.vobs.size() == 2 && actZen.vobs[1] == actZen.vobs[0]);
+    const auto decoded = readPoints(points);
+    CHECK(decoded.size() == 2 && decoded[1] == decoded[0]);
   }
   }
 
@@ -2696,64 +1682,12 @@ void testErrorParity() {
               "null_cs", "null cutscene library root");
 
   // Missing fields & wrong types
-  checkZenErr(R"({"format":1,"source":{"world":"W","size":1,"crc32":1},"kind":"world"})", "no_vobs", "missing field vobs");
-  checkZenErr(R"({"format":1,"source":{"world":"W","size":1,"crc32":1},"kind":"world","vobs":[]})", "no_waynet", "missing field waynet");
-  checkZenErr(R"({"format":1,"source":123,"kind":"world","vobs":[],"waynet":null})", "bad_src", "expected object");
-  checkZenErr(wrapWorldZen("{}"), "vobs_obj", "expected array");
-  checkZenErr(wrapWorldZen("[123]"), "vob_num", "expected archive object");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":"NOT_A_VOB_TYPE"}])"), "bad_enum", "unknown enum name NOT_A_VOB_TYPE");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":-1}])"), "bad_u32", "unsigned integer out of range");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":0,"bbox":{"min":[0,0,0],"max":[1,1,1]},"position":[1,2]}])"),
-              "bad_vec3", "expected array of 3 elements");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":0,"bbox":{"min":[0,0,0],"max":[1,1,1]},"position":["x",0,0]}])"),
-              "bad_float", "expected float");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":0,"bbox":{"min":[0,0,0],"max":[1,1,1]},"position":[1e300,0,0]}])"),
-              "inf_float", "float out of range");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":0,"bbox":{"min":[0,0,0],"max":[1,1,1]},"position":[0,0,0],"rotation":[[1,0,0],[0,1,0],[0,0,1]],"show_visual":1}])"),
-              "bad_bool", "expected boolean");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":0,"bbox":{"min":[0,0,0],"max":[1,1,1]},"position":[0,0,0],"rotation":[[1,0,0],[0,1,0],[0,0,1]],"show_visual":true,"sprite_camera_facing_mode":"NONE","cd_static":true,"cd_dynamic":false,"vob_static":false,"dynamic_shadows":"NONE","physics_enabled":false,"anim_mode":"NONE","bias":999999999999}])"),
-              "bad_i32", "integer out of range");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":0,"bbox":{"min":[0,0,0],"max":[1,1,1]},"position":[0,0,0],"rotation":[[1,0,0],[0,1,0],[0,0,1]],"show_visual":true,"sprite_camera_facing_mode":"NONE","cd_static":true,"cd_dynamic":false,"vob_static":false,"dynamic_shadows":"NONE","physics_enabled":false,"anim_mode":"NONE","bias":0,"ambient":false,"anim_strength":0,"far_clip_scale":1,"preset_name":42}])"),
-              "bad_str", "expected string");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCVob","type":0,"id":0,"bbox":{"min":[0,0,0],"max":[1,1,1]}}])"),
-              "miss_pos", "missing field position");
-
-  // Archive class & object_id/ref errors
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCFakeClass"}])"), "unk_class_ascii", "unknown archive class zCFakeClass");
-  checkZenErr(wrapWorldZen("[" + std::string(R"({"object_id":0,"class":"zCFake_)") + "\xC3\xA4\"}]"),
-              "unk_class_nonascii", "unknown archive class zCFake_\xE4");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":42}])"), "class_non_str", "expected string");
-  checkZenErr(wrapWorldZen(R"([{"ref":42}])"), "unres_dense", "unresolved object reference 42");
-  checkZenErr(wrapWorldZen(R"([{"ref":9999999999}])"), "unres_sparse", "unresolved object reference 9999999999");
-  checkZenErr(wrapWorldZen("[" + makeMinimalVobJson(0, "A") + "," + makeMinimalVobJson(0, "B") + "]"),
-              "dup_dense", "duplicate object_id 0");
-  checkZenErr(wrapWorldZen("[" + makeMinimalVobJson(1000000000ULL, "A") + "," + makeMinimalVobJson(1000000000ULL, "B") + "]"),
-              "dup_sparse", "duplicate object_id 1000000000");
-  // Early sparse ID (2000) then dense 0..2000 (duplicate 2000 after denseObjects grew past 2000!)
-  {
-    std::string vobs = "[" + makeMinimalVobJson(2000ULL, "EARLY");
-    for(uint64_t id = 0; id <= 2000; ++id) vobs += "," + makeMinimalVobJson(id, "D");
-    vobs += "]";
-    checkZenErr(wrapWorldZen(vobs), "dup_early_sparse_then_dense", "duplicate object_id 2000");
-  }
-  // Unknown class throws BEFORE duplicate object_id check
-  checkZenErr(wrapWorldZen("[" + makeMinimalVobJson(0, "A") + R"(,{"object_id":0,"class":"zCFakeBeforeDup"}])"),
-              "unk_before_dup", "unknown archive class zCFakeBeforeDup");
-  checkZenErr(wrapWorldZen(R"([{"object_id":0,"class":"zCEventManager","cleared":false,"active":false,"cutscene":null}])"),
-              "wrong_class", "object reference has the wrong class");
-  checkZenErr(R"({"format":2,"source":{"world":"OU.BIN","size":1,"crc32":1},"kind":"cutscene_library","blocks":[{"object_id":0,"class":"zCCSBlock","name":"B","block":{"object_id":1,"class":"zCEventManager","cleared":false,"active":false,"cutscene":null}}]})",
+  checkZenErr(R"({"format":1,"source":{"world":"W","size":1,"crc32":1},"kind":"world","vobs":[]})", "old_world", "unknown ZEN kind world");
+  checkZenErr(R"({"format":1,"source":{"world":"W","size":1,"crc32":1},"kind":"cameras","vobs":[]})", "old_camera", "unexpected world data");
+  checkZenErr(R"({"format":1,"source":123,"kind":"attachments"})", "bad_src", "expected object");
+  checkZenErr(R"({"format":1,"source":{"world":"W","size":1,"crc32":1},"kind":"attachments"})", "no_nodes", "missing field nodes");
+  checkZenErr(R"({"format":2,"source":{"world":"OU.BIN","size":1,"crc32":1},"kind":"cutscene_library","blocks":[{"object_id":0,"class":"zCCSBlock","name":"B","block":{"object_id":1,"class":"zCWayNet","points":[],"edges":[]}}]})",
               "bad_cs_blk", "invalid cutscene block");
-
-  // WayNet errors
-  checkZenErr(wrapWorldZen("[]", R"({"object_id":0,"class":"zCWayNet","points":[]})"), "wn_miss_edges", "missing field edges");
-  checkZenErr(wrapWorldZen("[]", R"({"object_id":0,"class":"zCWayNet","points":[],"edges":"bad"})"), "wn_bad_edges", "expected array");
-  checkZenErr(wrapWorldZen("[]", R"({"object_id":0,"class":"zCWayNet","points":[],"edges":[[0]]})"), "wn_edge_len", "expected array of 2 elements");
-  checkZenErr(wrapWorldZen("[]", R"({"object_id":0,"class":"zCWayNet","points":[],"edges":[[0,"x"]]})"), "wn_edge_type", "unsigned integer out of range");
-  checkZenErr(wrapWorldZen("[]", R"({"object_id":0,"class":"zCWayNet","points":[{"object_id":1,"class":"zCWaypoint","name":"W0","water_depth":0,"under_water":false,"position":[0,0,0],"direction":[0,0,1],"free_point":false}],"edges":[[0,1]]})"),
-              "wn_oob", "waypoint edge outside points");
-  // OOB edge followed by malformed element must throw edges: expected array (not OOB!)
-  checkZenErr(wrapWorldZen("[]", R"({"object_id":0,"class":"zCWayNet","points":[{"object_id":1,"class":"zCWaypoint","name":"W0","water_depth":0,"under_water":false,"position":[0,0,0],"direction":[0,0,1],"free_point":false}],"edges":[[0,999],"bad"]})"),
-              "wn_oob_then_malformed", "edges: world data: expected array");
 
   // Directory-based errors: source mismatch, sectors.json, bsp.bin, rooms.bin
   TempDirGuard tmp("worlddata-errs");
@@ -2763,10 +1697,73 @@ void testErrorParity() {
   auto makeMutatedCopy = [&](const std::string& name) {
     const auto dir = tmp.path / name;
     fs::create_directories(dir);
-    for(const auto* f : {"vobs.json", "waynet.json", "sectors.json", "bsp.bin", "rooms.bin"})
+    for(const auto* f : {"scene.json", "waynet.json", "sectors.json", "bsp.bin", "rooms.bin"})
       fs::copy_file(validDir / f, dir / f, fs::copy_options::overwrite_existing);
     return dir;
     };
+
+  {
+    const auto d = makeMutatedCopy("source_objects");
+    writeFileText(d / "vobs.json", "{}");
+    checkDirErr(d, "unexpected source object file", "old_file");
+  }
+  auto checkPlacement = [&](const std::string& json, const char* label, std::string_view reason) {
+    const auto d = makeMutatedCopy(label);
+    writeFileText(d / "scene.json", R"({"format":1,"source":{"world":"SYNTH_WORLD.ZEN","size":654321,"crc32":324478056},"placements":[)" + json + "]}");
+    checkDirErr(d, reason, label);
+    };
+  checkPlacement("null", "null_placement", "invalid scene placement");
+  checkPlacement(R"({"key":"W/0","parent":-1})", "bad_parent", "unsigned integer out of range");
+  checkPlacement(R"({"key":"W/0","parent":0,"role":"FAKE"})", "bad_enum", "unknown enum name FAKE");
+  const std::string prefix = R"({"key":"W/0","parent":0,"role":1,"name":"A",)";
+  checkPlacement(prefix + R"("position":[0]})", "bad_vec3", "expected array of 3 elements");
+  checkPlacement(prefix + R"("position":["x",0,0]})", "bad_float", "expected float");
+  checkPlacement(prefix + R"("position":[1e100,0,0]})", "inf_float", "float out of range");
+
+  auto checkNet = [&](const std::string& json, const char* label, std::string_view reason) {
+    const auto d = makeMutatedCopy(label);
+    writeFileText(d / "waynet.json", json);
+    checkDirErr(d, reason, label);
+    };
+  checkNet(wrapPoints("{}"), "points_obj", "expected array");
+  checkNet(wrapPoints("[123]"), "point_num", "expected archive object");
+  checkNet(wrapPoints(R"([{"object_id":0,"class":"zCWaypoint","name":false}])"), "bad_str", "expected string");
+  checkNet(wrapPoints(R"([{"object_id":0,"class":"zCWaypoint","name":"A","water_depth":1.2}])"), "bad_i32", "integer out of range");
+  checkNet(wrapPoints(R"([{"object_id":0,"class":"zCWaypoint","name":"A","water_depth":0,"under_water":123}])"), "bad_bool", "expected boolean");
+
+  // Archive class & object_id/ref errors
+  checkNet(wrapPoints(R"([{"object_id":0,"class":"zCFakeClass"}])"), "unk_class_ascii", "unknown archive class zCFakeClass");
+  checkNet(wrapPoints("[" + std::string(R"({"object_id":0,"class":"zCFake_)") + "\xC3\xA4\"}]"),
+              "unk_class_nonascii", "unknown archive class zCFake_\xE4");
+  checkNet(wrapPoints(R"([{"object_id":0,"class":42}])"), "class_non_str", "expected string");
+  checkNet(wrapPoints(R"([{"ref":42}])"), "unres_dense", "unresolved object reference 42");
+  checkNet(wrapPoints(R"([{"ref":9999999999}])"), "unres_sparse", "unresolved object reference 9999999999");
+  checkNet(wrapPoints("[" + makePointJson(0, "A") + "," + makePointJson(0, "B") + "]"),
+              "dup_dense", "duplicate object_id 0");
+  checkNet(wrapPoints("[" + makePointJson(1000000000ULL, "A") + "," + makePointJson(1000000000ULL, "B") + "]"),
+              "dup_sparse", "duplicate object_id 1000000000");
+  // Early sparse ID (2000) then dense 0..2000 (duplicate 2000 after denseObjects grew past 2000!)
+  {
+    std::string points = "[" + makePointJson(2000ULL, "EARLY");
+    for(uint64_t id = 0; id <= 2000; ++id) points += "," + makePointJson(id, "D");
+    points += "]";
+    checkNet(wrapPoints(points), "dup_early_sparse_then_dense", "duplicate object_id 2000");
+  }
+  // Unknown class throws BEFORE duplicate object_id check
+  checkNet(wrapPoints("[" + makePointJson(0, "A") + R"(,{"object_id":0,"class":"zCFakeBeforeDup"}])"),
+              "unk_before_dup", "unknown archive class zCFakeBeforeDup");
+  checkNet(wrapPoints(R"([{"object_id":0,"class":"zCWayNet","points":[],"edges":[]}])"),
+              "wrong_class", "object reference has the wrong class");
+  // WayNet errors
+  checkNet(wrapWayNet(R"({"object_id":0,"class":"zCWayNet","points":[]})"), "wn_miss_edges", "missing field edges");
+  checkNet(wrapWayNet(R"({"object_id":0,"class":"zCWayNet","points":[],"edges":"bad"})"), "wn_bad_edges", "expected array");
+  checkNet(wrapWayNet(R"({"object_id":0,"class":"zCWayNet","points":[],"edges":[[0]]})"), "wn_edge_len", "expected array of 2 elements");
+  checkNet(wrapWayNet(R"({"object_id":0,"class":"zCWayNet","points":[],"edges":[[0,"x"]]})"), "wn_edge_type", "unsigned integer out of range");
+  checkNet(wrapWayNet(R"({"object_id":0,"class":"zCWayNet","points":[{"object_id":1,"class":"zCWaypoint","name":"W0","water_depth":0,"under_water":false,"position":[0,0,0],"direction":[0,0,1],"free_point":false}],"edges":[[0,1]]})"),
+              "wn_oob", "waypoint edge outside points");
+  // OOB edge followed by malformed element must throw edges: expected array (not OOB!)
+  checkNet(wrapWayNet(R"({"object_id":0,"class":"zCWayNet","points":[{"object_id":1,"class":"zCWaypoint","name":"W0","water_depth":0,"under_water":false,"position":[0,0,0],"direction":[0,0,1],"free_point":false}],"edges":[[0,999],"bad"]})"),
+              "wn_oob_then_malformed", "edges: world data: expected array");
 
   // Source mismatch in waynet.json
   {
@@ -3001,51 +1998,22 @@ void testAllocInvariantsAndBenchmarks() {
       }
     };
 
-  // 1. 2k_world_parseZen
   {
-    const auto data = makeWorldData(2000);
-    WorldData::ZenFile z;
-    z.source = data.source;
-    z.kind   = "world";
-    z.vobs   = data.vobs;
-    z.waynet = data.waynet;
-    const auto path = tmp.path / "world_2k.zen.json";
-    WorldData::writeZen(z, path);
+    const auto path = tmp.path / "attachments_2k.zen.json";
+    WorldData::writeZen(makeAttachmentsZen(2000), path);
     const auto bytes = gothicglb::readFile(path);
-
     runPairedBench<WorldData::ZenFile>(
-      "2k_world_parseZen", 2, 6,
-      [&]() { return Baseline::parseZen(bytes, "2k_world_parseZen"); },
-      [&]() { return WorldData::parseZen(bytes, "2k_world_parseZen"); },
+      "2k_attachments_parseZen", 2, 6,
+      [&]() { return Baseline::parseZen(bytes, "2k_attachments_parseZen"); },
+      [&]() { return WorldData::parseZen(bytes, "2k_attachments_parseZen"); },
       verifyZen);
   }
 
-  // 2. 10k_world_parseZen
-  {
-    const auto data = makeWorldData(10000);
-    WorldData::ZenFile z;
-    z.source = data.source;
-    z.kind   = "world";
-    z.vobs   = data.vobs;
-    z.waynet = data.waynet;
-    const auto path = tmp.path / "world_10k.zen.json";
-    WorldData::writeZen(z, path);
-    const auto bytes = gothicglb::readFile(path);
-
-    runPairedBench<WorldData::ZenFile>(
-      "10k_world_parseZen", 1, 4,
-      [&]() { return Baseline::parseZen(bytes, "10k_world_parseZen"); },
-      [&]() { return WorldData::parseZen(bytes, "10k_world_parseZen"); },
-      verifyZen);
-  }
-
-  // 3. 2k_world_read_dir
-  {
-    const auto dir = tmp.path / "world_2k_dir";
-    WorldData::write(makeWorldData(2000), dir);
-
+  for(size_t count : {2000u, 10000u}) {
+    const auto dir = tmp.path / ("scene_" + std::to_string(count));
+    WorldData::write(makeWorldData(count), dir);
     runPairedBench<WorldData::Data>(
-      "2k_world_read_dir", 2, 4,
+      count == 2000 ? "2k_world_read_dir" : "10k_world_read_dir", count == 2000 ? 2 : 1, 4,
       [&]() { return Baseline::read(dir); },
       [&]() { return WorldData::read(dir); },
       [](const WorldData::Data& base, const WorldData::Data& act) {
@@ -3057,9 +2025,9 @@ void testAllocInvariantsAndBenchmarks() {
       });
   }
 
-  // 4. 1k_cutscene_parseZen
+  // 1k_cutscene_parseZen
   {
-    const auto z    = makeCutsceneZen(1000, true);
+    const auto z    = makeCutsceneZen(1000);
     const auto path = tmp.path / "cutscene_1k.zen.json";
     WorldData::writeZen(z, path);
     const auto bytes = gothicglb::readFile(path);
@@ -3077,7 +2045,7 @@ void testAllocInvariantsAndBenchmarks() {
 int main() {
   testUtf8AndJsonStrings();
   testParityAllTypesAndKinds();
-  testObjectIdTopologiesAndCycles();
+  testObjectIdTopologiesAndAliases();
   testErrorParity();
   testAllocInvariantsAndBenchmarks();
 

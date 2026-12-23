@@ -180,7 +180,7 @@ void testRoutineAndQueryBindingsHeadless() {
 
   {
     std::ofstream f(modDir / "mod.json");
-    f << R"({"id":"routine_mod","version":"1.0.0","sdk_api":"^1.0","state_schema":1})";
+    f << R"({"id":"routine_mod","version":"1.0.0","sdk_api":"^4.0","state_schema":1})";
   }
   {
     std::ofstream f(modDir / "scripts" / "main.luau");

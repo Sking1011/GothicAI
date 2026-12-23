@@ -110,6 +110,7 @@ endif()
 # sources
 file(GLOB_RECURSE OPENGOTHIC_SOURCES "common/*.h" "common/*.cpp")
 foreach(source zenkitlog daedalus/vm daedalus/vm_bytecode daedalus/script daedalus/classes baseidentity basestoreimport sha256 baseimport basesources import/npcsnapshot import/itemdefinitions itemdefinitions import/routinedefinitions routinedefinitions import/npcdefinitions npcdefinitions import/placementdefinitions placementdefinitions import/activitydefinitions activitydefinitions worldchunks worldchunksruntime worldchunkmanifest worldchunkbinary worldchunkindex worldchunkcook worldchunkassemble worldchunkcookedsource worldchunkcatalogue worldfartilebundle worldfartilebuild physics/worldcloth physics/worldclothbundle physics/worldcollisionmesh physics/worldcollisionbundle physics/worldcollisionbuild worlddata modeldata fontdata programdata import/programcodec outputunits audiodata basemesh gothicglb gltfmesh asset/fromzenkit asset/worldfromzenkit asset/modelfromzenkit asset/programfromzenkit
+               worldentities worldentitiesauthored import/worldentities
                utils/fileutil dmusic/sourcefile dmusic/riff dmusic/segment dmusic/track dmusic/style dmusic/band
                dmusic/reference dmusic/info dmusic/pattern musicdata dmusic/musicrecord dmusic/dlscollection dmusic/wave dmusic/soundfont
                dmusic/hydra dmusic/directmusic dmusic/directmusicimport dmusic/dlsruntime dmusic/dxmusicsource dmusic/mixer dmusic/music dmusic/patternlist dmusic/styleruntime dmusic/waveruntime
@@ -1448,6 +1449,17 @@ endif()
 add_custom_target(check-world-mobsiid
   COMMAND $<TARGET_FILE:gothic-world-mobsiid-contract>
   DEPENDS gothic-world-mobsiid-contract USES_TERMINAL)
+
+# MobReservations O(1) lookup/waiter index & single-pass Interactive::isAvailable() contract (zero Gothic II files).
+add_executable(gothic-world-mobreservations-contract EXCLUDE_FROM_ALL tests/world_mobreservations_contract.cpp)
+target_link_libraries(gothic-world-mobreservations-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-world-mobreservations-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-world-mobreservations-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-world-mobreservations
+  COMMAND $<TARGET_FILE:gothic-world-mobreservations-contract>
+  DEPENDS gothic-world-mobreservations-contract USES_TERMINAL)
 
 # WorldObjects::onItemRemoved O(K)/O(1)-empty tracked-NPC contract & small/10k+ CI benchmark (zero Gothic II files).
 add_executable(gothic-world-item-removed-contract EXCLUDE_FROM_ALL tests/world_item_removed_contract.cpp)

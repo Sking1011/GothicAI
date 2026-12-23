@@ -1,0 +1,191 @@
+#pragma once
+
+#include "modkit/component.h"
+#include "mechanism.h"
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+
+namespace WorldEntities {
+
+using modkit::EntityId;
+
+// Build before Luau initialization. Slots record the set used to create the
+// session, including contributions to worlds which are no longer resident.
+using Requirements=std::map<std::string,std::string>;
+Requirements packageRequirements(const std::filesystem::path& packages,const std::filesystem::path& root={});
+void requireCompatible(const Requirements& saved,const Requirements& active);
+
+// A name selects an ordered group. The action belongs to a receiver, never to the name.
+enum class Handler : uint8_t { Forward, ToggleLight, ActivateSound, Signal, Interact, Component };
+struct TriggerBinding {
+  Key owner;
+  std::string address;
+  Handler handler;
+  std::string target; // Forward address or component type
+  std::string event{}; // Named event on the receiving component
+  };
+
+struct Scene;
+Requirements sceneRequirements(std::span<const Scene> scenes,const std::filesystem::path& packages);
+
+struct Scene {
+  std::filesystem::path directory;
+  std::string onStart;
+  std::vector<TriggerBinding> triggers; // registration order, independent of sorted catalogue keys
+  };
+
+struct Attachment {
+  EntityId parent;
+  std::string socket;
+  Pose local;
+  bool operator==(const Attachment&) const = default;
+  };
+
+struct Instance {
+  Key prototype;
+  Attachment transform;
+  std::optional<bool> light, sound;
+  bool created=false;
+  bool removed=false;
+  uint64_t soundReadyAt=0;
+  modkit::ItemUid item;
+  };
+
+struct Event {
+  std::string address, emitter;
+  uint64_t due=0, sequence=0;
+  bool reverse=false;
+  EntityId recipient{};
+  std::string component{}, value{};
+  bool operator==(const Event&) const = default;
+  };
+
+struct Delivery {
+  Event event;
+  EntityId recipient;
+  Handler handler;
+  std::string error{};
+  bool operator==(const Delivery&) const = default;
+  };
+
+// One logical session across worlds. Only the active world ticks. No view,
+// physics body or audio device is needed to edit, dispatch or save state.
+class Simulation final {
+  public:
+    Simulation(Simulation&&)=default;
+    Simulation& operator=(Simulation&&)=default;
+    static Simulation newGame(std::string edition, std::span<const Scene> scenes, std::string first,
+                              const std::filesystem::path& packages={});
+    static Simulation load(const std::filesystem::path& profile, uint32_t slot,
+                           std::string edition, std::span<const Scene> scenes,
+                           const std::filesystem::path& packages={});
+    void save(const std::filesystem::path& profile, uint32_t slot) const;
+
+    const std::string& activeWorld() const { return active; }
+    uint64_t time() const { return now; }
+    void enter(std::string name);
+    EntityId placed(const Key& key) const;
+    const Instance* find(EntityId id) const;
+    EntityId create(const Key& prototype, Attachment transform);
+    modkit::ItemUid takeItem(EntityId id);
+    EntityId dropItem(modkit::ItemUid item, Attachment transform);
+    void remove(EntityId id);
+    void move(EntityId id, Attachment transform);
+    void setLight(EntityId id, bool enabled);
+    void setSound(EntityId id, bool enabled);
+    void soundStarted(EntityId id, bool repeat, uint64_t delay);
+
+    const Mechanism& mechanism(EntityId id) const;
+    void unlock(EntityId id);
+    bool interact(EntityId id,bool reverse,uint64_t duration);
+    void occupy(EntityId id,bool occupied);
+    Pose worldPose(EntityId id) const;
+    void postComponent(EntityId id, std::string type, std::string event, uint64_t due, std::string value={});
+    modkit::ComponentFields componentState(EntityId id,std::string_view type) const;
+    size_t componentScriptBytes() const;
+    uint64_t componentCalls() const { return calls; }
+    void post(std::string address, std::string emitter, uint64_t due,bool reverse=false);
+    std::vector<Delivery> tick(uint64_t gameTime);
+
+  private:
+    friend class ComponentStream;
+    // Only the active stream subscribes. A world switch detaches it, including
+    // a round trip to the same catalogue between two publication points.
+    struct Changes {
+      using Target=std::pair<EntityId,Kind>;
+      std::set<Target> dirty;
+      std::map<EntityId,std::set<Target>> watched;
+      std::map<EntityId,std::set<EntityId>> soundParents;
+      std::set<EntityId> movedSounds;
+      bool listening=false;
+      std::function<void()> leave;
+      };
+    std::weak_ptr<Changes> changes;
+    void changed(EntityId id);
+    struct BehaviorRuntime;
+    std::shared_ptr<BehaviorRuntime> runtime;
+    uint64_t calls=0;
+    void bindComponents(const std::filesystem::path& packages);
+    void dispatchComponent(const Event& event,std::string& error);
+    void advanceMechanisms(uint64_t dt);
+    void fire(EntityId id,const TriggerEvent& event);
+    void deliver(EntityId id,const TriggerEvent& event);
+    struct Source {
+      EntityId id;
+      Key parent;
+      Attachment transform;
+      std::optional<bool> light, sound;
+      std::string soundName;
+      bool pickup=false;
+      };
+    struct Receiver {
+      EntityId id;
+      Handler handler;
+      std::string target;
+      std::string event{};
+      };
+    struct Group {
+      std::vector<Receiver> triggers;
+      std::vector<EntityId> sounds;
+      };
+    struct State {
+      std::string indexHash, onStart;
+      std::shared_ptr<const Catalogue> catalogue;
+      std::vector<TriggerBinding> triggers;
+      Mechanisms definitions;
+      std::map<Key,std::map<std::string,const modkit::ComponentType*,std::less<>>> bindings;
+      std::map<std::pair<EntityId,std::string>,modkit::ComponentFields> fields;
+      const modkit::ComponentType& component(EntityId id,std::string_view type) const;
+      std::map<EntityId,Mechanism> mechanisms;
+      std::set<EntityId> busy, occupied;
+      std::map<Key,Source> sources;
+      std::map<EntityId,Instance> objects;
+      std::map<std::string,Group> routes;
+      std::map<std::pair<uint64_t,uint64_t>,Event> pending;
+      bool entered=false;
+
+      Instance initial(const Key& key) const;
+      void bind();
+      void bindInstance(EntityId id, const Instance& obj);
+      void unbind(EntityId id, const Instance& obj);
+      void checkTransform(EntityId id, const Attachment& transform) const;
+      Instance& live(EntityId id);
+      };
+
+    Simulation(std::string edition, std::span<const Scene> scenes, const std::filesystem::path& packages);
+    State& current() { return worlds.at(active); }
+    Requirements required;
+    std::string edition, active, destination;
+    std::map<std::string,State> worlds;
+    EntityId instantiate(const Key& prototype, Attachment transform, modkit::ItemUid item);
+    std::map<modkit::ItemUid,Key> inventory;
+    modkit::IdGenerator ids;
+    uint64_t now=0, nextEvent=1;
+    bool ticking=false;
+  };
+
+}

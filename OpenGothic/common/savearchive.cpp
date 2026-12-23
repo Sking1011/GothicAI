@@ -45,6 +45,10 @@ size_t SaveArchive::readFunc(void* pOpaque, uint64_t file_ofs, void* pBuf, size_
   return ret;
   }
 
+std::string SaveArchive::slotPath(uint32_t slot) {
+  return std::string(SlotDirectory)+"/save_slot_"+std::to_string(slot)+".sav";
+  }
+
 SaveArchive::SaveArchive(Tempest::ODevice& fout) : fout(&fout) {
   entryBuf .reserve(1*1024*1024);
   entryName.reserve(256);
@@ -233,10 +237,5 @@ void SaveArchive::implWrite(const asset::AnimationSample& i) {
   }
 
 void SaveArchive::implRead(asset::AnimationSample& i) {
-  if (version() < 40) {
-    read(i.position.x,i.position.y,i.position.z);
-    read(i.rotation.x,i.rotation.y,i.rotation.z,i.rotation.w);
-    } else {
-    readBytes (&i,sizeof(i));
-    }
+  readBytes(&i,sizeof(i));
   }

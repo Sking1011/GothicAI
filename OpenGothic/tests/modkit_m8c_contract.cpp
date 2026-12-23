@@ -51,13 +51,13 @@ void testCombatArcheryVobPhysicsAndDodgeHook() {
     "version": "1.0.0",
     "kind": "game",
     "title": "M8c Parameterized Combat & VOB Physics",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M8c",
       "entry_world": "ARENA.ZEN",
       "start_waypoint": "START"
     },
-    "data": ["data/rules.json", "data/worlds.json", "data/vob_physics.json"],
+    "data": ["data/rules.json", "data/worlds.json", "data/physics_rules.json"],
     "scripts": ["scripts/dodge_hook.luau"]
   })JSON");
 
@@ -94,8 +94,8 @@ void testCombatArcheryVobPhysicsAndDodgeHook() {
     ]
   })JSON");
 
-  writeTextFile(gameDir / "data" / "vob_physics.json", R"JSON({
-    "vob_physics": {
+  writeTextFile(gameDir / "data" / "physics_rules.json", R"JSON({
+    "physics_rules": {
       "replace_builtins": true,
       "movable": [
         {"visual_pattern": "ASH_KEG_*", "class": "barrel", "mass_multiplier": 0.05, "blocks_walking": true}
@@ -204,8 +204,8 @@ end)
   // 6. Data reload clearing a single physics category (movable removed while cloth stays with replace_builtins=false)
   {
     modkit::ContentRegistry reloadReg;
-    writeTextFile(gameDir / "data" / "vob_physics.json", R"({
-      "vob_physics": {
+    writeTextFile(gameDir / "data" / "physics_rules.json", R"({
+      "physics_rules": {
         "replace_builtins": false,
         "cloth": [
           {"visual": "ASH_BANNER_01", "pins": "y:max:2.0", "stiffness": 0.75, "material": "*"}
@@ -242,6 +242,6 @@ int main() {
     std::fprintf(stderr, "modkit_m8c_contract FAILED with %d failure(s)\n", gFailures);
     return 1;
     }
-  std::cout << "[PASS] modkit_m8c_contract: combat_melee, combat_archery, nav_tolerances, vob_physics & combat.dodge\n";
+  std::cout << "[PASS] modkit_m8c_contract: combat_melee, combat_archery, nav_tolerances, physics_rules & combat.dodge\n";
   return 0;
   }

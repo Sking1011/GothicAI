@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <map>
 #include <limits>
 
 namespace modkit {
@@ -1458,20 +1459,28 @@ size_t spawnStandaloneWorldMobs(World& world, bool startup) {
     };
 
   size_t count = 0;
-  uint32_t nextVobId = 0x72000000u;
+  std::map<std::string,size_t> occurrences;
+  uint32_t nextHandle = 0x72000000u;
   for(const auto& mp : wdef->mobs) {
     const auto* mdef = reg.findMob(mp.mobId);
     if(mdef == nullptr || mdef->disabled)
       continue;
 
     const bool isChest = (mdef->scheme == "CHEST" || !mdef->loot.empty());
-    std::shared_ptr<asset::VInteractiveObject> vob;
+    auto vob=std::make_shared<WorldEntities::SceneEntry>();
+    vob->role=isChest ? WorldEntities::Role::Container : WorldEntities::Role::Use;
+    vob->use=std::make_shared<WorldEntities::UseDetails>();
+    const auto instance=occurrences[mp.mobId]++;
+    vob->placement=WorldEntities::Key::placed(world.name(),"authored",mp.mobId);
+    if(instance) vob->placement=vob->placement.child("instance",std::to_string(instance));
+    auto& interaction=world.mechanism(*vob)->interaction.emplace();
+    interaction.name=mdef->id;
+    interaction.states=1;
     if(isChest) {
-      auto c = std::make_shared<asset::VContainer>();
-      c->type        = asset::VirtualObjectType::oCMobContainer;
-      c->locked      = mdef->locked;
-      c->key         = mdef->keyItem;
-      c->pick_string = mdef->pickLockCombo;
+      interaction.type=WorldEntities::Interaction::Container;
+      interaction.locked=mdef->locked;
+      interaction.key=mdef->keyItem;
+      interaction.combination=mdef->pickLockCombo;
       std::string contents;
       for(const auto& l : mdef->loot) {
         if(l.itemId.empty() || l.count == 0)
@@ -1484,27 +1493,20 @@ size_t spawnStandaloneWorldMobs(World& world, bool startup) {
         if(l.count > 1)
           contents += ":" + std::to_string(l.count);
         }
-      c->contents = std::move(contents);
-      vob = std::move(c);
-      } else {
-      vob = std::make_shared<asset::VInteractiveObject>();
-      vob->type = asset::VirtualObjectType::oCMobInter;
+      vob->use->contents=std::move(contents);
       }
-
-    vob->id          = nextVobId++;
-    vob->vob_name    = mdef->id;
-    vob->name        = mdef->name;
+    vob->handle=nextHandle++;
+    vob->name=mdef->id;
+    vob->use->focus=mdef->name;
     vob->position    = asset::Vec3{mp.pos.x, mp.pos.y, mp.pos.z};
     const float rad  = mp.yaw * (3.14159265358979323846f / 180.f);
     const float cs   = std::cos(rad);
     const float sn   = std::sin(rad);
     vob->rotation    = asset::Mat3{cs, 0.f, sn, 0.f, 1.f, 0.f, -sn, 0.f, cs};
-    vob->show_visual = true;
-    vob->cd_static   = false;
-    vob->cd_dynamic  = false;
-    vob->state_count = 1;
-    vob->rewind      = false;
-    vob->bbox = asset::Aabb{
+    vob->visible = true;
+    vob->fixed   = false;
+    vob->solid  = false;
+    vob->bounds = asset::Aabb{
       asset::Vec3{mp.pos.x - 80.f, mp.pos.y,         mp.pos.z - 80.f},
       asset::Vec3{mp.pos.x + 80.f, mp.pos.y + 140.f, mp.pos.z + 80.f}
       };
@@ -1512,7 +1514,7 @@ size_t spawnStandaloneWorldMobs(World& world, bool startup) {
     vob->visual->name = toVisual3ds(mdef->visual);
     vob->visual->type = asset::VisualType::MESH;
 
-    world.addRootVob(vob, startup);
+    world.addPlacement(vob, startup);
     ++count;
     }
   return count;

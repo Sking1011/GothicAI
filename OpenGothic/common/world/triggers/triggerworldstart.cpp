@@ -4,10 +4,10 @@
 
 #include "world/world.h"
 
-TriggerWorldStart::TriggerWorldStart(Vob* parent, World &world, const asset::VTriggerWorldStart& trg, Flags flags)
+TriggerWorldStart::TriggerWorldStart(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& trg, Flags flags)
   :AbstractTrigger(parent,world,trg,flags){
-  fireOnlyFirstTime = trg.fire_once;
-  target = trg.target;
+  fireOnlyFirstTime = trg.action->once;
+  target = trg.action->target;
   }
 
 void TriggerWorldStart::onTrigger(const TriggerEvent &ev) {

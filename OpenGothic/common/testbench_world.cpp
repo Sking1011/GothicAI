@@ -16,6 +16,8 @@
 #include "graphics/mesh/footik.h"
 #include "graphics/mesh/skeleton.h"
 #include "loadprobe.h"
+#include "physics/dynamicworld.h"
+#include "world/npcsimtier.h"
 #include "world/aiqueue.h"
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
@@ -185,10 +187,13 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
       if(away && w.teleporting())
         pl.changeAttribute(ATR_HITPOINTS,-1,false);
       const auto* to=a.size()>3 ? w.findPoint(a[3],true) : nullptr;
-      const bool pass=(away || a[2]=="here") && w.teleporting()==away && pl.bodySuspended()==away &&
+      const bool bound=pl.entityId() && w.activeActor(pl.entityId())==&pl && pl.inTransit()==away;
+      const bool covered=away || w.physic()->terrainReady(pl.position(),pl.position(),NpcSimTiers::PhysicsRadius);
+      const bool pass=bound && covered && (away || a[2]=="here") && w.teleporting()==away && pl.bodySuspended()==away &&
                       found!=away && hp==pl.attribute(ATR_HITPOINTS) &&
                       (a.size()==3 || (to && (to->position()-pl.position()).length()<150.f));
-      event("teleport_check","\"tick\":"+std::to_string(w.tickCount())+",\"away\":"+(w.teleporting()?"true":"false")+
+      event("teleport_check","\"actor\":"+std::to_string(pl.entityId().raw)+",\"covered\":"+(covered?"true":"false")+
+            ",\"tick\":"+std::to_string(w.tickCount())+",\"away\":"+(w.teleporting()?"true":"false")+
             ",\"body\":"+(pl.bodySuspended()?"false":"true")+",\"found\":"+(found?"true":"false")+
             ",\"hp\":"+std::to_string(hp)+",\"mana\":"+std::to_string(pl.attribute(ATR_MANA))+
             ",\"at\":"+ragdollVector(pl.position())+",\"pass\":"+(pass?"true":"false"));
@@ -256,11 +261,13 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
                   double(stats.stepMilliseconds),stats.bodies,(unsigned long long)stats.rays);
     say(text);
     }
-  else if(c=="world-data" && a.size()==2 && (a[1]=="prepare" || a[1]=="check")) {
+  else if(c=="world-data" && a.size()==3 && (a[1]=="prepare" || a[1]=="check")) {
     Interactive* door=nullptr;
     for(uint32_t id=0;auto* mob=w.mobsiById(id);++id)
-      if(mob->isDoor() && mob->stateCount()>0 && (!door || mob->zenId()<door->zenId()))
+      if(mob->isDoor() && mob->stateCount()>0 && mob->placementKey().path==a[2]) {
         door=mob;
+        break;
+        }
     if(!door) {arenaAbort("world-data needs an authored door with an open state");return true;}
     if(a[1]=="prepare") {
       door->setAsCracked(true);
@@ -268,7 +275,7 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
       }
     const bool pass=door->stateId()==1 && door->isCracked() && !door->isLocked();
     event("world_data_door","\"operation\":"+jsonStr(a[1])+",\"pass\":"+(pass?"true":"false")+
-      ",\"zen_id\":"+std::to_string(door->zenId())+",\"mob_id\":"+std::to_string(w.mobsiId(door))+
+      ",\"key\":"+jsonStr(door->placementKey().path)+",\"mob_id\":"+std::to_string(w.mobsiId(door))+
       ",\"state\":"+std::to_string(door->stateId())+",\"cracked\":"+(door->isCracked()?"true":"false")+
       ",\"locked\":"+(door->isLocked()?"true":"false")+
       ",\"world_load_ms\":"+ragdollNumber(float(w.loadMilliseconds())));

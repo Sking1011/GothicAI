@@ -1688,6 +1688,14 @@ void RpgStoryProgramRunner::assignAmbientInfos(const std::shared_ptr<NpcRecord>&
   const uint32_t typeBit = 1u << uint32_t(actor->type);
   const auto* inst       = static_cast<const NpcInstance*>(actor.get());
   const int32_t ownerId  = int32_t(inst->symbol_index());
+  auto assign=[&](uint32_t id) {
+    auto* info=findInfo(id);
+    if(!info || info->npc==ownerId) return;
+    auto& previous=dialogsByNpc[info->npc];
+    std::erase(previous,info);
+    info->npc=ownerId;
+    dialogsByNpc[ownerId].push_back(info);
+    };
   for(const auto& sel : ambientSelectors) {
     if(actor->guild != sel.guild || (sel.types & typeBit) == 0)
       continue;
@@ -1703,22 +1711,19 @@ void RpgStoryProgramRunner::assignAmbientInfos(const std::shared_ptr<NpcRecord>&
       if(actor->type == NpcType::G2_AMBIENT && sel.topics.empty()) {
         for(const auto name : {"DIA_AMBIENTDEMENTOR_EXIT", "DIA_AMBIENTDEMENTOR"}) {
           if(const auto id = symbolIndex(name); id && *id > 0) {
-            if(auto* info = findInfo(uint32_t(*id)))
-              info->npc = ownerId;
+            assign(uint32_t(*id));
             }
           }
         continue;
         }
       }
-    for(uint32_t topicId : sel.topics) {
-      if(auto* info = findInfo(topicId))
-        info->npc = ownerId;
-      }
+    for(uint32_t topicId : sel.topics)
+      assign(topicId);
     }
   }
 
 // ---------------------------------------------------------------------------
-// v59 save / load
+// Story state
 // ---------------------------------------------------------------------------
 
 ScriptVars::Value RpgStoryProgramRunner::serializeSlotValue(const ScriptVars::Slot& slot) const {

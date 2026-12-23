@@ -2,6 +2,8 @@
 
 Continuation of rolling of its fire ([fire](../campfire/README.md), [frill](../brazier/README.md), [torch](../wall-torch-model/README.md), [main-world fire](../fire-rest/README.md)) on worlds other than the main.  17.11.2026"user's words: OK, let's take the mine valley.".
 
+**2026-12-22, component candidate.** The [FIRETREE_MEDIUM definition](content/vobtrees.d/FIRETREE_MEDIUM.json) includes the original looping `FIRE_MEDIUM` sound with a 600 cm radius. Checked against `world_fire_set.medium_tree()`. This source revision requires the attachment group reader and has not been installed or published.
+
 **Status on 17.11.2026.** All four worlds are layered together in one piece (`fire-worlds-3`), tested by the engine, filmed on Mac next to the original; couple clips sent to the user. According to him, "Yes, turn on" (17.11.2026) is included in the working content set `working-33`; play-off copy reassembled from `main`. No New Effects and Models: Layers Put Effects on Parts of the Main World.
 
  17.11.2026"user's second word: Let's make sure we can replace all the old a's, use places for fire.". It is made Yarkendar, dragon island and remains of the main world and the Valley.

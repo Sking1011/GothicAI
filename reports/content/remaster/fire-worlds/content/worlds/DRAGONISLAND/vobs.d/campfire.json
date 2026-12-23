@@ -1,12 +1,12 @@
 {
  "format": 1,
- "remove": [1361, 1363, 2331, 2333, 2457, 2459, 2463, 2465, 2469, 2471, 2579, 2581, 2584, 2586, 2589, 2591],
+ "remove": ["DRAGONISLAND.ZEN/base_gothic/1361", "DRAGONISLAND.ZEN/base_gothic/1363", "DRAGONISLAND.ZEN/base_gothic/2331", "DRAGONISLAND.ZEN/base_gothic/2333", "DRAGONISLAND.ZEN/base_gothic/2457", "DRAGONISLAND.ZEN/base_gothic/2459", "DRAGONISLAND.ZEN/base_gothic/2463", "DRAGONISLAND.ZEN/base_gothic/2465", "DRAGONISLAND.ZEN/base_gothic/2469", "DRAGONISLAND.ZEN/base_gothic/2471", "DRAGONISLAND.ZEN/base_gothic/2579", "DRAGONISLAND.ZEN/base_gothic/2581", "DRAGONISLAND.ZEN/base_gothic/2584", "DRAGONISLAND.ZEN/base_gothic/2586", "DRAGONISLAND.ZEN/base_gothic/2589", "DRAGONISLAND.ZEN/base_gothic/2591"],
  "light": [
-  {"id": 1365, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1359-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
-  {"id": 2330, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2329-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
-  {"id": 2461, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2456-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
-  {"id": 2467, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2462-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
-  {"id": 2473, "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2468-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]}
+  {"key": "DRAGONISLAND.ZEN/base_gothic/1365", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-1359-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
+  {"key": "DRAGONISLAND.ZEN/base_gothic/2330", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2329-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
+  {"key": "DRAGONISLAND.ZEN/base_gothic/2461", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2456-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
+  {"key": "DRAGONISLAND.ZEN/base_gothic/2467", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2462-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]},
+  {"key": "DRAGONISLAND.ZEN/base_gothic/2473", "color": [230, 84, 15], "near": 12, "flicker_from": "campfire-2468-flame", "jitter_cm": 2.0, "sway_hz": 1.0, "offset_cm": [17.9, 25.6, -1.4]}
  ],
  "add": [
   {"key": "campfire-1359-flame", "kind": "emitter", "pfx": "OWN_CAMP_FLAME", "position": [-20292.8, 2202.3, 20683.7], "yaw_deg": 0, "flicker": {"pulse_hz": 1.6, "jitter_hz": 9, "amount": 0.25, "seed": 4088}},

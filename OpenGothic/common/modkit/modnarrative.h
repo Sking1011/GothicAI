@@ -146,7 +146,7 @@ struct ChapterDef final {
 
 struct TriggerDef final {
   std::string                  id;          // canonical "mod:trigger"
-  std::string                  vobFunction; // ZEN oCTriggerScript function name (case-insensitive)
+  std::string                  handler; // Shared handler key. The canonical id addresses just this target.
   std::string                  world;       // optional world filter (e.g. "NEWWORLD.ZEN")
   bool                         once = false;
   int32_t                      requiresChapterMin = 0;

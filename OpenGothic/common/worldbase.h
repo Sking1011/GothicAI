@@ -22,7 +22,7 @@ struct WorldBaseResult {
 
 void loadWorld(WorldData::Data& world, asset::WorldMesh& worldMesh, std::string_view name,
                ChunkTable* chunks = nullptr);
-const std::vector<std::shared_ptr<asset::VirtualObject>>* loadVobBundle(std::string_view name);
+std::shared_ptr<const WorldData::AttachmentGroup> loadAttachments(std::string_view name);
 
 // Select a complete world against the selected base identity, without opening its ZEN.
 // Failure leaves outputs untouched. With chunks and catalogue the world may take the catalogue

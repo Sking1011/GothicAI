@@ -130,7 +130,8 @@ def render(args) -> int:
         run = out/"run"
         shutil.rmtree(run, ignore_errors=True)
         run.mkdir()
-        shutil.copy(args.save, run/"save_slot_1.sav")
+        (run / "world-components").mkdir(exist_ok=True)
+        shutil.copy(args.save, run/"world-components/save_slot_1.sav")
         width, height = args.size.split("x")
         env = {**os.environ, "GOTHIC_AI": "0", "TEMPEST_BACKGROUND": "1",
                "TEMPEST_WINDOW_SIZE": window_size, "OPENGOTHIC_TEXTURES": args.textures,

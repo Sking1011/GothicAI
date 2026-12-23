@@ -47,6 +47,7 @@
 #include "ui/systemscreens.h"
 #include "utils/keycodec.h"
 #include "world/objects/npc.h"
+#include "game/gamerules.h"
 #include "world/world.h"
 
 #include <Tempest/Device>
@@ -191,7 +192,7 @@ void testManifestUiFilesAndTraversal(const fs::path& repoRoot, const fs::path& t
     const bool ok = modkit::ContentRegistry::parseManifestJson(R"({
   "id": "ui_manifest_ok",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "ui": ["ui/hud.json", "ui/inventory.json"]
 })", m, err);
     CHECK(ok && err.empty());
@@ -210,7 +211,7 @@ void testManifestUiFilesAndTraversal(const fs::path& repoRoot, const fs::path& t
   for(const char* bad : badPaths) {
     modkit::ModManifest m;
     std::string err;
-    const std::string json = std::string(R"({"id":"bad_ui_mod","version":"1.0.0","sdk_api":"^2.0","ui":[")") +
+    const std::string json = std::string(R"({"id":"bad_ui_mod","version":"1.0.0","sdk_api":"^4.0","ui":[")") +
                              bad + R"("]})";
     const bool ok = modkit::ContentRegistry::parseManifestJson(json, m, err);
     CHECK(!ok && !err.empty());
@@ -221,11 +222,11 @@ void testManifestUiFilesAndTraversal(const fs::path& repoRoot, const fs::path& t
     modkit::ModManifest m;
     std::string err;
     CHECK(!modkit::ContentRegistry::parseManifestJson(
-      R"({"id":"bad_ui_type","version":"1.0.0","sdk_api":"^2.0","ui":[123]})", m, err));
+      R"({"id":"bad_ui_type","version":"1.0.0","sdk_api":"^4.0","ui":[123]})", m, err));
     CHECK(!err.empty());
     err.clear();
     CHECK(!modkit::ContentRegistry::parseManifestJson(
-      R"({"id":"bad_ui_obj","version":"1.0.0","sdk_api":"^2.0","ui":"ui/hud.json"})", m, err));
+      R"({"id":"bad_ui_obj","version":"1.0.0","sdk_api":"^4.0","ui":"ui/hud.json"})", m, err));
     CHECK(!err.empty());
   }
 
@@ -235,7 +236,7 @@ void testManifestUiFilesAndTraversal(const fs::path& repoRoot, const fs::path& t
     writeTextFile(modsDir / "missing_ui_mod" / "mod.json", R"({
   "id": "missing_ui_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "ui": ["ui/does_not_exist.json"]
 })");
     modkit::ContentRegistry reg;
@@ -667,7 +668,7 @@ fs::path writeZeroCppRestyleMod(const fs::path& modsDir, bool isG2Mode) {
   writeTextFile(modDir / "mod.json", R"({
   "id": "ui_restyle_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "data": ["data/strings.json"],
   "ui": ["ui/restyle_theme.json"],
   "patches": ["patches/restyle_ui.json"]
@@ -881,7 +882,7 @@ void testStandaloneRestyleAndHudOverlay(const fs::path& repoRoot, const fs::path
   writeTextFile(gameDir / "mod.json", R"({
   "id": "ui_standalone_demo",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "UI Contract Standalone Demo",
   "game": {
@@ -1206,7 +1207,7 @@ void testHudVisibilityAndDisabledGuards(const fs::path& repoRoot, const fs::path
   writeTextFile(gameDir / "mod.json", R"({
   "id": "ui_hud_guard_demo",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "HUD & Disabled Guard Demo",
   "game": { "entry_world": "EMPTY.ZEN", "start_waypoint": "START" },
@@ -1216,7 +1217,7 @@ void testHudVisibilityAndDisabledGuards(const fs::path& repoRoot, const fs::path
   writeTextFile(modsDir / "hud_guard_mod" / "mod.json", R"({
   "id": "hud_guard_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "patches": ["patches/hud_guard.json"]
 })");
   writeTextFile(modsDir / "hud_guard_mod" / "patches" / "hud_guard.json", R"({
@@ -1400,7 +1401,7 @@ void measureDialogRenderPoints(Tempest::Device& device, KeyCodec& keyCodec,
   Settings::setI("GAME", "subTitles", 1);
   Settings::setI("GAME", "subTitlesPlayer", 1);
 
-  const size_t xardasIdx = world->script().findSymbolIndex("NONE_100_XARDAS");
+  const size_t xardasIdx = world->rules().findSymbolIndex("NONE_100_XARDAS");
   Npc* xardas = (xardasIdx != size_t(-1)) ? world->findNpcByInstance(xardasIdx) : nullptr;
   CHECK(xardas != nullptr);
   if(xardas == nullptr)
@@ -1509,7 +1510,7 @@ void testMenuRootAndGameMenuSizing(const fs::path& repoRoot, const fs::path& tmp
     writeTextFile(gameDir / "mod.json", R"({
   "id": "ui_sizing_demo",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "UI Sizing Demo",
   "game": {
@@ -1710,13 +1711,13 @@ void testCodexRound1Regressions(const fs::path& repoRoot, const fs::path& tmpRoo
     writeTextFile(extMods / "dummy_ext_mod" / "mod.json", R"({
   "id": "dummy_ext_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0"
+  "sdk_api": "^4.0"
 })");
     writeTextFile(extCore / "fonts" / "engine_font.json", "{}\n");
     writeTextFile(extCore / "mod.json", R"({
   "id": "engine",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "ui": ["ui/themes.json", "ui/sentinel.json"]
 })");
     writeTextFile(extCore / "ui" / "themes.json", R"({
@@ -1781,7 +1782,7 @@ void testCodexRound1Regressions(const fs::path& repoRoot, const fs::path& tmpRoo
   writeTextFile(gameDir / "mod.json", R"({
   "id": "codex_r1_demo",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Codex R1 Demo",
   "game": { "entry_world": "EMPTY.ZEN", "start_waypoint": "START" },
@@ -1793,7 +1794,7 @@ void testCodexRound1Regressions(const fs::path& repoRoot, const fs::path& tmpRoo
   writeTextFile(modsDir / "codex_r1_mod" / "mod.json", R"({
   "id": "codex_r1_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "data": ["data/strings.json"],
   "ui": ["ui/r1_theme.json"],
   "patches": ["patches/r1_patches.json"]
@@ -2049,7 +2050,7 @@ void testCodexRound2Regressions(const fs::path& repoRoot, const fs::path& tmpRoo
     writeTextFile(gameDir / "mod.json", R"({
   "id": "codex_r2_demo",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Codex R2 Demo",
   "game": { "entry_world": "EMPTY.ZEN", "start_waypoint": "START" },
@@ -2059,7 +2060,7 @@ void testCodexRound2Regressions(const fs::path& repoRoot, const fs::path& tmpRoo
     writeTextFile(modsDir / "codex_r2_mod" / "mod.json", R"({
   "id": "codex_r2_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "data": ["data/localization.json"],
   "patches": ["patches/r2_root_controls.json"]
 })");
@@ -2297,7 +2298,7 @@ void testCodexRound2Regressions(const fs::path& repoRoot, const fs::path& tmpRoo
   writeTextFile(dlgModsDir / "dlg_suppress_mod" / "mod.json", R"({
   "id": "dlg_suppress_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "patches": ["patches/hide_dialog.json"]
 })");
   writeTextFile(dlgModsDir / "dlg_suppress_mod" / "patches" / "hide_dialog.json", R"({

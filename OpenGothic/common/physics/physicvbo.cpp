@@ -14,7 +14,6 @@
 #include <future>
 #include <limits>
 #include <stdexcept>
-#include <unordered_map>
 
 namespace {
   // Jolt quantizes each mesh over its complete referenced vertex bounds. Keep
@@ -26,7 +25,7 @@ namespace {
 
   constexpr float maxTriangleEdge = 4.f;
 
-  float longestEdgeSquared(const std::vector<JPH::Vec3>& vertices, const JPH::IndexedTriangle& triangle) {
+  float longestEdgeSquared(const std::vector<JPH::Vec3>& vertices, const JPH::IndexedTriangleNoMaterial& triangle) {
     const auto* index=triangle.mIdx;
     return std::max({(vertices[index[1]]-vertices[index[0]]).LengthSq(),
                      (vertices[index[2]]-vertices[index[1]]).LengthSq(),
@@ -36,7 +35,7 @@ namespace {
   void splitTriangles(PhysicVbo::SplitBuffers& buffers) {
     auto& vertices=buffers.vertices;
     auto& triangles=buffers.triangles;
-    auto& midpoints=buffers.midpoints;
+    auto& midpoints=buffers.vertexMap;
     midpoints.ClearAndKeepMemory();
     for(size_t i=0;i<triangles.size();) {
       const auto source=triangles[i];
@@ -57,9 +56,8 @@ namespace {
       if(inserted)
         vertices.push_back((vertices[a]+vertices[b])*.5f);
       const auto midpoint=entry->second;
-      const auto data=source.triangle.mUserData;
-      triangles[i]={JPH::IndexedTriangle(a,midpoint,c,0,data),source.order};
-      triangles.push_back({JPH::IndexedTriangle(midpoint,b,c,0,data),source.order});
+      triangles[i]={{a,midpoint,c},source.sourceId,source.order};
+      triangles.push_back({{midpoint,b,c},source.sourceId,source.order});
       }
     }
 
@@ -146,8 +144,14 @@ namespace {
     return bounds;
     }
 
+  // Sibling meshes on the same task reuse storage until the compound is built.
+  struct MeshScratch {
+    JPH::MeshShapeSettings settings;
+    JPH::UnorderedMap<uint32_t,uint32_t> vertexMap;
+    };
+
   JPH::ShapeRefC createMesh(const std::vector<JPH::Vec3>& vertices, MeshTriangles& triangles,
-                           size_t first, size_t last, JPH::Vec3Arg origin) {
+                           size_t first, size_t last, JPH::Vec3Arg origin, MeshScratch& scratch) {
     // Retain the original triangle order inside each child. The segment remains
     // independent of child indices and Jolt's internal triangle reordering.
     std::sort(triangles.begin()+MeshTriangles::difference_type(first),
@@ -155,27 +159,35 @@ namespace {
       return a.order<b.order;
       });
 
-    JPH::VertexList localVertices;
-    JPH::IndexedTriangleList localTriangles;
-    std::unordered_map<uint32_t,uint32_t> vertexMap;
+    auto& settings=scratch.settings;
+    auto& localVertices=settings.mTriangleVertices;
+    auto& localTriangles=settings.mIndexedTriangles;
+    auto& vertexMap=scratch.vertexMap;
+    settings.ClearCachedResult();
+    localVertices.clear();
+    localTriangles.clear();
+    vertexMap.ClearAndKeepMemory();
+    const auto estimate=std::min(vertices.size(),last-first);
+    localVertices.reserve(estimate);
     localTriangles.reserve(last-first);
-    vertexMap.reserve(std::min(vertices.size(),3*(last-first)));
+    vertexMap.reserve(uint32_t(estimate));
     for(size_t i=first;i<last;++i) {
       const auto& triangle = triangles[i].triangle;
       uint32_t indices[3];
       for(size_t v=0;v<3;++v) {
         const auto index = triangle.mIdx[v];
-        auto [entry,inserted] = vertexMap.emplace(index,uint32_t(localVertices.size()));
+        auto [entry,inserted] = vertexMap.try_emplace(index,uint32_t(localVertices.size()));
         if(inserted) {
           const auto point = vertices[index]-origin;
           localVertices.emplace_back(point.GetX(),point.GetY(),point.GetZ());
           }
         indices[v] = entry->second;
         }
-      localTriangles.emplace_back(indices[0],indices[1],indices[2],0,triangle.mUserData);
+      localTriangles.emplace_back(indices[0],indices[1],indices[2],0,triangles[i].sourceId);
       }
 
-    JPH::MeshShapeSettings settings(std::move(localVertices),std::move(localTriangles));
+    // Filling the lists directly bypasses the sanitizing constructor.
+    settings.Sanitize();
     settings.mPerTriangleUserData = true;
     if(settings.mIndexedTriangles.empty())
       return nullptr;
@@ -186,7 +198,8 @@ namespace {
     }
 
   void addMeshChunks(const std::vector<JPH::Vec3>& vertices, MeshTriangles& triangles,
-                     size_t first, size_t last, JPH::StaticCompoundShapeSettings& compound, unsigned parallelDepth) {
+                     size_t first, size_t last, JPH::StaticCompoundShapeSettings& compound,
+                     unsigned parallelDepth, MeshScratch& scratch) {
     const auto bounds = meshBounds(vertices,triangles,first,last);
     const auto extent = bounds.GetSize();
     if(extent.LengthSq()<=maxMeshDiagonal*maxMeshDiagonal || last-first==1) {
@@ -195,7 +208,7 @@ namespace {
       // including an individual triangle larger than the desired chunk bounds.
       const auto center = bounds.GetCenter();
       const auto origin = JPH::Vec3(std::floor(center.GetX()),std::floor(center.GetY()),std::floor(center.GetZ()));
-      if(auto shape = createMesh(vertices,triangles,first,last,origin))
+      if(auto shape = createMesh(vertices,triangles,first,last,origin,scratch))
         compound.AddShape(origin,JPH::Quat::sIdentity(),shape.GetPtr());
       return;
       }
@@ -220,16 +233,17 @@ namespace {
       // the original order so parallel construction does not change child IDs.
       JPH::StaticCompoundShapeSettings left, right;
       auto ready = std::async(std::launch::async,[&] {
-        addMeshChunks(vertices,triangles,first,mid,left,parallelDepth-1);
+        MeshScratch leftScratch;
+        addMeshChunks(vertices,triangles,first,mid,left,parallelDepth-1,leftScratch);
         });
-      addMeshChunks(vertices,triangles,mid,last,right,parallelDepth-1);
+      addMeshChunks(vertices,triangles,mid,last,right,parallelDepth-1,scratch);
       ready.get();
       compound.mSubShapes.insert(compound.mSubShapes.end(),left.mSubShapes.begin(),left.mSubShapes.end());
       compound.mSubShapes.insert(compound.mSubShapes.end(),right.mSubShapes.begin(),right.mSubShapes.end());
       }
     else {
-      addMeshChunks(vertices,triangles,first,mid,compound,0);
-      addMeshChunks(vertices,triangles,mid,last,compound,0);
+      addMeshChunks(vertices,triangles,first,mid,compound,0,scratch);
+      addMeshChunks(vertices,triangles,mid,last,compound,0,scratch);
       }
     }
   }
@@ -299,6 +313,18 @@ void PhysicVbo::addSegment(size_t indexSize, size_t offset, asset::MaterialGroup
   sgm.mat    = material;
   sgm.sector = sector;
   segments.push_back(sgm);
+  invalidateTriangles();
+  }
+
+void PhysicVbo::clearTriangles() {
+  id.clear();
+  segments.clear();
+  // Avoid retaining the buckets of a duplicate-heavy mesh across refills.
+  decltype(duplicateGroup)().swap(duplicateGroup);
+  invalidateTriangles();
+  }
+
+void PhysicVbo::invalidateTriangles() {
   triangleDataReady = false;
   triangleSegments.clear();
   duplicateGroup.clear();
@@ -508,6 +534,8 @@ JPH::ShapeRefC PhysicVbo::buildShape(bool splitLargeTriangles, SplitBuffers& buf
     triangleCount += segment.size;
 
   auto& triangles=buffers.triangles;
+  if(triangleCount>std::numeric_limits<uint32_t>::max())
+    throw std::length_error("collision mesh triangle order exceeds 32 bits");
   triangles.clear();
   triangles.reserve(triangleCount);
   bool hasLongTriangles=false;
@@ -517,7 +545,7 @@ JPH::ShapeRefC PhysicVbo::buildShape(bool splitLargeTriangles, SplitBuffers& buf
       const size_t off = segment.off + 3*t;
       // Retain the source triangle ID across Jolt's tree reordering. The ID
       // resolves to its material and sector and to any exact cyclic copies.
-      triangles.push_back({JPH::IndexedTriangle(id[off],id[off+1],id[off+2],0,uint32_t(off/3)),triangles.size()});
+      triangles.push_back({{id[off],id[off+1],id[off+2]},uint32_t(off/3),uint32_t(triangles.size())});
       hasLongTriangles=hasLongTriangles || longestEdgeSquared(vert,triangles.back().triangle)>maxTriangleEdge*maxTriangleEdge;
       }
     }
@@ -531,12 +559,13 @@ JPH::ShapeRefC PhysicVbo::buildShape(bool splitLargeTriangles, SplitBuffers& buf
     vertices=&buffers.vertices;
     }
 
+  MeshScratch scratch;
   if(meshBounds(*vertices,triangles,0,triangles.size()).GetSize().LengthSq()<=maxMeshDiagonal*maxMeshDiagonal) {
-    cached=createMesh(*vertices,triangles,0,triangles.size(),JPH::Vec3::sZero());
+    cached=createMesh(*vertices,triangles,0,triangles.size(),JPH::Vec3::sZero(),scratch);
     }
   else {
     JPH::StaticCompoundShapeSettings compound;
-    addMeshChunks(*vertices,triangles,0,triangles.size(),compound,splitLargeTriangles ? 2u : 0u);
+    addMeshChunks(*vertices,triangles,0,triangles.size(),compound,splitLargeTriangles ? 2u : 0u,scratch);
     if(compound.mSubShapes.empty())
       return nullptr;
     const auto result=compound.Create();

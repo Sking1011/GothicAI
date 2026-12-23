@@ -5,33 +5,31 @@
 #include "game/serialize.h"
 #include "gameservices.h"
 
-PfxController::PfxController(Vob* parent, World& world, const asset::VParticleEffectController& ctrl, Flags flags)
-  :AbstractTrigger(parent,world,ctrl,flags) {
-  killWhenDone = ctrl.kill_when_done;
+PfxController::PfxController(const Placement& placement, const WorldEntities::Particle& ctrl)
+  :SignalReceiver(placement) {
+  killWhenDone = ctrl.killWhenDone;
 
-  if(const ParticleFx* view = GameServices::inst().loadParticleFx(ctrl.visual->name)) {
-    visual = PfxEmitter(world,view);
+  if(const ParticleFx* view = GameServices::inst().loadParticleFx(ctrl.visual)) {
+    visual = PfxEmitter(owner,view);
     visual.setActive(true);
     visual.setLooped(true);
-    visual.setObjMatrix(transform());
     }
 
-  if(const ParticleFx* view = GameServices::inst().loadParticleFx(ctrl.pfx_name)) {
+  if(const ParticleFx* view = GameServices::inst().loadParticleFx(ctrl.effect)) {
     lifeTime = view->maxLifetime();
-    pfx = PfxEmitter(world,view);
-    pfx.setActive(ctrl.initially_running);
+    pfx = PfxEmitter(owner,view);
+    pfx.setActive(ctrl.running);
     pfx.setLooped(true);
-    pfx.setObjMatrix(transform());
     }
   }
 
 void PfxController::save(Serialize& fout) const {
-  AbstractTrigger::save(fout);
+  SignalReceiver::save(fout);
   fout.write(killed,lifeTime,pfx.isActive());
   }
 
 void PfxController::load(Serialize& fin) {
-  AbstractTrigger::load(fin);
+  SignalReceiver::load(fin);
   bool active = false;
   fin.read(killed,lifeTime,active);
   pfx.setActive(active);
@@ -41,11 +39,11 @@ void PfxController::load(Serialize& fin) {
   }
 
 void PfxController::onTrigger(const TriggerEvent&) {
-  if(killed<world.tickCount())
+  if(killed<owner.tickCount())
     return;
   pfx.setActive(true);
   if(killWhenDone) {
-    killed = world.tickCount() + lifeTime;
+    killed = owner.tickCount() + lifeTime;
     enableTicks();
     }
   }
@@ -54,14 +52,14 @@ void PfxController::onUntrigger(const TriggerEvent&) {
   pfx.setActive(false);
   }
 
-void PfxController::moveEvent() {
-  Vob::moveEvent();
-  visual.setObjMatrix(transform());
-  pfx.setObjMatrix(transform());
+void PfxController::move(const Tempest::Matrix4x4& transform) {
+  SignalReceiver::move(transform);
+  visual.setObjMatrix(transform);
+  pfx.setObjMatrix(transform);
   }
 
 void PfxController::tick(uint64_t /*dt*/) {
-  if(killed<world.tickCount()) {
+  if(killed<owner.tickCount()) {
     disableTicks();
     pfx.setActive(false);
     }

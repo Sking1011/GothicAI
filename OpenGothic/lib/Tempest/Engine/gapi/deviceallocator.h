@@ -25,7 +25,7 @@ class DeviceAllocator {
 
     ~DeviceAllocator(){
       for(auto& i:pages)
-        device.free(i.memory,i.size,i.typeId);
+        device.free(i.memory,i.allSize,i.typeId);
       }
 
     struct Allocation {
@@ -33,7 +33,8 @@ class DeviceAllocator {
       size_t offset=0,size=0;
       };
 
-    Allocation alloc(size_t size, size_t align, uint32_t heapId, uint32_t typeId, bool hostVisible) {
+    Allocation alloc(size_t size, size_t align, uint32_t heapId, uint32_t typeId, bool hostVisible,
+                     uint32_t pageSize=0) {
       std::lock_guard<std::mutex> guard(sync);
       for(auto& i:pages){
         if(i.heapId==heapId && i.allocated+size<=i.allSize){
@@ -42,21 +43,21 @@ class DeviceAllocator {
             return ret;
           }
         }
-      return rawAlloc(size,align,heapId,typeId,hostVisible,false);
+      return rawAlloc(size,align,heapId,typeId,hostVisible,pageSize==0 ? defPageSize : pageSize);
       }
 
     void free(const Allocation& a){
       std::lock_guard<std::mutex> guard(sync);
       a.page->free(a);
       if(a.page->allocated==0){
-        device.free(a.page->memory,a.page->size,a.page->typeId);
+        device.free(a.page->memory,a.page->allSize,a.page->typeId);
         pages.remove(*a.page);
         }
       }
 
     Allocation dedicatedAlloc(size_t size, size_t align, uint32_t heapId, uint32_t typeId, bool hostVisible) {
       std::lock_guard<std::mutex> guard(sync);
-      return rawAlloc(size,align,heapId,typeId,hostVisible,true);
+      return rawAlloc(size,align,heapId,typeId,hostVisible,0);
       }
 
     // Bytes held but not allocated, as add(typeId, bytes): the free space in each page, then what the provider keeps
@@ -74,8 +75,8 @@ class DeviceAllocator {
       }
 
   private:
-    Allocation rawAlloc(size_t size, size_t align, uint32_t heapId, uint32_t typeId, bool hostVisible, bool dedicated){
-      const uint32_t pgSize = (dedicated ? uint32_t(size) : std::max<uint32_t>(defPageSize,uint32_t(size)));
+    Allocation rawAlloc(size_t size, size_t align, uint32_t heapId, uint32_t typeId, bool hostVisible, uint32_t minPageSize){
+      const uint32_t pgSize = std::max(minPageSize,uint32_t(size));
       Page pg(pgSize);
       pg.memory      = device.alloc(pg.allSize,typeId);
       pg.typeId      = typeId;
@@ -87,7 +88,7 @@ class DeviceAllocator {
         pages.push_front(Page(0));
         }
       catch(...){
-        device.free(pg.memory,pg.size,pg.typeId);
+        device.free(pg.memory,pg.allSize,pg.typeId);
         throw;
         }
       pages.front() = std::move(pg);

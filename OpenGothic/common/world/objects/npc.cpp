@@ -117,11 +117,8 @@ void Npc::GoTo::load(Serialize& fin) {
   nativeCombatTarget = nullptr;
   activity = false;
   fin.read(npc, reinterpret_cast<uint8_t&>(flag), wp, pos);
-  //NOTE: no real need to version check
-  //if(fin.version()<53) {
-    if(flag==GoToHint::GT_Enemy || flag==GoToHint::GT_EnemyG)
-      clear(); // not persistent flags, and should be cleared by FAI
-  //  }
+  if(flag==GoToHint::GT_Enemy || flag==GoToHint::GT_EnemyG)
+    clear(); // Combat targets are transient.
   }
 
 Vec3 Npc::GoTo::target() const {
@@ -399,7 +396,7 @@ bool Npc::performOutput(const AiQueue::AiAction &act) {
   }
 
 uint64_t Npc::pendingSimTick() const {
-  return simTickState.idleParked ? owner.npcCadenceClock()-simTickState.lastIdleTick : simTickState.pending;
+  return actorSimulation.clock.idleParked ? owner.npcCadenceClock()-actorSimulation.clock.lastIdleTick : actorSimulation.clock.pending;
   }
 
 void Npc::wakeSociety() {
@@ -410,9 +407,9 @@ void Npc::wakeSociety() {
     releaseSocietyWalk();
   if(restingBody)
     resumeBody();
-  if(simTickState.idleParked)
+  if(actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
-  simTickState.walkScheduled = false;
+  actorSimulation.clock.walkScheduled = false;
   if(societySleeping)
     owner.wakeSocietyNpc(*this);
   }
@@ -435,23 +432,23 @@ void Npc::setProcessPolicy(NpcProcessPolicy t) {
   }
 
 void Npc::setSimTierOverride(std::optional<NpcSimTier> t) {
-  if(simTierOverrideValue==t)
+  if(actorSimulation.overrideTier==t)
     return;
-  simTierOverrideValue = t;
+  actorSimulation.overrideTier = t;
   owner.noteNpcCellChange(*this);
   }
 
 void Npc::setSimTier(NpcSimTier t) {
-  if(simTierValue!=t || !simTierAssigned)
+  if(actorSimulation.tier!=t || !actorSimulation.assigned)
     owner.invalidateNpcTiers();
   applySimTier(t);
   }
 
 void Npc::applySimTier(NpcSimTier t) {
-  if(simTierValue!=t && (!farOpponent || simTierAssigned))
+  if(actorSimulation.tier!=t && (!farOpponent || actorSimulation.assigned))
     wakeSociety();
-  simTierValue = t;
-  simTierAssigned = true;
+  actorSimulation.tier = t;
+  actorSimulation.assigned = true;
   if(!loadedFpReferences)
     return;
   loadedFpReferences = false;
@@ -549,7 +546,7 @@ WalkBit Npc::walkMode() const {
   }
 
 bool Npc::inTransit() const {
-  return isPlayer() && owner.teleporting();
+  return owner.inTransit(entityId());
   }
 
 bool Npc::isPlayer() const {
@@ -703,7 +700,7 @@ void Npc::refreshMeleeFighter() {
   const auto delta = currentTarget!=nullptr ? currentTarget->position()-position() : Vec3{};
   if(MeleeFighter::qualifies(isPlayer(),melee,isAttack(),currentTarget!=nullptr,
                             currentTarget!=nullptr && currentTarget->isDown(),delta.x*delta.x+delta.z*delta.z)) {
-    if(currentTarget->simTickState.idleParked)
+    if(currentTarget->actorSimulation.clock.idleParked)
       owner.noteIdleNpcChange(*currentTarget);
     MeleeFighter::refresh(meleeFighter,currentTarget->meleeFighter,owner.tickCount());
     }

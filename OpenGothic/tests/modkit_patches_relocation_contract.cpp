@@ -158,6 +158,7 @@ int testRound5PatchRegressions(const fs::path& repoRoot, const fs::path& tmpRoot
 
   // Step 1: Discover a real oCItem VOB and an owned oCMobContainer chest in NEWWORLD.ZEN
   std::string vobItemUpper;
+  std::string ownedKey;
   uint32_t    ownedChestId = 0;
   std::string ownedChestOwner;
   std::string ownedChestMobId;
@@ -175,23 +176,28 @@ int testRound5PatchRegressions(const fs::path& repoRoot, const fs::path& tmpRoot
              owner.find("LEE") != std::string::npos ||
              owner.find("RUKHAR") != std::string::npos;
       };
-    std::function<void(const std::vector<std::shared_ptr<asset::VirtualObject>>&)> scan;
-    scan = [&](const std::vector<std::shared_ptr<asset::VirtualObject>>& vobs) {
-      for(const auto& v : vobs) {
-        if(vobItemUpper.empty() && v->type == asset::VirtualObjectType::oCItem) {
-          if(const auto* it = dynamic_cast<const asset::VItem*>(v.get())) {
-            if(!it->instance.empty() && it->instance != "ITFO_ADDON_SHELLFLESH")
-              vobItemUpper = it->instance;
-            }
+    const auto directory=Resources::worldBaseDir("NEWWORLD.ZEN");
+    const auto catalogue=WorldEntities::Catalogue::open(directory/"entities",readWorldChunkManifest(directory));
+    for(auto& block:catalogue.blocks()) {
+      if(block.kind!=WorldEntities::Kind::Pickup) continue;
+      for(auto& entry:catalogue.read(block.kind,block.cell)) {
+        auto& item=std::get<WorldEntities::Pickup>(entry.value);
+        if(!item.instance.empty() && item.instance!="ITFO_ADDON_SHELLFLESH") {
+          vobItemUpper=item.instance;
+          break;
           }
-        if(v->type == asset::VirtualObjectType::oCMobContainer) {
-          if(const auto* c = dynamic_cast<const asset::VContainer*>(v.get())) {
-            if(!c->owner.empty() && (ownedChestId == 0 || (isPreferredOwner(c->owner) && !isPreferredOwner(ownedChestOwner)))) {
-              ownedChestId    = c->id;
-              ownedChestOwner = c->owner;
-              if(!c->vob_name.empty()) {
+        }
+      if(!vobItemUpper.empty()) break;
+      }
+    for(const auto& c:worldData.scene) {
+      if(c->role!=WorldEntities::Role::Container) continue;
+            if(!c->use->owner.empty() && (ownedChestId == 0 || (isPreferredOwner(c->use->owner) && !isPreferredOwner(ownedChestOwner)))) {
+              ownedChestId    = c->handle;
+              ownedKey=c->placement.path;
+              ownedChestOwner = c->use->owner;
+              if(!c->name.empty()) {
                 ownedChestMobId.clear();
-                for(char ch : c->vob_name)
+                for(char ch : c->name)
                   ownedChestMobId.push_back(char(std::toupper(static_cast<unsigned char>(ch))));
                 } else {
                 ownedChestMobId = "MOB_" + std::to_string(long(std::lround(c->position.x))) + "_" +
@@ -199,12 +205,7 @@ int testRound5PatchRegressions(const fs::path& repoRoot, const fs::path& tmpRoot
                                   std::to_string(long(std::lround(c->position.z)));
                 }
               }
-            }
-          }
-        scan(v->children);
-        }
-      };
-    scan(worldData.vobs);
+      }
     RCHECK(!vobItemUpper.empty());
     RCHECK(ownedChestId != 0 && !ownedChestOwner.empty() && !ownedChestMobId.empty());
   }
@@ -217,7 +218,7 @@ int testRound5PatchRegressions(const fs::path& repoRoot, const fs::path& tmpRoot
   writeFileText(modDir / "mod.json", R"({
   "id": "reloc_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "dependencies": ["base_gothic"],
   "data": ["data/npcs.json", "data/placements.json"],
   "patches": ["patches/r5.json"]
@@ -236,7 +237,7 @@ int testRound5PatchRegressions(const fs::path& repoRoot, const fs::path& tmpRoot
   {
     std::ostringstream pl;
     pl << R"({"placements":[)"
-       << R"({"id":"reloc_mod:newworld_mob_)" << ownedChestId << R"(","world_id":"base_gothic:newworld","kind":"mob","locked":false,)"
+       << R"({"id":"reloc_mod:newworld_mob_)" << ownedChestId << R"(","placement_key":")" << ownedKey << R"(","world_id":"base_gothic:newworld","kind":"mob","locked":false,)"
        << R"("loot":[{"item_id":"base_gothic:itmi_gold","count":5},{"item_id":"base_gothic:itfo_apple","count":1}]},)"
        << R"({"id":"reloc_mod:spawn_bridge_scout","world_id":"base_gothic:newworld","kind":"npc","archetype_id":"reloc_mod:bridge_scout","waypoint":"START"})"
        << R"(]})";
@@ -630,7 +631,7 @@ int testRound5PatchRegressions(const fs::path& repoRoot, const fs::path& tmpRoot
     writeFileText(spellModDir / "mod.json", R"({
   "id": "spell_off_mod",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "dependencies": ["base_gothic"],
   "patches": ["patches/spell_off.json"]
 })");

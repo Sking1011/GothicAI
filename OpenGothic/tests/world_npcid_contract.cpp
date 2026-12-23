@@ -42,6 +42,7 @@ struct WorldNpcIdContract final {
   using SaveNpcIndexScope = WorldObjects::SaveNpcIndexScope;
 
   static WorldObjects& wobj(World& w) noexcept { return w.wobj; }
+  static void setClock(WorldObjects& wo, uint64_t clock) { wo.simTickClock=clock; }
   static const WorldObjects& wobj(const World& w) noexcept { return w.wobj; }
 
   static const std::vector<std::unique_ptr<Npc>>& npcArr(const WorldObjects& wo) noexcept {
@@ -549,6 +550,11 @@ void testBaselineSanity(Gothic& gothic) {
     WorldNpcIdContract::setNearestEnemy(*srcA, dstD);
     WorldNpcIdContract::setTarget(*srcA, dstE);
 
+    const auto actorId=srcA->entityId();
+    const auto targetId=dstE->entityId();
+    constexpr uint64_t cadence=1234, owed=13;
+    WorldNpcIdContract::setClock(wobj,cadence);
+    srcA->simTick().pending=owed;
     const uint32_t expectedA  = world->npcId(dstA);
     const uint32_t expectedB  = world->npcId(dstB);
     const uint32_t expectedC  = world->npcId(dstC);
@@ -583,6 +589,9 @@ void testBaselineSanity(Gothic& gothic) {
         const auto& rarr = WorldNpcIdContract::npcArr(WorldNpcIdContract::wobj(*rw));
         if(rarr.size() > 1) {
           const Npc& rSrc = *rarr[1];
+          CHECK(rw->activeActor(actorId)==&rSrc);
+          CHECK(rw->activeActor(targetId)==WorldNpcIdContract::currentTarget(rSrc));
+          CHECK(rw->npcCadenceClock()==cadence && rSrc.pendingSimTick()==owed);
           CHECK(rw->npcId(WorldNpcIdContract::currentOther(rSrc)) == expectedA);
           CHECK(rw->npcId(WorldNpcIdContract::currentVictim(rSrc)) == expectedB);
           CHECK(rw->npcId(WorldNpcIdContract::currentLookAtNpc(rSrc)) == expectedC);
@@ -909,7 +918,6 @@ void testIndexLifecycleAndZeroOverhead(Gothic& gothic) {
       Serialize          fin(reader);
       const auto         hdr = SaveGameHeader::load(fin, nullptr);
       CHECK(hdr.isCompatible());
-      fin.setGlobalVersion(hdr.version);
       NpcIdProbeGuard probeGuard(pwo);
       pw->load(fin);
       CHECK(probeGuard.probe.calls == 0);
@@ -1267,7 +1275,6 @@ void runSaveLoadBench(Gothic& gothic, size_t targetN, bool includePartial) {
       Serialize          fin(reader);
       const auto         hdr = SaveGameHeader::load(fin, nullptr);
       CHECK(hdr.isCompatible());
-      fin.setGlobalVersion(hdr.version);
       NpcIdProbeGuard probeGuard(pwo);
       pw->load(fin);
       loadCalls   = probeGuard.probe.calls;

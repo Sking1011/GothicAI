@@ -22,6 +22,9 @@ from pathlib import Path
 import shutil
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import groups  # noqa: E402
+
 from fire_wind import with_wind
 
 import numpy as np
@@ -83,15 +86,15 @@ def braziers(vobs_json) -> list:
         for child in vob.get('children', []):
             walk(child)
 
-    for vob in json.loads(Path(vobs_json).read_text())['vobs']:
+    for vob in groups(Path(vobs_json)):
         walk(vob)
-    return sorted(found, key=lambda vob: vob['id'])
+    return sorted(found, key=lambda vob: vob['key'])
 
 
 def fire(vob) -> dict:
     """The fire of one brazier, world cm: the coals follow the model's tilt, the flames stand upright on them."""
     coals = np.array(vob['position'], float) + np.array(vob['rotation'], float) @ np.array([0.0, BED, 0.0])
-    turn = (vob['id'] * 2.39996) % (2 * math.pi)
+    turn = (vob['variation'] * 2.39996) % (2 * math.pi)
     ring = lambda r, a, y: coals + np.array([r * math.cos(turn + a), y, r * math.sin(turn + a)])
     points = [('flame', 'OWN_BRAZIER_FLAME', coals + [0, CORE[1] / 2 - 3, 0]),
               ('flame-a', 'OWN_BRAZIER_FLAME_SIDE', ring(9, 0, SIDE[1] / 2 - 2)),
@@ -110,11 +113,11 @@ def layer(found) -> tuple[dict, list]:
         children = vob.get('children', [])
         gone = [c for c in children if str(c.get('visual_name', '')).upper() in GONE]
         if not any(str(c.get('visual_name', '')).upper() == FIRE for c in gone):
-            left.append((vob['id'], 'no fire in the base'))
+            left.append((vob['key'], 'no fire in the base'))
             continue
-        key = f'brazier-{vob["id"]}'
+        key = f'brazier-{vob["label"]}'
         spot = fire(vob)
-        out['remove'] += [c['id'] for c in gone]
+        out['remove'] += [c['key'] for c in gone]
         smoked = any(str(c.get('visual_name', '')).upper() == 'FIRE_SMOKE.PFX' for c in gone)
         for end, pfx, position in spot['emitters']:
             if end == 'smoke' and not smoked:
@@ -122,14 +125,14 @@ def layer(found) -> tuple[dict, list]:
             entry = {'key': f'{key}-{end}', 'kind': 'emitter', 'pfx': pfx, 'position': at(position), 'yaw_deg': 0}
             if 'flame' in end:
                 entry['flicker'] = {'pulse_hz': 2.4 if end == 'flame' else 3.4, 'jitter_hz': 10, 'amount': 0.25,
-                                    'seed': 17 + vob['id'] * 3 + len(out['add'])}
+                                    'seed': 17 + vob['variation'] * 3 + len(out['add'])}
             out['add'].append(entry)
         signal = {'flicker_from': f'{key}-flame', **SWAY}
-        lamps = [c for c in children if c['type'] == 'zCVobLight' and not c['is_static'] and c.get('on', True)]
+        lamps = [c for c in children if c['role'] == 'Light' and not c['light']['is_static'] and c['light'].get('on', True)]
         near = sorted(lamps, key=lambda c: float(np.linalg.norm(spot['light'] - np.array(c['position']))))
         offset = at(spot['light'] - np.array(near[0]['position'])) if near else None
         if near and max(abs(v) for v in offset) <= 100:
-            out['light'].append({'id': near[0]['id'], 'color': LAMP['color'], 'near': LAMP['near'], **signal, 'offset_cm': offset})
+            out['light'].append({'key': near[0]['key'], 'color': LAMP['color'], 'near': LAMP['near'], **signal, 'offset_cm': offset})
         else:
             out['add'].append({'key': f'{key}-light', 'kind': 'light', 'position': at(spot['light']), 'yaw_deg': 0,
                                'range': LIGHT_RANGE, 'color': LAMP['color'], 'near': LAMP['near'], **signal})
@@ -144,7 +147,7 @@ def cmd_effects(_args) -> int:
 
 
 def cmd_layer(args) -> int:
-    found = braziers(base_dir(args.base) / 'worlds/NEWWORLD/vobs.json')
+    found = braziers(base_dir(args.base) / 'worlds/NEWWORLD/scene.json')
     data, left = layer(found)
     write_layer(LAYER, data)
     lights = sum(e['kind'] == 'light' for e in data['add'])

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include <Tempest/Matrix4x4>
 #include "asset/worldtypes.h"
 #include <memory>
@@ -30,7 +32,7 @@ class ClothVisual final {
     static void clearRuntimeRules();
     static bool supports(std::string_view visual);
     static std::unique_ptr<ClothVisual> create(MeshObjects::Mesh& view, ClothWorld& world,
-                                               const asset::VirtualObject& vob, bool enableCollision,
+                                               const WorldEntities::SceneEntry& vob, bool enableCollision,
                                                Resources::TextureCategory textureCategory);
     static std::unique_ptr<ClothVisual> createSurface(ClothWorld& world, const asset::WorldMesh& source,
                                                      const std::vector<uint32_t>& pinnedSourcePositionIds,

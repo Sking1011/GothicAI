@@ -1,5 +1,6 @@
 #include "asset/fromzenkit.h"
 #include "baseimport.h"
+#include "import/worldentities.h"
 #include <zenkit/World.hh>
 #include "commandline.h"
 #include "graphics/mesh/submesh/packedmesh.h"
@@ -20,6 +21,7 @@
 #include <zenkit/Stream.hh>
 #include <zenkit/Vfs.hh>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <chrono>
@@ -306,8 +308,99 @@ asset::WorldMesh expandChunkMesh(const WorldChunkMesh& compact, const asset::Wor
   return expanded;
   }
 
+void entityImportContract(WorldData::Source& original, const fs::path& root) {
+  using namespace WorldEntities;
+  const auto world=Resources::worldBaseDir(original.source.world);
+  const auto manifest=readWorldChunkManifest(world);
+  const auto prepared=Catalogue::open(world/"entities",manifest);
+  std::reverse(original.vobs.begin(),original.vobs.end());
+  auto placements=BaseImport::importEntities(original,BaseImport::EntityScope::Supported);
+  std::reverse(original.vobs.begin(),original.vobs.end());
+  Catalogue::write(root/"rebuilt",manifest,std::move(placements));
+  for(const char* file:{"index.bin","start.bin","light.bin","sound.bin","model.bin","collision.bin","interaction.bin","signal.bin","motion.bin",
+                        "pickup.bin","music.bin","particle.bin","camera.bin","damage.bin"})
+    require(readText(root/"rebuilt"/file)==readText(world/"entities"/file),
+            std::string("non-deterministic NEWWORLD import: ")+file);
+  size_t starts=0,lights=0,sounds=0,models=0,collisions=0,interactions=0,signals=0,movers=0;
+  for(const auto& row:prepared.entities()) {
+    starts+=row.has(Kind::Start);
+    lights+=row.has(Kind::Light);
+    sounds+=row.has(Kind::Sound);
+    models+=row.has(Kind::Model);
+    collisions+=row.has(Kind::Collision);
+    interactions+=row.has(Kind::Interaction);
+    signals+=row.has(Kind::Signal);
+    movers+=row.has(Kind::Motion);
+    }
+  require(interactions>0 && signals>movers && movers>0,"missing NEWWORLD mechanisms");
+  std::printf("Mechanisms: %zu interactions, %zu signals, %zu movers\n",interactions,signals,movers);
+  require(starts>0 && lights>0 && sounds>0 && models>collisions && collisions>0,"missing NEWWORLD component kind");
+  std::printf("NEWWORLD: %zu entities, %zu starts, %zu lights, %zu sounds, %zu models, %zu collisions, identical reversed import\n",
+              prepared.entities().size(),starts,lights,sounds,models,collisions);
+
+  WorldData::Source scene;
+  scene.source={"SCENE.ZEN",12,34};
+  auto lamp=std::make_shared<asset::VLight>();
+  lamp->type=asset::VirtualObjectType::zCVobLight;
+  lamp->id=12;
+  lamp->position={4,0,0};
+  lamp->rotation=asset::Mat3::identity();
+  auto day=std::make_shared<asset::VSoundDaytime>();
+  day->type=asset::VirtualObjectType::zCVobSoundDaytime;
+  day->id=9;
+  day->position={4,5,0};
+  day->rotation=lamp->rotation;
+  day->sound_name="day";
+  day->sound_name2="night";
+  day->start_time=6;
+  day->end_time=22;
+  lamp->children.push_back(day);
+  scene.vobs.push_back(lamp);
+  const auto imported=BaseImport::importEntities(scene);
+  const auto& sound=std::get<Sound>(imported.front().components.at(0));
+  require(imported.size()==2 && imported.front().key==Key::placed("SCENE.ZEN","base_gothic","9") &&
+          imported.front().parent==Key::placed("SCENE.ZEN","base_gothic","12") &&
+          sound.clip=="day" && sound.alternate=="night" && sound.startHour==6 && sound.endHour==22,
+          "source ID, parent or daytime sound lost");
+  auto extra=std::make_shared<asset::VirtualObject>();
+  extra->id=45;
+  scene.vobs.push_back(extra);
+  std::string error;
+  try { BaseImport::importEntities(scene); }
+  catch(const std::exception& e) { error=e.what(); }
+  require(error.find("SCENE.ZEN/base_gothic/45: unknown")!=std::string::npos,"missing unsupported source ID");
+
+  const auto dir=root/"authored";
+  const auto grid=writeWorldChunks(selectionMesh(),scene.source,dir);
+  auto json=readText(dir/"world.json");
+  json.insert(json.find('{')+1,R"(
+    "start_point":[0,0,0],
+    "lights":[{"key":"lamp","pos":[4,0,0],"name":"same","range":300,"color":[12,34,56]}],
+    "sounds":[{"key":"flame","parent":"lamp","socket":"top","pos":[4,5,0],"name":"same","clip":"fire","radius":200}],
+  )");
+  writeText(dir/"world.json",json);
+  writeStandalone(dir,"island",dir/"entities");
+  const auto authored=Catalogue::open(dir/"entities",grid);
+  const auto key=Key::placed("SCENE.ZEN","island","lamp");
+  const auto* child=authored.find(key.child("top","flame"));
+  require(authored.entities().size()==3 && child && child->parent!=NoParent &&
+          authored.entities()[child->parent].key==key && child->local.position==asset::Vec3{0,5,0} &&
+          std::get<Sound>(authored.read(Kind::Sound,child->cell).at(0).value).clip=="fire" &&
+          std::get<Light>(authored.read(Kind::Light,{0,0}).at(0).value).color==asset::Color{12,34,56,255} &&
+          std::get<Start>(authored.read(Kind::Start,{0,0}).at(0).value).name=="START" && !fs::exists(dir/"vobs.json"),
+          "direct standalone catalogue differs");
+  json.insert(json.find('{')+1,R"("mobs":[{"key":"door"}],)");
+  writeText(dir/"world.json",json);
+  error.clear();
+  try { writeStandalone(dir,"island",dir/"invalid"); }
+  catch(const std::exception& e) { error=e.what(); }
+  require(error.find("SCENE.ZEN: unsupported field mobs")!=std::string::npos && !fs::exists(dir/"invalid"),
+          "standalone import must report unconverted placements");
+  }
+
 void worldDataContract(const zenkit::World& world, const WorldChunkSource& source, const fs::path& dir) {
-  const auto original=WorldData::fromWorld(world,source);
+  auto original=WorldData::fromWorld(world,source);
+  entityImportContract(original,dir);
   WorldData::write(original,dir);
   const auto restored=WorldData::read(dir);
   const auto diff=WorldData::compare(original,restored);
@@ -329,7 +422,7 @@ void worldDataContract(const zenkit::World& world, const WorldChunkSource& sourc
     ++samples; indoor+=expected;
     }
   std::printf("World data: %zu vobs, %zu sectors; PortalRooms %zu grid samples (%zu indoor) equal\n",
-              WorldData::vobCount(restored.vobs),restored.bsp.sectors.size(),samples,indoor);
+              restored.scene.size(),restored.bsp.sectors.size(),samples,indoor);
   }
 
 void selectionContract(const fs::path& root) {
@@ -745,7 +838,7 @@ int main() {
     const char* args[]={"gothic-worldbase-contract","-g",gothic};
     CommandLine commandLine(3,args);
     Resources resources;
-    Resources::loadBase();
+    Resources::loadBase(WorldChunkFixtures::worldBaseProfile());
     zenkit::Vfs sourceVfs;
     fs::path work;
     BaseImport::mountRuntime(sourceVfs,gothic,work);

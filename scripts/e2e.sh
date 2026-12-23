@@ -763,7 +763,8 @@ if [[ -n "$SYSTEMPACK_INI" ]]; then
 fi
 START_ARGS=(-nomenu)
 if [ -n "${SAVE:-}" ]; then
-  cp "$SAVE" "$LOG_DIR/save_slot_1.sav"
+  mkdir -p "$LOG_DIR/world-components"
+  cp "$SAVE" "$LOG_DIR/world-components/save_slot_1.sav"
   START_ARGS=(-save 1)
 fi
 if [ "${GOTHIC_INTRO:-0}" != "1" ]; then

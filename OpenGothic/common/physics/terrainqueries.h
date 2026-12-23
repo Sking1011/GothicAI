@@ -20,7 +20,7 @@ struct ChunkTable;
 class TerrainQueries final {
   public:
     // Keep the canonical surface through placement, way heights and save restore.
-    static void startGame(DynamicWorld& world,const ChunkTable& chunks,bool clothBundle,std::string& probeInput);
+    static void startGame(DynamicWorld& world,const ChunkTable& chunks,bool clothBundle,bool required,std::string& probeInput);
     bool starting() const { return bootstrap; }
     static size_t rayBytes(const PhysicVbo& mesh);
     static void reportStartup(DynamicWorld& scene);
@@ -38,7 +38,8 @@ class TerrainQueries final {
     bool ready(const Tempest::Vec3& a,const Tempest::Vec3& b,float marginCm=0) const;
     bool complete() const { return loaded.size()==pages->blocks().size(); }
     void requestBounds(const CollisionWorld::CollisionBody& body,float marginCm) const;
-    void requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float marginCm=0) const;
+    void requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float marginCm=0,
+                      PhysicsDemand::Site site=PhysicsDemand::Site::current()) const;
     // Explicit load boundaries only, with no readers in flight.
     void preparePending();
     void prepareAll();

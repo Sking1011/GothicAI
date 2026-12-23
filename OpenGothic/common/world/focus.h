@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Tempest/Point>
+#include "modkit/entityid.h"
 #include <string_view>
 
 class Interactive;
@@ -18,6 +19,7 @@ class Focus final {
     Tempest::Vec3    displayPosition() const;
     std::string_view displayName() const;
 
+    modkit::EntityId interactiveId;
     Interactive* interactive=nullptr;
     Npc*         npc        =nullptr;
     Item*        item       =nullptr;
