@@ -99,12 +99,16 @@ class AnimBlend final {
     void           easeOut(const Animation::Sequence* seq) { easeSeq = seq; steadySeq = nullptr; }
 
     bool           isSteadySingleLayer(const Animation::Sequence* seq, uint64_t sAnim, uint64_t now) const {
+      const bool extDone = !externalDriven ||
+                           (!externalClockPending && drivenCount==slab.count && externalWeight(now)<=0.f);
       return steadySeq!=nullptr && steadySeq==seq && steadyOrigin==sAnim &&
-             !dirtyDrivers && activeOffsets==0 && external.empty() && !externalDriven &&
+             !dirtyDrivers && activeOffsets==0 && external.empty() && extDone &&
              easeSeq==nullptr && now>=outTime;
       }
-    void           markSteadySingleLayer(const Animation::Sequence* seq, uint64_t sAnim) {
-      if(seq!=nullptr && !dirtyDrivers && activeOffsets==0 && external.empty() && !externalDriven && easeSeq==nullptr) {
+    void           markSteadySingleLayer(const Animation::Sequence* seq, uint64_t sAnim, uint64_t now=0) {
+      const bool extDone = !externalDriven ||
+                           (!externalClockPending && drivenCount==slab.count && now>0 && externalWeight(now)<=0.f);
+      if(seq!=nullptr && !dirtyDrivers && activeOffsets==0 && external.empty() && extDone && easeSeq==nullptr) {
         steadySeq    = seq;
         steadyOrigin = sAnim;
         } else {
