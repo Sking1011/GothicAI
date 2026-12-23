@@ -239,7 +239,7 @@ for name in "${series[@]}"; do
     "OPENGOTHIC_BASE_STORE=/mnt/shared/gothic-ai/melee-balance" "${scale_env[@]}" \
     bash -c 'out="$1"; shift; exec "$@" > "$out/launcher.log" 2>&1' bash "$out" \
     "$python" "$task_root/source/scripts/body_sim_bench.py" --runner "$runner" \
-    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/save_slot_1.sav" \
+    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/world-components/save_slot_1.sav" \
     --reference "$reference" --scenario "$task_root/source/scripts/bench/body-arena.bench" \
     --output "$out/bench" --episodes "$episodes" --seed "$seed" --timeout-ms "$timeout_ms" \
     --weapon "$weapon" --variants "$variant" "${policy_args[@]}"

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/media/fight_ai.schema.json",
+  "title": "GothicAI Media: Fight AI tactics (data/fight_ai.json)",
+  "$defs": {
+    "SlotMoves": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        }
+      ]
+    },
+    "SlotMap": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/SlotMoves"
+      }
+    },
+    "TacticEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "tactic": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "slots": {
+          "$ref": "#/$defs/SlotMap"
+        },
+        "moves": {
+          "$ref": "#/$defs/SlotMap"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/SlotMoves"
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TacticEntry"
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "tactics"
+      ],
+      "properties": {
+        "format": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "tactics": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TacticEntry"
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/TacticEntry"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

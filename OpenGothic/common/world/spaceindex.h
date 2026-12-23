@@ -8,8 +8,11 @@
 #include <Tempest/Point>
 
 #include "utils/workers.h"
+#include "modkit/entityid.h"
+#include <span>
+#include <functional>
 
-class Vob;
+class PlacedObject;
 
 class BaseSpaceIndex {
   public:
@@ -20,16 +23,16 @@ class BaseSpaceIndex {
 
   protected:
     BaseSpaceIndex() = default;
-    void               add(Vob* v);
-    void               del(Vob* v);
-    bool               hasObject(const Vob* v) const;
+    void               add(PlacedObject* v);
+    void               del(PlacedObject* v);
+    bool               hasObject(const PlacedObject* v) const;
 
-    void               find(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, Vob*));
-    void               findStatic(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, Vob*));
+    void               find(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, PlacedObject*));
+    void               findStatic(const Tempest::Vec3& p, float R, const void* ctx, void (*func)(const void*, PlacedObject*));
     template<class Func>
     void               parallelFor(Func f);
-    Vob**              data() { return arr.data(); }
-    Vob*const*         data() const { return arr.data(); }
+    PlacedObject**              data() { return arr.data(); }
+    PlacedObject*const*         data() const { return arr.data(); }
 
   private:
     friend struct SpaceIndexContract;
@@ -38,15 +41,15 @@ class BaseSpaceIndex {
       };
     static inline thread_local BuildProbe* buildProbe = nullptr;
 
-    std::vector<Vob*>  arr;
-    std::vector<Vob*>  index;
-    std::vector<Vob*>  dynamic;
+    std::vector<PlacedObject*>  arr;
+    std::vector<PlacedObject*>  index;
+    std::vector<PlacedObject*>  dynamic;
     uint64_t           ver = 1;
 
     void               buildIndex();
-    void               buildIndex(Vob** v, size_t cnt, uint8_t depth);
-    void               partition(Vob** v, size_t mid, size_t cnt, uint8_t component);
-    void               implFind(Vob** v, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, Vob*));
+    void               buildIndex(PlacedObject** v, size_t cnt, uint8_t depth);
+    void               partition(PlacedObject** v, size_t mid, size_t cnt, uint8_t component);
+    void               implFind(PlacedObject** v, size_t cnt, uint8_t depth, const Tempest::Vec3& p, float R, const void* ctx, void(*func)(const void*, PlacedObject*));
   };
 
 template<class Func>
@@ -80,7 +83,7 @@ class SpaceIndex final : public BaseSpaceIndex {
 
     template<class Func>
     void find(const Tempest::Vec3& p, float R, const Func& f) {
-      return BaseSpaceIndex::find(p,R,&f,[](const void* ctx, Vob* v){
+      return BaseSpaceIndex::find(p,R,&f,[](const void* ctx, PlacedObject* v){
         auto& f = *reinterpret_cast<const Func*>(ctx);
         f(*reinterpret_cast<T*>(v));
         });
@@ -88,7 +91,7 @@ class SpaceIndex final : public BaseSpaceIndex {
 
     template<class Func>
     void findStatic(const Tempest::Vec3& p, float R, const Func& f) {
-      return BaseSpaceIndex::findStatic(p,R,&f,[](const void* ctx, Vob* v){
+      return BaseSpaceIndex::findStatic(p,R,&f,[](const void* ctx, PlacedObject* v){
         auto& f = *reinterpret_cast<const Func*>(ctx);
         f(*reinterpret_cast<T*>(v));
         });
@@ -96,7 +99,30 @@ class SpaceIndex final : public BaseSpaceIndex {
 
     template<class F>
     void parallelFor(F func) {
-      BaseSpaceIndex::parallelFor([&func](Vob* v){ func(*reinterpret_cast<T*>(v)); });
+      BaseSpaceIndex::parallelFor([&func](PlacedObject* v){ func(*reinterpret_cast<T*>(v)); });
       }
   };
 
+
+// Spatial data for interactions is independent of the lifetime of drawable
+// objects and physics bodies. Resolve the ID only at the gameplay boundary.
+class InteractionIndex final {
+  public:
+    struct Bounds {
+      modkit::EntityId id;
+      Tempest::Vec3 center;
+      float radius;
+      };
+    void rebuild(std::vector<Bounds> entries);
+    void invalidate() { ready=false; }
+    bool valid() const { return ready; }
+    void find(const Tempest::Vec3& p,float radius,const std::function<void(modkit::EntityId)>& visit) const;
+
+  private:
+    std::vector<Bounds> tree;
+    bool ready=false;
+    float extent=0;
+    static void split(std::span<Bounds> entries,unsigned axis);
+    void query(std::span<const Bounds> entries,unsigned axis,const Tempest::Vec3& p,float radius,
+               const std::function<void(modkit::EntityId)>& visit) const;
+  };

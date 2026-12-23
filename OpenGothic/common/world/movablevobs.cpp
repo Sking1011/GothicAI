@@ -96,15 +96,15 @@ void MovableVobs::clearRuntimeRules() {
   st.rules.clear();
   }
 
-const MovableVobs::Rule* MovableVobs::classify(const asset::VirtualObject& vob) {
+const MovableVobs::Rule* MovableVobs::classify(const WorldEntities::SceneEntry& vob) {
   // Layer meshes request either static mesh collision or no collision.
   if(VobLayer::isAdded(vob))
     return nullptr;
-  if(vob.type!=asset::VirtualObjectType::zCVob || !vob.show_visual || vob.visual==nullptr)
+  if(vob.role!=WorldEntities::Role::Model || !vob.visible || vob.visual==nullptr)
     return nullptr;
   if(vob.visual->type!=asset::VisualType::MESH && vob.visual->type!=asset::VisualType::MULTI_RESOLUTION_MESH)
     return nullptr;
-  if(vob.anim_mode!=asset::AnimationType::NONE && vob.anim_strength>0.f)
+  if(vob.wind!=asset::AnimationType::NONE && vob.strength>0.f)
     return nullptr;
   return classifyVisual(vob.visual->name);
   }

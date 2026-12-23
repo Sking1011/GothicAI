@@ -292,10 +292,8 @@ class Pose final {
     Pose(const Pose& source, OriginReplayTag);
     void copyOriginReplayFrom(const Pose& source);
 
-    // S_Old is only in old saves: AnimBlend does the blending now
     enum SampleStatus : uint8_t {
       S_None  = 0,
-      S_Old   = 1,
       S_Valid = 2,
       };
 

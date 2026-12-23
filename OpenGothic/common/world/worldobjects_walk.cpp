@@ -129,7 +129,8 @@ void WorldObjects::updateNpcCell(Npc& npc) {
     } else if(npc.bodySuspended() && (!hasPrevious || npc.npcCellPosition!=position || npc.npcCellPolicy!=policy)) {
     bodyCheckDirty = true;
     }
-  const bool deferred = npc.hasDeferredAnimation() || npc.societyWalkOwned();
+  const bool deferred = npc.hasDeferredAnimation() || npc.societyWalkOwned() ||
+                        (npc.farOpponent && npc.logicalPhysics());
   Tempest::Vec3 lo = position, hi = position;
   if(deferred) {
     AnimationLod::View::bodyBounds(npc,lo,hi);
@@ -275,7 +276,8 @@ const std::vector<Npc*>& WorldObjects::collectLatePoses(const AnimationLod::View
     if(!cell.couldSee)
       continue;
     for(auto* npc:cell.actors)
-      if(npc->societyWalkOwned() || (npc->hasDeferredAnimation() && !npc->hasSocietyAnimationDebt()))
+      if(npc->societyWalkOwned() || (npc->farOpponent && npc->logicalPhysics()) ||
+         (npc->hasDeferredAnimation() && !npc->hasSocietyAnimationDebt()))
         cachedLatePoses.push_back(npc);
     }
   // Society can resume a pose for an interaction outside the view.
@@ -371,8 +373,14 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
   else
     npcPhysicsFocus.reset();
   const auto actorTier=[&](const Npc& npc) {
-    return !pl || &npc==pl || npc.isPlayer() || (fixture && keepsFullSimulation(npc)) ||
-           NpcSimTiers::inPhysicsRange(*npcPhysicsFocus,npc.position()) ? NpcSimTier::Full : NpcSimTier::Simplified;
+    if(!pl || &npc==pl || npc.isPlayer())
+      return NpcSimTier::Full;
+    // The transition fixture can drop an actor's body early. An override
+    // must never force a body into an unprepared cell.
+    if(npc.simTierOverride()==NpcSimTier::Simplified)
+      return NpcSimTier::Simplified;
+    return (fixture && keepsFullSimulation(npc)) || NpcSimTiers::inPhysicsRange(*npcPhysicsFocus,npc.position()) ?
+           NpcSimTier::Full : NpcSimTier::Simplified;
     };
   if(npcTierFocus!=focus || npcTierResidency!=residency) {
     // Only Near matters to simulation. Far and Outside can change within a
@@ -429,9 +437,7 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
       }
     if(!recount && npc.hasSimTier())
       full -= size_t(prev==NpcSimTier::Full);
-    if(physics)
-      npc.setLogicalPhysics(next==NpcSimTier::Simplified || npc.inTransit());
-    npc.applySimTier(next);
+    npc.publishSimTier(next,physics);
     full += size_t(next==NpcSimTier::Full);
     if(npc.farOpponent)
       continue;

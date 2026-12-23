@@ -28,9 +28,9 @@ PfxSlot::PfxSlot(PfxObjects& owner, const ParticleFx& decl, const PfxMotion::Fli
     bucket->get(id).flicker = *flicker;
   }
 
-PfxSlot::PfxSlot(PfxObjects& owner, const Material& mat, const asset::VirtualObject& vob) {
+PfxSlot::PfxSlot(PfxObjects& owner, const Material& mat, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias) {
   std::lock_guard<std::recursive_mutex> guard(owner.sync);
-  bucket = &owner.getBucket(mat,vob);
+  bucket = &owner.getBucket(mat,decal,facing,bias);
   id     = bucket->allocEmitter();
   }
 

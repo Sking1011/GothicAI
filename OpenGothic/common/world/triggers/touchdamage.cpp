@@ -5,8 +5,8 @@
 #include "game/rpgvocabulary.h"
 #include "game/serialize.h"
 
-TouchDamage::TouchDamage(Vob* parent, World &world, const asset::VTouchDamage& dmg, Flags flags)
-  :AbstractTrigger(parent,world,dmg,flags) {
+TouchDamage::TouchDamage(const Placement& placement, const WorldEntities::Damage& dmg)
+  :SignalReceiver(placement) {
   barrier        = dmg.barrier;
   blunt          = dmg.blunt;
   edge           = dmg.edge;
@@ -15,8 +15,8 @@ TouchDamage::TouchDamage(Vob* parent, World &world, const asset::VTouchDamage& d
   magic          = dmg.magic;
   point          = dmg.point;
   fall           = dmg.fall;
-  damage         = dmg.damage;
-  repeatDelaySec = dmg.repeat_delay_sec;
+  damage         = dmg.amount;
+  repeatDelaySec = dmg.repeat;
   }
 
 void TouchDamage::onTrigger(const TriggerEvent&/*evt*/) {
@@ -25,14 +25,14 @@ void TouchDamage::onTrigger(const TriggerEvent&/*evt*/) {
 void TouchDamage::onIntersect(Npc& n) {
   if(n.inTransit())
     return;
-  AbstractTrigger::onIntersect(n);
+  SignalReceiver::onIntersect(n);
   enableTicks();
   }
 
 void TouchDamage::tick(uint64_t dt) {
-  AbstractTrigger::tick(dt);
+  SignalReceiver::tick(dt);
 
-  if(world.tickCount()<=repeatTimeout)
+  if(owner.tickCount()<=logic->receiver.repeatTimeout)
     return;
 
   for(auto npc:intersections()) {
@@ -54,7 +54,7 @@ void TouchDamage::tick(uint64_t dt) {
       }
     }
 
-  repeatTimeout = world.tickCount() + uint64_t(repeatDelaySec*1000);
+  logic->receiver.repeatTimeout = owner.tickCount() + uint64_t(repeatDelaySec*1000);
 
   if(intersections().empty())
     disableTicks();

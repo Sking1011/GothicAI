@@ -458,9 +458,9 @@ struct ClothVisual::State {
       }
     }
 
-  void bindPhysics(float stiffness, std::string visual, uint32_t id) {
+  void bindPhysics(float stiffness, std::string visual, uint32_t id, std::string placement={}) {
     physics = world->physic()->cloth().add(geometry->physicsPositions,geometry->physicsTriangles,
-                                          geometry->pins,matrix,stiffness,std::move(visual),id);
+                                          geometry->pins,matrix,stiffness,std::move(visual),id,std::move(placement));
     }
 
   void setupCallbacks(const std::shared_ptr<State>& self) {
@@ -589,7 +589,7 @@ bool ClothVisual::supports(std::string_view visual) {
   }
 
 std::unique_ptr<ClothVisual> ClothVisual::create(MeshObjects::Mesh& view, ClothWorld& world,
-                                               const asset::VirtualObject& vob, bool enableCollision,
+                                               const WorldEntities::SceneEntry& vob, bool enableCollision,
                                                Resources::TextureCategory textureCategory) {
   const auto* def = definition(vob.visual->name);
   if(def==nullptr || view.isEmpty())
@@ -607,13 +607,13 @@ std::unique_ptr<ClothVisual> ClothVisual::create(MeshObjects::Mesh& view, ClothW
     state.textureCategory = textureCategory;
     state.nativeCollision = enableCollision;
     state.nativeMovable = vob.visual->type==asset::VisualType::MORPH_MESH;
-    state.mode = vob.anim_mode;
-    state.strength = vob.anim_strength;
+    state.mode = vob.wind;
+    state.strength = vob.strength;
     if(state.strength!=0 && state.mode==asset::AnimationType::NONE)
       state.mode = asset::AnimationType::WIND_ALT;
     if(state.strength==0)
       state.mode = asset::AnimationType::NONE;
-    state.bindPhysics(def->stiffness,vob.visual->name,vob.id);
+    state.bindPhysics(def->stiffness,vob.visual->name,vob.handle,vob.placement.path);
     if(!state.physics)
       return nullptr;
     if(def->attachmentRadius>0.f)

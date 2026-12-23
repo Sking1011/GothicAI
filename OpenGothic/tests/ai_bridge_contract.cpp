@@ -436,7 +436,7 @@ void testRpgContractsAndBaseGothicHello(const fs::path& repoRoot, const fs::path
     writeTextFile(baseDir / "mod.json", R"({
   "id": "base_gothic",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Gothic II",
   "game": {
@@ -451,7 +451,7 @@ void testRpgContractsAndBaseGothicHello(const fs::path& repoRoot, const fs::path
     writeTextFile(extraDir / "khorinis_addon" / "mod.json", R"({
   "id": "khorinis_addon",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1
 })");
     writeTextFile(extraDir / "khorinis_addon" / "ai" / "voices.json", R"({"npc_profiles":{}})");
@@ -491,7 +491,7 @@ void testRpgContractsAndBaseGothicHello(const fs::path& repoRoot, const fs::path
     writeTextFile(emptyAiBase / "mod.json", R"({
   "id": "base_gothic",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Gothic II",
   "game": {
@@ -550,7 +550,7 @@ void testStandaloneSessionAndAiBridgeLifecycle(const fs::path& repoRoot, const f
   writeTextFile(addonDir / "mod.json", R"({
   "id": "ashvale_ai_addon",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1
 })");
   writeTextFile(addonDir / "ai" / "voices.json", R"({

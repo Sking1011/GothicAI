@@ -4,9 +4,9 @@
 
 class World;
 
-class Earthquake : public AbstractTrigger {
+class Earthquake : public SignalReceiver {
   public:
-    Earthquake(Vob* parent, World& world, const asset::VEarthquake& data, Flags flags);
+    Earthquake(const Placement& placement);
 
     void onTrigger(const TriggerEvent& evt) override;
 

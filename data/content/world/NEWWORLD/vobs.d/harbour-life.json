@@ -3,92 +3,105 @@
  "add": [
   {
    "key": "life-fish-basket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_FISHBASKET_01",
+   "kind": "entity",
    "position": [
     -8185.0,
     -189.5,
     -5665.0
    ],
    "yaw_deg": 20.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_FISHBASKET_01",
+    "collision": "OWN_HARBOUR_FISHBASKET_01"
+   }
   },
   {
    "key": "life-fish-basket-2",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_FISHBASKET_01",
+   "kind": "entity",
    "position": [
     -7955.0,
     -141.1,
     -5625.0
    ],
    "yaw_deg": -35.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_FISHBASKET_01",
+    "collision": "OWN_HARBOUR_FISHBASKET_01"
+   }
   },
   {
    "key": "life-fish-bucket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_BUCKET_01",
+   "kind": "entity",
    "position": [
     -8075.0,
     -198.1,
     -5590.0
    ],
    "yaw_deg": 0.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_BUCKET_01",
+    "collision": "OWN_HARBOUR_BUCKET_01"
+   }
   },
   {
    "key": "life-fish-bucket-2",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_BUCKET_01",
+   "kind": "entity",
    "position": [
     -7790.0,
     -149.7,
     -5955.0
    ],
    "yaw_deg": 140.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_BUCKET_01",
+    "collision": "OWN_HARBOUR_BUCKET_01"
+   }
   },
   {
    "key": "life-crane-basket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_FISHBASKET_01",
+   "kind": "entity",
    "position": [
     -1560.0,
     -172.9,
     -3480.0
    ],
    "yaw_deg": 70.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_FISHBASKET_01",
+    "collision": "OWN_HARBOUR_FISHBASKET_01"
+   }
   },
   {
    "key": "life-crane-bucket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_BUCKET_01",
+   "kind": "entity",
    "position": [
     -1445.0,
     -177.6,
     -3565.0
    ],
    "yaw_deg": 210.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_BUCKET_01",
+    "collision": "OWN_HARBOUR_BUCKET_01"
+   }
   },
   {
    "key": "life-crane-basket-2",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_FISHBASKET_01",
+   "kind": "entity",
    "position": [
     -1250.0,
     -179.7,
     -3605.0
    ],
    "yaw_deg": -20.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_FISHBASKET_01",
+    "collision": "OWN_HARBOUR_FISHBASKET_01"
+   }
   },
   {
    "key": "life-werft-broken-1",
-   "kind": "mesh",
-   "visual": "NW_HARBOUR_CRATEBROKEN_01",
+   "kind": "entity",
    "position": [
     400.0,
     -127.0,
@@ -111,60 +124,70 @@
      0.819152
     ]
    ],
-   "collision": "mesh"
+   "components": {
+    "model": "NW_HARBOUR_CRATEBROKEN_01",
+    "collision": "NW_HARBOUR_CRATEBROKEN_01"
+   }
   },
   {
    "key": "life-werft-bucket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_BUCKET_01",
+   "kind": "entity",
    "position": [
     530.0,
     -182.9,
     1730.0
    ],
    "yaw_deg": -40.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_BUCKET_01",
+    "collision": "OWN_HARBOUR_BUCKET_01"
+   }
   },
   {
    "key": "life-poor-bucket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_BUCKET_01",
+   "kind": "entity",
    "position": [
     520.0,
     -187.3,
     -4610.0
    ],
    "yaw_deg": 80.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_BUCKET_01",
+    "collision": "OWN_HARBOUR_BUCKET_01"
+   }
   },
   {
    "key": "life-poor-wood-1",
-   "kind": "mesh",
-   "visual": "OC_FIREWOOD_V2",
+   "kind": "entity",
    "position": [
     1881.8,
     -185.1,
     -4690.7
    ],
    "yaw_deg": 122.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OC_FIREWOOD_V2",
+    "collision": "OC_FIREWOOD_V2"
+   }
   },
   {
    "key": "life-poor-wood-2",
-   "kind": "mesh",
-   "visual": "OC_FIREWOOD_V2",
+   "kind": "entity",
    "position": [
     2146.5,
     -188.0,
     -5398.8
    ],
    "yaw_deg": -164.5,
-   "collision": "mesh"
+   "components": {
+    "model": "OC_FIREWOOD_V2",
+    "collision": "OC_FIREWOOD_V2"
+   }
   },
   {
    "key": "life-alley-trash-1",
-   "kind": "mesh",
-   "visual": "NW_HARBOUR_CRATEBROKEN_01",
+   "kind": "entity",
    "position": [
     993.3,
     -99.0,
@@ -187,24 +210,28 @@
      -0.786078
     ]
    ],
-   "collision": "mesh"
+   "components": {
+    "model": "NW_HARBOUR_CRATEBROKEN_01",
+    "collision": "NW_HARBOUR_CRATEBROKEN_01"
+   }
   },
   {
    "key": "life-alley-trash-2",
-   "kind": "mesh",
-   "visual": "OC_BARREL_V1_DESTROYED",
+   "kind": "entity",
    "position": [
     1121.1,
     -92.3,
     -6518.1
    ],
    "yaw_deg": -96.8,
-   "collision": "mesh"
+   "components": {
+    "model": "OC_BARREL_V1_DESTROYED",
+    "collision": "OC_BARREL_V1_DESTROYED"
+   }
   },
   {
    "key": "life-alley-wood-1",
-   "kind": "mesh",
-   "visual": "OC_FIREWOOD_V2",
+   "kind": "entity",
    "position": [
     1685.0,
     -182.6,
@@ -227,67 +254,80 @@
      0.724229
     ]
    ],
-   "collision": "mesh"
+   "components": {
+    "model": "OC_FIREWOOD_V2",
+    "collision": "OC_FIREWOOD_V2"
+   }
   },
   {
    "key": "life-alley-trash-4",
-   "kind": "mesh",
-   "visual": "NW_HARBOUR_CRATEBROKEN_01",
+   "kind": "entity",
    "position": [
     2305.4,
     -69.5,
     -6358.8
    ],
    "yaw_deg": -294.0,
-   "collision": "mesh"
+   "components": {
+    "model": "NW_HARBOUR_CRATEBROKEN_01",
+    "collision": "NW_HARBOUR_CRATEBROKEN_01"
+   }
   },
   {
    "key": "life-alley-bucket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_BUCKET_01",
+   "kind": "entity",
    "position": [
     2620.0,
     -117.1,
     -6170.0
    ],
    "yaw_deg": 0.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_BUCKET_01",
+    "collision": "OWN_HARBOUR_BUCKET_01"
+   }
   },
   {
    "key": "life-alley-laundry-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_LAUNDRY_01",
+   "kind": "entity",
    "position": [
     1450.8,
     -131.3,
     -6433.0
    ],
    "yaw_deg": 179.5,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_LAUNDRY_01",
+    "collision": "OWN_HARBOUR_LAUNDRY_01"
+   }
   },
   {
    "key": "life-east-wood-1",
-   "kind": "mesh",
-   "visual": "OC_FIREWOOD_V2",
+   "kind": "entity",
    "position": [
     4300.0,
     -68.0,
     -5780.0
    ],
    "yaw_deg": 30.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OC_FIREWOOD_V2",
+    "collision": "OC_FIREWOOD_V2"
+   }
   },
   {
    "key": "life-east-bucket-1",
-   "kind": "mesh",
-   "visual": "OWN_HARBOUR_BUCKET_01",
+   "kind": "entity",
    "position": [
     4010.0,
     -112.7,
     -6030.0
    ],
    "yaw_deg": 25.0,
-   "collision": "mesh"
+   "components": {
+    "model": "OWN_HARBOUR_BUCKET_01",
+    "collision": "OWN_HARBOUR_BUCKET_01"
+   }
   }
  ]
 }

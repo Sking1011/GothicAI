@@ -118,27 +118,27 @@ std::string formatSetDiff(const std::set<std::string>& a, const std::set<std::st
   }
 
 void testSdkV3SingleSourceOfTruth() {
-  require(modkit::SdkSchema::ApiVersion == "3.0.0", "SdkSchema::ApiVersion must be 3.0.0");
+  require(modkit::SdkSchema::ApiVersion == "4.0.0", "SdkSchema::ApiVersion must be 4.0.0");
 
-  const auto sdkDir   = repoRoot() / "sdk" / "v3";
+  const auto sdkDir   = repoRoot() / "sdk" / "v4";
   const auto luauPath = sdkDir / "gothic_sdk.d.luau";
   const auto mdPath   = sdkDir / "api.md";
-  require(std::filesystem::is_regular_file(luauPath), "sdk/v3/gothic_sdk.d.luau must exist");
-  require(std::filesystem::is_regular_file(mdPath),   "sdk/v3/api.md must exist");
+  require(std::filesystem::is_regular_file(luauPath), "sdk/v4/gothic_sdk.d.luau must exist");
+  require(std::filesystem::is_regular_file(mdPath),   "sdk/v4/api.md must exist");
 
   const std::string expectedLuau = modkit::SdkSchema::generateLuauDefinitions();
   const std::string expectedMd   = modkit::SdkSchema::generateMarkdownReference();
   require(readFile(luauPath) == expectedLuau,
-          "sdk/v3/gothic_sdk.d.luau must match SdkSchema::generateLuauDefinitions() byte-for-byte");
+          "sdk/v4/gothic_sdk.d.luau must match SdkSchema::generateLuauDefinitions() byte-for-byte");
   require(readFile(mdPath) == expectedMd,
-          "sdk/v3/api.md must match SdkSchema::generateMarkdownReference() byte-for-byte");
+          "sdk/v4/api.md must match SdkSchema::generateMarkdownReference() byte-for-byte");
 
-  require(expectedLuau.find("GothicAI Modkit SDK v3.0.0") != std::string::npos,
-          "gothic_sdk.d.luau must declare SDK v3.0.0 header");
-  require(expectedMd.find("# GothicAI Modkit SDK v3.0.0") != std::string::npos,
-          "api.md must declare SDK v3.0.0 heading");
+  require(expectedLuau.find("GothicAI Modkit SDK v4.0.0") != std::string::npos,
+          "gothic_sdk.d.luau must declare SDK v4.0.0 header");
+  require(expectedMd.find("# GothicAI Modkit SDK v4.0.0") != std::string::npos,
+          "api.md must declare SDK v4.0.0 heading");
 
-  // Verify every M5c/M5d type and hook plus runtime status/timers/events appear in SDK v3.
+  // Verify every M5c/M5d type and hook plus runtime status/timers/events appear in SDK v4.
   const std::vector<std::string_view> requiredLuauTokens = {
     "StatusTagName", "StatusSpec", "StatusApplyOptions", "StatusModSummary",
     "RoutineLifecycleCtx", "RoutineLifecycleResult",
@@ -156,7 +156,7 @@ void testSdkV3SingleSourceOfTruth() {
   };
   for(const auto tok : requiredLuauTokens) {
     require(expectedLuau.find(tok) != std::string::npos,
-            "sdk/v3/gothic_sdk.d.luau missing token: " + std::string(tok));
+            "sdk/v4/gothic_sdk.d.luau missing token: " + std::string(tok));
     }
 
   const std::vector<std::string_view> requiredMdTokens = {
@@ -173,17 +173,15 @@ void testSdkV3SingleSourceOfTruth() {
   };
   for(const auto tok : requiredMdTokens) {
     require(expectedMd.find(tok) != std::string::npos,
-            "sdk/v3/api.md missing token: " + std::string(tok));
+            "sdk/v4/api.md missing token: " + std::string(tok));
     }
 
-  std::puts("PASS: SDK v3.0 single-source-of-truth parity and symbol coverage");
+  std::puts("PASS: SDK v4.0 single-source-of-truth parity and symbol coverage");
   }
 
 void testSdkApiCompatibilityMatrix() {
   const std::vector<std::string_view> validVersions = {
-    "1.0", "1.0.0", "^1.0", "^1.4", "1.4.2",
-    "2.0", "^2.0", "2.0.0", "2.3.1",
-    "3.0", "^3.0", "3.0.0", "3.12.4",
+    "4.0", "^4.0", "4.0.0", "^4.0.0",
   };
   for(const auto v : validVersions) {
     require(modkit::ContentRegistry::isCompatibleSdkApi(v),
@@ -197,19 +195,17 @@ void testSdkApiCompatibilityMatrix() {
     require(m.sdkApi == v, "parsed sdkApi mismatch for " + std::string(v));
     }
 
-  // Omitted sdk_api stays backwards-compatible with default "^1.0".
   {
     modkit::ModManifest m;
     std::string err;
-    require(modkit::ContentRegistry::parseManifestJson(
-              R"({"id":"ver_default","version":"1.0.0"})", m, err),
-            "parseManifestJson must allow omitted sdk_api");
-    require(m.sdkApi == "^1.0", "omitted sdk_api must default to ^1.0");
+    require(!modkit::ContentRegistry::parseManifestJson(
+              R"({"id":"ver_default","version":"1.0.0"})", m, err) && err.find("ver_default")!=std::string::npos,
+            "missing sdk_api must identify the package");
   }
 
   const std::vector<std::string_view> invalidVersions = {
     "", "^", "0.9", "0.9.0", "^0.9",
-    "4.0", "^4.0", "4.0.0", "9.0.0", "10.0.0",
+    "1.0", "^2.0", "^3.0", "4.1", "4.0.1", "9.0.0", "10.0.0",
     "3", "^3", "3.", "3.0.", "3.0.0.1", "v3.0", "^3.0-rc1", "^3.0 ", " ^3.0",
     "^^3.0", "3.a", "3.0.b",
   };
@@ -237,7 +233,7 @@ void testSdkApiCompatibilityMatrix() {
             "parseManifestJson must reject non-string sdk_api: " + std::string(rawJson));
     }
 
-  std::puts("PASS: ContentRegistry sdk_api 1.x/2.x/3.x compatibility and rejection");
+  std::puts("PASS: ContentRegistry sdk_api 4.0 compatibility and rejection");
   }
 
 void testLiveRuntimeBidirectionalSdkParity() {
@@ -247,7 +243,7 @@ void testLiveRuntimeBidirectionalSdkParity() {
   writeFile(modDir / "mod.json", R"({
   "id": "sdk_probe",
   "version": "1.0.0",
-  "sdk_api": "^3.0",
+  "sdk_api": "^4.0",
   "state_schema": 1
 })");
 
@@ -324,8 +320,8 @@ hooks.register("trigger.fire", "sdk_probe:trig", function(_ctx) return { handled
   std::string err;
   require(host.loadFromDirectory(tmp.path, reg, warnings, err),
           "loadFromDirectory failed for sdk_probe: " + err);
-  require(host.manifests().size() == 1 && host.manifests()[0].sdkApi == "^3.0",
-          "sdk_probe manifest with sdk_api ^3.0 must load cleanly");
+  require(host.manifests().size() == 1 && host.manifests()[0].sdkApi == "^4.0",
+          "sdk_probe manifest with sdk_api ^4.0 must load cleanly");
 
   modkit::HeadlessWorldAdapter world(reg);
   world.addActor("hero", true);
@@ -405,7 +401,7 @@ hooks.register("trigger.fire", "sdk_probe:trig", function(_ctx) return { handled
             std::string("declared bindings missing from live runtime ") + chk.stateKey + ": " + missingFromRuntime);
     }
 
-  std::puts("PASS: bidirectional live-runtime <-> SdkSchema v3.0 parity (all globals & TxContext)");
+  std::puts("PASS: bidirectional live-runtime <-> SdkSchema v4.0 parity (all globals & TxContext)");
   }
 
 } // namespace

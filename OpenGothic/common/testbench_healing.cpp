@@ -290,7 +290,7 @@ void healingCommand(Healing& state,const std::vector<std::string>& a,World& worl
     test.saved.clear();test.savedHealed=test.healed;test.savedDamage=test.damage;
     test.savedAt=world.tickCount();test.savedPaused=test.paused;test.savedLastHeal=test.lastHeal;
     test.savedNextSecond=test.nextSecond;test.savedSamples=test.samples.size();
-    {MemWriter writer(test.saved);Serialize out(writer);out.setContext(&world);out.setVersion(Serialize::Current);
+    {MemWriter writer(test.saved);Serialize out(writer);out.setContext(&world);
     player.save(out,world.npcId(&player),"/npc/");}
     std::ofstream file(outDir+"/healing-npc.zip",std::ios::binary);
     file.write(reinterpret_cast<const char*>(test.saved.data()),std::streamsize(test.saved.size()));
@@ -299,7 +299,7 @@ void healingCommand(Healing& state,const std::vector<std::string>& a,World& worl
     }
   else if(a.size()==2 && a[1]=="load") {
     if(test.saved.empty())throw std::runtime_error("healing load requires a saved NPC");
-    {MemReader reader(test.saved);Serialize in(reader);in.setContext(&world);in.setVersion(Serialize::Current);
+    {MemReader reader(test.saved);Serialize in(reader);in.setContext(&world);
     player.load(in,world.npcId(&player),"/npc/");player.postValidate();}
     test.hp=player.attribute(ATR_HITPOINTS);test.healed=test.savedHealed;test.damage=test.savedDamage;
     test.lastHeal=test.savedLastHeal;test.samples.resize(test.savedSamples);

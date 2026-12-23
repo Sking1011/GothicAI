@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include <Tempest/VertexBuffer>
 #include <Tempest/IndexBuffer>
 #include <Tempest/Matrix4x4>
@@ -20,6 +22,7 @@
 #include "game/gamerules.h"
 #include "game/rpgvocabulary.h"
 #include "modkit/entityid.h"
+#include "world/actorcomponents.h"
 #include "physics/dynamicworld.h"
 #include "worldobjects.h"
 #include "worldsound.h"
@@ -31,6 +34,7 @@
 #include "bloodstains.h"
 
 class GameSession;
+namespace WorldEntities { class StaticObjects; }
 class Focus;
 class WayMatrix;
 class VisualFx;
@@ -39,6 +43,7 @@ class ParticleFx;
 class Interactive;
 class GlobalFx;
 class WorldView;
+class AttachmentGroup;
 class ClothVisual;
 class MdlVisual;
 class SocietyProjection;
@@ -168,6 +173,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     bool                 teleportPlayer(const WayPoint& to, bool spell=false);
     void                 spentTeleportScroll(std::string_view symbol);
     bool                 teleporting() const { return transfer.travelling(); }
+    bool                 inTransit(modkit::EntityId actor) const { return teleporting() && transfer.owns(actor); }
     bool                 canTeleportImmediately(const Tempest::Vec3& at);
     Tempest::Vec3        physicsFocus() const;
     const NpcSimTiers::Stats& npcSimTierStats() const { return wobj.simTierStats(); }
@@ -263,6 +269,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     const modkit::ModHost*         modHost() const;
     void                           syncModQuest(const modkit::QuestRuntimeState& quest, std::string_view newEntry);
     bool                           setModNpcRoutine(Npc& npc, std::string_view routineName);
+    Npc*                 activeActor(modkit::EntityId id) const;
     Npc*                 findNpcByEntityId(modkit::EntityId id) const { return wobj.findNpcByEntityId(id); }
     Interactive*         findInteractiveByEntityId(modkit::EntityId id) const { return wobj.findInteractiveByEntityId(id); }
     Item*                findItemByEntityId(modkit::EntityId id) const { return wobj.findItemByEntityId(id); }
@@ -303,6 +310,9 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
                                                    uint32_t guild,std::string* error=nullptr,bool cachedOnly=false) const;
 
     WorldView*           view()     const { return wview.get();    }
+    WorldEntities::Mechanism* mechanism(const WorldEntities::SceneEntry& source);
+    SceneComponents&     scene() { return *wobj.scene; }
+    WorldEntities::StaticObjects* staticObjects() const { return staticParts.get(); }
     WorldSound*          sound()          { return &wsound;        }
     DynamicWorld*        physic()   const override { return wdynamic.get(); }
     GlobalEffects*       globalFx() const { return globFx.get();   }
@@ -327,7 +337,6 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     MeshObjects::Mesh    addStaticView(const ProtoMesh* visual, bool staticDraw) override;
     MeshObjects::Mesh    addStaticView(std::string_view visual);
     MeshObjects::Mesh    addDecalView (const asset::VisualDecal& decal);
-    LightGroup::Light    addLight(const asset::VLight& vob);
     LightGroup::Light    addLight(std::string_view preset);
     LightGroup::Light    addLight(const asset::LightPreset& preset);
 
@@ -369,9 +378,9 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void                 detectMover(const std::function<void(MoveTrigger&)>& f);
     void                 triggerChangeWorld(std::string_view world, std::string_view wayPoint);
     void                 execTriggerEvent(const TriggerEvent& e);
-    void                 enableDefTrigger(AbstractTrigger& t);
-    void                 enableTicks (AbstractTrigger& t);
-    void                 disableTicks(AbstractTrigger& t);
+    void                 enableDefTrigger(SignalReceiver& t);
+    void                 enableTicks (SignalReceiver& t);
+    void                 disableTicks(SignalReceiver& t);
     void                 setCurrentCs(CsCamera* cs);
     CsCamera*            currentCs() const;
     bool                 isCutsceneLock() const;
@@ -400,7 +409,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void                 removeNpc  (Npc& npc);
 
     Item*                addItem    (size_t itemInstance,   std::string_view     at);
-    Item*                addItem    (const asset::VItem& vob);
+    Item*                addItem    (const WorldEntities::SceneEntry& vob,const WorldEntities::Pickup& pickup);
     Item*                addItem    (size_t itemInstance, const Tempest::Vec3&      pos);
     Item*                addItemDyn (size_t itemInstance, const Tempest::Matrix4x4& pos, size_t owner);
     auto                 takeItem   (Item& it) -> std::unique_ptr<Item>;
@@ -452,18 +461,18 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     Sound                addLandHitEffect  (ItemMaterial src, asset::MaterialGroup reciver, const Tempest::Matrix4x4& pos);
     void                 emitPhysicsNoise(const PhysicsNoise& noise);
 
-    void                 addTrigger    (AbstractTrigger* trigger);
+    void                 addTrigger    (SignalReceiver* trigger);
     void                 addInteractive(Interactive* inter);
-    void                 addRootVob(const std::shared_ptr<asset::VirtualObject>& vob, bool startup);
+    void                 addPlacement(const std::shared_ptr<WorldEntities::SceneEntry>& vob, bool startup);
     void                 addStartPoint (const Tempest::Vec3& pos, const Tempest::Vec3& dir, std::string_view name);
     void                 addFreePoint  (const Tempest::Vec3& pos, const Tempest::Vec3& dir, std::string_view name);
-    void                 addSound      (const asset::VirtualObject& vob);
 
     void                 invalidateVobIndex();
-    std::vector<Vob::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const { return wobj.vobAttachmentSnapshot(zenId); }
+    std::vector<PlacedObject::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const { return wobj.vobAttachmentSnapshot(zenId); }
 
   private:
     friend class SocietyProjection;
+    friend class AttachmentGroup;
     friend struct WorldDataContract;
     friend struct WorldDeferredAnimContract;
     friend struct WorldNpcIdContract;
@@ -501,19 +510,8 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
 
     Npc*                                  npcPlayer=nullptr;
 
-    // One world in this session owns both the transition and the streaming queues.
-    struct Transfer {
-      enum Phase : uint8_t { Idle, Preparing, Travelling, Returning };
-      Phase         phase=Idle;
-      uint64_t      id=0;
-      Tempest::Vec3 source={},destination={};
-      float         yaw=0,sourceYaw=0;
-      int32_t       mana=0;
-      std::string   scroll;
-      bool          spell=false;
-      bool          travelling() const { return phase==Travelling || phase==Returning; }
-      Tempest::Vec3 goal() const { return phase==Returning ? source : destination; }
-      } transfer;
+    using Transfer=WorldEntities::ActorTransfer;
+    Transfer transfer;
     uint64_t nextTransfer=1;
     void detachTraveller();
     void tickTeleport();
@@ -521,6 +519,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void loadTeleport(Serialize& in);
     bool landingPosition(Tempest::Vec3& point);
 
+    std::unique_ptr<WorldEntities::StaticObjects> staticParts;
     std::unique_ptr<DynamicWorld>         wdynamic;
     std::unique_ptr<WorldView>            wview;
     Tempest::Vec3                         headlessViewer;
@@ -533,6 +532,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     mutable MeshObjects                  cpuObjects;
     std::unique_ptr<GlobalEffects>        globFx;
     WorldSound                            wsound;
+    std::vector<AttachmentGroup*>         attachments;
     WorldObjects                          wobj;
     std::unique_ptr<SocietyProjection>    societyProjection;
     std::unique_ptr<ResidentDistrict>     residents;

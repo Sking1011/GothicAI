@@ -21,6 +21,8 @@
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
+#include "physics/terrainwindow.h"
+#include "world/npcsimtier.h"
 
 using namespace Tempest;
 
@@ -112,8 +114,8 @@ uintptr_t destructionAdd(Destruction& state,const DestructionContext& context,Wo
   const auto* mesh=Resources::loadMesh(visual);const auto* rule=MovableVobs::classifyVisual(visual);
   if(!mesh || !rule)return 0;
   const auto* bounds=mesh->bbox();
-  asset::VirtualObject data;data.type=asset::VirtualObjectType::zCVob;data.id=uint32_t(-1);
-  data.show_visual=true;data.cd_dynamic=true;data.cd_static=true;
+  WorldEntities::SceneEntry data;
+  data.visible=true;data.solid=true;data.fixed=true;
   data.position={support.x-(bounds[0].x+bounds[1].x)*.5f,support.y-bounds[0].y+.2f,support.z-(bounds[0].z+bounds[1].z)*.5f};
   data.visual=std::make_shared<asset::VisualMesh>();data.visual->type=asset::VisualType::MESH;data.visual->name=visual;
   const auto before=world.physic()->movableVobSnapshot();
@@ -693,18 +695,22 @@ std::string destructionRoutineRows(const Npc& npc) {
   return result+"]";
   }
 
-void destructionFarmSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,uint32_t zenId,bool npc) {
+void destructionFarmSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,std::string_view placement,bool npc) {
   state.destructionMeleeRunning=false;state.destructionTrace=false;
   state.destructionFixtures.clear();state.destructionIds.clear();
   if(state.destructionMeleeNpc) {
     world.removeNpc(*state.destructionMeleeNpc);state.destructionMeleeNpc=nullptr;
     }
   const auto bodies=world.physic()->movableVobSnapshot();
-  const auto found=std::find_if(bodies.begin(),bodies.end(),[&](const auto& body){return body.zenId==zenId;});
+  const auto found=std::find_if(bodies.begin(),bodies.end(),[&](const auto& body){return body.placement==placement;});
   if(found==bodies.end() || found->className!="fence" || !found->destructible || found->broken) {
     arenaAbort("destruction farm needs an intact cache-backed stock map fence");return;
     }
+  const auto zenId=found->zenId;
   auto center=(found->localBounds[0]+found->localBounds[1])*.5f;found->transform.project(center);
+  // Probe both sides of the fence in the destination window before moving the actor.
+  if(world.physic()->movingTerrain())
+    world.physic()->terrainWindow().prime(World::terrainDemand(center,NpcSimTiers::PhysicsRadius,0,0,0));
   const bool thinZ=found->localBounds[1].z-found->localBounds[0].z<found->localBounds[1].x-found->localBounds[0].x;
   auto axis=(found->localBounds[0]+found->localBounds[1])*.5f+(thinZ?Vec3(0,0,1):Vec3(1,0,0));
   found->transform.project(axis);auto normal=axis-center;normal.y=0;normal=Vec3::normalize(normal);
@@ -738,7 +744,7 @@ void destructionFarmSetup(Destruction& state,const DestructionContext& context,W
   state.destructionFarmNpc=maleth;state.destructionFarmNpcStart=maleth->position();state.destructionFarmNpcTravel=0;
   const auto side=Vec3(-normal.z,0,normal.x);
   context.cam=C_Hold;lookFrom(center-normal*310.f+side*290.f+Vec3(0,170,0),center+Vec3(0,-10,0));
-  event("destruction2_farm_setup","\"zen_id\":"+std::to_string(zenId)+",\"visual\":"+jsonStr(found->visual)+
+  event("destruction2_farm_setup","\"placement\":"+jsonStr(found->placement)+",\"zen_id\":"+std::to_string(zenId)+",\"visual\":"+jsonStr(found->visual)+
     ",\"from_map\":true,\"start_cm\":"+ragdollVector(start)+",\"goal_cm\":"+ragdollVector(end)+
     ",\"actor\":"+jsonStr(symName(world,actor))+
     ",\"intact_passable\":"+(player.testMove(end)?"true":"false")+",\"npc\":"+jsonStr(symName(world,maleth))+
@@ -756,7 +762,7 @@ void destructionFarmSetupNext(Destruction& state,const DestructionContext& conte
     if(cm<distance || (nearest && cm==distance && body.zenId<nearest->zenId)) {nearest=&body;distance=cm;}
     }
   if(!nearest) {arenaAbort("destruction farm needs another intact native fence within 18 m");return;}
-  destructionFarmSetup(state,context,world,player,nearest->zenId);
+  destructionFarmSetup(state,context,world,player,nearest->placement);
   }
 
 void destructionFarmNpcWalk(Destruction& state,World& world,std::string_view phase) {
@@ -857,7 +863,7 @@ bool destructionCommand(Destruction& state,const DestructionContext& context,con
     state.destructionMeleeDeadline=w.tickCount()+90000;context.waitUntil=context.time+90034;
     }
   else if(c=="destruction2" && (a.size()==2 || a.size()==3 || (a.size()==4 && a[3]=="npc")) && a[1]=="farm")
-    destructionFarmSetup(state,context,w,pl,uint32_t(num(a,2,19355)),a.size()==4);
+    destructionFarmSetup(state,context,w,pl,a.size()>2 ? a[2] : "NEWWORLD.ZEN/base_gothic/19355",a.size()==4);
   else if(c=="destruction2" && a.size()==2 && a[1]=="farm-nearby") destructionFarmSetupNext(state,context,w,pl);
   else if(c=="destruction2" && a.size()==2 && a[1]=="farm-walk") {
     pl.closeWeapon(true);pl.stopWalking();pl.clearAiQueue();pl.setDirection(state.destructionMeleeFacing);pl.updateTransform();
@@ -935,15 +941,11 @@ bool destructionTracesDebug(Destruction& state,const DestructionContext& context
   if(command=="setup" || command.starts_with("reload ")) {
     state.destructionTraceDebug=false;state.destructionMeleeRunning=false;
     state.destructionTraceHost=nullptr;state.destructionTraceWorld=nullptr;
-    uint32_t zenId=19355;
-    if(command.starts_with("reload ")) {
-      try {zenId=uint32_t(std::stoul(std::string(command.substr(7))));}
-      catch(const std::exception&) {return fail("destruction trace reload requires a map-vob zen id");}
-      }
+    const auto placement=command=="setup" ? std::string_view("NEWWORLD.ZEN/base_gothic/19355") : command.substr(7);
     Settings::setI("GAME","destruction",1);
     world.physic()->setDestructionEnabled(true);
     const auto bodies=world.physic()->movableVobSnapshot();
-    const auto found=std::find_if(bodies.begin(),bodies.end(),[&](const auto& body){return body.zenId==zenId;});
+    const auto found=std::find_if(bodies.begin(),bodies.end(),[&](const auto& body){return body.placement==placement;});
     if(found==bodies.end() || found->className!="fence" || !found->destructible)
       return fail("destruction trace fixture requires the authored Lobart farm fence");
     if(command=="setup" && found->broken)return fail("destruction trace setup requires an intact farm fence");
@@ -954,11 +956,13 @@ bool destructionTracesDebug(Destruction& state,const DestructionContext& context
       if(name.find("LOBART")!=std::string::npos) {state.destructionTraceHost=npc;break;}
       }
     if(!state.destructionTraceHost)return fail("destruction trace fixture requires Lobart");
+    const auto zenId=found->zenId;
+    state.destructionTracePlacement=found->placement;
     state.destructionTraceZen=zenId;
     state.destructionTraceSource=(found->localBounds[0]+found->localBounds[1])*.5f;
     found->transform.project(state.destructionTraceSource);
     if(command=="setup") {
-      destructionFarmSetup(state,context,world,player,zenId);
+      destructionFarmSetup(state,context,world,player,found->placement);
       if(state.destructionFarmZen!=zenId || state.destructionMeleeActor!=&player)
         return fail("destruction trace native sword stance preparation failed");
       }
@@ -983,7 +987,7 @@ bool destructionTracesDebug(Destruction& state,const DestructionContext& context
       return fail("destruction trace break requires the original intact setup");
     if(state.destructionMeleeRunning)return fail("destruction trace native sword attack is already running");
     const auto bodies=world.physic()->movableVobSnapshot();
-    const auto found=std::find_if(bodies.begin(),bodies.end(),[&](const auto& body){return body.zenId==state.destructionTraceZen;});
+    const auto found=std::find_if(bodies.begin(),bodies.end(),[&](const auto& body){return body.placement==state.destructionTracePlacement;});
     if(found==bodies.end() || found->broken)return fail("destruction trace break requires its intact farm fence");
     state.destructionMeleeRunning=true;state.destructionMeleeNext=world.tickCount();
     state.destructionMeleeDeadline=world.tickCount()+90000;
@@ -1027,7 +1031,7 @@ bool destructionTracesDebug(Destruction& state,const DestructionContext& context
       ",\"can_ray_hit_point\":"+(visible?"true":"false")+"}";
     }
   value="{\"npc\":"+jsonStr(symName(world,&npc))+",\"hero\":"+jsonStr(symName(world,&player))+
-    ",\"zen_id\":"+std::to_string(state.destructionTraceZen)+",\"trace_id\":"+jsonStr(traceId)+
+    ",\"placement\":"+jsonStr(state.destructionTracePlacement)+",\"zen_id\":"+std::to_string(state.destructionTraceZen)+",\"trace_id\":"+jsonStr(traceId)+
     ",\"source_position_cm\":"+ragdollVector(state.destructionTraceSource)+
     ",\"npc_position_cm\":"+ragdollVector(npc.position())+
     ",\"game_minutes\":"+std::to_string(world.time().toInt()/60000)+

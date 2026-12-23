@@ -33,7 +33,7 @@ set -euo pipefail
 task_root="$HOME/$1"
 reference="$HOME/$2"
 [[ -f "$reference/manifest.json" && -f "$reference/events.jsonl" && \
-   -f "$reference/run/save_slot_1.sav" && -x "$reference/reference/Gothic2Notr" ]] || {
+   -f "$reference/run/world-components/save_slot_1.sav" && -x "$reference/reference/Gothic2Notr" ]] || {
   echo 'Stage 1 archived reference is missing' >&2; exit 1;
 }
 [[ -x "$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0/bin/glslangValidator" ]] || {
@@ -177,7 +177,7 @@ mkdir -p "$out/run" "$out/reference"
 # The original assets remain in the stage 1 workspace. No multi-GiB duplicate,
 # asset mutation, save overwrite, or renderer/model process is needed here.
 assets="$HOME/gothic-ai/body-baseline/assets"
-save="$reference/run/save_slot_1.sav"
+save="$reference/run/world-components/save_slot_1.sav"
 cp "$binary" "$out/reference/gothic-body-runner"
 cp "$rendered" "$out/reference/Gothic2Notr"
 if [[ -x "$(dirname "$rendered")/content-convert" ]]; then

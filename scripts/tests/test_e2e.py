@@ -254,7 +254,7 @@ class RunDefaultsTests(unittest.TestCase):
                            source.index('ASR="${ASR:-fake}"')]
         cases = [
             # scenario, environment, TIMEOUT, SAVE (None: unset), RUN queried
-            ("errand", {}, "1500", "save_slot_1.sav", True),
+            ("errand", {}, "1500", "world-components/save_slot_1.sav", True),
             ("errand", {"TIMEOUT": "300", "SAVE": ""}, "300", "", False),
             ("check_walk", {}, "240", None, True),
             ("haggle", {}, "1200", None, True),
@@ -278,7 +278,7 @@ class RunDefaultsTests(unittest.TestCase):
                     check=False, env=env, capture_output=True, text=True, timeout=10,
                 )
                 self.assertEqual(done.returncode, 0, done.stderr)
-                expected = "<unset>" if save is None else str(root / save) if save == "save_slot_1.sav" else save
+                expected = "<unset>" if save is None else str(root / save) if save == "world-components/save_slot_1.sav" else save
                 self.assertEqual(done.stdout, f"{timeout}|{expected}")
                 calls = (root / "calls").read_text().splitlines() if (root / "calls").exists() else []
                 self.assertEqual(calls, [f"run python - {scenario}"] if queried else [])

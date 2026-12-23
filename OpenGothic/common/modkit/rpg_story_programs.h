@@ -158,7 +158,7 @@ class RpgStoryProgramRunner final {
     // Named NPC global aliases (`B_INITNPCGLOBALS`).
     void initNpcGlobals();
 
-    // v60 save/load helpers.
+    // Story state.
     void saveRuntimeState(Serialize& fout) const;
     void loadRuntimeState(Serialize& fin);
     void saveKnownDialogs(Serialize& fout) const;

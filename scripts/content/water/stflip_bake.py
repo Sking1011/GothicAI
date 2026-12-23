@@ -2839,14 +2839,16 @@ def cmd_pack(args: argparse.Namespace) -> int:
     # Remove legacy 2D waterfall decals AND standing duckweed/pondgrass inside the boiling plunge pool (keep 250/252/263 calm-shore waterlilies).
     vobs_dir = out_root / "worlds" / site_meta["world"] / "vobs.d"
     vobs_dir.mkdir(parents=True, exist_ok=True)
-    decal_ids = [int(d["id"]) for d in site_meta.get("legacy_decals", [])]
-    extra_remove = [int(x) for x in site_meta.get("remove_vobs", [])]
+    remove = [d["key"] for d in site_meta.get("legacy_decals", [])]
+    remove.extend(site_meta.get("remove_placements", []))
+    if "remove_vobs" in site_meta or any(not isinstance(key, str) or not key for key in remove):
+        raise ValueError("Expected placement keys. Re-export the waterfall site from scene.json.")
     if site_meta.get("world") == "NEWWORLD" and "4_-4" in site_meta.get("chunks", []):
-        extra_remove.extend([249, 255, 258])
-    remove_ids = sorted(set(decal_ids + extra_remove))
+        remove.extend(["NEWWORLD.ZEN/base_gothic/249", "NEWWORLD.ZEN/base_gothic/255", "NEWWORLD.ZEN/base_gothic/258"])
+    remove_keys = sorted(set(remove))
     vob_layer = {
         "format": 1,
-        "remove": remove_ids,
+        "remove": remove_keys,
         "add": [
             {
                 "key": em["key"],
@@ -2919,7 +2921,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
     print(f"  - flipbooks: splash={has_splash_fb}, mist={has_mist_fb}")
     print(f"  - materials/materials.json ({len(mat_index)} entries)")
     print(f"  - particles.d/waterfalls.json ({len(pfx_doc['effects'])} effects)")
-    print(f"  - worlds/{site_meta['world']}/vobs.d/xardas_waterfall.json (remove={len(remove_ids)}, add={len(vob_layer['add'])})")
+    print(f"  - worlds/{site_meta['world']}/vobs.d/xardas_waterfall.json (remove={len(remove_keys)}, add={len(vob_layer['add'])})")
     print(f"  - worlds/{site_meta['world']}/wet-zones.d/xardas_waterfall.json ({len(wet_zones)} zones)")
     if has_vf:
         print(f"  - worlds/{site_meta['world']}/water-fields.d/xardas_waterfall.{{json,wvf}} ({vf_dims_l}, max={vf_max_spd:.2f} m/s)")

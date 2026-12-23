@@ -411,9 +411,8 @@ void clothSetup(ClothContext ctx,World& world,Npc& player,std::string selector,s
         }
       }
     }
-  else if(selector.find_first_not_of("0123456789")==std::string::npos) {
-    const auto zen=uint32_t(std::strtoull(selector.c_str(),nullptr,10));
-    found=std::find_if(all.begin(),all.end(),[&](const auto& body){return body.zenId==zen;});
+  else if(selector.find('/')!=std::string::npos) {
+    found=std::find_if(all.begin(),all.end(),[&](const auto& body){return body.placement==selector;});
     }
   else {
     selector=clothUpper(std::move(selector));
@@ -421,7 +420,7 @@ void clothSetup(ClothContext ctx,World& world,Npc& player,std::string selector,s
     if(found==all.end())
       found=std::find_if(all.begin(),all.end(),[&](const auto& body){return clothUpper(body.visual).find(selector)!=std::string::npos;});
     }
-  if(found==all.end()) {arenaAbort("cloth fixture requires an authored cloth id or visual selector");return;}
+  if(found==all.end()) {arenaAbort("cloth fixture requires an cloth placement key or visual selector");return;}
   Vec3 cameraEye,cameraTarget,cameraNormal;float span=0;
   bool cameraClear=false;
   if(dense && clothUpper(found->visual).find("NW_SHIP_")!=std::string::npos) {

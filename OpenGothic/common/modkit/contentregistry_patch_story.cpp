@@ -315,9 +315,9 @@ bool applyChapterField(ChapterDef& ch, std::string_view k, std::string_view op,
 
 bool applyTriggerField(TriggerDef& tr, std::string_view k, std::string_view op,
                        const rapidjson::Value& val, std::string& error) {
-  if(k == "vob_function") {
-    if(!val.IsString()) { error = "Trigger patch 'vob_function' expects string"; return false; }
-    tr.vobFunction = upperAscii(std::string_view(val.GetString(), val.GetStringLength()));
+  if(k == "handler") {
+    if(!val.IsString()) { error = "Trigger patch 'handler' expects string"; return false; }
+    tr.handler = upperAscii(std::string_view(val.GetString(), val.GetStringLength()));
     return true;
     }
   if(k == "world") {

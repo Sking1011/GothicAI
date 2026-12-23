@@ -21,6 +21,9 @@ from pathlib import Path
 import shutil
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import groups  # noqa: E402
+
 from fire_wind import with_wind
 
 import numpy as np
@@ -87,9 +90,9 @@ def census(vobs_json) -> tuple[list, list]:
         for child in vob.get('children', []):
             walk(child, vob)
 
-    for vob in json.loads(Path(vobs_json).read_text())['vobs']:
+    for vob in groups(Path(vobs_json)):
         walk(vob, None)
-    return sorted(fires, key=lambda pair: pair[0]['id']), places
+    return sorted(fires, key=lambda pair: pair[0]['key']), places
 
 
 def layer(fires, places) -> tuple[dict, list]:
@@ -101,16 +104,16 @@ def layer(fires, places) -> tuple[dict, list]:
         origin, turn = np.array(place['position'], float), np.array(place['rotation'], float)
         if np.linalg.norm(spot - origin) > REACH:
             if not (parent and str(parent.get('visual_name', '')).upper() == FIRE):
-                left.append((vob['id'], 'no fireplace within reach'))
+                left.append((vob['key'], 'no fireplace within reach'))
             continue
         local = turn.T @ (spot - origin)
         local[1] = FLOOR[place['visual_name'].upper()] + BED
         bed = origin + turn @ local
         wide = turn @ np.array([1.0, 0.0, 0.0])
-        key = f'hearth-{vob["id"]}'
-        out['remove'].append(vob['id'])
-        siblings = parent.get('children', []) if parent and parent['type'] == 'zCVobLight' else []
-        out['remove'] += [c['id'] for c in siblings if str(c.get('visual_name', '')).upper() == 'FIRE_SMOKE.PFX']
+        key = f'hearth-{vob["label"]}'
+        out['remove'].append(vob['key'])
+        siblings = parent.get('children', []) if parent and parent['role'] == 'Light' else []
+        out['remove'] += [c['key'] for c in siblings if str(c.get('visual_name', '')).upper() == 'FIRE_SMOKE.PFX']
         points = [('flame', 'OWN_HEARTH_FLAME', bed + [0, CORE[1] / 2 - 3, 0]),
                   ('flame-a', 'OWN_HEARTH_FLAME_SIDE', bed + wide * 24 + [0, SIDE[1] / 2 - 2, 0]),
                   ('flame-b', 'OWN_HEARTH_FLAME_SIDE', bed - wide * 25 + [0, SIDE[1] / 2 - 4, 0]),
@@ -122,9 +125,9 @@ def layer(fires, places) -> tuple[dict, list]:
             entry = {'key': f'{key}-{end}', 'kind': 'emitter', 'pfx': pfx, 'position': at(position), 'yaw_deg': 0}
             if 'flame' in end:
                 entry['flicker'] = {'pulse_hz': 2.0 if end == 'flame' else 3.0, 'jitter_hz': 10, 'amount': 0.25,
-                                    'seed': 23 + vob['id'] * 3 + len(out['add'])}
+                                    'seed': 23 + vob['variation'] * 3 + len(out['add'])}
             out['add'].append(entry)
-        lit.setdefault(place['id'], []).append((key, bed, turn))
+        lit.setdefault(place['key'], []).append((key, bed, turn))
     for place_id, units in sorted(lit.items()):
         # one lamp a fireplace, over the middle of its fires, flickering with the fire nearest to the middle
         middle = np.mean([bed for _key, bed, _turn in units], axis=0)
@@ -144,7 +147,7 @@ def cmd_effects(_args) -> int:
 
 
 def cmd_layer(args) -> int:
-    fires, places = census(base_dir(args.base) / 'worlds/NEWWORLD/vobs.json')
+    fires, places = census(base_dir(args.base) / 'worlds/NEWWORLD/scene.json')
     data, left = layer(fires, places)
     write_layer(LAYER, data)
     lights = sum(e['kind'] == 'light' for e in data['add'])

@@ -176,15 +176,18 @@ bool discoverMods(const std::filesystem::path& modsRoot,
       std::string text;
       if(!readTextFile(manifestPath, text, error))
         return false;
+      // Select by identity before checking the contract of active packages.
+      rapidjson::Document identity;
+      identity.Parse(text.data(),text.size());
+      if(identity.IsObject() && identity.HasMember("id") && identity["id"].IsString()) {
+        const std::string id(identity["id"].GetString(),identity["id"].GetStringLength());
+        if(disabledIds.count(id) || (!rootGameId.empty() && id==rootGameId)) continue;
+        if(!includeGames && identity.HasMember("kind") && identity["kind"].IsString() &&
+           std::string_view(identity["kind"].GetString())=="game") continue;
+        }
       ModManifest m;
       if(!ContentRegistry::parseManifestJson(text, m, error))
         return false;
-      if(!rootGameId.empty() && m.id == rootGameId)
-        continue;
-      if(!includeGames && m.kind == ModKind::Game)
-        continue;
-      if(disabledIds.count(m.id) != 0)
-        continue;
       outDirByMod[m.id] = dir;
       discovered.push_back(std::move(m));
       }

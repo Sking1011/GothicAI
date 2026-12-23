@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <cstddef>
 #include <list>
+#include <map>
 #include <locale>
 #include <sstream>
 #include <unordered_map>
@@ -125,6 +126,9 @@ struct DynamicWorld::MovableVobs {
   std::unordered_map<std::string,std::shared_ptr<Shape>> shapes;
   std::vector<BodyData*> bodies;
   std::vector<BodyData*> tracked;
+  std::map<std::string,BodyData*,std::less<>> entities,platforms;
+  std::set<BodyData*> riders;
+  std::set<BodyData*> loose;
   uint64_t nextOrderIndex = 1;
   std::vector<MovableVobContacts> census;
   const FractureMotion fractureMotion = FractureMotion::load();
@@ -155,7 +159,7 @@ struct DynamicWorld::Stream {
     void resume();
     };
   struct ByOrder {
-    bool operator()(const Entry* a,const Entry* b) const {return a->order<b->order;}
+    bool operator()(const Entry* a,const Entry* b) const;
     };
   using Entries=std::set<Entry*,ByOrder>;
   explicit Stream(DynamicWorld& scene):scene(scene) {}
@@ -173,7 +177,16 @@ struct DynamicWorld::Stream {
   };
 
 struct DynamicWorld::BodyData {
+  std::string key;
+  MovableVobs* registry=nullptr;
+  bool platform=false;
+  bool supportChecked=false;
   ~BodyData() {
+    if(registry) {
+      (platform ? registry->platforms : registry->entities).erase(key);
+      registry->riders.erase(this);
+      registry->loose.erase(this);
+      }
     if(movableOwner!=nullptr) {
       movableOwner->untrack(*this);
       auto& bodies = movableOwner->bodies;
@@ -192,7 +205,7 @@ struct DynamicWorld::BodyData {
   std::shared_ptr<MovableVobPose> pose = std::make_shared<MovableVobPose>();
   std::string visual, className;
   std::string disposition;
-  float movableMass = 0.f, massMultiplier = 1.f;
+  float movableMass = 0.f, massMultiplier = 1.f, authoredMassKg = 0.f;
   bool blocksWalking = false, legacyCollision = true;
   bool wasSleeping = true;
   Tempest::Vec3 localBounds[2];

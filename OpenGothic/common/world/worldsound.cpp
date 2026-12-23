@@ -1,3 +1,4 @@
+#include "worldentities.h"
 #include "worldsound.h"
 #include "loadprobe.h"
 
@@ -114,55 +115,35 @@ WorldSound::~WorldSound() {
     Settings::inst().onSettingsChanged.ubind(this,&WorldSound::onSettingsChanged);
   }
 
-void WorldSound::setDefaultZone(const asset::VZoneMusic &vob) {
-  LoadProbe::Vobs::Scope probe("sound");
-  def.reset(new Zone());
-  def->bbox[0] = {vob.bbox.min.x, vob.bbox.min.y, vob.bbox.min.z};
-  def->bbox[1] = {vob.bbox.max.x, vob.bbox.max.y, vob.bbox.max.z};
-  def->name    = vob.vob_name;
-  }
-
-void WorldSound::addZone(const asset::VZoneMusic &vob) {
+void WorldSound::addZone(const WorldEntities::Music& music,const asset::Aabb& bounds) {
   LoadProbe::Vobs::Scope probe("sound");
   Zone z;
-  z.bbox[0] = {vob.bbox.min.x, vob.bbox.min.y, vob.bbox.min.z};
-  z.bbox[1] = {vob.bbox.max.x, vob.bbox.max.y, vob.bbox.max.z};
-  z.name    = vob.vob_name;
-
-  zones.emplace_back(std::move(z));
+  z.bbox[0]={bounds.min.x,bounds.min.y,bounds.min.z};
+  z.bbox[1]={bounds.max.x,bounds.max.y,bounds.max.z};
+  z.name=music.name;
+  if(music.fallback) def=std::make_unique<Zone>(std::move(z));
+  else zones.emplace_back(std::move(z));
   }
 
-void WorldSound::addSound(const asset::VSound &vob) {
+void WorldSound::addSound(const WorldEntities::Sound& sound,const Tempest::Vec3& position) {
   LoadProbe::Vobs::Scope probe("sound");
   WSound s;
-  s.vobName   = vob.vob_name;
-  s.loop      = vob.mode==asset::SoundMode::LOOP;
-  s.active    = vob.initially_playing;
-  s.delay     = uint64_t(vob.random_delay * 1000);
-  s.delayVar  = uint64_t(vob.random_delay_var * 1000);
-  if(lazyVobSounds())
-    s.pending[0] = vob.sound_name;
-  else
-    s.eff[0] = GameHost::inst().loadSoundFx(vob.sound_name);
-
-  s.pos       = {vob.position.x,vob.position.y,vob.position.z};
-  s.sndRadius = vob.radius;
-
-  if(vob.type==asset::VirtualObjectType::zCVobSoundDaytime) {
-    auto& prDay = (const asset::VSoundDaytime&) vob;
-    float b     = prDay.start_time;
-    float e     = prDay.end_time;
-
-    s.sndStart = gtime(int(b),int(b*60)%60);
-    s.sndEnd   = gtime(int(e),int(e*60)%60);
-    if(lazyVobSounds())
-      s.pending[1] = prDay.sound_name2;
-    else
-      s.eff[1] = GameHost::inst().loadSoundFx(prDay.sound_name2);
-    } else {
-    s.sndStart = gtime(0,0);
-    s.sndEnd   = gtime(24,0);
-    }
+  s.vobName=sound.name;
+  s.loop=sound.mode==uint8_t(asset::SoundMode::LOOP);
+  s.active=sound.enabled;
+  s.delay=uint64_t(sound.delay*1000);
+  s.delayVar=uint64_t(sound.variation*1000);
+  s.pos=position;
+  s.sndRadius=sound.radius;
+  const auto time=[](float h) { return gtime(int(h),int(h*60)%60); };
+  s.sndStart=time(sound.startHour);
+  s.sndEnd=time(sound.endHour);
+  auto clip=[&](size_t index,const std::string& name) {
+    if(lazyVobSounds()) s.pending[index]=name;
+    else s.eff[index]=GameHost::inst().loadSoundFx(name);
+    };
+  clip(0,sound.clip);
+  if(!sound.alternate.empty()) clip(1,sound.alternate);
 
   worldEff.emplace_back(std::move(s));
   worldEffDirty = true;
@@ -244,6 +225,33 @@ Sound WorldSound::implAddSimulationSound(const Tempest::Sound& snd, float volume
   return Sound(ex,pos);
   }
 
+// The attached voice has exactly one owner. It never enters the world's
+// persistent source list or the shared one-shot queue.
+void WorldSound::updateAttachment(Sound& voice,const WorldEntities::Sound& source,const Tempest::Vec3& position) {
+  std::lock_guard<std::mutex> guard(sync);
+  if(!worldSoundsEnabled || !source.enabled || !isInListenerRange(position,source.radius)) {
+    voice=Sound();
+    return;
+    }
+  if(voice.isEmpty()) {
+    const auto* fx=GameHost::inst().loadSoundFx(source.clip);
+    if(!fx) return;
+    voice=implAddSound(*fx,position,source.radius);
+    if(voice.isEmpty()) return;
+    voice.setVolume(voice.volume()*source.volume/100.f);
+    voice.setLooping(true);
+    voice.setAmbient(source.ambient || !source.obstruction);
+    voice.play();
+    }
+  auto& slot=*voice.val;
+  voice.pos=position;
+  if(slot.pos!=position) {
+    slot.pos=position;
+    slot.eff.setPosition(position);
+    }
+  tickSlot(slot);
+  }
+
 void WorldSound::tick(Npc& player) {
   FrameProfile::Scope timing(FrameProfile::Zone::Sound);
   std::lock_guard<std::mutex> guard(sync);
@@ -276,6 +284,7 @@ void WorldSound::tick(Npc& player) {
       }
     }
   unsigned loadsLeft = 2;
+  bool preparing = false;
   for(size_t idx:nearbyWorldEff) {
     if(!worldSounds)
       break;
@@ -287,11 +296,20 @@ void WorldSound::tick(Npc& player) {
       for(size_t s=0;s<2 && loadsLeft>0;++s) {
         if(i.pending[s].empty())
           continue;
+        const bool audible = isInListenerRange(i.pos,i.sndRadius);
+        if(!audible && preparing)
+          continue;
         FrameProfile::Scope loading(FrameProfile::Zone::VobSoundLoad);
+        // Pending reads must not use up the slots for audible sounds, e.g.
+        // when a teleport skips the prefetch band.
+        if(!audible && !GameHost::inst().prepareSoundFx(i.pending[s])) {
+          preparing = true;
+          continue;
+          }
+        --loadsLeft;
         i.eff[s] = GameHost::inst().loadSoundFx(i.pending[s]);
         // An unsuccessful load is final, just as with eager loading.
         i.pending[s].clear();
-        --loadsLeft;
         }
       }
     if(!i.active || !i.current.isFinished())
@@ -339,6 +357,14 @@ void WorldSound::tick(Npc& player) {
   tickSoundZone(player);
   }
 
+std::vector<std::pair<std::string,bool>> WorldSound::sourceSnapshot() const {
+  std::vector<std::pair<std::string,bool>> sources;
+  sources.reserve(worldEff.size());
+  for(const auto& src:worldEff)
+    sources.emplace_back(src.vobName,src.active);
+  return sources;
+  }
+
 bool WorldSound::execTriggerEvent(const TriggerEvent& e) {
   bool emitted=false;
   for(auto& i:worldEff)
@@ -349,24 +375,25 @@ bool WorldSound::execTriggerEvent(const TriggerEvent& e) {
   return emitted;
   }
 
+WorldSound::Zone* WorldSound::zoneAt(const Tempest::Vec3& position) {
+  if(currentZone && currentZone->checkPos(position)) return currentZone;
+  // Overlaps retain the current zone, then prefer the last authored match.
+  for(auto it=zones.rbegin();it!=zones.rend();++it)
+    if(it->checkPos(position)) return &*it;
+  return def.get();
+  }
+
+bool WorldSound::daytime(gtime time) {
+  return gtime(4,0)<=time && time<=gtime(21,0);
+  }
+
 void WorldSound::tickSoundZone(Npc& player) {
   if(owner.tickCount()<nextSoundUpdate)
     return;
   nextSoundUpdate = owner.tickCount()+5*1000;
 
-  Zone* zone = def.get();
-  if(currentZone!=nullptr && currentZone->checkPos(plPos)){
-    zone = currentZone;
-    } else {
-    for(auto& z:zones) {
-      if(z.checkPos(plPos)) {
-        zone = &z;
-        }
-      }
-    }
-
-  gtime time  = owner.time().timeInDay();
-  bool  isDay = (gtime(4,0)<=time && time<=gtime(21,0));
+  Zone* zone = zoneAt(plPos);
+  bool  isDay = daytime(owner.time().timeInDay());
   bool  isFgt = owner.isTargeted(player) || player.isDead();
 
   MusicTags mode = MUSIC_STD;
@@ -469,8 +496,7 @@ bool WorldSound::isInListenerRange(const Tempest::Vec3& pos, float sndRgn) const
 bool WorldSound::canSeeSource(const Tempest::Vec3& p) const {
   auto dyn = owner.physic();
   for(auto& i:effect3d) {
-    auto rc = dyn->ray(p, i->pos);
-    if(!rc.hasCol)
+    if(dyn->terrainReady(p,i->pos) && !dyn->ray(p,i->pos).hasCol)
       return true;
     }
   return false;

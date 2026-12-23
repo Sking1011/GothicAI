@@ -454,7 +454,7 @@ void exportTriggers(const ExportContext& ctx) {
       const std::string cid = makeUniqueCanonicalId(fn, seenIds, "trigger");
       Json obj(rapidjson::kObjectType);
       addStr(obj, "id", cid, a);
-      addStr(obj, "vob_function", fn, a);
+      addStr(obj, "handler", fn, a);
       obj.AddMember("once", false, a);
       arr.PushBack(std::move(obj), a);
       }

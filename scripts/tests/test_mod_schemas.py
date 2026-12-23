@@ -15,12 +15,12 @@ import gothic_mod  # noqa: E402
 import gothic_mod_schemas  # noqa: E402
 
 REPO_ROOT = SCRIPTS_DIR.parent
-SCHEMAS_DIR = REPO_ROOT / "sdk" / "v3" / "schemas"
+SCHEMAS_DIR = REPO_ROOT / "sdk" / "v4" / "schemas"
 
 
 def test_schema_index_and_files_are_complete_draft_2020_12() -> None:
     index = gothic_mod_schemas.load_schema_index(SCHEMAS_DIR)
-    assert index["sdk_api"] == "3.0.0"
+    assert index["sdk_api"] == "4.0.0"
     assert index["draft"] == "https://json-schema.org/draft/2020-12/schema"
 
     referenced: set[str] = {
@@ -49,7 +49,7 @@ def test_manifest_schema_positive_and_negative() -> None:
     ok_mod = {
         "id": "ember_forge",
         "version": "1.0.0",
-        "sdk_api": "^3.0",
+        "sdk_api": "^4.0",
         "state_schema": 1,
         "data": ["data/items.json"],
         "ui": ["ui/hud.json"],
@@ -62,16 +62,16 @@ def test_manifest_schema_positive_and_negative() -> None:
         "id": "ashvale_demo",
         "version": "1.0.0",
         "kind": "game",
-        "sdk_api": "^2.0",
+        "sdk_api": "^4.0",
         "game": {"entry_world": "ASHVALE.ZEN", "start_waypoint": "WP_START"},
     }
     assert gothic_mod_schemas.validate_with_schema_file(ok_game, "mod.manifest.schema.json", label="mod.json") == []
 
-    bad_game_no_world = {"id": "broken_game", "version": "1.0.0", "kind": "game", "sdk_api": "^3.0"}
+    bad_game_no_world = {"id": "broken_game", "version": "1.0.0", "kind": "game", "sdk_api": "^4.0"}
     errs = gothic_mod_schemas.validate_with_schema_file(bad_game_no_world, "mod.manifest.schema.json", label="mod.json")
     assert any("game" in e for e in errs)
 
-    bad_sdk = {"id": "future_mod", "version": "1.0.0", "sdk_api": "^4.0"}
+    bad_sdk = {"id": "future_mod", "version": "1.0.0", "sdk_api": "^5.0"}
     errs = gothic_mod_schemas.validate_with_schema_file(bad_sdk, "mod.manifest.schema.json", label="mod.json")
     assert any("$.sdk_api" in e for e in errs)
 
@@ -104,7 +104,7 @@ VALID_DATA_SAMPLES: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
     ),
     (
         "data/triggers.schema.json",
-        {"triggers": [{"id": "m:t1", "vob_function": "ON_ENTER", "once": True}]},
+        {"triggers": [{"id": "m:t1", "handler": "ON_ENTER", "once": True}]},
         {"triggers": [{"id": "m:t1", "once": "yes"}]},
     ),
     (
@@ -306,7 +306,7 @@ def test_base_cache_service_artifacts_are_skipped_cleanly(tmp_path: Path) -> Non
             "id": "base_gothic",
             "version": "1.0.0",
             "kind": "game",
-            "sdk_api": "^2.0",
+            "sdk_api": "^4.0",
             "game": {"entry_world": "NEWWORLD.ZEN", "ai_pack": "ai"},
             "data": ["data/items.json"],
             "ui": ["ui/hud.json"],

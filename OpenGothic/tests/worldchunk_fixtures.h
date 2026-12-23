@@ -4,9 +4,12 @@
 // (worldbase_contract.cpp, wcb_contract.cpp, wcb_source_contract.cpp).
 
 #include "asset/worldmesh.h"
+#include "basestore.h"
+#include "game/definitions/nativebasecatalog.h"
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -14,6 +17,15 @@
 #include <string>
 
 namespace WorldChunkFixtures {
+
+// Exercise the actual runtime projection when supplied. Offline contracts
+// also accept a combined converter base with executable programs.
+inline BaseStore::Profile worldBaseProfile() {
+  const auto* base=std::getenv("OPENGOTHIC_BASE");
+  if(base && *base && BaseStore::projectionVersion(base)>BaseStore::nativeProjectionVersion)
+    return {.projectedOnly=true,.catalogVersion=NativeBaseCatalog::catalogVersion};
+  return {};
+  }
 
 // One triangle in cell 0,0.
 inline asset::WorldMesh selectionMesh() {

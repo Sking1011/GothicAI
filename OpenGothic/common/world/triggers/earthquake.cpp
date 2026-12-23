@@ -4,8 +4,8 @@
 
 using namespace Tempest;
 
-Earthquake::Earthquake(Vob* parent, World& world, const asset::VEarthquake& data, Flags flags)
-  : AbstractTrigger(parent,world,data,flags) {
+Earthquake::Earthquake(const Placement& placement)
+  :SignalReceiver(placement) {
   }
 
 void Earthquake::onTrigger(const TriggerEvent& evt) {

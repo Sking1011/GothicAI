@@ -14,6 +14,7 @@
 
 #include "utils/dbgpainter.h"
 #include "world/objects/interactive.h"
+#include "world/objects/npc.h"
 #include "world.h"
 #include "settings.h"
 #include "resources.h"
@@ -145,6 +146,29 @@ void WayMatrix::buildIndex() {
   Log::i("waypoints: ",world.name()," points=",stats.points," hits=",stats.hits," rays=",stats.misses,
          " key_ms=",stats.keyMs," adjust_ms=",stats.adjustMs," index_ms=",stats.indexMs,
          " ladders_ms=",stats.laddersMs," write_ms=",stats.writeMs," total_ms=",stats.totalMs);
+  }
+
+void WayMatrix::prepareFreePointVisibility() {
+  // Placement resolves collisions and may offset an actor from its waypoint.
+  // Capture sight across room boundaries at the actual starting position.
+  const auto count=world.npcCount();
+  for(uint32_t i=0;i<count;++i) {
+    auto& npc=*world.npcById(i);
+    if(!npc.logicalPhysics() || npc.isDead() || npc.inTransit())
+      continue;
+    const auto at=npc.centerPosition();
+    auto it=std::lower_bound(fpInd.begin(),fpInd.end(),at.x-distanceThreshold,
+                             [](const WayPoint* p,float x) { return p->pos.x<x; });
+    const auto lift=Vec3(0,npc.navigationClearance()*.5f,0);
+    const auto room=world.roomAt(npc.position()+lift);
+    for(;it!=fpInd.end() && (*it)->pos.x<=at.x+distanceThreshold;++it) {
+      auto& fp=**it;
+      if(fp.qDistTo(at)>=distanceThreshold*distanceThreshold || world.roomAt(fp.groundPos+lift)==room)
+        continue;
+      if(npc.canRayHitPoint(fp.pos+Vec3(0,10,0)))
+        fp.visibleFrom.push_back(npc.position());
+      }
+    }
   }
 
 const WayPoint *WayMatrix::findWayPoint(const Vec3& at, const std::function<bool(const WayPoint&)>& filter) const {
@@ -477,7 +501,8 @@ size_t WayMatrix::probeCpuBytes() const {
                fpInd.capacity()*sizeof(fpInd[0])+fpIndex.capacity()*sizeof(fpIndex[0]);
   for(const auto* list:{&wayPoints,&freePoints,&startPoints}) {
     bytes+=list->capacity()*sizeof((*list)[0]);
-    for(const auto& point:*list) bytes+=point.connections().capacity()*sizeof(point.connections()[0]);
+    for(const auto& point:*list)
+      bytes+=point.connections().capacity()*sizeof(point.connections()[0])+point.visibleFrom.capacity()*sizeof(Vec3);
     }
   for(const auto& index:fpIndex) bytes+=index.index.capacity()*sizeof(index.index[0]);
   for(const auto& list:stk) bytes+=list.capacity()*sizeof(list[0]);

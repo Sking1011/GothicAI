@@ -127,8 +127,7 @@ void Inventory::implLoad(Npc* owner, World& world, Serialize &s) {
   ringR  = readPtr(s);
   melee  = readPtr(s);
   range  = readPtr(s);
-  if(s.version()>45)
-    shield = readPtr(s);
+  shield = readPtr(s);
   for(auto& i:numslot)
     i = readPtr(s);
 

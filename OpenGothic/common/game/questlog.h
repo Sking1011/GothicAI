@@ -5,7 +5,6 @@
 #include <cstdint>
 
 class Serialize;
-namespace modkit { class ModStateStore; }
 
 class QuestLog final {
   public:
@@ -36,7 +35,7 @@ class QuestLog final {
     void   addEntry (std::string_view name, std::string_view entry);
 
     void   save(Serialize &fout);
-    void   load(Serialize &fin, const modkit::ModStateStore& mods);
+    void   load(Serialize &fin);
 
     size_t       questCount() const { return quests.size(); }
     auto         quest(size_t i) const -> const Quest& { return quests[i]; }

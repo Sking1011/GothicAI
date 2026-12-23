@@ -27,7 +27,7 @@ remote_script() {
 
 sync_sources() {
   local assets="${GOTHIC_DIR:-/Volumes/DevSSD/Dev/games/Gothic II}"
-  local save="${BASELINE_SAVE:-$ROOT/save_slot_1.sav}"
+  local save="${BASELINE_SAVE:-$ROOT/world-components/save_slot_1.sav}"
   [[ -d "$assets/Data" && -d "$assets/_work" && -f "$save" ]] || {
     echo 'Set GOTHIC_DIR and BASELINE_SAVE to your own Gothic II data and reference save' >&2
     exit 1
@@ -144,8 +144,8 @@ if ! gq_available && pgrep -x 'Gothic2Notr|gothic-body-run' >/dev/null; then
   echo 'Another game/runner is active; wait for its owner' >&2; exit 1
 fi
 [[ ! -e "$out" ]] || { echo 'Run directory already exists; choose a new run-name' >&2; exit 1; }
-mkdir -p "$out/run"
-cp "$task_root/reference/save_slot_1.sav" "$out/run/save_slot_1.sav"
+mkdir -p "$out/run/world-components"
+cp "$task_root/reference/save_slot_1.sav" "$out/run/world-components/save_slot_1.sav"
 # Keep the pre-headless binary and instrumented source even after later builds replace the checkout.
 mkdir -p "$out/reference"
 cp "$binary" "$out/reference/Gothic2Notr"

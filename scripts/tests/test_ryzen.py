@@ -578,7 +578,8 @@ remote_probe e2e "$TEST_ROOT/state" run "$TEST_SCENARIO"
                 (root / 'server').mkdir()
                 shutil.copyfile(SCRIPT.with_name('e2e-services.sh'), root / 'scripts/e2e-services.sh')
                 subprocess.run(['git', 'init', '-q', str(root)], check=True)
-                (root / 'save_slot_1.sav').write_text('slot 1')
+                (root / 'world-components').mkdir()
+                (root / 'world-components/save_slot_1.sav').write_text('slot 1')
                 binaries = root / 'bin'
                 binaries.mkdir()
                 # A stand-in for RUN: errand is declared with a save, check_walk without one.
@@ -605,7 +606,7 @@ remote_probe e2e "$TEST_ROOT/state" run "$TEST_SCENARIO"
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(result.stdout.splitlines(), expected)
                 uploads = (root / 'rsync').read_text().splitlines() if (root / 'rsync').exists() else []
-                self.assertEqual(uploads, [f'-a -- {root}/save_slot_1.sav test:gothic-ai/e2e/own/inputs/run/SAVE']
+                self.assertEqual(uploads, [f'-a -- {root}/world-components/save_slot_1.sav test:gothic-ai/e2e/own/inputs/run/SAVE']
                                  if uploaded else [])
 
 
@@ -2533,7 +2534,7 @@ root = Path(os.environ['TEST_ROOT'])
     'binary': Path(sys.argv[0]).name, 'args': sys.argv[1:], 'cwd': os.getcwd(),
     'bench_class': os.environ.get('RYZEN_BENCH_CLASS'),
     'ini': Path('Gothic.ini').read_text(),
-    'save': Path('save_slot_1.sav').read_text() if Path('save_slot_1.sav').exists() else None,
+    'save': Path('world-components/save_slot_1.sav').read_text() if Path('world-components/save_slot_1.sav').exists() else None,
     'env': {key: value for key, value in os.environ.items()
             if key.startswith(('OPENGOTHIC_', 'TEMPEST_'))},
 }))
@@ -2747,7 +2748,7 @@ os.execvp('bash', ['bash', '-c', sys.argv[-1]])
         self.assertEqual(invocation['binary'], 'custom-runner')
         self.assertEqual(invocation['save'], 'saved game')
         self.assertEqual(invocation['args'], ['-g', str(self.root / 'data'), '-devmode',
-                                             '--save', str(out / 'run/save_slot_1.sav'), '-nointro',
+                                             '--save', str(out / 'run/world-components/save_slot_1.sav'), '-nointro',
                                              '--game-parity', '--scenario', str(self.root / 'smoke.bench'),
                                              '--output', str(out), '--mode', 'lockstep'])
         self.assertEqual((out / 'host.txt').read_text(), 'dev-ubuntu\n')

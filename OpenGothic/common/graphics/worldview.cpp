@@ -11,6 +11,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "graphics/clusterpagepool.h"
@@ -36,17 +37,32 @@ using namespace Tempest;
 
 struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
   struct Chunk {
+    // A component cell queues immutable keys. Resolve the current instance
+    // only when the camera actually publishes or releases it.
+    std::vector<std::string_view> components;
     std::vector<StreamedVisual*> visuals;
+    size_t size() const { return components.size()+visuals.size(); }
     ChunkResidency::State state = ChunkResidency::State::Outside;
     size_t cursor = 0;
     size_t unpublished = 0, missing = 0;
     bool queued = false;
     };
-  using Key = std::pair<int32_t,int32_t>;
+  struct Key {
+    int32_t first, second;
+    bool component=false;
+    auto operator<=>(const Key&) const = default;
+    };
+  static Key key(ChunkId id,const StreamedVisual& visual) {
+    return {id.x,id.z,!visual.entityKey.empty()};
+    }
   ChunkResidency& residency;
   std::map<Key,Chunk> chunks;
+  std::map<std::string_view,StreamedVisual*> entities;
+  StreamedVisual& resolve(const Chunk& chunk,size_t i) const {
+    return chunk.components.empty() ? *chunk.visuals[i] : *entities.at(chunk.components[i]);
+    }
   std::vector<Key> pending;
-  uint64_t subscription = 0;
+  uint64_t subscription = 0, cameraSubscription = 0;
   bool enabled = true, workQueued = false, started = false, firstUpdate = true;
   bool preparingArrival=false;
   ChunkResidency::Clock::time_point firstUpdateTime, previousUpdate;
@@ -63,9 +79,28 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
 
   ~VobStreaming() {
     residency.unsubscribe(subscription);
+    if(cameraSubscription) residency.unsubscribe(cameraSubscription);
     for(auto& [id,chunk]:chunks)
-      for(auto* visual:chunk.visuals)
-        visual->streamView=nullptr;
+      for(size_t i=0;i<chunk.size();++i)
+        resolve(chunk,i).streamView=nullptr;
+    }
+
+  ChunkResidency::State desired(Key id,ChunkResidency::State previous) const {
+    // Arrival is an explicit demand for the destination even while the
+    // camera is still displaying the departure effect.
+    const ChunkId cell{id.first,id.second};
+    return id.component && !preparingArrival ? residency.cameraDesired(cell,previous) : residency.desired(cell,previous);
+    }
+
+  void watchCamera() {
+    if(cameraSubscription) return;
+    cameraSubscription=residency.subscribeView([this] {
+      for(auto& [id,chunk]:chunks) {
+        if(!id.component) continue;
+        const auto next=desired(id,chunk.state);
+        if(next!=chunk.state) transition(id,chunk,next);
+        }
+      });
     }
 
   void publish(Chunk& chunk, StreamedVisual& visual) {
@@ -109,16 +144,16 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     const bool immediate = !preparingArrival && (firstUpdate || residency.viewJumped());
     if(next==ChunkResidency::State::Near) {
       if(immediate) {
-        for(auto* visual:chunk.visuals)
-          publish(chunk,*visual);
+        for(size_t i=0;i<chunk.size();++i)
+          publish(chunk,resolve(chunk,i));
         } else {
         queue(id,chunk);
         }
       }
     else if(next==ChunkResidency::State::Outside) {
       if(immediate) {
-        for(auto* visual:chunk.visuals)
-          release(chunk,*visual);
+        for(size_t i=0;i<chunk.size();++i)
+          release(chunk,resolve(chunk,i));
         } else {
         queue(id,chunk);
         }
@@ -178,15 +213,15 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
           }
         auto& chunk = found->second;
         if(chunk.state==ChunkResidency::State::Near || chunk.state==ChunkResidency::State::Far) {
-          while(chunk.cursor<chunk.visuals.size() && ChunkResidency::Clock::now()<deadline)
-            self->publish(chunk,*chunk.visuals[chunk.cursor++]);
-          if(chunk.cursor<chunk.visuals.size())
+          while(chunk.cursor<chunk.size() && ChunkResidency::Clock::now()<deadline)
+            self->publish(chunk,self->resolve(chunk,chunk.cursor++));
+          if(chunk.cursor<chunk.size())
             break;
           }
         else if(chunk.state==ChunkResidency::State::Outside) {
-          while(chunk.cursor<chunk.visuals.size() && ChunkResidency::Clock::now()<deadline)
-            self->release(chunk,*chunk.visuals[chunk.cursor++]);
-          if(chunk.cursor<chunk.visuals.size())
+          while(chunk.cursor<chunk.size() && ChunkResidency::Clock::now()<deadline)
+            self->release(chunk,self->resolve(chunk,chunk.cursor++));
+          if(chunk.cursor<chunk.size())
             break;
           }
         chunk.queued=false;
@@ -207,13 +242,13 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     auto& stats=residency.vobStats();
     stats.vobNear=stats.vobFar=stats.vobOutside=stats.vobPending=stats.vobNearMissing=0;
     for(auto& [key,chunk]:chunks) {
-      const auto next=residency.desired({key.first,key.second},chunk.state);
+      const auto next=desired(key,chunk.state);
       if(next!=chunk.state)
         transition(key,chunk,next);
       switch(chunk.state) {
-        case ChunkResidency::State::Near: stats.vobNear+=chunk.visuals.size(); break;
-        case ChunkResidency::State::Far: stats.vobFar+=chunk.visuals.size(); break;
-        case ChunkResidency::State::Outside: stats.vobOutside+=chunk.visuals.size(); break;
+        case ChunkResidency::State::Near: stats.vobNear+=chunk.size(); break;
+        case ChunkResidency::State::Far: stats.vobFar+=chunk.size(); break;
+        case ChunkResidency::State::Outside: stats.vobOutside+=chunk.size(); break;
         }
       if(chunk.state==ChunkResidency::State::Outside)
         continue;
@@ -1400,31 +1435,43 @@ void WorldView::startVobStreaming(ChunkResidency& residency) {
 void WorldView::addVob(StreamedVisual& visual, ChunkId id) {
   if(!vobStreaming)
     return;
+  if(!visual.entityKey.empty() && !vobStreaming->entities.emplace(visual.entityKey,&visual).second)
+    throw std::runtime_error("duplicate static visual: "+std::string(visual.entityKey));
   visual.streamView=this;
   visual.streamCell=id;
   auto& streaming=*vobStreaming;
-  auto& chunk=streaming.chunks[{id.x,id.z}];
-  chunk.visuals.push_back(&visual);
+  const auto key=VobStreaming::key(id,visual);
+  if(key.component) streaming.watchCamera();
+  auto& chunk=streaming.chunks[key];
+  if(key.component) chunk.components.push_back(visual.entityKey);
+  else chunk.visuals.push_back(&visual);
   chunk.unpublished+=!visual.isViewPublished();
   chunk.missing+=visual.isViewMissing();
   chunk.cursor=0;
-  chunk.state=streaming.residency.desired(id,chunk.state);
+  chunk.state=streaming.desired(key,chunk.state);
   if(!streaming.enabled || chunk.state==ChunkResidency::State::Near)
     streaming.publish(chunk,visual);
   else if(chunk.state==ChunkResidency::State::Far)
-    streaming.queue({id.x,id.z},chunk);
+    streaming.queue(key,chunk);
   }
 
 void WorldView::removeVob(StreamedVisual& visual, bool release) {
   auto& streaming=*vobStreaming;
-  auto& chunk=streaming.chunks.at({visual.streamCell.x,visual.streamCell.z});
+  auto& chunk=streaming.chunks.at(VobStreaming::key(visual.streamCell,visual));
   if(release)
     streaming.release(chunk,visual);
   chunk.unpublished-=!visual.isViewPublished();
   chunk.missing-=visual.isViewMissing();
-  const auto found=std::find(chunk.visuals.begin(),chunk.visuals.end(),&visual);
-  *found=chunk.visuals.back();
-  chunk.visuals.pop_back();
+  auto erase=[](auto& entries,auto value) {
+    auto it=std::find(entries.begin(),entries.end(),value);
+    *it=entries.back();
+    entries.pop_back();
+    };
+  if(visual.entityKey.empty()) erase(chunk.visuals,&visual);
+  else {
+    erase(chunk.components,visual.entityKey);
+    streaming.entities.erase(visual.entityKey);
+    }
   chunk.cursor=0;
   visual.streamView=nullptr;
   }
@@ -1432,15 +1479,20 @@ void WorldView::removeVob(StreamedVisual& visual, bool release) {
 void WorldView::moveVob(StreamedVisual& visual, ChunkId id) {
   removeVob(visual,false);
   addVob(visual,id);
-  if(vobStreaming->enabled && vobStreaming->chunks.at({id.x,id.z}).state==ChunkResidency::State::Outside)
-    vobStreaming->release(vobStreaming->chunks.at({id.x,id.z}),visual);
+  auto& chunk=vobStreaming->chunks.at(VobStreaming::key(id,visual));
+  if(vobStreaming->enabled && chunk.state==ChunkResidency::State::Outside)
+    vobStreaming->release(chunk,visual);
   }
 
 void WorldView::replaceVob(StreamedVisual& previous, StreamedVisual& next) {
-  auto& chunk=vobStreaming->chunks.at({previous.streamCell.x,previous.streamCell.z});
-  *std::find(chunk.visuals.begin(),chunk.visuals.end(),&previous)=&next;
+  auto& chunk=vobStreaming->chunks.at(VobStreaming::key(previous.streamCell,previous));
+  if(previous.entityKey.empty())
+    *std::find(chunk.visuals.begin(),chunk.visuals.end(),&previous)=&next;
   next.streamView=this;
   next.streamCell=previous.streamCell;
+  next.entityKey=std::exchange(previous.entityKey,{});
+  if(!next.entityKey.empty())
+    vobStreaming->entities.at(next.entityKey)=&next;
   previous.streamView=nullptr;
   }
 
@@ -1496,7 +1548,9 @@ WorldView::Arrival WorldView::arrivalView(const Tempest::Vec3& at) const {
         return Arrival::Failed;
       }
     }
-  return Resources::texturesReady() ? Arrival::Ready : Arrival::Pending;
+  // Near geometry is published with usable base mips. The global texture
+  // queue also includes distant decorations and optional quality upgrades.
+  return Arrival::Ready;
   }
 
 bool WorldView::landscapeReady() const {
@@ -2005,12 +2059,6 @@ MeshObjects::Mesh WorldView::addDecalView(const asset::VisualDecal& vob) {
   return MeshObjects::Mesh();
   }
 
-LightGroup::Light WorldView::addLight(const asset::VLight& vob, const uint64_t timeOffset) {
-  auto l = gLights.add(vob);
-  l.setTimeOffset(timeOffset);
-  return l;
-  }
-
 LightGroup::Light WorldView::addLight(const asset::LightPreset& preset, const uint64_t timeOffset) {
   auto l = gLights.add(preset);
   l.setTimeOffset(timeOffset);
@@ -2066,7 +2114,7 @@ void WorldView::probeMemory(std::string_view stage) const {
     }
   if(vobStreaming)
     for(const auto& [key,chunk]:vobStreaming->chunks)
-      for(const auto* visual:chunk.visuals) physics+=visual->probePhysicsBytes();
+      for(size_t i=0;i<chunk.size();++i) physics+=vobStreaming->resolve(chunk,i).probePhysicsBytes();
   Tempest::Log::i("[loadprobe-owner] stage=",stage," name=world_source_cpu bytes=",source);
   Tempest::Log::i("[loadprobe-owner] stage=",stage," name=physicmesh_items_cpu bytes=",physics);
   }

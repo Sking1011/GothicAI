@@ -68,6 +68,7 @@ from .catalog import fetch_catalog, install_from_catalog
 from .commands import (
     GAME_HOME,
     LOG_ROOT,
+    SLOT_DIRECTORY,
     LaunchError,
     Layout,
     Ports,
@@ -258,7 +259,8 @@ class Control:
         last_save = None
         if save is not None:
             with contextlib.suppress(FileNotFoundError):
-                last_save = {"slot": save, "time": (game_home / f"save_slot_{save}.sav").stat().st_mtime}
+                path = game_home / SLOT_DIRECTORY / f"save_slot_{save}.sav"
+                last_save = {"slot": save, "time": path.stat().st_mtime}
         self._state_layout = problems, game_home, last_save
         return problems, game_home, last_save
 

@@ -173,8 +173,8 @@ bool monsterCharacterProp(MonsterCharacter& state,World& world,std::string_view 
   Vec3 floor;if(!characterFloor(world,at,floor)) {monsterCharacterError("monster prop has no stock support");return false;}
   const auto* bounds=mesh->bbox();auto matrix=Matrix4x4::mkIdentity();
   matrix.translate(floor.x-(bounds[0].x+bounds[1].x)*.5f,floor.y-bounds[0].y+.2f,floor.z-(bounds[0].z+bounds[1].z)*.5f);
-  asset::VirtualObject data;data.type=asset::VirtualObjectType::zCVob;data.id=uint32_t(-1);
-  data.show_visual=true;data.cd_dynamic=true;data.cd_static=true;
+  WorldEntities::SceneEntry data;
+  data.visible=true;data.solid=true;data.fixed=true;
   data.visual=std::make_shared<asset::VisualMesh>();data.visual->type=asset::VisualType::MESH;data.visual->name=visual;
   const auto before=world.physic()->movableVobSnapshot();
   auto fixture=std::make_unique<MovableFixture>();fixture->visual.setVisual(data,world,false,false);fixture->visual.setObjMatrix(matrix);
@@ -560,8 +560,8 @@ void monsterCharacterPrepare(MonsterCharacter& state,const MonsterCharacterConte
     const auto center=route.start+(route.goal-route.start)*.35f;const auto* bounds=mesh->bbox();
     auto matrix=Matrix4x4::mkIdentity();matrix.translate(center.x-(bounds[0].x+bounds[1].x)*.5f,
       center.y-bounds[0].y+.2f,center.z-(bounds[0].z+bounds[1].z)*.5f);
-    asset::VirtualObject data;data.type=asset::VirtualObjectType::zCVob;data.id=uint32_t(-1);
-    data.show_visual=true;data.cd_dynamic=true;data.cd_static=true;
+    WorldEntities::SceneEntry data;
+    data.visible=true;data.solid=true;data.fixed=true;
     data.visual=std::make_shared<asset::VisualMesh>();data.visual->type=asset::VisualType::MESH;data.visual->name=visual;
     const auto before=world.physic()->movableVobSnapshot();
     auto fixture=std::make_unique<MovableFixture>();fixture->visual.setVisual(data,world,false,false);fixture->visual.setObjMatrix(matrix);
@@ -715,8 +715,8 @@ void monsterCharacterSave(MonsterCharacter& state,World& world,Npc& player) {
     file.write(reinterpret_cast<const char*>(session.data()),std::streamsize(session.size()));
     if(!file)throw std::runtime_error("cannot write monster session archive");
     std::vector<uint8_t> bytes;const auto id=world.npcId(route.npc);
-    {MemWriter writer(bytes);Serialize out(writer);out.setContext(&world);out.setVersion(Serialize::Current);route.npc->save(out,id,"/npc/");}
-    {MemReader reader(bytes);Serialize in(reader);in.setContext(&world);in.setVersion(Serialize::Current);route.npc->load(in,id,"/npc/");route.npc->postValidate();}
+    {MemWriter writer(bytes);Serialize out(writer);out.setContext(&world);route.npc->save(out,id,"/npc/");}
+    {MemReader reader(bytes);Serialize in(reader);in.setContext(&world);route.npc->load(in,id,"/npc/");route.npc->postValidate();}
     route.npc->setExternalControl(true);route.npc->updateAnimation(0,true);
     const float delta=(route.npc->position()-route.savedPosition).length();
     event("monster_character_archive","\"operation\":\"native_npc_restore\",\"position_delta_cm\":"+ragdollNumber(delta)+

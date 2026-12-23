@@ -31,7 +31,7 @@ struct PhysicsHandoffState;
 #include "world/activityevents.h"
 #include "world/aiqueue.h"
 #include "world/npclogicalstate.h"
-#include "world/npcsimtick.h"
+#include "world/actorcomponents.h"
 #include "physics/npcwalkcursor.h"
 #include "world/objects/attention.h"
 #include "world/objects/archer.h"
@@ -190,11 +190,11 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void       setProcessPolicy(NpcProcessPolicy t);
     auto       processPolicy() const -> NpcProcessPolicy { return aiPolicy; }
     // Simulation tier (world/npcsimtier.h), separate from processPolicy. Runtime only, not saved.
-    NpcSimTier simTier() const { return simTierValue; }
-    bool       hasSimTier() const { return simTierAssigned; }
+    NpcSimTier simTier() const { return actorSimulation.tier; }
+    bool       hasSimTier() const { return actorSimulation.assigned; }
     void       setSimTier(NpcSimTier t);
     void       setSimTierOverride(std::optional<NpcSimTier> t);
-    auto       simTierOverride() const -> std::optional<NpcSimTier> { return simTierOverrideValue; }
+    auto       simTierOverride() const -> std::optional<NpcSimTier> { return actorSimulation.overrideTier; }
 
     bool       hasStatusEffects() const noexcept { return hasStatusEffectsFlag; }
     void       setHasStatusEffects(bool hasAny) noexcept { hasStatusEffectsFlag = hasAny; }
@@ -209,7 +209,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     // A logical actor can still be timed by the action's animation, e.g.
     // turning into a chair or finishing a swing. Only routes use graph speed.
     bool       usesGraphMovement() const {
-      return simTierValue==NpcSimTier::Simplified && !simpleMovement.nativeFallback &&
+      return actorSimulation.tier==NpcSimTier::Simplified && !simpleMovement.nativeFallback &&
              aiPolicy!=NpcProcessPolicy::Player && implUsesSimplifiedMovement();
       }
     bool       canDeferIdleMonsterTick() const;
@@ -257,8 +257,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     auto       world() -> World&;
     auto       world() const -> const World&;
 
-    modkit::EntityId entityId() const { return entId; }
-    void             setEntityId(modkit::EntityId id) { entId = id; }
+    modkit::EntityId entityId() const { return actorSimulation.id; }
+    void             setEntityId(modkit::EntityId id) { actorSimulation.id = id; }
 
     auto       centerPosition() const -> Tempest::Vec3;
     auto       collosionCenter() const -> Tempest::Vec3;
@@ -284,9 +284,9 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       deferAnimation(dt);
       visual.skipAnimationSoundsThrough(now);
       }
-    bool       hasDeferredAnimation() const { return animLodPendingDt>0; }
+    bool       hasDeferredAnimation() const { return actorAnimation.pending>0; }
     void       deferSocietyAnimation(uint64_t dt);
-    bool       hasSocietyAnimationDebt() const { return societyAnimationDebt || societyPoseSuspended; }
+    bool       hasSocietyAnimationDebt() const { return actorAnimation.societyDebt || societyPoseSuspended; }
     bool       needsLayerPoseUpdate() const { return visual.pose().needsLayerPoseUpdate(); }
     bool       canPauseDistantPose(uint64_t gestureLead) const;
     bool       settledFurniturePose() const;
@@ -298,8 +298,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void       setAnimationLodTargeted(bool t) { animLodTargeted = t; }
     uint32_t   animationLodSeed() const { return animLodSeed; }
     // Far NPC tick (world/npcsimtick.h): world time not yet handed to tick(), its rhythm. Runtime only, not saved.
-    auto       simTick() -> NpcSimTick::State& { return simTickState; }
-    auto       simTick() const -> const NpcSimTick::State& { return simTickState; }
+    auto       simTick() -> NpcSimTick::State& { return actorSimulation.clock; }
+    auto       simTick() const -> const NpcSimTick::State& { return actorSimulation.clock; }
     uint64_t   pendingSimTick() const;
 
     std::string_view displayName() const;
@@ -791,6 +791,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void      holdSocietyWalk();
     void      releaseSocietyWalk();
     void      applySimTier(NpcSimTier t);
+    void      publishSimTier(NpcSimTier next,bool streamPhysics);
     void      setLogicalPhysics(bool logical);
     bool      createLogicalBody() const;
     bool      canDeferIdleMonsterBody() const;
@@ -1000,6 +1001,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool      canSeeNpcOverEdge(const Npc& oth) const;
     bool      canSeeItem(const Item& it, bool freeLos) const;
     bool      canSeeSource() const;
+    bool      canReachFreePoint(const WayPoint& point) const;
     bool      canRayHitPoint(const Tempest::Vec3 pos, bool freeLos = true, float extRange=0.f) const;
     bool      canRayHitPoint(const Tempest::Vec3 pos, float angOverride, float extRange=0.f) const;
     bool      canRayHitPoint(const Tempest::Vec3 self, const Tempest::Vec3 pos, float angOverride, float extRange=0.f) const;
@@ -1205,6 +1207,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
 
     bool      isPlayerEnabledState(const ::AiState& st) const;
     void      tickRoutine();
+    bool      routineEndDue(bool loopDue) const;
     void      finishState(bool noFinalize, uint16_t reason);
     void      runStateInit();
     void      startActivityEvents(const ActivityEvents::Record* activity);
@@ -1334,8 +1337,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     float                          characterVisualYOffset = 0;
     // Transient placement of an animated lying mesh; never changes the walking root.
     float                          lieVisualYOffset = 0;
-    uint64_t                       animLodPendingDt = 0;
-    bool                           societyAnimationDebt = false;
+    WorldEntities::ActorAnimation  actorAnimation;
     bool                           societySleeping = false;
     bool                           societyPoseSuspended = false;
     uint64_t                       farIdleVisibleGen = 0;
@@ -1379,7 +1381,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     Tempest::Vec3                  cellLo{}, cellHi{};
     bool                           animLodTargeted = false;
     uint32_t                       animLodSeed = 0;
-    NpcSimTick::State              simTickState;
+    WorldEntities::ActorSimulation actorSimulation;
     bool                           monsterRestSleeping = false;
     bool                           restingBody = false;
     Tempest::Vec3                  characterVisualSamplePosition;
@@ -1686,13 +1688,10 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
 
     uint64_t                       aiOutputBarrier=0;
     NpcProcessPolicy               aiPolicy=NpcProcessPolicy::AiNormal;
-    NpcSimTier                     simTierValue=NpcSimTier::Full; // transient, not serialized
     uint32_t                       creationSeqValue=0;            // transient, not serialized
     bool                           startupFloorPendingValue=false; // transient, not serialized
-    bool                           simTierAssigned=false;
     bool                           loadedFpReferences=false;
     Tempest::Vec3                  loadedFpPosition;
-    std::optional<NpcSimTier>       simTierOverrideValue; // bench-only, not serialized
     NpcLogicalState                logicalBody;
     bool                           useAiStateStatusCache=false;
     AiState                        aiState;
@@ -1769,7 +1768,6 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     float                          runAng   = 0.f;
 
     Sound                          sfxWeapon;
-    modkit::EntityId               entId{};
     Anim                           kinematicAnim = Anim::Idle;
 
   friend class modkit::RpgRoutineRuntime;

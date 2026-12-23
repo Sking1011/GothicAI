@@ -2,11 +2,11 @@
 
 #include "world/world.h"
 
-MoverControler::MoverControler(Vob* parent, World &world, const asset::VMoverController& ctrl, Flags flags)
+MoverControler::MoverControler(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& ctrl, Flags flags)
   :AbstractTrigger(parent,world,ctrl,flags) {
-  target = ctrl.target;
-  message = ctrl.message;
-  key = uint32_t(ctrl.key);
+  const auto& spec=*logic->signal;
+  message=asset::MoverMessageType(spec.message);
+  key=uint32_t(spec.key);
   }
 
 void MoverControler::onUntrigger(const TriggerEvent&) {

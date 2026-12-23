@@ -44,7 +44,6 @@ struct Item final {
   const Tempest::Texture2d*    img            = nullptr;
   SaveGameHeader               savHdr;
   Tempest::Pixmap              savPriview;
-  modkit::SaveModDiff          savModDiff;
   bool                         savCompatible  = true;
   int32_t                      value          = 0;
   int32_t                      scroll         = 0;

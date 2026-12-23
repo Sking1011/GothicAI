@@ -20,6 +20,7 @@ endif()
 # memory streams and log the Dx8 wave and DLS parsers use.
 # The game links the whole Tempest target; the converter builds only these sources.
 set(BASE_RUNTIME_SOURCES
+  common/worldentities.cpp
   common/baseidentity.cpp common/sha256.cpp common/worldchunks.cpp common/worlddata.cpp common/modeldata.cpp
   common/fontdata.cpp common/outputunits.cpp common/audiodata.cpp common/basemesh.cpp
   common/itemdefinitions.cpp common/routinedefinitions.cpp common/npcdefinitions.cpp common/placementdefinitions.cpp common/activitydefinitions.cpp
@@ -41,7 +42,8 @@ list(TRANSFORM BASE_RUNTIME_SOURCES PREPEND "${BASE_ROOT}/")
 add_library(gothic-base-runtime STATIC ${BASE_RUNTIME_SOURCES})
 target_sources(gothic-base-runtime PRIVATE "${BASE_ROOT}/common/worldchunksruntime.cpp")
 add_library(gothic-base-import STATIC ${BASE_IMPORT_SOURCES})
-target_sources(gothic-base-import PRIVATE "${BASE_ROOT}/common/import/basegothic_ai.cpp")
+target_sources(gothic-base-import PRIVATE "${BASE_ROOT}/common/import/basegothic_ai.cpp"
+  "${BASE_ROOT}/tools/nativeworldplacementimport.cpp")
 target_include_directories(gothic-base-runtime PUBLIC "${BASE_ROOT}/common" "${BASE_ROOT}/lib/Tempest/Engine/include")
 target_include_directories(gothic-base-runtime PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/baseimport-generated")
 target_include_directories(gothic-base-runtime SYSTEM PRIVATE "${BASE_ROOT}/lib/rapidjson/include" "${BASE_ROOT}/lib/miniz")

@@ -2,6 +2,7 @@
 // Format 3 bonds of debris (reports/physics/2026-11-destruction-bonds): a blow breaks only
 // the bonds near it, joined pieces fall as one native body. Part of gothic-physics-contract.
 #include "physics/collisionworld.h"
+#include "game/physicssave.h"
 #include "physics/dynamicworld.h"
 #include "physics/fracture.h"
 #include "physics/terrainqueries.h"
@@ -108,7 +109,7 @@ std::vector<uint8_t> saveArchive(const std::function<void(Serialize&)>& write) {
 void loadMovables(DynamicWorld& world, const std::vector<uint8_t>& bytes) {
   Tempest::MemReader reader(bytes);
   Serialize input(reader);
-  world.loadMovableVobs(input);
+  world.loadDynamicGroups(input);
   }
 
 // Native bodies of a broken prop: one water entry per body.
@@ -189,7 +190,7 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
   require(bodiesOf(world,zenId).size()==4,"a blow below the remnant's reserve must not break it");
   require(!blowOn(world,3,nearEnd,0,40,Melee::OneHand,weak),"one swing must strike a remnant once");
   // Saved here, between the blows: 20 of 31.25 taken.
-  const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+  const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
   std::vector<uintptr_t> again;
   require(blowOn(world,3,nearEnd,0,40,Melee::OneHand,again),"the remnant must take the second weak blow");
   world.tick(0);
@@ -300,7 +301,7 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
               item.nativeId()==missing && crate.isBroken(),"distant bodies or lost destruction state");
       if(lap==0) {
         const auto epoch=w.streamedGeometryEpoch();
-        const auto archive=saveArchive([&](Serialize& out) { w.saveMovableVobs(out); });
+        const auto archive=saveArchive([&](Serialize& out) { w.saveDynamicGroups(out); });
         loadMovables(w,archive);
         loadMovables(w,archive);
         require(!w.collision().bodyCount() && crate.isBroken() && epoch==w.streamedGeometryEpoch(),
@@ -330,23 +331,29 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
     w.deleteObj(bolt);
     require(shot.hits==1 && !shot.pinned && groupsOf(w)==second && moving.position().x>800 &&
             moving.history().noise<15,"first step after return changed the arrow hit or furniture motion");
-    // Load a legacy, sleeping broken crate into the same, already changed
-    // world. Group 2 has one game minute left. A return must not reset it.
+    // Reload a sleeping crate with one game minute left on group 2.
     visit(4);
-    const auto legacyDebris=saveArchive([&](Serialize& out) {
-      out.setEntry("worlds/",out.worldName(),"/destruction-vobs");
-      out.write(uint32_t(0x31534544),uint16_t(3),out.worldName(),uint32_t(1));
-      out.write(zenId,std::string_view("NW_HARBOUR_CRATE_01.MRM"),at(0,1000,0),at(0,1000,0),0.f,true,
-                uint32_t(8),uint64_t(361),std::string_view("PLAYER"),false);
+    const auto sleeping=saveArchive([&](Serialize& out) {
+      out.setEntry("worlds/",out.worldName(),"/dynamic-groups");
+      out.write(uint16_t(1),out.worldName(),uint32_t(1));
+      out.write("runtime/"+std::to_string(zenId),std::string_view("NW_HARBOUR_CRATE_01.MRM"),
+                at(0,1000,0),at(0,1000,0),false,uint64_t(361),std::string_view("PLAYER"),false,
+                0.f,0.f,false,false,uint32_t(8));
       for(auto group:initialGroups) out.write(group);
+      const auto mesh=crate.fractureMesh();
+      out.write(uint32_t(mesh->bonds.size()));
+      for(const auto& bond:mesh->bonds) out.write(initialGroups[bond.a]!=initialGroups[bond.b]);
       out.write(uint32_t(4));
-      for(int i=0;i<4;++i)
+      for(int i=0;i<4;++i) {
         out.write(true,i!=2,uint64_t(372),at(0,1000,0),Tempest::Vec3{},Tempest::Vec3{},true);
+        PhysicsSave::writeHistory(out,CollisionWorld::CollisionBody::History{});
+        out.write(0.f,false);
+        }
       });
-    loadMovables(w,legacyDebris);
+    loadMovables(w,sleeping);
     visit(0);
     require(w.fragmentSnapshot().size()==8 && w.fragmentSnapshot()[2].asleepSince==371 &&
-            w.movableVobSnapshot()[0].traceCulprit=="PLAYER","legacy load lost the author or sleep deadline");
+            w.movableVobSnapshot()[0].traceCulprit=="PLAYER","group load lost the author or sleep deadline");
     visit(4);
     w.setTraceTime(401);
     visit(0);
@@ -354,12 +361,15 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
             "expired group survived until the first step");
     // A hit accepted just before departure is owed once, even if a different
     // archive was previously loaded and several distant ticks have passed.
-    const auto intact=saveArchive([&](Serialize& out) {out.setEntry("worlds/_/version");out.write(uint16_t(60));});
+    const auto intact=saveArchive([&](Serialize& out) {
+      out.setEntry("worlds/_/dynamic-groups");
+      out.write(uint16_t(1),out.worldName(),uint32_t(0));
+      });
     loadMovables(w,intact);
     std::vector<uintptr_t> hit;
     require(!crate.isBroken() && blowOnProp(w,{-50,1000,0},Melee::OneHand,hit),"missing pending break");
     visit(4);
-    const auto pending=saveArchive([&](Serialize& out) {w.saveMovableVobs(out);});
+    const auto pending=saveArchive([&](Serialize& out) {w.saveDynamicGroups(out);});
     loadMovables(w,pending);
     w.tick(17);
     require(!crate.isBroken() && !w.collision().bodyCount(),"a distant contact ran in the solver");
@@ -390,9 +400,42 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
     require(moving.nativeId()==missing && moving.position().x<6400,"woken furniture kept its sleeping bounds");
     visit(0);
     require(moving.nativeId()!=missing && moving.velocity().x<0,"woken furniture lost motion across the seam");
+    // Contact on the last centimetres of a published cell. A general scene
+    // query here would require the neighbour that is deliberately absent.
+    const auto base=at(6394,300,1200);
+    auto platform=w.addMovableObj(proto.attach.at(0).shape.get(),base,"platform");
+    require(!platform.isEmpty(),"missing platform fixture");
+    platform.bindPlatform("KEEP/test/lift/0",base);
+    auto cargo=w.addDynamicObj(at(6394,365,1200),bounds,asset::MaterialGroup::WOOD);
+    cargo.bindEntity("KEEP/runtime/20");
+    cargo.restorePhysics(cargo.matrix(),true);
+    w.tick(0);
+    require(cargo.history().support.key=="KEEP/test/lift/0","new sleeper missed its support");
+    visit(4);
+    require(cargo.nativeId()==missing,"cargo did not leave the window");
+    platform.setObjMatrix(at(6194,300,1200));
+    visit(0);
+    require(cargo.nativeId()!=missing && cargo.isSleeping() && std::abs(cargo.position().x-6194)<.01f &&
+            cargo.history().support.key=="KEEP/test/lift/0","dormant cargo lost its moving platform");
+    w.tick(17);
+    require(cargo.isSleeping() && std::abs(cargo.position().x-6194)<.01f,"platform return woke or displaced cargo");
+    auto deck=w.addMovableObj(proto.attach.at(0).shape.get(),at(2000,300,100),"second deck");
+    deck.bindPlatform("KEEP/test/lift/1",at(2000,300,100));
+    auto chair=w.addMovableVob(proto,"CONTRACT_TABLE.MRM",at(2000,400,100),.04f,true,"chair",true,901);
+    w.tick(0);
+    require(chair.history().support.key=="KEEP/test/lift/1","furniture missed its support");
+    visit(4);
+    const auto parked=saveArchive([&](Serialize& out) {w.saveDynamicGroups(out);});
+    loadMovables(w,parked);
+    deck.setObjMatrix(at(2200,300,100));
+    visit(0);
+    require(chair.isSleeping() && std::abs(chair.position().x-2200)<.01f &&
+            chair.history().support.key=="KEEP/test/lift/1","saved furniture lost its deck");
+    w.tick(17);
+    require(chair.isSleeping() && std::abs(chair.position().x-2200)<.01f,"restored furniture replayed a step");
     window.reset();
     require(!w.collision().bodyCount(),"reset retained dynamic bodies");
-    std::puts("Dynamic streaming: table support, pickup, two loads, 12 laps, first-step arrow, expiry and pending hit passed");
+    std::puts("Dynamic streaming: table support, cargo, platform save, two loads, 12 laps, first-step arrow, expiry and pending hit passed");
     }
 
   // The force of a spell breaks every bond of the remnant; the loose boards stay as they are.
@@ -441,35 +484,17 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
     };
   ringFixture(5);
   setenv("OPENGOTHIC_FRACTURE_BONDS","across=2",1);
-  DynamicWorld ringWorld(nullptr,asset::WorldMesh{}),ringLoaded(nullptr,asset::WorldMesh{}),ringOld(nullptr,asset::WorldMesh{});
+  DynamicWorld ringWorld(nullptr,asset::WorldMesh{}),ringLoaded(nullptr,asset::WorldMesh{});
   unsetenv("OPENGOTHIC_FRACTURE_BONDS");
   auto ringObject=make(ringWorld);
   auto ringLoadedObject=make(ringLoaded);
-  auto ringOldObject=make(ringOld);
   ringBreak(ringWorld,5);
-  const auto ringSave=saveArchive([&](Serialize& output) { ringWorld.saveMovableVobs(output); });
+  const auto ringSave=saveArchive([&](Serialize& output) { ringWorld.saveDynamicGroups(output); });
   loadMovables(ringLoaded,ringSave);
-  // Schema 3 has no bond fates: bonds inside a group are whole, so stave 1 holds the hoop again.
-  const auto state=ringWorld.movableVobSnapshot()[0];
-  const auto pieces=ringWorld.fragmentSnapshot();
-  const auto legacy=saveArchive([&](Serialize& output) {
-    output.setEntry("worlds/",output.worldName(),"/destruction-vobs");
-    output.write(uint32_t(0x31534544),uint16_t(3),output.worldName(),uint32_t(1));
-    output.write(zenId,state.visual,state.origin,state.transform,0.f,true,uint32_t(pieces.size()),uint64_t(1),std::string());
-    output.write(false);
-    for(const auto& piece:pieces) output.write(piece.bondGroup);
-    output.write(uint32_t(2));
-    for(const size_t piece:{size_t(0),size_t(1)})
-      output.write(true,true,uint64_t(0),pieces[piece].transform,pieces[piece].velocity,pieces[piece].angularVelocity,false);
-    });
-  loadMovables(ringOld,legacy);
-  require(ringOldObject.isBroken() && groupsOf(ringOld)==groupsOf(ringWorld),"a schema 3 save must load its groups");
   const auto ringGroups=ringBlow(ringWorld,5);
   require(ringGroups==std::vector<uint32_t>({0,1,1,1,2,3}),
           "the ring must count the HOOP bonds broken by the first blow: 4 of 5 lost lets the staves go");
   require(ringBlow(ringLoaded,5)==ringGroups,"a save must keep every bond's fate: the next blow gives the same result");
-  require(ringBlow(ringOld,5)==std::vector<uint32_t>({0,1,1,1,2,1}),
-          "a schema 3 save joins the pieces of one group by all their bonds");
   ringFixture(6);
   for(const char* bonds:{"across=2","across=2,ring=0.5"}) {
     setenv("OPENGOTHIC_FRACTURE_BONDS",bonds,1);
@@ -486,7 +511,7 @@ void testFractureRemnants(const WriteFixture& write, const MakeFixture& make, ui
         require(body.category==DynamicWorld::C_Fragment,"a 60 cm stave or hoop must take the debris layer characters stop at");
     }
   std::printf("Fracture remnants: weak blows 20+20 of 31.25 break the row's remnant into %zu bodies, the far boards one; "
-              "arrow and spell break it; ring counts earlier HOOP losses; damage and bonds survive save; schema 3 loads\n",
+              "arrow and spell break it; ring counts earlier HOOP losses; damage and bonds survive save\n",
               bodiesOf(world,zenId).size());
   }
 
@@ -773,7 +798,7 @@ void testFractureBonds() {
             "a joined group takes the blow without added spin");
 
     // Save and load: groups, poses and the per-group state return.
-    const auto saved=saveArchive([&](Serialize& output) { world.saveMovableVobs(output); });
+    const auto saved=saveArchive([&](Serialize& output) { world.saveDynamicGroups(output); });
     DynamicWorld restored(nullptr,asset::WorldMesh{});
     auto restoredObject=make(restored);
     loadMovables(restored,saved);
@@ -783,32 +808,49 @@ void testFractureBonds() {
     for(size_t i=0;i<8;++i)
       require(sameMatrix(restoredPieces[i].transform,pieces[i].transform,.001f) && restoredPieces[i].permanent==pieces[i].permanent,
               "save and load must restore the pose and permanence of each group");
+    // Authored fence posts can start below the terrain. A saved group must
+    // already be clear of the ground, without needing a solver step on load.
+    {
+      auto floor=PhysicsContract::movableFloor();
+      for(auto& p:floor.vertices) p.y=986;
+      DynamicWorld field(nullptr,floor);
+      auto pose=at(0,1000,0);
+      pose.scale(1,4,1); // The bottom 26 cm of each board are in the ground.
+      auto embedded=field.addMovableVob(proto,visual,pose,.04f,true,"fence",true,zenId);
+      require(strike(field,{-50,1000,0}),"the embedded fence must take the blow");
+      field.tick(0);
+      require(embedded.isBroken() && field.fragmentSnapshot().size()==8,"the buried row must still split");
+      for(const auto& part:field.fragmentSnapshot()) {
+        require(std::abs(part.transform.at(3,1)-1026)<.2f,"release the posts together at ground level");
+        require(field.fragmentGroundPenetration(part.parentId,part.piece)<.1f,
+                "a post must leave the soil when released from a fixed fence");
+        }
+      for(int i=0;i<1800;++i) field.tick(i%3==2 ? 16 : 17);
+      const auto settled=field.fragmentSnapshot();
+      const auto slot=saveArchive([&](Serialize& out) { field.saveDynamicGroups(out); });
+      loadMovables(field,slot);
+      const auto loaded=field.fragmentSnapshot();
+      field.tick(17);
+      const auto next=field.fragmentSnapshot();
+      require(embedded.isBroken() && settled.size()==8 && loaded.size()==8 && next.size()==8,
+              "reloading the embedded fence must retain its debris");
+      for(size_t i=0;i<settled.size();++i)
+        require(settled[i].sleeping && loaded[i].sleeping && next[i].sleeping &&
+                sameMatrix(settled[i].transform,loaded[i].transform,.001f) &&
+                sameMatrix(settled[i].transform,next[i].transform,.001f),
+                "restored fence debris must stay at rest before and after the first step");
+      }
     // A break struck just before saving: the blow is saved and breaks the same way after loading.
     DynamicWorld pending(nullptr,asset::WorldMesh{});
     auto pendingSource=make(pending);
     require(strike(pending,{-50,1000,0}),"the pending fixture must take the blow");
-    const auto pendingSave=saveArchive([&](Serialize& output) { pending.saveMovableVobs(output); });
+    const auto pendingSave=saveArchive([&](Serialize& output) { pending.saveDynamicGroups(output); });
     DynamicWorld pendingLoaded(nullptr,asset::WorldMesh{});
     auto pendingObject=make(pendingLoaded);
     loadMovables(pendingLoaded,pendingSave);
     pendingLoaded.tick(0);
     require(pendingObject.isBroken() && groupsOf(pendingLoaded)==groupsOf(world),
             "a pending break must keep its blow kind and point through save and load");
-    // A schema 2 save has no groups: each piece is its own group.
-    const auto state=world.movableVobSnapshot()[0];
-    const auto legacy=saveArchive([&](Serialize& output) {
-      output.setEntry("worlds/",output.worldName(),"/destruction-vobs");
-      output.write(uint32_t(0x31534544),uint16_t(2),output.worldName(),uint32_t(1));
-      output.write(zenId,state.visual,state.origin,state.transform,0.f,true,uint32_t(pieces.size()),uint64_t(1),std::string());
-      for(size_t i=0;i<pieces.size();++i)
-        output.write(true,i<3,uint64_t(0),pieces[i].transform,pieces[i].velocity,pieces[i].angularVelocity,false);
-      });
-    DynamicWorld old(nullptr,asset::WorldMesh{});
-    auto oldObject=make(old);
-    loadMovables(old,legacy);
-    require(oldObject.isBroken() && groupsOf(old)==std::vector<uint32_t>({0,1,2,3,4,5,6,7}) && bodiesOf(old,zenId).size()==8,
-            "a save without bond groups must load each piece as its own group");
-
     // The force of a spell breaks every bond.
     DynamicWorld blast(nullptr,asset::WorldMesh{});
     auto blastObject=make(blast);
@@ -892,7 +934,7 @@ void testFractureBonds() {
     requireNear(fallback.radius[1],35.f,0.f,"an invalid bond override must keep every default");
     unsetenv("OPENGOTHIC_FRACTURE_BONDS");
     std::printf("Fracture bonds: one-handed side blow 4 bodies of 8 boards (joined mass %.4f = 5 x %.4f kg); "
-                "spell 8 bodies; ring 5/4 staves, 6/5 with ring=0.5; groups survive save, pending save and schema 2; %zu invalid blocks rejected\n",
+                "spell 8 bodies; ring 5/4 staves, 6/5 with ring=0.5; groups survive save and pending save; %zu invalid blocks rejected\n",
                 double(joined->mass),double(single->mass),std::size(invalid));
   }
   if(hadContent) setenv("OPENGOTHIC_CONTENT",oldContent.c_str(),1); else unsetenv("OPENGOTHIC_CONTENT");

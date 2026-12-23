@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/data/factions.schema.json",
+  "title": "GothicAI Data Domain: factions and guilds",
+  "type": "object",
+  "properties": {
+    "factions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "default_reputation": {
+            "type": "integer"
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "guild_config": {
+      "type": "object",
+      "properties": {
+        "guild_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "table_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "none_guild": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "public_guild": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "human_guild": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "human_separator": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "orc_separator": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "beyond_flags": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              }
+            }
+          ]
+        },
+        "default_attitude": {
+          "type": "string",
+          "enum": [
+            "hostile",
+            "angry",
+            "neutral",
+            "friendly"
+          ]
+        }
+      }
+    },
+    "guilds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "faction": {
+            "type": "string"
+          },
+          "jurisdiction": {
+            "type": "string"
+          },
+          "calls_guards": {
+            "type": "boolean"
+          },
+          "bothered_by_weapon": {
+            "type": "boolean"
+          },
+          "is_tough_guy": {
+            "type": "boolean"
+          },
+          "traits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "integer",
+                "number",
+                "string"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "attitudes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "attitude"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "to": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "attitude": {
+            "type": "string",
+            "enum": [
+              "hostile",
+              "angry",
+              "neutral",
+              "friendly"
+            ]
+          }
+        }
+      }
+    },
+    "monster_attitudes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "attitude"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "to": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "attitude": {
+            "type": "string",
+            "enum": [
+              "hostile",
+              "angry",
+              "neutral",
+              "friendly"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "factions"
+      ]
+    },
+    {
+      "required": [
+        "guild_config"
+      ]
+    },
+    {
+      "required": [
+        "guilds"
+      ]
+    },
+    {
+      "required": [
+        "attitudes"
+      ]
+    },
+    {
+      "required": [
+        "monster_attitudes"
+      ]
+    }
+  ]
+}
