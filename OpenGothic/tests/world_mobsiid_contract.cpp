@@ -13,6 +13,7 @@
 #include "world/objects/npc.h"
 #include "world/spaceindex.h"
 #include "world/world.h"
+#include "world_placement_fixture.h"
 #include "world/worldobjects.h"
 #include "worldchunks.h"
 
@@ -176,10 +177,10 @@ struct WorldMobsiIdContract final {
   static WorldObjects&       wobj(World& w) noexcept { return w.wobj; }
   static const WorldObjects& wobj(const World& w) noexcept { return w.wobj; }
 
-  static SpaceIndex<Interactive>& interactiveObj(WorldObjects& wo) noexcept {
+  static std::vector<Interactive*>& interactiveObj(WorldObjects& wo) noexcept {
     return wo.interactiveObj;
     }
-  static const SpaceIndex<Interactive>& interactiveObj(const WorldObjects& wo) noexcept {
+  static const std::vector<Interactive*>& interactiveObj(const WorldObjects& wo) noexcept {
     return wo.interactiveObj;
     }
 
@@ -561,7 +562,7 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
   "title": "Empty RPG Template",
   "description": "Minimal standalone Action-RPG package running on engine-core + engine-rpg with zero Gothic II files.",
   "author": "GothicAI",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1,
   "game": {
     "title": "Empty RPG Template",
@@ -590,24 +591,6 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
     throw std::runtime_error("writeWorldChunks produced zero chunks");
   }
 
-std::shared_ptr<asset::VInteractiveObject> makeVMob(uint32_t zenId, std::string_view mobId, float x, float y, float z) {
-  auto vob = std::make_shared<asset::VInteractiveObject>();
-  vob->type        = asset::VirtualObjectType::oCMobInter;
-  vob->id          = zenId;
-  vob->vob_name    = std::string(mobId);
-  vob->name        = std::string(mobId);
-  vob->position    = asset::Vec3{x, y, z};
-  vob->rotation    = asset::Mat3::identity();
-  vob->bbox        = asset::Aabb{asset::Vec3{x - 10.f, y, z - 10.f}, asset::Vec3{x + 10.f, y + 20.f, z + 10.f}};
-  vob->show_visual = true;
-  vob->state_count = 1;
-  auto vis         = std::make_shared<asset::Visual>();
-  vis->type        = asset::VisualType::UNKNOWN;
-  vis->name        = "";
-  vob->visual      = std::move(vis);
-  return vob;
-  }
-
 void configureHeadlessCamera(GameSession& session, const Tempest::Vec3& pos) {
   auto& cam = session.camera();
   cam.setViewport(1280, 720);
@@ -622,7 +605,7 @@ void populateInteractives(World& world, size_t targetM, uint32_t zenIdBase = 100
   for(size_t i = existing; i < targetM; ++i) {
     const float x = -4000.f + float(i % 100) * 80.f;
     const float z = -4000.f + float(i / 100) * 80.f;
-    world.addRootVob(makeVMob(zenIdBase + static_cast<uint32_t>(i), "empty_game:test_anvil", x, 100.f, z), true);
+    world.addPlacement(WorldFixture::makeMob(world, zenIdBase + static_cast<uint32_t>(i), "empty_game:test_anvil", x, 100.f, z), true);
     }
   CHECK(wobj.mobsiCount() == targetM);
   }
@@ -912,11 +895,11 @@ void testEdgeCasesAndSentinelParity(Gothic& gothic) {
     WorldObjects probeWobj(*world);
     auto&        idx = WorldMobsiIdContract::interactiveObj(probeWobj);
     for(size_t i = 0; i < 80; ++i)
-      idx.add(&wobj.mobsi(i));
+      idx.push_back(&wobj.mobsi(i));
     Interactive* dupPtr = &wobj.mobsi(17);
-    idx.add(dupPtr); // slot 80 is a synthetic duplicate of slot 17
+    idx.push_back(dupPtr); // slot 80 is a synthetic duplicate of slot 17
     for(size_t i = 81; i < 99; ++i)
-      idx.add(&wobj.mobsi(i));
+      idx.push_back(&wobj.mobsi(i));
     CHECK(probeWobj.mobsiCount() == 99);
 
     uint32_t bypassDupId = uint32_t(-1);
@@ -1234,7 +1217,7 @@ void testSaveLoadBitForBitParity(Gothic& gothic) {
   verifyWorldArchivesByteEqual(indexedWorldBytes, linearWorldBytes);
   session.reset();
 
-  // Reload into a pre-populated target GameSession that has the exact same M makeVMob interactives.
+  // Reload into a pre-populated target GameSession that has the exact same M interactive placements.
   auto targetSession = createPopulatedSession(gothic, 1, kMobs, 50000u);
   auto* targetWorld  = targetSession->world();
   CHECK(targetWorld != nullptr);
@@ -1251,7 +1234,6 @@ void testSaveLoadBitForBitParity(Gothic& gothic) {
     Serialize          fin(reader);
     const auto         hdr = SaveGameHeader::load(fin, nullptr);
     CHECK(hdr.isCompatible());
-    fin.setGlobalVersion(hdr.version);
     targetWorld->load(fin);
   }
 

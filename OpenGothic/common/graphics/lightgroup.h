@@ -12,6 +12,8 @@ class DbgPainter;
 class SceneGlobals;
 class World;
 
+namespace WorldEntities { struct LampExtra; }
+
 class LightGroup final {
   public:
     LightGroup(const SceneGlobals& scene);
@@ -38,6 +40,7 @@ class LightGroup final {
         // the yaw of the light's own axes (radians round world Y): its light mask turns with it
         void     setYaw(float yaw);
         // volumetric fog controls (packed into LightSsbo tail without changing the 48-byte stride)
+        void     configureLamp(const asset::LightPreset& preset, const WorldEntities::LampExtra& lamp, bool hasFire);
         void     setVolScale(float scale);
         void     setVolOffsetY(float offsetCm);
 
@@ -52,7 +55,6 @@ class LightGroup final {
       };
 
     Light  add(const asset::LightPreset& vob);
-    Light  add(const asset::VLight& vob);
     Light  add(std::string_view preset);
     size_t size() const { return lightSourceData.size(); }
     // the count as of the last prepareGlobals: what recording draws, while tick may add or free lights

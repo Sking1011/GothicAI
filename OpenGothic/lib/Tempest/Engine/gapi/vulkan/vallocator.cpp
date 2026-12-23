@@ -27,8 +27,8 @@ size_t tempestProbeVulkanGpuBytes() {
 
 // readback staging buffers from this size on get a memory page of their own
 static const size_t ReadbackDedicatedSize = 1024*1024;
-// Small readbacks and uploads to host-visible VRAM share pages. A default
-// 128 MiB page can exceed the remaining host-visible window on discrete GPUs.
+// A 128 MiB page can exhaust host-visible VRAM or become fully resident
+// in system memory for a single small texture transfer.
 static const uint32_t SmallBufferPageSize = 1024*1024;
 // large upload buffers (e.g. InstanceStorage::patchGpu) get their own VkDeviceMemory and mmapSync so
 // background upload worker writes never block main-thread DrawClusters / UBO / PFX updates on a shared page
@@ -298,8 +298,9 @@ VBuffer VAllocator::alloc(const void *mem, size_t size, MemUsage usage, BufferHe
     if(memId.typeId==uint32_t(-1))
       continue;
 
-    const bool localUpload = bufHeap==BufferHeap::Upload && (props[i] & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)!=0;
-    memRq.pageSize = (bufHeap==BufferHeap::Readback || localUpload) ? SmallBufferPageSize : 0;
+    const bool smallUpload = bufHeap==BufferHeap::Upload &&
+                             (usage==MemUsage::Transfer || (props[i] & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)!=0);
+    memRq.pageSize = (bufHeap==BufferHeap::Readback || smallUpload) ? SmallBufferPageSize : 0;
     ret.page = allocMemory(memRq,memId.heapId,memId.typeId,memId.hostVisible);
     if(!ret.page.page)
       continue;

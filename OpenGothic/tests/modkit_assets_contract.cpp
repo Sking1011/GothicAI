@@ -1408,7 +1408,7 @@ void writeModAFixture(const fs::path& modADir) {
   fs::create_directories(modADir / "content" / "music.d");
   fs::create_directories(modADir / "data");
 
-  writeTextFile(modADir / "mod.json", R"({"id":"mod_a","version":"1.0.0","sdk_api":"^2.0","state_schema":1})");
+  writeTextFile(modADir / "mod.json", R"({"id":"mod_a","version":"1.0.0","sdk_api":"^4.0","state_schema":1})");
   writeWav16(modADir / "content" / "sounds" / "layer_a.wav", 400.0, 0.15, 44100, 1);
   writeWav16(modADir / "content" / "sounds" / "data_a.wav",  480.0, 0.15, 44100, 1);
   writeBinaryFile(modADir / "content" / "sounds" / "mod_a_tone.ogg", kTestOgg440, sizeof(kTestOgg440));
@@ -2220,7 +2220,7 @@ void testStandaloneMode(const fs::path& repoRoot, const fs::path& tmpRoot) {
   writeTextFile(gameDir / "mod.json", R"({
   "id": "assets_demo",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Modkit Assets Demo",
   "game": {
@@ -2241,7 +2241,7 @@ void testStandaloneMode(const fs::path& repoRoot, const fs::path& tmpRoot) {
   writeSyntheticAnimJson(modADir / "content" / "animations" / "SKEL_BASE__S_CROSS_KEY.json", "S_CROSS_KEY", 32, 30.f, false);
 
   writeTextFile(modBDir / "mod.json",
-                R"({"id":"mod_b","version":"1.0.0","sdk_api":"^2.0","dependencies":["mod_a"],"state_schema":1})");
+                R"({"id":"mod_b","version":"1.0.0","sdk_api":"^4.0","dependencies":["mod_a"],"state_schema":1})");
   writeOverlayAssetFixture(repoRoot, modBDir, false);
   writeTextFile(modBDir / "content" / "music.d" / "03_road.json", R"({
     "themes": {
@@ -2572,7 +2572,7 @@ void testPackageDirsDataVsContent(const fs::path& repoRoot, const fs::path& tmpR
   writeTextFile(gameDir / "mod.json", R"({
   "id": "pkg_prec_game",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "PackageDirs Precedence Test",
   "game": { "entry_world": "MEADOW.ZEN", "start_waypoint": "WP_START" },
@@ -2581,7 +2581,7 @@ void testPackageDirsDataVsContent(const fs::path& repoRoot, const fs::path& tmpR
 
   // mod_a: data/ ONLY, zero content/ directory
   writeTextFile(modADir / "mod.json",
-                R"({"id":"data_only_mod_a","version":"1.0.0","sdk_api":"^2.0","state_schema":1})");
+                R"({"id":"data_only_mod_a","version":"1.0.0","sdk_api":"^4.0","state_schema":1})");
   writeTextFile(modADir / "data" / "sfx.json", R"({
   "SFX_PKG_PREC": { "file": "mod_b_tone.wav", "vol": 40 }
 })");
@@ -2600,7 +2600,7 @@ void testPackageDirsDataVsContent(const fs::path& repoRoot, const fs::path& tmpR
 
   // mod_b: content/ ONLY, depends on data_only_mod_a, zero data/ directory
   writeTextFile(modBDir / "mod.json",
-                R"({"id":"content_only_mod_b","version":"1.0.0","sdk_api":"^2.0","dependencies":["data_only_mod_a"],"state_schema":1})");
+                R"({"id":"content_only_mod_b","version":"1.0.0","sdk_api":"^4.0","dependencies":["data_only_mod_a"],"state_schema":1})");
   writeWav16(modBDir / "content" / "sounds" / "mod_b_tone.wav", 440.0, 0.1, 44100, 1);
   writeTextFile(modBDir / "content" / "sfx.d" / "01_pkg.json", R"({
   "SFX_PKG_PREC": { "file": "mod_b_tone.wav", "vol": 115 }
@@ -2679,7 +2679,7 @@ void testAshvaleOverlayMode(const fs::path& repoRoot, const fs::path& tmpRoot) {
   writeModAFixture(modADir);
 
   writeTextFile(modBDir / "mod.json",
-                R"({"id":"ashvale_asset_overlay","version":"1.0.0","sdk_api":"^2.0","dependencies":["mod_a"],"state_schema":1})");
+                R"({"id":"ashvale_asset_overlay","version":"1.0.0","sdk_api":"^4.0","dependencies":["mod_a"],"state_schema":1})");
   writeOverlayAssetFixture(repoRoot, modBDir, false);
 
   setEnvVar("OPENGOTHIC_BASE", nullptr);
@@ -2727,7 +2727,7 @@ void testG2OverlayMode(const fs::path& repoRoot, const fs::path& tmpRoot, const 
   writeModAFixture(modADir);
 
   writeTextFile(modBDir / "mod.json",
-                R"({"id":"g2_asset_overlay","version":"1.0.0","sdk_api":"^2.0","dependencies":["mod_a"],"state_schema":1})");
+                R"({"id":"g2_asset_overlay","version":"1.0.0","sdk_api":"^4.0","dependencies":["mod_a"],"state_schema":1})");
   writeOverlayAssetFixture(repoRoot, modBDir, true);
 
   // Override G2 HUMANS.MDS clip T_JUMPB with a 28-frame glTF clip (base G2 T_JUMPB is 14 frames -> 2x event scale)

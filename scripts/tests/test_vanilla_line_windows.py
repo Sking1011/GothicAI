@@ -258,7 +258,7 @@ def test_run_scenario_reads_raw_logs_after_processes_close(tmp_path, monkeypatch
         (run_dir / "game").mkdir(parents=True, exist_ok=True)
         (run_dir / "game.log").write_bytes(raw_game_log)
         (run_dir / "game" / "log.txt").write_bytes(raw_engine_log)
-        (run_dir / "game" / "save_slot_7.sav").write_bytes(raw_save)
+        (run_dir / "game" / "world-components" / "save_slot_7.sav").write_bytes(raw_save)
 
     def start_child(command, cwd, env, log_path):
         assert env["OPENGOTHIC_BASE"] == info["base"]

@@ -38,7 +38,8 @@ class TerrainQueries final {
     bool ready(const Tempest::Vec3& a,const Tempest::Vec3& b,float marginCm=0) const;
     bool complete() const { return loaded.size()==pages->blocks().size(); }
     void requestBounds(const CollisionWorld::CollisionBody& body,float marginCm) const;
-    void requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float marginCm=0) const;
+    void requireReady(const Tempest::Vec3& a,const Tempest::Vec3& b,float marginCm=0,
+                      PhysicsDemand::Site site=PhysicsDemand::Site::current()) const;
     // Explicit load boundaries only, with no readers in flight.
     void preparePending();
     void prepareAll();

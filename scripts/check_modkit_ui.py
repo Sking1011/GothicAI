@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Automated visual verification of Modkit in-game UI with PNG screenshots.
 
-Runs two deterministic bench passes via `scripts/bench.sh`:
+Runs three deterministic bench passes via `scripts/bench.sh`:
   1. `modkit-crafting-ui.bench` with `mods/examples` (excluding `faulty_listener`):
      opens CraftingMenu at Harad's anvil with 4x ItMiSwordRaw, verifies 3D preview draws,
      captures `craft_ready.png`, crafts twice (`craft_after_1.png`, `craft_empty.png`),
      asserts inventory counts (2x ember_blade, 0x itmiswordraw), and writes `save_slot_7.sav`.
   2. `modkit-save-mismatch-ui.bench` loading that save with `ember_smithing` disabled:
-     verifies the `[modkit] save mod mismatch` log and captures `save_mismatch_banner.png`.
+     verifies the `Missing gameplay packages` log and captures `save_mismatch_banner.png`.
   3. `modkit-ui-v11.bench` with `mods/examples` (excluding `faulty_listener`):
      forges & equips Ember Blade, opens `ember_combat:smith_codex` (v1.1 declarative widget tree +
      3D `item_preview`), captures `mod_panel_v11.png`, closes the panel, verifies persistent
@@ -122,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
             f"Expected 3 visually distinct CraftingMenu screenshots, got digests {d1}, {d2}, {d3}"
         )
 
-    saved_slot = craft_out / "run/save_slot_7.sav"
+    saved_slot = craft_out / "run/world-components/save_slot_7.sav"
     if not saved_slot.is_file():
         raise AssertionError(f"Pass 1 did not produce the save: {saved_slot}")
 
@@ -143,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         "modkit-save-mismatch-ui",
         mismatch_out,
         {
+            "WORLD": "NEWWORLD.ZEN",
             "SAVE": str(saved_slot),
             "OPENGOTHIC_MODS": str(mods_dir),
             "OPENGOTHIC_MODS_DISABLED": "faulty_listener,ember_smithing,forge_trial,ember_combat",
@@ -153,9 +154,16 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     mismatch_game_log = (mismatch_out / "game.log").read_text(encoding="utf-8", errors="replace")
-    if "[modkit] save mod mismatch: Missing mods:" not in mismatch_game_log:
-        raise AssertionError("Pass 2 game.log missing '[modkit] save mod mismatch: Missing mods:'")
-    if "ember_smithing" not in mismatch_game_log:
+    mismatch_bench = (mismatch_out / "bench.log").read_text(encoding="utf-8", errors="replace")
+    if mismatch_bench.count("modui reject-load: current session preserved") != 2:
+        raise AssertionError("Incompatible quick or regular load replaced or closed the active game")
+    for slot in (0, 1):
+        copied = mismatch_out / f"run/world-components/save_slot_{slot}.sav"
+        if copied.read_bytes() != saved_slot.read_bytes():
+            raise AssertionError(f"Incompatible load changed slot {slot}")
+    if "Missing gameplay packages:" not in mismatch_game_log:
+        raise AssertionError("Pass 2 game.log missing 'Missing gameplay packages:'")
+    if "package/ember_smithing" not in mismatch_game_log:
         raise AssertionError("Pass 2 game.log mismatch warning did not mention ember_smithing")
 
     shot_mismatch = mismatch_out / "save_mismatch_banner.png"

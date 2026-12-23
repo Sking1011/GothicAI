@@ -77,7 +77,7 @@ void Npc::releaseSocietyWalk() {
   if(walkInterval)
     owner.finishWalkInterval(*this);
   societyWalkOwnedValue = false;
-  simTickState.walkScheduled = false;
+  actorSimulation.clock.walkScheduled = false;
   if(societyPoseSuspended) {
     societyPoseSuspended = false;
     const auto elapsed = owner.npcAnimationClock()-societyWalkPoseClock;

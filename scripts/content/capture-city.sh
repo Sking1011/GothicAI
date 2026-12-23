@@ -352,7 +352,7 @@ for source, target in zip(arguments[::2], arguments[1::2]):
 PY
 if [[ -z "${SAVE:-}" ]]; then
   COMMON="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
-  SAVE="$(dirname "$COMMON")/save_slot_1.sav"
+  SAVE="$(dirname "$COMMON")/world-components/save_slot_1.sav"
 fi
 [[ -r "$SAVE" ]] || { echo "missing standard bench save: $SAVE" >&2; exit 2; }
 cp "$SAVE" "$STAGING/save_slot_1.sav"

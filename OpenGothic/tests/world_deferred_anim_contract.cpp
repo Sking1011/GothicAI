@@ -49,7 +49,7 @@ struct WorldDeferredAnimContract final {
     return wo.npcArr;
     }
 
-  static uint64_t pendingDt(const Npc& n) noexcept { return n.animLodPendingDt; }
+  static uint64_t pendingDt(const Npc& n) noexcept { return n.actorAnimation.pending; }
   static bool     inNpcArr(const Npc& n) noexcept { return n.inNpcArr; }
   static uint64_t orderSeq(const Npc& n) noexcept { return n.npcOrderSeq; }
   static uint32_t deferredIdx(const Npc& n) noexcept { return n.deferredAnimIdx; }

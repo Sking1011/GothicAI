@@ -28,32 +28,39 @@ def make_vob(
     visual: str,
     pos: tuple[float, float, float],
     *,
-    vob_class: str = 'zCVob',
+    vob_class: str = 'Model',
     rotation: list[list[float]] | None = None,
     show_visual: bool = True,
     visual_type: str = 'MULTI_RESOLUTION_MESH',
     children: list[dict] | None = None,
 ) -> dict:
     return {
-        'id': vid,
-        'class': vob_class,
-        'type': vob_class,
+        'key': str(vid), 'parent': 0xffffffff,
+        'role': vob_class,
         'position': list(pos),
         'rotation': rotation if rotation is not None else [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        'show_visual': show_visual,
-        'anim_mode': 'NONE',
-        'anim_strength': 0.0,
-        'visual_name': visual,
-        'associated_visual_type': visual_type,
-        'visual': {'type': visual_type, 'name': visual} if visual else None,
-        'children': children or [],
+        'visible': show_visual,
+        'wind': 'NONE',
+        'strength': 0.0,
+        'model': {'type': visual_type, 'name': visual} if visual else None,
+        **({'children': children} if children else {}),
     }
 
 
 def build_base(root: Path, vob_tree: list[dict], height_fn=None) -> Path:
     base = make_world(root, {'0_0': tiles(height_fn) if height_fn else tiles()})
     waynet(base)
-    (base / 'worlds' / 'TEST' / 'vobs.json').write_text(json.dumps({'format': 1, 'vobs': vob_tree}))
+    rows = []
+
+    def append(node, parent=0xffffffff):
+        i = len(rows)
+        rows.append({**node, 'parent': parent})
+        for child in rows[-1].pop('children', []):
+            append(child, i)
+
+    for node in vob_tree:
+        append(node)
+    (base / 'worlds' / 'TEST' / 'scene.json').write_text(json.dumps({'format': 1, 'placements': rows}))
     return base
 
 
@@ -90,11 +97,11 @@ def test_reseat_raises_and_lowers_preserving_burial_and_rotation(tmp_path):
     assert report['moved_count'] == 2
     assert report['skipped_count'] == 0
     assert layer_doc['format'] == 1
-    by_id = {m['id']: m for m in layer_doc['move']}
-    assert set(by_id) == {10, 11}
-    assert by_id[10]['position'] == [250.0, 10.0, 250.0]
-    assert by_id[11]['position'] == [550.0, -13.0, 550.0]
-    assert np.allclose(by_id[11]['rotation'], rot_tilted, atol=1e-6)
+    by_id = {m['key']: m for m in layer_doc['move']}
+    assert set(by_id) == {'10', '11'}
+    assert by_id['10']['position'] == [250.0, 10.0, 250.0]
+    assert by_id['11']['position'] == [550.0, -13.0, 550.0]
+    assert np.allclose(by_id['11']['rotation'], rot_tilted, atol=1e-6)
 
 
 def test_reseat_is_idempotent_and_cleans_up_when_terrain_reverts(tmp_path):
@@ -104,7 +111,7 @@ def test_reseat_is_idempotent_and_cleans_up_when_terrain_reverts(tmp_path):
 
     # Before reseat: walk_check lists id 7.
     before = walk.walk_check(base, 'TEST', content)
-    assert [o['id'] for o in before['objects']['moved']] == [7]
+    assert [o['id'] for o in before['objects']['moved']] == ['7']
     assert before['objects']['reseated'] == 0
 
     # First run writes vobs.d/reseat.json.
@@ -112,7 +119,7 @@ def test_reseat_is_idempotent_and_cleans_up_when_terrain_reverts(tmp_path):
     layer_file = content / 'worlds' / 'TEST' / 'vobs.d' / 'reseat.json'
     first_bytes = layer_file.read_bytes()
     doc = json.loads(first_bytes)
-    assert doc['move'][0]['id'] == 7
+    assert doc['move'][0]['key'] == '7'
     assert doc['move'][0]['position'] == [1050.0, 12.0, 350.0]
 
     # Walk check now sees id 7 as already re-seated (no un-seated objects left).
@@ -154,19 +161,19 @@ def test_reseat_from_walk_objects_json_matches_live_mode(tmp_path):
 def test_skips_save_bound_classes_movables_and_save_bound_children(tmp_path):
     vobs = [
         make_vob(1, 'NW_NATURE_TANNE_75P.3DS', (150.0, 0.0, 150.0)),
-        make_vob(2, 'BENCH_1_OC.ASC', (250.0, 0.0, 150.0), vob_class='oCMobInter'),
-        make_vob(3, '', (350.0, 0.0, 150.0), vob_class='zCVobLight'),
+        make_vob(2, 'BENCH_1_OC.ASC', (250.0, 0.0, 150.0), vob_class='Use'),
+        make_vob(3, '', (350.0, 0.0, 150.0), vob_class='Light'),
         make_vob(4, 'NW_HARBOUR_BARREL_01.3DS', (450.0, 0.0, 150.0)),
         make_vob(5, 'OW_MISC_WALL_TORCH_01.3DS', (550.0, 0.0, 150.0), children=[
-            make_vob(6, '', (550.0, 40.0, 150.0), vob_class='zCVobLight'),
+            make_vob(6, '', (550.0, 40.0, 150.0), vob_class='Light'),
         ]),
         make_vob(7, 'NW_NATURE_TREE_01.3DS', (650.0, 0.0, 150.0), children=[
             make_vob(8, 'NW_NATURE_IVY_01.3DS', (650.0, 30.0, 150.0)),
         ]),
         # Hidden movable visual is not classified by MovableVobs::classify (movablevobs.cpp:66).
         make_vob(9, 'NW_CITY_TABLE_01.3DS', (750.0, 0.0, 150.0), show_visual=False),
-        # Save-bound ancestor does not block a plain zCVob child (voblayer.cpp:340-345).
-        make_vob(10, '', (850.0, 0.0, 150.0), vob_class='zCVobLevelCompo', children=[
+        # Save-bound ancestor does not block a plain Model child (voblayer.cpp:340-345).
+        make_vob(10, '', (850.0, 0.0, 150.0), vob_class='Anchor', children=[
             make_vob(11, 'NW_NATURE_ROCK_02.3DS', (850.0, 0.0, 150.0)),
         ]),
     ]
@@ -176,17 +183,17 @@ def test_skips_save_bound_classes_movables_and_save_bound_children(tmp_path):
           *tiles(raised({(i, 1) for i in range(1, 10)}, 0.20)))
 
     layer_doc, report = reseat.plan_reseat(base, 'TEST', content)
-    moved_ids = [m['id'] for m in layer_doc['move']]
-    assert moved_ids == [1, 7, 8, 9, 11]
+    moved_ids = [m['key'] for m in layer_doc['move']]
+    assert moved_ids == ['1', '11', '7', '8', '9']
 
     skipped = {row['id']: (row['reason'], row.get('detail')) for row in report['skipped']}
     assert skipped == {
-        2: ('save_bound_class:oCMobInter', None),
-        3: ('save_bound_class:zCVobLight', None),
-        4: ('movable_vob:barrel', None),
-        5: ('save_bound_child:zCVobLight', 'child id 6'),
-        6: ('save_bound_class:zCVobLight', None),
-        10: ('save_bound_class:zCVobLevelCompo', None),
+        '2': ('save_bound_class:Use', None),
+        '3': ('save_bound_class:Light', None),
+        '4': ('movable_vob:barrel', None),
+        '5': ('save_bound_child:Light', 'child id 6'),
+        '6': ('save_bound_class:Light', None),
+        '10': ('save_bound_class:Anchor', None),
     }
 
 
@@ -204,7 +211,7 @@ def test_skips_layer_added_earlier_moved_max_shift_and_missing_ground(tmp_path):
     # Content chunk: remove tile (4,1), add tile (18,1), raise (1..3, 1), and deck under id 3 at +2.2 m
     # (note: id 3 stands at y=1.5 m above old ground so +2.2 m ground is within OBJECT_REACH_M=1.0).
     vobs[2]['position'] = [350.0, 150.0, 150.0]
-    (base / 'worlds' / 'TEST' / 'vobs.json').write_text(json.dumps({'format': 1, 'vobs': vobs}))
+    (base / 'worlds' / 'TEST' / 'scene.json').write_text(json.dumps({'format': 1, 'placements': vobs}))
 
     content_squares = []
     for i in range(16):
@@ -224,8 +231,8 @@ def test_skips_layer_added_earlier_moved_max_shift_and_missing_ground(tmp_path):
     vobs_d.mkdir(parents=True)
     (vobs_d / '01-early.json').write_text(json.dumps({
         'format': 1,
-        'remove': [1],
-        'move': [{'id': 2, 'position': [250.0, 20.0, 150.0], 'yaw_deg': 0.0}],
+        'remove': ['1'],
+        'move': [{'key': '2', 'position': [250.0, 20.0, 150.0], 'yaw_deg': 0.0}],
         'add': [{'key': 'crate', 'kind': 'mesh', 'visual': 'OWN_CRATE', 'position': [150.0, 0.0, 150.0],
                  'yaw_deg': 0.0, 'collision': 'mesh'}],
     }))
@@ -234,16 +241,16 @@ def test_skips_layer_added_earlier_moved_max_shift_and_missing_ground(tmp_path):
     assert layer_doc['move'] == []
     by_key = {(row['id'], row['key']): row['reason'] for row in report['skipped']}
     assert by_key == {
-        (2, None): 'moved_by_earlier_layer:01-early.json',
-        (3, None): 'exceeds_max_shift',
-        (4, None): 'ground_lost',
-        (5, None): 'ground_appeared',
+        ('2', None): 'moved_by_earlier_layer:01-early.json',
+        ('3', None): 'exceeds_max_shift',
+        ('4', None): 'ground_lost',
+        ('5', None): 'ground_appeared',
         (None, 'crate'): 'layer_added:01-early.json',
     }
 
     # Increasing --max-shift allows id 3 to move.
     layer_big, _ = reseat.plan_reseat(base, 'TEST', content, target_layer_name='reseat.json', max_shift_m=3.0)
-    assert [m['id'] for m in layer_big['move']] == [3]
+    assert [m['key'] for m in layer_big['move']] == ['3']
     assert layer_big['move'][0]['position'] == [350.0, 370.0, 150.0]
 
 
@@ -262,14 +269,14 @@ def test_rotation_orthonormalization_and_scaled_rejection(tmp_path):
           *tiles(raised({(1, 1), (2, 1), (3, 1)}, 0.25)))
 
     layer_doc, report = reseat.plan_reseat(base, 'TEST', content)
-    assert [m['id'] for m in layer_doc['move']] == [1]
+    assert [m['key'] for m in layer_doc['move']] == ['1']
     assert report['moved'][0]['rotation_orthonormalized'] is True
     R = np.asarray(layer_doc['move'][0]['rotation'], dtype=np.float64)
     assert float(np.max(np.abs(R.T @ R - np.eye(3)))) < 1e-5
     assert abs(float(np.linalg.det(R)) - 1.0) < 1e-5
     assert {row['id']: row['reason'] for row in report['skipped']} == {
-        2: 'non_orthonormal_rotation',
-        3: 'non_orthonormal_rotation',
+        '2': 'non_orthonormal_rotation',
+        '3': 'non_orthonormal_rotation',
     }
 
 
@@ -299,7 +306,7 @@ def test_partial_region_update_preserves_existing_moves_outside_region(tmp_path)
         make_vob(10, 'NW_NATURE_TANNE_75P.3DS', (500.0, 0.0, 500.0)),
         make_vob(20, 'NW_NATURE_TANNE_75P.3DS', (13300.0, 0.0, 500.0)),
     ]
-    (base / 'worlds' / 'TEST' / 'vobs.json').write_text(json.dumps({'format': 1, 'vobs': vobs}))
+    (base / 'worlds' / 'TEST' / 'scene.json').write_text(json.dumps({'format': 1, 'placements': vobs}))
     content = tmp_path / 'content'
     chunk(content / 'worlds' / 'TEST' / 'chunks' / '0_0.glb', square(0, 0, 16, y=0.20))
     chunk(content / 'worlds' / 'TEST' / 'chunks' / '2_0.glb', square(128, 0, 16, y=0.35))
@@ -307,7 +314,7 @@ def test_partial_region_update_preserves_existing_moves_outside_region(tmp_path)
     # First run covers whole world -> writes both id 10 and id 20.
     assert reseat.main(['TEST', '--base', str(base), '--content', str(content)]) == 0
     layer_file = content / 'worlds' / 'TEST' / 'vobs.d' / 'reseat.json'
-    assert {m['id']: m['position'][1] for m in json.loads(layer_file.read_text())['move']} == {10: 20.0, 20: 35.0}
+    assert {m['key']: m['position'][1] for m in json.loads(layer_file.read_text())['move']} == {'10': 20.0, '20': 35.0}
 
     # Edit only chunk 0_0 further to +0.40 m and update only --chunks 0_0.
     chunk(content / 'worlds' / 'TEST' / 'chunks' / '0_0.glb', square(0, 0, 16, y=0.40))
@@ -315,7 +322,7 @@ def test_partial_region_update_preserves_existing_moves_outside_region(tmp_path)
     assert reseat.main(['TEST', '--base', str(base), '--content', str(content),
                         '--chunks', '0_0', '--report', str(rep_dir)]) == 0
     # id 10 is updated to 40 cm AND id 20 (outside 0_0) is preserved at 35 cm!
-    assert {m['id']: m['position'][1] for m in json.loads(layer_file.read_text())['move']} == {10: 40.0, 20: 35.0}
+    assert {m['key']: m['position'][1] for m in json.loads(layer_file.read_text())['move']} == {'10': 40.0, '20': 35.0}
     rep = json.loads((rep_dir / 'TEST_reseat.json').read_text())
     assert (rep['moved_count'], rep['retained_count'], rep['total_layer_moves']) == (1, 1, 2)
 
@@ -358,11 +365,11 @@ def test_content_vobs_json_override_does_not_double_shift(tmp_path):
     ])
     content = tmp_path / 'content'
     chunk(content / 'worlds' / 'TEST' / 'chunks' / '0_0.glb', *tiles(raised({(2, 2), (5, 5)}, 0.20)))
-    # Content vobs.json override partially raised id 10 to 10 cm (needs +10 cm more -> 20 cm),
+    # Content scene.json override partially raised id 10 to 10 cm (needs +10 cm more -> 20 cm),
     # and fully raised id 11 to 20 cm (already seated -> should emit no move).
-    (content / 'worlds' / 'TEST' / 'vobs.json').write_text(json.dumps({
+    (content / 'worlds' / 'TEST' / 'scene.json').write_text(json.dumps({
         'format': 1,
-        'vobs': [
+        'placements': [
             make_vob(10, 'NW_NATURE_TANNE_75P.3DS', (250.0, 10.0, 250.0)),
             make_vob(11, 'NW_NATURE_TANNE_75P.3DS', (550.0, 20.0, 550.0)),
         ],
@@ -373,7 +380,7 @@ def test_content_vobs_json_override_does_not_double_shift(tmp_path):
     assert walk.main(['TEST', '--base', str(base), '--content', str(content), '--out', str(walk_out)]) == 0
     obj_layer, obj_rep = reseat.plan_reseat(base, 'TEST', content,
                                             objects_path=walk_out / 'TEST_walk_objects.json')
-    assert [m['id'] for m in obj_layer['move']] == [10]
+    assert [m['key'] for m in obj_layer['move']] == ['10']
     assert obj_layer['move'][0]['position'] == [250.0, 20.0, 250.0]
     assert obj_rep['moved'][0]['change_m'] == 0.1
 
@@ -387,9 +394,9 @@ def test_objects_report_with_content_requires_explicit_content_flag(tmp_path):
     content = tmp_path / 'content'
     chunk(content / 'worlds' / 'TEST' / 'chunks' / '0_0.glb', *tiles(raised({(5, 5)}, 0.20)))
     # Content overrides horizontal position of id 10 from (250, 250) to (550, 550).
-    (content / 'worlds' / 'TEST' / 'vobs.json').write_text(json.dumps({
+    (content / 'worlds' / 'TEST' / 'scene.json').write_text(json.dumps({
         'format': 1,
-        'vobs': [make_vob(10, 'NW_NATURE_TANNE_75P.3DS', (550.0, 0.0, 550.0))],
+        'placements': [make_vob(10, 'NW_NATURE_TANNE_75P.3DS', (550.0, 0.0, 550.0))],
     }))
     walk_out = tmp_path / 'walk_out'
     assert walk.main(['TEST', '--base', str(base), '--content', str(content), '--out', str(walk_out)]) == 0

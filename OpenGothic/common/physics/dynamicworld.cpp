@@ -356,6 +356,8 @@ DynamicWorld::~DynamicWorld(){
     Settings::inst().onSettingsChanged.ubind(bodies.get(),&WorldBodies::onSettingsChanged);
   for(auto* body:movableVobs->bodies)
     body->movableOwner = nullptr;
+  for(auto& [key,body]:movableVobs->entities) body->registry=nullptr;
+  for(auto& [key,body]:movableVobs->platforms) body->registry=nullptr;
   }
 
 Cloth& DynamicWorld::cloth() { return *clothWorld; }
@@ -882,6 +884,10 @@ void DynamicWorld::tick(uint64_t dt, bool deferCloth) {
       host->finishNpcSupport(*npc,dt);
     }
   if(stream) stream->refresh();
+  else if(!movableVobs->platforms.empty()) {
+    for(auto* body:movableVobs->loose) updateSupport(*body);
+    for(auto* body:movableVobs->bodies) updateSupport(*body);
+    }
   }
 
 std::unique_ptr<Ragdoll> DynamicWorld::createRagdoll(const Skeleton& skeleton, const HitZones& zones,
@@ -1223,6 +1229,7 @@ DynamicWorld::Item::~Item() {
 void DynamicWorld::Item::setObjMatrix(const Tempest::Matrix4x4& m) {
   if(obj==nullptr)
     return;
+  if(obj->platform) owner->movePlatform(*obj,m);
   if(obj->placement)
     return obj->placement->move(m);
   if(obj->movableShape!=nullptr) {
@@ -1230,6 +1237,8 @@ void DynamicWorld::Item::setObjMatrix(const Tempest::Matrix4x4& m) {
     owner->rebuildMovableVob(*obj);
     }
   else if(obj->body!=nullptr) {
+    if(obj->body->support()) obj->body->setSupport({});
+    obj->supportChecked=false;
     obj->body->setObjMatrix(m);
     if(owner->stream) owner->stream->changed(*obj);
     }
@@ -1298,6 +1307,8 @@ Tempest::Vec3 DynamicWorld::Item::position() const {
 void DynamicWorld::Item::restorePhysics(const Tempest::Matrix4x4& matrix, bool sleeping,
                                       const Tempest::Vec3& velocity, const Tempest::Vec3& angular) {
   if(obj==nullptr || obj->body==nullptr) return;
+  if(obj->body->support()) obj->body->setSupport({});
+  obj->supportChecked=false;
   obj->body->restoreTransform(matrix,sleeping);
   // A nonfinite restore recovered to rest; do not overwrite its zero velocity.
   if(!sleeping && std::isfinite(matrix.at(3,0)) && std::isfinite(matrix.at(3,1)) && std::isfinite(matrix.at(3,2)))
@@ -1335,7 +1346,10 @@ CollisionWorld::CollisionBody::History DynamicWorld::Item::history() const {
   }
 
 void DynamicWorld::Item::restoreHistory(const CollisionWorld::CollisionBody::History& state) {
-  if(obj && obj->body) obj->body->restoreHistory(state);
+  if(obj && obj->body) {
+    obj->body->restoreHistory(state);
+    owner->restoreSupport(*obj);
+    }
   }
 
 bool DynamicWorld::Item::addImpulse(const Tempest::Vec3& impulseNs, Npc* culprit) {

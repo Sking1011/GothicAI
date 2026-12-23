@@ -1,17 +1,17 @@
 {
  "format": 1,
- "remove": [4375, 4377, 4537, 4539, 4545, 4547, 4665, 4667, 4674, 4676, 4681, 4683, 5251, 5253, 5255, 5261, 5263, 5265, 5306, 5308, 5310, 5316, 5318, 5320, 7334, 7336, 7341, 7343, 7423, 7425, 7518, 7520, 7525, 7527, 7535, 7537, 7541, 7543, 7548, 7550, 7555, 7557],
+ "remove": ["ADDONWORLD.ZEN/base_gothic/4375", "ADDONWORLD.ZEN/base_gothic/4377", "ADDONWORLD.ZEN/base_gothic/4537", "ADDONWORLD.ZEN/base_gothic/4539", "ADDONWORLD.ZEN/base_gothic/4545", "ADDONWORLD.ZEN/base_gothic/4547", "ADDONWORLD.ZEN/base_gothic/4665", "ADDONWORLD.ZEN/base_gothic/4667", "ADDONWORLD.ZEN/base_gothic/4674", "ADDONWORLD.ZEN/base_gothic/4676", "ADDONWORLD.ZEN/base_gothic/4681", "ADDONWORLD.ZEN/base_gothic/4683", "ADDONWORLD.ZEN/base_gothic/5251", "ADDONWORLD.ZEN/base_gothic/5253", "ADDONWORLD.ZEN/base_gothic/5255", "ADDONWORLD.ZEN/base_gothic/5261", "ADDONWORLD.ZEN/base_gothic/5263", "ADDONWORLD.ZEN/base_gothic/5265", "ADDONWORLD.ZEN/base_gothic/5306", "ADDONWORLD.ZEN/base_gothic/5308", "ADDONWORLD.ZEN/base_gothic/5310", "ADDONWORLD.ZEN/base_gothic/5316", "ADDONWORLD.ZEN/base_gothic/5318", "ADDONWORLD.ZEN/base_gothic/5320", "ADDONWORLD.ZEN/base_gothic/7334", "ADDONWORLD.ZEN/base_gothic/7336", "ADDONWORLD.ZEN/base_gothic/7341", "ADDONWORLD.ZEN/base_gothic/7343", "ADDONWORLD.ZEN/base_gothic/7423", "ADDONWORLD.ZEN/base_gothic/7425", "ADDONWORLD.ZEN/base_gothic/7518", "ADDONWORLD.ZEN/base_gothic/7520", "ADDONWORLD.ZEN/base_gothic/7525", "ADDONWORLD.ZEN/base_gothic/7527", "ADDONWORLD.ZEN/base_gothic/7535", "ADDONWORLD.ZEN/base_gothic/7537", "ADDONWORLD.ZEN/base_gothic/7541", "ADDONWORLD.ZEN/base_gothic/7543", "ADDONWORLD.ZEN/base_gothic/7548", "ADDONWORLD.ZEN/base_gothic/7550", "ADDONWORLD.ZEN/base_gothic/7555", "ADDONWORLD.ZEN/base_gothic/7557"],
  "light": [
-  {"id": 4379, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4372-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [-5.9, -25.0, -5.5]},
-  {"id": 4541, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4535-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [3.5, -25.2, 1.7]},
-  {"id": 4544, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4542-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [3.5, -25.1, 1.6]},
-  {"id": 4664, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4662-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [9.2, -24.4, -3.5]},
-  {"id": 4673, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4671-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [-1.3, -25.3, -0.4]},
-  {"id": 4680, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4678-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [21.9, -20.7, 0.7]},
-  {"id": 5250, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5248-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [8.5, -50.9, -90.5]},
-  {"id": 5260, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5258-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [-89.6, -49.7, -20.9]},
-  {"id": 5305, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5303-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [12.7, -50.4, -90.5]},
-  {"id": 5315, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5313-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [2.9, -51.3, -90.5]}
+  {"key": "ADDONWORLD.ZEN/base_gothic/4379", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4372-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [-5.9, -25.0, -5.5]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/4541", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4535-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [3.5, -25.2, 1.7]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/4544", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4542-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [3.5, -25.1, 1.6]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/4664", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4662-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [9.2, -24.4, -3.5]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/4673", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4671-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [-1.3, -25.3, -0.4]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/4680", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4678-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [21.9, -20.7, 0.7]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/5250", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5248-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [8.5, -50.9, -90.5]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/5260", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5258-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [-89.6, -49.7, -20.9]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/5305", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5303-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [12.7, -50.4, -90.5]},
+  {"key": "ADDONWORLD.ZEN/base_gothic/5315", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-5313-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [2.9, -51.3, -90.5]}
  ],
  "add": [
   {"key": "brazier-4372-flame", "kind": "emitter", "pfx": "OWN_BRAZIER_FLAME", "position": [6007.8, -1062.8, -3848.1], "yaw_deg": 0, "flicker": {"pulse_hz": 2.4, "jitter_hz": 10, "amount": 0.25, "seed": 13133}},

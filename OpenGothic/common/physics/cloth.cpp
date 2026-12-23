@@ -2,6 +2,7 @@
 #include "collisionworld.h"
 #include "dynamicworld.h"
 #include "elementalfield.h"
+#include "game/physicssave.h"
 #include "frameprofile.h"
 
 #include <Jolt/Core/JobSystem.h>
@@ -74,6 +75,7 @@ struct Cloth::Instance::Impl {
   UpdateCallback update;
   UpdateCallback asyncPrepare;
   std::string visual;
+  std::string placement;
   uint32_t zenId = uint32_t(-1);
   float stiffness = .8f, weight = 0, targetWeight = 0, shelterTimer = 0;
   uint32_t substeps = 4;
@@ -471,7 +473,7 @@ std::shared_ptr<Cloth::Instance> Cloth::add(const std::vector<Tempest::Vec3>& so
                                          const std::vector<uint32_t>& indices,
                                          const std::vector<uint32_t>& pins,
                                          const Tempest::Matrix4x4& matrix,float stiffness,
-                                         std::string visual,uint32_t zenId) {
+                                         std::string visual,uint32_t zenId,std::string placement) {
   if(source.empty() || indices.empty() || pins.empty() || indices.size()%3!=0) return {};
   if(std::any_of(source.begin(),source.end(),[](const auto& v) { return !finite(v); })) return {};
   for(auto index:indices) if(index>=source.size()) return {};
@@ -485,6 +487,7 @@ std::shared_ptr<Cloth::Instance> Cloth::add(const std::vector<Tempest::Vec3>& so
   body->stiffness=std::clamp(stiffness,0.f,1.f);
   body->visual=std::move(visual);
   body->zenId=zenId;
+  body->placement=std::move(placement);
   std::map<std::tuple<int64_t,int64_t,int64_t>,uint32_t> welded;
   auto min=source.front(),max=source.front();
   for(const auto& vertex:source) {
@@ -730,6 +733,7 @@ std::vector<Cloth::Snapshot> Cloth::snapshots() const {
     Snapshot snapshot;
     snapshot.id=reinterpret_cast<uintptr_t>(instance.get());
     snapshot.zenId=body.zenId;
+    snapshot.placement=body.placement;
     snapshot.visual=body.visual;
     snapshot.center=body.center();
     snapshot.active=instance->active();

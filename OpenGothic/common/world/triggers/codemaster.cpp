@@ -5,52 +5,46 @@
 #include "world/world.h"
 #include "game/serialize.h"
 
-CodeMaster::CodeMaster(Vob* parent, World &world, const asset::VCodeMaster& cm, Flags flags)
-  :AbstractTrigger(parent,world,cm,flags), keys(cm.slaves.size()) {
-  target              = cm.target;
-  slaves              = cm.slaves;
-  ordered             = cm.ordered;
-  firstFalseIsFailure = cm.first_false_is_failure;
-  failureTarget       = cm.failure_target;
-  untriggeredCancels  = cm.untriggered_cancels;
+CodeMaster::CodeMaster(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& cm, Flags flags)
+  :AbstractTrigger(parent,world,cm,flags) {
+  logic->receiver.keys.resize(cm.action->inputs.size());
+  target              = cm.action->target;
+  slaves              = cm.action->inputs;
+  ordered             = cm.action->ordered;
+  firstFalseIsFailure = cm.action->failFirst;
+  failureTarget       = cm.action->failure;
+  untriggeredCancels  = cm.action->cancel;
   if(untriggeredCancels)
-    Tempest::Log::d("zCCodeMaster::untriggeredCancels is not implemented. Vob: \"", vobName, "\"");
+    Tempest::Log::d("zCCodeMaster::untriggeredCancels is not implemented. PlacedObject: \"", vobName, "\"");
   }
 
 void CodeMaster::onTrigger(const TriggerEvent &evt) {
   size_t i = 0;
-  for(i=0;i<keys.size();++i)
+  for(i=0;i<logic->receiver.keys.size();++i)
     if(slaves[i]==evt.emitter)
       break;
-  if(i==keys.size())
+  if(i==logic->receiver.keys.size())
     return;
 
-  if(!ordered || count==i)
-    keys[i] = true;
+  if(!ordered || logic->receiver.count==i)
+    logic->receiver.keys[i] = true;
   else if(firstFalseIsFailure) {
     onFailure();
     return;
     }
-  ++count;
-  if(count<keys.size())
+  ++logic->receiver.count;
+  if(logic->receiver.count<logic->receiver.keys.size())
     return;
 
-  if(std::find(keys.begin(),keys.end(),false)==keys.end())
+  if(std::find(logic->receiver.keys.begin(),logic->receiver.keys.end(),false)==logic->receiver.keys.end())
     onSuccess();
   else if(ordered)
     onFailure();
   }
 
-void CodeMaster::save(Serialize& fout) const {
-  AbstractTrigger::save(fout);
-  fout.write(keys,count);
-  }
-
 void CodeMaster::load(Serialize& fin) {
   AbstractTrigger::load(fin);
-  fin.read(keys);
-  if(fin.version()>48)
-    fin.read(count);
+  if(logic->receiver.keys.size()!=slaves.size()) throw std::runtime_error("invalid code master keys");
   }
 
 void CodeMaster::onFailure() {
@@ -70,7 +64,7 @@ void CodeMaster::onSuccess() {
   }
 
 void CodeMaster::zeroState() {
-  for(size_t i=0;i<keys.size();++i)
-    keys[i] = false;
-  count = 0;
+  for(size_t i=0;i<logic->receiver.keys.size();++i)
+    logic->receiver.keys[i] = false;
+  logic->receiver.count = 0;
   }

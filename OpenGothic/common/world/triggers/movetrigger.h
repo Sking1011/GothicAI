@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "asset/worldtypes.h"
 
 #include "graphics/meshobjects.h"
@@ -8,9 +10,8 @@
 
 class MoveTrigger : public AbstractTrigger {
   public:
-    MoveTrigger(Vob* parent, World &world, const asset::VMover& data, Flags flags);
+    MoveTrigger(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& data, Flags flags);
 
-    void save(Serialize& fout) const override;
     void load(Serialize &fin) override;
 
     void onTrigger(const TriggerEvent& evt) override;
@@ -20,61 +21,23 @@ class MoveTrigger : public AbstractTrigger {
     void tick(uint64_t dt) override;
 
     std::string_view visualNameView() const { return visualName; }
-    size_t keyFrameCount() const { return moverKeyFrames.size(); }
+    size_t keyFrameCount() const { return logic->motion->frames.size(); }
     Tempest::Vec3 keyFramePosition(size_t index) const {
-      const auto& p = moverKeyFrames.at(index).position;
+      const auto& p = logic->motion->frames.at(index).position;
       return {p.x,p.y,p.z};
       }
 
+    void updateView();
+
   private:
-    enum State : int32_t {
-      Idle         = 0,
-      Loop         = 1,
-      Open         = 2,
-      OpenTimed    = 3,
-      Close        = 4,
-      SingleKey    = 5,
-      };
+    void moveEvent() override;
+    void command(const TriggerEvent& event);
+    void emitSound(std::string_view snd,bool freeSlot=true) const;
+    void invalidateView();
 
-    struct KeyLen {
-      uint64_t ticks = 0;
-      };
-
-    void     moveEvent() override;
-    void     preProcessTrigger(State prev = Idle);
-    void     postProcessTrigger();
-
-    void     setView(MeshObjects::Mesh&& m);
-    void     emitSound(std::string_view snd, bool freeSlot=true) const;
-    void     advanceAnim();
-    float    calcProgress(uint32_t f1, uint32_t f2) const;
-    auto     calcTransform(uint32_t f1, uint32_t f2, float a) const -> Tempest::Matrix4x4;
-    void     updateFrame();
-    uint32_t nextFrame(uint32_t i) const;
-    uint32_t prevFrame(uint32_t i) const;
-    float    scaleRotSpeed(float speed) const;
-
-    void     invalidateView();
-
-    Tempest::Matrix4x4                   pos0;
-    MeshObjects::Mesh                    view;
-    PhysicMesh                           physic;
-    std::vector<KeyLen>                  keyframes;
-    std::vector<asset::MoverKeyframe> moverKeyFrames;
-    asset::MoverBehavior                behavior;
-    asset::MoverSpeedType               speedType;
-    asset::MoverLerpType                lerpType;
-    bool                                 autoRotate;
-    std::string                          sfxOpenStart;
-    std::string                          sfxOpenEnd;
-    std::string                          sfxCloseStart;
-    std::string                          sfxCloseEnd;
-    std::string                          sfxMoving;
-    std::string                          visualName;
-    uint64_t                             stayOpenTime;
-
-    State                                state       = Idle;
-    uint64_t                             frameTime   = 0;
-    uint32_t                             frame       = 0;
-    uint32_t                             targetFrame = uint32_t(-1);
+    MeshObjects::Mesh view;
+    PhysicMesh physic;
+    std::string sfxOpenStart, sfxOpenEnd, sfxCloseStart, sfxCloseEnd, sfxMoving;
+    std::string visualName;
+    bool visible=false;
   };

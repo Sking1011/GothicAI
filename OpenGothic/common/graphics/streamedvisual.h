@@ -3,6 +3,7 @@
 #include "worldchunksruntime.h"
 
 #include <cstddef>
+#include <string_view>
 
 class WorldView;
 
@@ -18,6 +19,7 @@ class StreamedVisual {
 
   protected:
     WorldView* streamView = nullptr;
+    std::string_view entityKey; // owned by the world's immutable registration
     ChunkId streamCell;
 
   friend class WorldView;

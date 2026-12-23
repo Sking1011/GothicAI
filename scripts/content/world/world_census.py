@@ -16,12 +16,12 @@ Definitions are those of the research census (reports/engine/2026-11-12-world-de
   the steeper band (angles are rounded to 1e-6 degrees); "leaning out" is normal y in [-0.5, 0), "ceiling" < -0.5;
 - layers: every up-facing triangle (normal y > 0.1) of a set gives a height at each grid cell whose centre it
   covers; a cell's heights sorted and chained, a gap of more than 2 m starts a new layer;
-- objects: vobs of vobs.json with all children, by the class of their visual name; with a region, a vob belongs to
+- objects: vobs of scene.json with all children, by the class of their visual name; with a region, a vob belongs to
   the chunk of its position.
 
 A chunk of the manifest is the draw level 0 mesh of a cell of world.json (world_manifest.py: a string entry or an
 object with a list of meshes). With --content DIR, a chunk <DIR>/worlds/<WORLD>/<file> replaces the base chunk of the
-same file (as OpenGothic/common/worldchunksruntime.cpp does), <DIR>/worlds/<WORLD>/vobs.json replaces the base vobs.json, the
+same file (as OpenGothic/common/worldchunksruntime.cpp does), <DIR>/worlds/<WORLD>/scene.json replaces the base scene.json, the
 vob layers <DIR>/worlds/<WORLD>/vobs.d/*.json are applied in name order (docs/asset-migration.md, «Данные мира»)
 and the meshes of <DIR>/meshes/meshes.json replace base meshes of the same name for the triangle counts.
 """
@@ -36,6 +36,9 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import placements  # noqa: E402
 
 import numpy as np
 
@@ -54,7 +57,7 @@ RASTER_BATCH = 3_000_000      # candidate (triangle, cell) pairs per batch of th
 # --- where the data is
 
 def resolve_base(given: str | None) -> Path:
-    """--base, else OPENGOTHIC_BASE, else the newest directory with base.json under ~/.cache/gothic-ai/base."""
+    """--base, else OPENGOTHIC_BASE, else the newest compiled scene base under ~/.cache/gothic-ai/base."""
     def worlds_root(p: Path) -> Path:
         if not (p / 'worlds').is_dir() and (p / 'content' / 'worlds').is_dir():
             return p / 'content'
@@ -65,7 +68,8 @@ def resolve_base(given: str | None) -> Path:
     if os.environ.get('OPENGOTHIC_BASE'):
         return worlds_root(Path(os.environ['OPENGOTHIC_BASE']).expanduser())
     cache = Path.home() / '.cache' / 'gothic-ai' / 'base'
-    found = [p for p in cache.iterdir() if (p / 'base.json').is_file()] if cache.is_dir() else []
+    found = [p for p in cache.iterdir() if (p / 'base.json').is_file()
+             and any((worlds_root(p) / 'worlds').glob('*/scene.json'))] if cache.is_dir() else []
     if not found:
         raise SystemExit('no base: pass --base or set OPENGOTHIC_BASE')
     return worlds_root(max(found, key=lambda p: (p / 'base.json').stat().st_mtime))
@@ -338,32 +342,24 @@ def mesh_triangles(path: Path) -> int | None:
 
 @dataclass
 class Vob:
-    id: int | None          # None for a layer addition
+    id: str | None          # None for a layer addition
     visual: str
     position: tuple         # Gothic cm
-    source: str = 'base'    # 'base', 'content vobs.json' or the layer file name
-    kind: str = ''          # vobs.json class (zCVob, oCMobFire, zCVobSpot, ...) or the layer addition's kind
+    source: str = 'base'    # 'base', 'content scene.json' or the layer file name
+    kind: str = ''          # scene role or the layer addition's kind
     key: str | None = None  # the layer addition's key
 
 
-def walk_vobs(vobs: list, out: list[Vob], source: str) -> None:
-    for o in vobs:
-        pos = o.get('position')
-        out.append(Vob(o.get('id'), (o.get('visual_name') or '').upper(),
-                       tuple(pos) if isinstance(pos, list) else (0, 0, 0), source, o.get('class') or ''))
-        walk_vobs(o.get('children') or [], out, source)
-
-
 def load_vobs(base: Path, world: str, content: Path | None = None) -> tuple[list[Vob], list[dict]]:
-    """All vobs of the world with their children, after the content folder's vobs.json and vob layers. Returns the
+    """All vobs of the world with their children, after the content folder's scene.json and vob layers. Returns the
     vobs and one summary per layer file (name, added meshes, other additions, removed, moved; a file with an
     unknown, removed or twice-used id is rejected whole, as the engine does, and lists why)."""
-    path = base / 'worlds' / world / 'vobs.json'
+    path = base / 'worlds' / world / 'scene.json'
     source = 'base'
-    if content is not None and (content / 'worlds' / world / 'vobs.json').is_file():
-        path, source = content / 'worlds' / world / 'vobs.json', 'content vobs.json'
-    vobs: list[Vob] = []
-    walk_vobs(json.loads(path.read_text())['vobs'], vobs, source)
+    if content is not None and (content / 'worlds' / world / 'scene.json').is_file():
+        path, source = content / 'worlds' / world / 'scene.json', 'content scene.json'
+    vobs = [Vob(o['key'], o['visual_name'].upper(), tuple(o['position']), source, o['role'])
+            for o in placements(path)]
     layers = []
     ldir = content / 'worlds' / world / 'vobs.d' if content is not None else None
     if ldir is None or not ldir.is_dir():
@@ -374,7 +370,7 @@ def load_vobs(base: Path, world: str, content: Path | None = None) -> tuple[list
         doc = json.loads(f.read_text())
         row = {'file': f.name, 'meshes': 0, 'other_added': 0, 'removed': 0, 'moved': 0, 'rejected': []}
         remove = list(doc.get('remove', []))
-        move = [m.get('id') for m in doc.get('move', [])]
+        move = [m.get('key') for m in doc.get('move', [])]
         # The engine applies a file whole or not at all (docs/asset-migration.md): only the ids are checked here.
         for i in remove + move:
             if i not in by_id or i in removed:
@@ -394,7 +390,7 @@ def load_vobs(base: Path, world: str, content: Path | None = None) -> tuple[list
         removed.update(remove)
         row['removed'] = len(remove)
         for m in doc.get('move', []):
-            by_id[m['id']].position = tuple(m.get('position', by_id[m['id']].position))
+            by_id[m['key']].position = tuple(m.get('position', by_id[m['key']].position))
         row['moved'] = len(move)
         layers.append(row)
     return [v for v in vobs if v.id is None or v.id not in removed], layers

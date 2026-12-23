@@ -1703,7 +1703,11 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
       }
     }
 
-  if(auto vpIt = doc.FindMember("vob_physics"); vpIt != doc.MemberEnd() && vpIt->value.IsObject()) {
+  if(doc.HasMember("vob_physics")) {
+    error = "SDK 4 uses placements for entities and physics_rules for classification";
+    return false;
+    }
+  if(auto vpIt = doc.FindMember("physics_rules"); vpIt != doc.MemberEnd() && vpIt->value.IsObject()) {
     const auto& vp = vpIt->value;
     vobPhysicsRules.hasConfig = true;
     if(auto rb = vp.FindMember("replace_builtins"); rb != vp.MemberEnd() && rb->value.IsBool())

@@ -142,7 +142,7 @@ namespace {
   void load(DynamicWorld& world,const std::vector<uint8_t>& bytes) {
     Tempest::MemReader reader(bytes);
     Serialize input(reader);
-    world.loadMovableVobs(input);
+    world.loadDynamicGroups(input);
     }
 
   void mechanics(const ProtoMesh& table,const ProtoMesh& item,bool enabled) {
@@ -188,16 +188,13 @@ namespace {
       near(furniture.angularVelocity().z,.3f,.00001f,"compound toggle must retain angular velocity");
       require(!furniture.isSleeping(),"compound toggle must retain active state");
       }
-    const auto old=archive([&](Serialize& output) {
-      output.setEntry("worlds/_/movable-vobs");
-      output.write(uint32_t(0x31564f4d),uint16_t(1),std::string_view("_"),uint32_t(1));
-      output.write(zenId,std::string_view(visual),origin,moved,true);
-      });
-    load(world,old);
-    near(furniture.position().y,10040.f,.001f,"pre-compound schema 1 save must restore its moved pose");
-    require(furniture.isSleeping(),"pre-compound save must retain sleep state");
-    require(world.movableVobSnapshot()[0].collisionParts==5,"old save must rebuild the current compound without serialized shapes");
-    const auto current=archive([&](Serialize& output) { world.saveMovableVobs(output); });
+    furniture.restorePhysics(moved,true);
+    const auto snapshot=archive([&](Serialize& output) { world.saveDynamicGroups(output); });
+    load(world,snapshot);
+    near(furniture.position().y,10040.f,.001f,"a compound save must restore its moved pose");
+    require(furniture.isSleeping(),"a compound save must retain sleep state");
+    require(world.movableVobSnapshot()[0].collisionParts==5,"load must rebuild the current compound without serialized shapes");
+    const auto current=archive([&](Serialize& output) { world.saveDynamicGroups(output); });
     DynamicWorld off(nullptr,asset::WorldMesh{});
     off.setFurniturePartsEnabled(false);
     auto oldHull=off.addMovableVob(table,visual,origin,.04f,true,"table",true,zenId);
@@ -213,7 +210,7 @@ namespace {
     barrelWorld.setFurniturePartsEnabled(true);
     require(barrelWorld.movableVobSnapshot()[0].collisionParts==1,
             "furniture-parts toggle must leave non-furniture classes on one hull");
-    std::printf("toggle/save: schema1=passed schema2=passed mass_kg=%.6f\n",double(mass));
+    std::printf("toggle/save: compound and hull passed mass_kg=%.6f\n",double(mass));
     }
   }
 

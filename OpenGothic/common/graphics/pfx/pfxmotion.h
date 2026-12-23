@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Tempest/Vec>
-#include <cstdint>
+#include "asset/flame.h"
 
 // Motion of own particles (particles.d "curl", "drag") and the flame's flicker that drives an emitter and its lamp
 // (vobs.d "flicker", "flicker_from"): reports/content/remaster/wall-torch/README.md, items 1 and 4 of "Способ".
@@ -31,15 +31,6 @@ Tempest::Vec3 curl(const Params& p, const Tempest::Vec3& at, float timeMs);
 // wind (cm/ms): the air's own velocity; the drag pulls the particle to it instead of to rest.
 void step(const Params& p, const Tempest::Vec3& gravity, Tempest::Vec3& pos, Tempest::Vec3& vel,
           const Tempest::Vec3& origin, float timeMs, float dtMs, const Tempest::Vec3& wind = Tempest::Vec3());
-
-struct Flicker {
-  float    pulseHz  = 0;  // the flame's puffing
-  float    jitterHz = 0;  // the tips' trembling
-  float    amount   = 0;  // the largest deviation of the brightness from 1
-  uint32_t seed     = 0;
-
-  bool active() const { return amount>0; }
-  };
 
 // The brightness multiplier at a world time, 1 +- amount: smooth noise at the pulse (0.7) plus the trembling (0.3).
 // The emitter and the lamp that names it call this with the same world tick and get the same value.

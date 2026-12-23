@@ -249,12 +249,16 @@ def place(spec: list[dict], ground: Ground, visuals: Visuals) -> tuple[list[dict
         y = floor - drop - float(item.get('sink', 0.0)) + float(item.get('lift', 0.0))
         tops[item['key']] = y + max((m @ np.array([cx, cy, cz]))[1] for cx in (lo[0], hi[0])
                                     for cy in (lo[1], hi[1]) for cz in (lo[2], hi[2]))
-        entry = dict(key=item['key'], kind='mesh', visual=item['visual'], position=[round(x, 1), round(y, 1), round(z, 1)])
+        entry = dict(key=item['key'], kind='entity', position=[round(x, 1), round(y, 1), round(z, 1)])
         if tilt == (0.0, 0.0):
             entry['yaw_deg'] = round(yaw, 1)
         else:
             entry['rotation'] = [[round(float(v), 6) for v in row] for row in m]
-        entry['collision'] = item.get('collision', 'mesh')
+        entry['components'] = {'model': item['visual']}
+        if item.get('collision', 'mesh') not in ('mesh', 'none'):
+            raise ValueError(f"{item['key']}: expected collision mesh or none")
+        if item.get('collision', 'mesh') == 'mesh':
+            entry['components']['collision'] = item['visual']
         entries.append(entry)
         report.append(dict(key=item['key'], zone=item.get('zone', ''), spread=round(max(spots) - min(spots), 1)))
     return entries, report

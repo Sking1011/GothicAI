@@ -710,7 +710,7 @@ Route movingRoute(std::shared_ptr<const CollisionPages> pages,const asset::World
   // Apply the same internal-edge policy to both landscapes.
   StaticCollision reference([&]() -> const asset::WorldMesh& {return sourceMesh;},{},true);
   CollisionWorld whole;
-  auto ground=whole.addChunkedLandscape(reference.landShape,*reference.land,0);
+  auto ground=whole.addChunkedLandscape(reference.landShape,*reference.land,DynamicWorld::materialFriction(asset::MaterialGroup::NONE));
   finishWindow(window,initial);
   const auto baseline=window.stats();
   const auto shapeBytes=world.staticCollisionStats().mSizeBytes;
@@ -762,6 +762,8 @@ Route movingRoute(std::shared_ptr<const CollisionPages> pages,const asset::World
         cell=now;
         const auto floor=world.rayCast(pose.position+Vec3(0,100,0),pose.position-Vec3(0,100,0),land);
         require(floor.hasHit && floor.sourceTriangle!=UINT32_MAX,"lost persistent support ID");
+        require(floor.body && floor.body->friction()==ground->friction() && ground->friction()>0,
+                "streaming changed ground friction for items and debris");
         std::vector<uint32_t> event{uint32_t(cell.x),uint32_t(frame),floor.sourceTriangle};
         for(const auto& hit:world.overlaps(*box,1,land,true)) {
           require(hit.triangle.valid && hit.triangle.sourceTriangle!=UINT32_MAX,"missing box contact ID");
@@ -1258,7 +1260,7 @@ int main(int argc, char** argv) {
     const char* args[] = {"gothic-worldcollision-chunks-contract","-g",gothic};
     CommandLine commandLine(3,args);
     Resources resources;
-    Resources::loadBase();
+    Resources::loadBase(WorldChunkFixtures::worldBaseProfile());
     const auto base = Resources::worldBaseDir("NEWWORLD.ZEN");
     require(!base.empty() && fs::exists(base/"world.json"),"the base has no NEWWORLD");
     WorldCollisionChunksContract::newWorld(temporary.path,base);

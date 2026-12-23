@@ -30,6 +30,10 @@ struct lua_State;
 
 namespace modkit {
 
+struct ComponentType;
+struct ComponentCall;
+struct ComponentUpdate;
+
 struct ModHostConfig final {
   size_t   memoryLimitBytes       = 8u * 1024u * 1024u; // 8 MiB per mod
   uint32_t cpuBudgetUs            = 2000u;              // 2.0 ms per callback
@@ -170,7 +174,7 @@ struct ChapterEnterHookResult final {
 struct TriggerFireHookInput final {
   EntityId    hero{};
   std::string triggerId;
-  std::string vobFunction;
+  std::string handler;
   std::string world;
   };
 
@@ -283,6 +287,14 @@ class ModHost final {
 
     // Discovers `*/mod.json` under `modsRoot`, resolves deterministic load order,
     // runs Data Stage Pass 1 + Pass 2 into `registry`, freezes `registry`, and loads Luau scripts.
+    // The slot preflight and runtime share both data passes. No script is initialized here.
+    static bool populateRegistryFromManifests(const std::vector<ModManifest>& manifests,
+                                       const std::map<std::string, std::filesystem::path>& dirByMod,
+                                       ContentRegistry& registry,
+                                       bool registerGothicStockBase,
+                                       std::vector<std::string>& warnings,
+                                       std::string& error);
+
     // Callers may pre-populate `registry` with stock items (`registerStockItem`) before calling.
     bool loadFromDirectory(const std::filesystem::path& modsRoot,
                            ContentRegistry& registry,
@@ -315,6 +327,9 @@ class ModHost final {
     std::string_view             activeGameId() const noexcept { return gameId; }
     const std::filesystem::path& activeGameDir() const noexcept { return activeGamePath; }
     std::filesystem::path        activeAiPackDir() const;
+
+    std::vector<const ComponentType*> componentTypes() const;
+    bool invokeComponent(const ComponentCall& call, ComponentUpdate& update, std::string& error);
 
     bool hasMods() const noexcept { return !mods.empty(); }
     bool hasSavedNpcRemap() const noexcept { return savedNpcRemapPresent; }
@@ -544,18 +559,16 @@ class ModHost final {
     static void* boundedAlloc(void* ud, void* ptr, size_t osize, size_t nsize);
     static void  watchdogInterrupt(lua_State* L, int gc);
 
-    bool populateRegistryFromManifests(const std::vector<ModManifest>& manifests,
-                                       const std::map<std::string, std::filesystem::path>& dirByMod,
-                                       ContentRegistry& registry,
-                                       bool registerGothicStockBase,
-                                       std::vector<std::string>& warnings,
-                                       std::string& error) const;
     bool loadResolvedMods(const std::map<std::string, std::filesystem::path>& dirByMod,
                           ContentRegistry& registry,
                           bool registerGothicStockBase,
                           std::vector<std::string>& warnings,
                           std::string& error);
     void closeModLua(ModRuntime& mod);
+    struct ComponentFrame;
+    ComponentFrame* componentFrame = nullptr;
+    void bindComponents(ModRuntime& mod, lua_State* L);
+    static int componentTransaction(lua_State* L);
     void bindSdkGlobals(ModRuntime& mod, lua_State* L);
     void bindPhase4QueryGlobals(ModRuntime& mod, lua_State* L);
     void bindV2QueryGlobals(ModRuntime& mod, lua_State* L);

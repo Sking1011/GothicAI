@@ -1,11 +1,13 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "interactive.h"
-#include "vobbundle.h"
+#include "attachmentgroup.h"
 
 class FirePlace : public Interactive {
   public:
-    FirePlace(Vob* parent, World& world, const asset::VFire& vob, Flags flags);
+    FirePlace(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& vob, Flags flags);
 
   protected:
     void  load(Serialize& fin) override;
@@ -13,8 +15,8 @@ class FirePlace : public Interactive {
     void  onStateChanged() override;
 
   private:
-    VobBundle   fireVobtree;
-    std::string fireVobtreeName;
+    std::unique_ptr<AttachmentGroup> fire;
+    std::string groupName;
     std::string fireSlot;
   };
 

@@ -4,7 +4,7 @@
 #include <string_view>
 #include <vector>
 
-#include "asset/worldtypes.h"
+#include "sceneinstance.h"
 
 namespace MovableVobs {
 
@@ -20,7 +20,7 @@ void clearRuntimeRules();
 
 // Only ordinary, visible mesh vobs are eligible. Interactive objects and other
 // vob types retain their original physics regardless of their visual name.
-const Rule* classify(const asset::VirtualObject& vob);
+const Rule* classify(const WorldEntities::SceneEntry& vob);
 const Rule* classifyVisual(std::string_view visual);
 
 }

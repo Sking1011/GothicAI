@@ -37,6 +37,7 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+from scene_records import groups  # noqa: E402
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -187,7 +188,7 @@ def house_of(records: list, point, margin: float):
 
 
 def burns(light: dict) -> bool:
-    """A base lamp the engine leaves burning at load (OpenGothic/common/world/voblight.cpp)."""
+    """A base lamp the engine leaves burning at load (OpenGothic/common/world/scenecomponents.cpp)."""
     if not light['is_static']:
         return bool(light['on'])
     preset = light.get('preset') or ''
@@ -201,21 +202,21 @@ def cmd_lamps(args) -> int:
     found = {record['key']: [] for record in records}
 
     def walk(vob):
-        if vob.get('type') == 'zCVobLight' and burns(vob):
+        if vob.get('role') == 'Light' and burns(vob['light']):
             key = house_of(records, vob['position'], -LAMP_WALL)
             if key:
                 found[key].append(vob)
         for child in vob.get('children', []):
             walk(child)
 
-    for vob in json.loads((args.base / 'worlds/NEWWORLD/vobs.json').read_text())['vobs']:
+    for vob in groups(args.base / 'worlds/NEWWORLD/scene.json'):
         walk(vob)
     for record in records:
         lamps = found[record['key']]
         print(f'{record["key"]}: bedtime {record["until"]}, {len(lamps)} lamps')
-        for lamp in sorted(lamps, key=lambda v: v['id']):
+        for lamp in sorted(lamps, key=lambda v: v['key']):
             place = ', '.join(f'{v:.0f}' for v in lamp['position'])
-            print(f'  id {lamp["id"]}: at {place}; range {lamp["range"]:.0f}, colour {lamp["color"][:3]}, '
+            print(f'  id {lamp["key"]}: at {place}; range {lamp["light"]["range"]:.0f}, colour {lamp["light"]["color"][:3]}, '
                   f'{"static" if lamp["is_static"] else "flickering"}, preset {lamp.get("preset") or "-"}')
     return 0 if all(found.values()) else 1
 
@@ -356,7 +357,7 @@ def main() -> int:
     clip.add_argument('output', type=Path)
     clip.set_defaults(run=cmd_clip)
     lamps = sub.add_parser('lamps', help="the base's lamps inside each house of the pilot")
-    lamps.add_argument('--base', type=Path, required=True, help='the game base (its worlds/NEWWORLD/vobs.json)')
+    lamps.add_argument('--base', type=Path, required=True, help='the game base (its worlds/NEWWORLD/scene.json)')
     lamps.set_defaults(run=cmd_lamps)
     part = sub.add_parser('part', help='a staging set with the windows glowing and the houses')
     part.add_argument('--from', dest='source', required=True, help='the staging set that holds the window textures')

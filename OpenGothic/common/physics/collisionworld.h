@@ -10,6 +10,7 @@
 #include <atomic>
 #include <memory>
 #include <vector>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -111,15 +112,24 @@ class CollisionWorld final {
         bool                resident() const { return !id.IsInvalid(); }
         void                suspend();
         void                resume();
+        struct Support {
+          std::string key;
+          Tempest::Matrix4x4 local=Tempest::Matrix4x4::mkIdentity();
+          };
+        bool restsOn(const CollisionBody& platform) const;
+        const Support* support() const { return riding.get(); }
+        void setSupport(const Support& link);
         struct History {
           std::string cause;
           uint32_t wake=0, noise=0, splash=0;
           bool touched=false;
+          Support support{};
           };
         History             history() const;
         void                restoreHistory(const History& state);
 
       private:
+        std::unique_ptr<Support> riding;
         struct Stored;
         std::unique_ptr<Stored> stored;
         CollisionBody(CollisionWorld& owner, JPH::ShapeRefC shape, int category);

@@ -35,7 +35,7 @@ def _make_synthetic_site(site_dir: Path) -> None:
         "crest_local_bbox": {"min": [-2.5, -0.5, 11.5], "max": [2.5, 0.5, 12.0]},
         "flow_dir_blender_xy": [0.0, -1.0],
         "drop_height_m": 12.0,
-        "legacy_decals": [{"id": 87, "name": "OWODWFALL_STONE_A0.TGA"}],
+        "legacy_decals": [{"key": "NEWWORLD.ZEN/base_gothic/87", "name": "OWODWFALL_STONE_A0.TGA"}],
     }
     (site_dir / "site.json").write_text(json.dumps(site_meta, indent=2))
 
@@ -257,9 +257,9 @@ def test_extract_and_pack_roundtrip(tmp_path: Path) -> None:
 
     vobs = json.loads((staging_dir / "worlds" / "NEWWORLD" / "vobs.d" / "xardas_waterfall.json").read_text())
     assert vobs["format"] == 1
-    assert vobs["remove"] == [87, 249, 255, 258]
+    assert vobs["remove"] == sorted(f"NEWWORLD.ZEN/base_gothic/{n}" for n in (87, 249, 255, 258))
     for keep_lily in (250, 252, 263):
-        assert keep_lily not in vobs["remove"]
+        assert f"NEWWORLD.ZEN/base_gothic/{keep_lily}" not in vobs["remove"]
     assert len(vobs["add"]) == len(hotspots["emitters"])
     vob_mist = [e for e in vobs["add"] if e["pfx"] == "OWN_WFALL_MIST"]
     assert len({e["yaw_deg"] for e in vob_mist}) >= 4

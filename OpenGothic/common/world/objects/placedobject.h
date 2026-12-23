@@ -1,0 +1,83 @@
+#pragma once
+
+#include <Tempest/Matrix4x4>
+#include <Tempest/Vec>
+#include <string>
+#include <vector>
+
+#include "sceneinstance.h"
+
+class World;
+class Serialize;
+
+class PlacedObject {
+  public:
+    size_t probeBaseBytes() const;
+
+    struct AttachmentSnapshot {
+      uint32_t zenId = uint32_t(-1), parentZenId = uint32_t(-1);
+      std::string visual;
+      bool isLight = false, hasRenderedPosition = false;
+      Tempest::Matrix4x4 transform;
+      Tempest::Vec3 renderedPosition;
+      };
+
+    enum Flags:uint8_t {
+      None    = 0,
+      Startup = 0x1 << 0,
+      Static  = 0x1 << 1,
+      };
+    friend Flags operator | (Flags a, Flags b) { return Flags(uint8_t(a) | uint8_t(b)); }
+    friend Flags operator & (Flags a, Flags b) { return Flags(uint8_t(a) & uint8_t(b)); }
+    friend Flags operator ~ (Flags a)          { return Flags(~uint8_t(a));             }
+
+    PlacedObject(World& owner);
+    PlacedObject(const WorldEntities::SceneEntry* parent, World& owner, const WorldEntities::SceneEntry& vob, Flags flags);
+    virtual ~PlacedObject();
+    const WorldEntities::Key& placementKey() const { return placement; }
+    uint32_t handle() const { return runtimeHandle; }
+    bool persistent() const { return !placement.path.empty() && !layerObject && role!=WorldEntities::Role::Model; }
+
+    virtual void  save(Serialize& fout) const;
+
+    virtual void  load(Serialize& fin);
+
+    Tempest::Vec3 position() const;
+    auto          transform() const -> const Tempest::Matrix4x4& { return hasPhysicsPos ? physicsPos : pos; }
+    void          setGlobalTransform(const Tempest::Matrix4x4& p);
+
+    auto          localTransform() const -> const Tempest::Matrix4x4& { return local; }
+    void          setLocalTransform(const Tempest::Matrix4x4& p);
+    virtual bool  setMobState(std::string_view scheme, int32_t st);
+
+    virtual bool  isDynamic() const;
+    virtual float extendedSearchRadius() const;
+
+  protected:
+    World&                            world;
+    WorldEntities::Role               role=WorldEntities::Role::Anchor;
+  private:
+    bool                              hasPhysicsPos = false;
+    bool                              layerObject = false;
+  protected:
+    uint32_t                          runtimeHandle = uint32_t(-1);
+    WorldEntities::Key                placement;
+
+    virtual void  moveEvent();
+    virtual void  physicsMoveEvent();
+    virtual bool  hasDynamicBody() const;
+    virtual void  fillAttachmentSnapshot(AttachmentSnapshot& out) const;
+    void          setPhysicsTransform(const Tempest::Matrix4x4& p);
+
+  private:
+    friend struct WorldDataContract;
+    friend class SceneComponents;
+    friend class WorldObjects;
+
+    // Physics poses are transient: pos/local retain the authored save identity.
+    Tempest::Matrix4x4                pos, local, physicsPos;
+    PlacedObject*                     parent = nullptr;
+
+    void          recalculateTransform();
+  };
+

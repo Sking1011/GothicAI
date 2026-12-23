@@ -798,8 +798,10 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
     with zipfile.ZipFile(quicksave, "w") as save:
         save.writestr("header", commands.SAVE_TAG + (60).to_bytes(2, "little"))
     original = quicksave.read_bytes()
-    with zipfile.ZipFile(polish_home / "save_slot_7.sav", "w") as save:
-        save.writestr("header", commands.SAVE_TAG + (60).to_bytes(2, "little"))
+    slots = polish_home / commands.SLOT_DIRECTORY
+    slots.mkdir()
+    with zipfile.ZipFile(slots / "save_slot_7.sav", "w") as save:
+        save.writestr("header", commands.SAVE_TAG + commands.SAVE_VERSION.to_bytes(2, "little"))
         save.writestr("game/stock-program.sha256", profile.game_record)
     if cached_russian:
         monkeypatch.setenv("OPENGOTHIC_BASE_CACHE", str(old_cache / "cache"))
@@ -815,7 +817,7 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
         assert language.id == "polish" and language.ok is None
     layout = commands.find_layout(config)
     assert layout.stock_program is None
-    assert checks.game_saves(layout) == ((polish_home, "7") if cached_russian else (game_home, "0"))
+    assert checks.game_saves(layout) == ((polish_home, "7") if cached_russian else (game_home, None))
 
     trace = root / "order"
     publish = ""
@@ -829,7 +831,7 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
     )
     (root / "Gothic2Notr").write_text(
         f"#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$OPENGOTHIC_BASE\" \"$@\" >> '{trace}'\n"
-        "printf 'Polish quicksave' > save_slot_0.sav\n"
+        "printf 'Polish quicksave' > world-components/save_slot_0.sav\n"
     )
     monkeypatch.setattr(sys, "argv", ["gothic-launcher", "up", "--continue", "--smoke"])
     with pytest.raises(SystemExit) as result:
@@ -837,7 +839,7 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
     assert result.value.code == 0
     assert trace.read_text().splitlines() == [f"resolve {source}", str(polish_home), str(base),
                                               "-g", str(source), "-save", "7"]
-    assert (polish_home / "save_slot_0.sav").read_bytes() == b"Polish quicksave"
+    assert (slots / "save_slot_0.sav").read_bytes() == b"Polish quicksave"
     assert quicksave.read_bytes() == original
     if cached_russian:
         assert checks.game_folder(source)[-1] == profile.check
@@ -968,11 +970,11 @@ async def test_mods_list_game_profile_branches(setup, monkeypatch) -> None:
     (game_dir / "patches").mkdir(parents=True)
     (addon_dir / "patches").mkdir(parents=True)
     (game_dir / "mod.json").write_text(json.dumps({
-        "id": "my_game", "version": "1.0.0", "sdk_api": "^3.0",
+        "id": "my_game", "version": "1.0.0", "sdk_api": "^4.0",
         "kind": "game", "game": {"entry_world": "w.zen"}, "patches": ["patches/game.json"],
     }))
     (addon_dir / "mod.json").write_text(json.dumps({
-        "id": "my_addon", "version": "1.0.0", "sdk_api": "^3.0", "patches": ["patches/addon.json"],
+        "id": "my_addon", "version": "1.0.0", "sdk_api": "^4.0", "patches": ["patches/addon.json"],
     }))
     (game_dir / "patches" / "game.json").write_text(json.dumps({
         "patches": [{

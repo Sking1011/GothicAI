@@ -9,7 +9,7 @@ uv run --no-project --with numpy --with pillow --with scipy --with OpenEXR pytho
 reports/content/2026-11-ai-3d-pipeline/game-view.md: the beds' fabric was judged on texture sheets and close-ups and
 failed in the game, where a screen pixel is 5.7 mm of the bed and the engine samples mip 2. Here every camera of the
 asset's cameras.json is rendered twice in Blender (EEVEE, blender/game_view.py), the original and the set, each where
-its vob stands (vobs.json of the base), with the eye, the target, the 67.5 degree vertical lens and the 1280 x 720
+its vob stands (scene.json of the base), with the eye, the target, the 67.5 degree vertical lens and the 1280 x 720
 frame of capture-quality-pilot.sh, and 16x anisotropic trilinear filtering as Sampler::anisotrophy(). The light is the
 same neutral sky and sun for both, not the engine's: what is compared is ours against the original, not against a
 game frame. Per view, inside the prop's mask: the mean luminance and the log-luminance contrast split at 3 cm (broad,
@@ -30,6 +30,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import placements  # noqa: E402
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -98,17 +101,7 @@ def own_parts(glb: Path):
 # --- placing them --------------------------------------------------------------------------------------------------
 
 def vob_index(path: Path) -> dict:
-    """vob id -> its record, from the base's vobs.json (vobs nest as children)."""
-    index, stack = {}, [json.loads(path.read_text())['vobs']]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, list):
-            stack.extend(item)
-        elif isinstance(item, dict):
-            if 'position' in item and 'id' in item:
-                index[item['id']] = item
-            stack.extend(v for v in item.values() if isinstance(v, (list, dict)))
-    return index
+    return {row['key']: row for row in placements(path)}
 
 
 def to_world(local_m, vob, transpose=False):
@@ -119,9 +112,9 @@ def to_world(local_m, vob, transpose=False):
 
 
 def placement(parts, vob) -> bool:
-    """Whether vobs.json's rotation is stored transposed: the one that lands the original in the vob's bbox."""
+    """Whether scene.json's rotation is stored transposed: the one that lands the original in the vob's bbox."""
     points = np.vstack([p for p, *_ in parts])
-    lo, hi = np.array(vob['bbox']['min']), np.array(vob['bbox']['max'])
+    lo, hi = np.array(vob['bounds']['min']), np.array(vob['bounds']['max'])
     miss = []
     for transpose in (False, True):
         w = to_world(points, vob, transpose)
@@ -306,8 +299,8 @@ def checks(orig, ours, budget) -> dict:
 # --- the run -------------------------------------------------------------------------------------------------------
 
 def newest_base() -> Path:
-    bases = [p for p in BASE_CACHE.iterdir() if (p / 'worlds/NEWWORLD/vobs.json').exists()]
-    return max(bases, key=lambda p: (p / 'worlds/NEWWORLD/vobs.json').stat().st_mtime)
+    bases = [p for p in BASE_CACHE.iterdir() if (p / 'worlds/NEWWORLD/scene.json').exists()]
+    return max(bases, key=lambda p: (p / 'worlds/NEWWORLD/scene.json').stat().st_mtime)
 
 
 def write_object(path: Path, parts, vob, transpose, materials) -> dict:
@@ -340,7 +333,7 @@ def main() -> int:
     if a.views:
         wanted = a.views.split(',')
         cameras = [c for c in cameras if c['name'] in wanted]
-    vobs = vob_index(base / 'worlds/NEWWORLD/vobs.json')
+    vobs = vob_index(base / 'worlds/NEWWORLD/scene.json')
     meshes = json.loads((set_dir / 'meshes/meshes.json').read_text())
     budgets = {t['visual']: t['budget_tris'] for t in json.loads(TARGETS.read_text())['targets']} \
         if TARGETS.exists() else {}
@@ -354,11 +347,11 @@ def main() -> int:
         if not found:
             print('skip', cam['name'], '(no vob in its note)')
             continue
-        vob = vobs[int(found.group(1))]
+        vob = vobs[f"NEWWORLD.ZEN/base_gothic/{found.group(1)}"]
         visual = Path(vob['visual_name']).stem.upper()
         orig = original_parts(base, visual)
         transpose = placement(orig, vob)
-        view = {'name': cam['name'], 'visual': visual, 'vob': vob['id'],
+        view = {'name': cam['name'], 'visual': visual, 'vob': vob['key'],
                 'eye': to_blender(cam['eye']).tolist(), 'target': to_blender(cam['target']).tolist(),
                 'orig': write_object(work / f"{cam['name']}-orig.npz", orig, vob, transpose,
                                      [original_material(base, tex, cache) for *_, tex in orig])}

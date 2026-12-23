@@ -42,7 +42,8 @@ def launch(binary, assets, save, output, scenario, timeout):
     output.mkdir()
     run = output / "run"
     run.mkdir()
-    shutil.copy2(save, run / "save_slot_1.sav")
+    (run / "world-components").mkdir(exist_ok=True)
+    shutil.copy2(save, run / "world-components/save_slot_1.sav")
     # Must enable before GameSession construction, including the second process.
     (run / "Gothic.ini").write_text("[GAME]\nragdoll=1\n[INTERNAL]\nvidResIndex=2\n[SOUND]\nsoundVolume=0\nmusicVolume=0\n")
     source = output / "scenario.bench"
@@ -70,7 +71,7 @@ def launch(binary, assets, save, output, scenario, timeout):
     info = {"argv": argv, "env": declared, "returncode": rc, "wall_seconds": time.monotonic()-start,
             "binary_sha256_before": before_sha, "binary_sha256_after": sha(binary),
             "scenario_sha256": sha(source), "ini_sha256": sha(run / "Gothic.ini"),
-            "loaded_save_sha256": sha(run / "save_slot_1.sav")}
+            "loaded_save_sha256": sha(run / "world-components/save_slot_1.sav")}
     (output / "launcher.json").write_text(json.dumps(info, indent=2) + "\n")
     print(output.name + ": rc=" + str(rc), flush=True)
     if rc != 0:

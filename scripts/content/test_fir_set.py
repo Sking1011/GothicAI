@@ -358,8 +358,8 @@ def test_bough_x4_adds_hierarchy_without_changing_the_spruce_or_its_fallbacks(tm
     old_level = control / 'meshes' / full['levels'][0]['glb']
     old_level.unlink()
     write(old_level, b'older forest level')
-    world = 'worlds/NEWWORLD/vobs.json'
-    base_world = {'format': 1, 'source': {}, 'vobs': [{'object_id': 9, 'id': 20, 'children': []}]}
+    world = 'worlds/NEWWORLD/scene.json'
+    base_world = {'format': 1, 'source': {}, 'placements': [{'key': 'NEWWORLD.ZEN/test/model', 'parent': 0xffffffff, 'model': {'object_id': 9}}]}
     write(tmp_path / world, base_world)
     monkeypatch.setattr(tree_glb, 'read', lambda _: [{'position': np.array([[-1, -1, 0], [1, 1, 2]])}])
     fir_set.forest(SimpleNamespace(config=config, source=control, hierarchy=content, base=tmp_path,
@@ -374,11 +374,11 @@ def test_bough_x4_adds_hierarchy_without_changing_the_spruce_or_its_fallbacks(tm
     assert old_level.read_bytes() == b'older forest level'
     for path, data in mesh_bytes.items():
         assert (staged / 'meshes' / path).read_bytes() == data
-    records = json.loads((staged / world).read_text())['vobs']
-    assert records[0] == base_world['vobs'][0]
+    records = json.loads((staged / world).read_text())['placements']
+    assert records[0] == base_world['placements'][0]
     assert len(records) == 1025
-    assert records[1]['visual']['name'] == f'{base}.3DS'
-    assert all(t['visual'] == {'ref': records[1]['visual']['object_id']} for t in records[2:])
+    assert records[1]['model']['name'] == f'{base}.3DS'
+    assert all(t['model'] == {'ref': records[1]['model']['object_id']} for t in records[2:])
     assert [t['position'] for t in records[1:]] == [t['position'] for t in forest]
     for record, place in zip(records[1:], grid, strict=True):
         scale = fir_set.PROBE[place['spruce'] - 1][2]

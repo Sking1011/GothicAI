@@ -622,7 +622,7 @@ void Pose::save(SaveArchive &fout) {
       if(back<double(lastUpdate))
         start = lastUpdate-uint64_t(back);
       }
-    fout.write(i.seq->name,start,uint32_t(i.bs),uint64_t(0)); // was the start of a blend
+    fout.write(i.seq->name,start,uint32_t(i.bs));
     }
   fout.write(lastUpdate);
   fout.write(combo.bits);
@@ -667,10 +667,6 @@ void Pose::load(SaveArchive &fin, const AnimationSolver& solver) {
   for(auto& i:lay) {
     fin.read(name,i.sAnim,reinterpret_cast<uint32_t&>(i.bs));
     i.sOrigin = i.sAnim;
-    if(fin.version()>43) {
-      uint64_t sBlend = 0;
-      fin.read(sBlend);
-      }
     i.seq = solver.solveFrm(name);
     }
   fin.read(lastUpdate);

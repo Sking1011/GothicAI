@@ -1,7 +1,7 @@
 {
   "id": "forge_trial",
   "version": "1.0.0",
-  "sdk_api": "^1.0",
+  "sdk_api": "^4.0",
   "title": "Forge Trial",
   "description": "Квест и диалоги Харада на испытание в кузнице с фактами для ИИ-NPC",
   "state_schema": 1,

@@ -2,6 +2,7 @@
 
 #include <rapidjson/document.h>
 
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 
@@ -545,7 +546,41 @@ bool ContentRegistry::loadDomainsDoc(const std::string& modId, const void* docPt
       def.worldId        = strOfAny(pVal, "world_id", "world");
       def.kind           = strOf(pVal, "kind", "mob");
       def.archetypeId    = strOfAny(pVal, "archetype_id", "archetype");
-      def.vobName        = strOf(pVal, "vob_name");
+      if((def.kind!="entity" && def.kind!="npc" && def.kind!="mob" && def.kind!="item") || (def.kind!="entity" && pVal.HasMember("components"))) {
+        error=def.id+": use kind entity with components";
+        return false;
+        }
+      if(def.kind=="entity") {
+        for(const auto& field:pVal.GetObject()) {
+          const std::string_view k(field.name.GetString(),field.name.GetStringLength());
+          if(k=="id" || k=="kind" || k=="pos" || k=="world_id" || k=="components") continue;
+          if(k=="disabled" && field.value.IsBool()) continue;
+          if(k=="yaw" && field.value.IsNumber() && std::isfinite(field.value.GetFloat())) continue;
+          error=def.id+": invalid entity field "+std::string(k);
+          return false;
+          }
+        const auto parts=pVal.FindMember("components");
+        if(def.id.find('/')!=std::string::npos || !pVal.HasMember("world_id") || def.worldId.empty() || !pVal.HasMember("pos") || parts==pVal.MemberEnd() || !parts->value.IsObject()) {
+          error=def.id+": expected world_id, pos and components";
+          return false;
+          }
+        for(const auto& field:parts->value.GetObject()) {
+          const std::string name(field.name.GetString(),field.name.GetStringLength());
+          if((name=="model" || name=="collision") && field.value.IsString() && field.value.GetStringLength()>0)
+            (name=="model" ? def.model : def.collision).assign(field.value.GetString(),field.value.GetStringLength());
+          else if(name=="mass_kg" && field.value.IsNumber() && std::isfinite(field.value.GetFloat()) && field.value.GetFloat()>0)
+            def.massKg=field.value.GetFloat();
+          else {
+            error=def.id+": invalid component field "+name;
+            return false;
+            }
+          }
+        if((def.model.empty() && def.collision.empty()) || (def.massKg>0 && def.collision.empty())) {
+          error=def.id+": missing model or collision, mass_kg requires collision";
+          return false;
+          }
+        }
+      def.placementKey        = strOf(pVal, "placement_key");
       def.waypoint       = strOf(pVal, "waypoint");
       def.keyItem        = strOf(pVal, "key_item");
       def.pickLockCombo  = strOf(pVal, "pick_lock_combo");
@@ -832,6 +867,13 @@ bool ContentRegistry::validateDomainsFreeze(std::string& error) const {
   for(const auto& [id, p] : placementsById) {
     if(p.disabled)
       continue;
+    if(p.kind=="entity" && (!p.pos || !std::isfinite(p.pos->x) || !std::isfinite(p.pos->y) ||
+                           !std::isfinite(p.pos->z) || !std::isfinite(p.yaw) ||
+                           p.worldId.empty() || (p.model.empty() && p.collision.empty()) ||
+                           (p.massKg>0 && p.collision.empty()))) {
+      error="Invalid entity placement after patches: "+id;
+      return false;
+      }
     if(isValidCanonicalId(p.worldId) && findWorld(p.worldId) == nullptr) {
       error = "Placement '" + id + "' references unknown world '" + p.worldId + "'";
       return false;

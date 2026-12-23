@@ -418,10 +418,11 @@ void WorldObjects::saveFarFights(Serialize& out) {
   std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){
     return a.due!=b.due ? a.due<b.due : a.tie<b.tie;
     });
-  out.write(uint16_t(3),uint32_t(ordered.size()));
+  out.write(uint16_t(4),uint32_t(ordered.size()));
   for(const auto& e:ordered) {
     Npc* npc=e.payload;
-    out.write(npc,npc->farOpponent,e.due>owner.tickCount() ? e.due-owner.tickCount() : uint64_t(0),npc->farFightRandom);
+    out.write(npc->entityId().raw,npc->farOpponent->entityId().raw,
+              e.due>owner.tickCount() ? e.due-owner.tickCount() : uint64_t(0),npc->farFightRandom);
     }
   }
 
@@ -431,30 +432,27 @@ void WorldObjects::loadFarFights(Serialize& in) {
   uint16_t version=0;
   uint32_t count=0;
   in.read(version,count);
-  if((version!=2 && version!=3) || count>npcArr.size())
+  if(version!=4 || count>npcArr.size())
     throw std::runtime_error("Invalid far fight header");
+  struct Strike { Npc* actor; Npc* target; uint64_t due; uint32_t random; };
+  std::vector<Strike> pending;
+  pending.reserve(count);
+  std::unordered_set<uint64_t> seen;
   for(uint32_t i=0;i<count;++i) {
-    Npc* npc=nullptr;
-    Npc* target=nullptr;
-    uint64_t due=0;
+    modkit::EntityId actor,opponent;
+    uint64_t delay=0;
     uint32_t random=0;
-    if(version==3)
-      in.read(npc,target,due,random);
-    else {
-      in.read(npc,due,random);
-      target=npc ? npc->target() : nullptr;
-      }
-    if(!npc || !target || target==npc || due>3600000 || random==0 || random>std::minstd_rand::max() ||
-       npc->farOpponent || npc->target()!=target)
+    in.read(actor.raw,opponent.raw,delay,random);
+    auto* npc=owner.activeActor(actor);
+    auto* target=owner.activeActor(opponent);
+    if(!npc || !target || target==npc || delay>3600000 || delay>UINT64_MAX-owner.tickCount() ||
+       random==0 || random>std::minstd_rand::max() || npc->farOpponent || npc->target()!=target ||
+       !seen.insert(actor.raw).second)
       throw std::runtime_error("Invalid far fighter");
-    if(version==2 && target->target()!=npc)
-      throw std::runtime_error("Invalid v2 far fighter pair");
-    npc->farFightRandom=random;
-    holdFarFighter(*npc,*target,std::max<uint64_t>(1,owner.tickCount()+due));
+    pending.push_back({npc,target,std::max<uint64_t>(1,owner.tickCount()+delay),random});
     }
-  if(version==2) {
-    for(const auto& e:farStrikes.entries())
-      if(!e.payload->farOpponent || e.payload->farOpponent->farOpponent!=e.payload)
-        throw std::runtime_error("Missing far fight opponent");
+  for(const auto& strike:pending) {
+    strike.actor->farFightRandom=strike.random;
+    holdFarFighter(*strike.actor,*strike.target,strike.due);
     }
   }

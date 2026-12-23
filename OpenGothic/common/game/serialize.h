@@ -37,9 +37,8 @@ class Serialize : public SaveArchive {
       (readValue(*this,a),... );
       }
 
-    enum class RecordSource { Gothic, Mod };
-    void readNpc(NpcRecord& npc, RecordSource source = RecordSource::Gothic);
-    void readItem(ItemRecord& item, RecordSource source = RecordSource::Gothic);
+    void readNpc(NpcRecord& npc);
+    void readItem(ItemRecord& item);
 
   private:
     friend class SaveArchive;

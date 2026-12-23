@@ -2,7 +2,7 @@
 """Accept broken traces through the real bridge, without model calls.
 
 server/.venv/bin/python scripts/destruction_traces_bridge.py \
-  --save ~/.local/share/gothic-ai/game/save_slot_1.sav
+  --save ~/.local/share/gothic-ai/game/world-components/save_slot_1.sav
 
 The native ``destruction_traces`` debug fixture supplies engine truth separately
 from production JSON. A full save is loaded by a second game process. An
@@ -102,14 +102,14 @@ async def create(link: GameLink, directory: Path) -> dict[str, Any]:
     saved_trace = trace_truth(saved)
     assert saved["game_minutes"] - saved_trace["appeared_at"] >= 17, saved
     await save_completed(link, 2)
-    return {"pass": True, "npc": sample["npc"], "zen_id": sample["zen_id"],
+    return {"pass": True, "npc": sample["npc"], "placement": sample["placement"],
             "trace_id": sample["trace_id"], "visible_broken_traces": 1, "blocked_broken_traces": 0,
             "source_position_cm": sample["source_position_cm"], "saved_truth": saved_trace}
 
 
 async def reload(link: GameLink, directory: Path, created: dict[str, Any]) -> dict[str, Any]:
     await link.wait_world()
-    await native(link, f"reload {created['zen_id']}")
+    await native(link, f"reload {created['placement']}")
     sample = await native(link, "visible")
     actual = await view(link, sample["npc"], directory, "fresh-process-reload")
     loaded = check_visible(actual, sample)
@@ -131,9 +131,9 @@ async def reload(link: GameLink, directory: Path, created: dict[str, Any]) -> di
             "same_actors": 1, "same_source_positions": 1, "age_minutes": loaded["age"]}
 
 
-async def legacy(link: GameLink, directory: Path, zen_id: int) -> dict[str, Any]:
+async def legacy(link: GameLink, directory: Path, placement: str) -> dict[str, Any]:
     await link.wait_world()
-    await native(link, f"reload {zen_id}")
+    await native(link, f"reload {placement}")
     sample = await native(link, "visible")
     actual = await view(link, sample["npc"], directory, "step2-unknown-age")
     check_visible(actual, sample, legacy=True)
@@ -177,7 +177,8 @@ async def process(args, phase: str, save: Path, exercise) -> dict[str, Any]:
     directory = args.output / phase
     runtime = directory / "run"
     runtime.mkdir(parents=True)
-    shutil.copyfile(save, runtime / "save_slot_1.sav")
+    (runtime / "world-components").mkdir(exist_ok=True)
+    shutil.copyfile(save, runtime / "world-components/save_slot_1.sav")
     (runtime / "Gothic.ini").write_text(
         f"[INTERNAL]\nvidResIndex={2 if sys.platform == 'darwin' else 0}\n[SOUND]\nsoundVolume=0\nmusicVolume=0\n"
         "[GAME]\nmovable_vobs=1\narrow_sticking=1\nphysics_noise=1\ndestruction=1\n", encoding="utf-8")
@@ -222,15 +223,15 @@ async def process(args, phase: str, save: Path, exercise) -> dict[str, Any]:
 
 async def run(args) -> dict[str, Any]:
     created = await process(args, "create", args.save, create)
-    saved = args.output / "create" / "run" / "save_slot_2.sav"
+    saved = args.output / "create" / "run" / "world-components/save_slot_2.sav"
     loaded = await process(args, "reload", saved, lambda link, directory: reload(link, directory, created))
     m5b = args.output / "m5b-input.sav"
-    shutil.copyfile(args.output / "reload" / "run" / "save_slot_9.sav", m5b)
+    shutil.copyfile(args.output / "reload" / "run" / "world-components/save_slot_9.sav", m5b)
     result = {"pass": True, "game_processes": 2, "create": created, "reload": loaded,
               "saved_archive": str(saved), "m5b_input": str(m5b)}
     if args.legacy_save:
         result["legacy"] = await process(args, "legacy", args.legacy_save,
-                                         lambda link, directory: legacy(link, directory, args.legacy_zen_id))
+                                         lambda link, directory: legacy(link, directory, args.legacy_placement))
         result["game_processes"] += 1
     return result
 
@@ -239,7 +240,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--save", type=Path, required=True)
     parser.add_argument("--legacy-save", type=Path, help="untouched step-2 archive with the broken farm fence")
-    parser.add_argument("--legacy-zen-id", type=int, default=19355)
+    parser.add_argument("--legacy-placement", default="NEWWORLD.ZEN/base_gothic/19355")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     parser.add_argument("--output", type=Path, default=Path.home() / ".local/share/gothic-ai/saves/destruction" / f"step3-traces-{stamp}")
     parser.add_argument("--game-bin", type=Path, default=ROOT / "OpenGothic/build/opengothic/Gothic2Notr")

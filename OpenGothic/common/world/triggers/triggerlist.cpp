@@ -8,10 +8,10 @@
 
 using namespace Tempest;
 
-TriggerList::TriggerList(Vob* parent, World &world, const asset::VTriggerList& list, Flags flags)
+TriggerList::TriggerList(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& list, Flags flags)
   :AbstractTrigger(parent,world,list,flags) {
-  targets = list.targets;
-  listProcess = list.mode;
+  targets = list.action->targets;
+  listProcess = list.action->mode;
   }
 
 void TriggerList::onTrigger(const TriggerEvent&) {
@@ -30,8 +30,8 @@ void TriggerList::onTrigger(const TriggerEvent&) {
       break;
       }
     case asset::TriggerBatchMode::NEXT: {
-      auto& i = targets[next];
-      next = (next+1)%uint32_t(targets.size());
+      auto& i = targets[logic->receiver.next];
+      logic->receiver.next = (logic->receiver.next+1)%uint32_t(targets.size());
 
       uint64_t time = world.tickCount()+uint64_t(i.delay*1000);
       TriggerEvent ex(i.name,vobName,time,TriggerEvent::T_Trigger);
@@ -49,12 +49,7 @@ void TriggerList::onTrigger(const TriggerEvent&) {
     }
   }
 
-void TriggerList::save(Serialize& fout) const {
-  AbstractTrigger::save(fout);
-  fout.write(next);
-  }
-
 void TriggerList::load(Serialize& fin) {
   AbstractTrigger::load(fin);
-  fin.read(next);
+  if(logic->receiver.next>=std::max<size_t>(1,targets.size())) throw std::runtime_error("invalid trigger list cursor");
   }

@@ -111,14 +111,14 @@ View::View(World& world) {
 
   // Two lanterns: a warm light of a flame (about 1900 K), 6 m of reach.
   for(const auto& at:world.lamps()) {
-    asset::VLight light;
+    asset::LightPreset light;
     light.preset     = "ISLAND_LAMP";
     light.light_type = asset::LightType::POINT;
     light.range      = 600;
     light.color      = asset::Color(255, 160, 90, 255);
     light.on         = true;
-    light.position   = asset::Vec3(at.x, at.y, at.z);
     lamps.push_back(wview->addLight(light, 0));
+    lamps.back().setPosition(at.x, at.y, at.z);
     }
 
   capsule = capsuleMesh();

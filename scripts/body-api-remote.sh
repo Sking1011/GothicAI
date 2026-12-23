@@ -31,7 +31,7 @@ remote_script() {
 preflight() {
   remote_script "$REMOTE" "$REFERENCE" <<'REMOTE_SCRIPT'
 set -euo pipefail
-[[ -f "$HOME/$2/manifest.json" && -f "$HOME/$2/run/save_slot_1.sav" ]] || {
+[[ -f "$HOME/$2/manifest.json" && -f "$HOME/$2/run/world-components/save_slot_1.sav" ]] || {
   echo 'Archived baseline provenance/save missing' >&2; exit 1;
 }
 [[ -x "$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0/bin/glslangValidator" ]] || {
@@ -224,7 +224,7 @@ set +e
   /usr/bin/time -v -o "$out/resources.txt" \
   python3 "$source_root/scripts/body_api_suite.py" \
     --runner "$out/reference/gothic-body-runner" \
-    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/save_slot_1.sav" \
+    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/world-components/save_slot_1.sav" \
     --reference "$reference" \
     --native-reference "$HOME/gothic-ai/body-headless/runs/stage3-v1/native-off" --source "$source_root/OpenGothic" \
     --engine-library "$engine_library" \

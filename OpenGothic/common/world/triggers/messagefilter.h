@@ -1,10 +1,12 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "abstracttrigger.h"
 
 class MessageFilter : public AbstractTrigger {
   public:
-    MessageFilter(Vob* parent, World& world, const asset::VMessageFilter& data, Flags flags);
+    MessageFilter(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& data, Flags flags);
 
   private:
     void onTrigger(const TriggerEvent& evt) override;

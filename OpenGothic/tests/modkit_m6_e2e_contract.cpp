@@ -1,6 +1,6 @@
 // Phase M6e end-to-end regression contract (`gothic-modkit-m6e-contract` / `check-modkit-m6e`):
-// 1. Verifies SDK v3.0.0 documentation consolidation: `sdk/v3/{llms.txt,gothic_sdk.d.luau,api.md,schemas/index.json}`
-//    exist and cover all SDK v3 capabilities, `sdk/v1/` is retired, and active modding docs/skills point to `sdk/v3/`.
+// 1. Verifies SDK v4.0.0 documentation consolidation: `sdk/v4/{llms.txt,gothic_sdk.d.luau,api.md,schemas/index.json}`
+//    exist and cover all SDK v4 capabilities, `sdk/v1/` is retired, and active modding docs/skills point to `sdk/v4/`.
 // 2. Builds a complete total-conversion + patch-mod package with zero C++/Python edits combining:
 //    - Open-format audio (.wav PCM16) + M1 `content/sfx.d/sfx.json`
 //    - Declarative system UI (`ui/themes.json`, `ui/hud.json`)
@@ -130,18 +130,18 @@ void writeMinimalPcm16Wav(const fs::path& p) {
 void testSdkV3DocsAndRetirement() {
   const fs::path repo(MODKIT_REPO_ROOT);
 
-  // 1. Retired sdk/v1/ must not exist; sdk/v3/ SSOT + llms.txt + schemas must exist.
+  // 1. Retired sdk/v1/ must not exist; sdk/v4/ SSOT + llms.txt + schemas must exist.
   CHECK(!fs::exists(repo / "sdk" / "v1"));
-  CHECK(fs::is_regular_file(repo / "sdk" / "v3" / "llms.txt"));
-  CHECK(fs::is_regular_file(repo / "sdk" / "v3" / "api.md"));
-  CHECK(fs::is_regular_file(repo / "sdk" / "v3" / "gothic_sdk.d.luau"));
-  CHECK(fs::is_regular_file(repo / "sdk" / "v3" / "schemas" / "index.json"));
+  CHECK(fs::is_regular_file(repo / "sdk" / "v4" / "llms.txt"));
+  CHECK(fs::is_regular_file(repo / "sdk" / "v4" / "api.md"));
+  CHECK(fs::is_regular_file(repo / "sdk" / "v4" / "gothic_sdk.d.luau"));
+  CHECK(fs::is_regular_file(repo / "sdk" / "v4" / "schemas" / "index.json"));
   CHECK(fs::is_regular_file(repo / "assets" / "engine-core" / "animations" / "humanoid_ue65.json"));
 
-  const std::string llms = readText(repo / "sdk" / "v3" / "llms.txt");
+  const std::string llms = readText(repo / "sdk" / "v4" / "llms.txt");
   CHECK(!llms.empty());
-  CHECK(llms.find("SDK v3.0.0") != std::string::npos);
-  CHECK(llms.find("sdk/v3/schemas/index.json") != std::string::npos);
+  CHECK(llms.find("SDK v4.0.0") != std::string::npos);
+  CHECK(llms.find("sdk/v4/schemas/index.json") != std::string::npos);
   CHECK(llms.find("patches/*.json") != std::string::npos);
   CHECK(llms.find("ui/*.json") != std::string::npos);
   CHECK(llms.find("ai/*.json") != std::string::npos);
@@ -151,16 +151,16 @@ void testSdkV3DocsAndRetirement() {
   CHECK(llms.find("Patches & Conflicts") != std::string::npos);
   CHECK(llms.find("sdk/v1/") == std::string::npos);
 
-  // 2. Active docs and agent skills point to sdk/v3/, never sdk/v1/api-v1.md or SDK v1.4.
+  // 2. Active docs and agent skills point to sdk/v4/, never sdk/v1/api-v1.md or SDK v1.4.
   for(const char* rel : {"docs/modding.md", "mods/AGENTS.md", ".agents/skills/modding/SKILL.md", "README.md", "CONTRIBUTING.md"}) {
     const std::string text = readText(repo / rel);
     CHECK(!text.empty());
-    CHECK(text.find("sdk/v3/") != std::string::npos);
+    CHECK(text.find("sdk/v4/") != std::string::npos);
     CHECK(text.find("sdk/v1/api-v1.md") == std::string::npos);
     CHECK(text.find("SDK v1.4") == std::string::npos);
     }
 
-  std::cout << "PASS: SDK v3.0 docs consolidation, llms.txt completeness, and sdk/v1 retirement\n";
+  std::cout << "PASS: SDK v4.0 docs consolidation, llms.txt completeness, and sdk/v1 retirement\n";
   }
 
 void testComprehensiveTotalConversionAndPatchMod(const fs::path& tmpRoot) {
@@ -177,7 +177,7 @@ void testComprehensiveTotalConversionAndPatchMod(const fs::path& tmpRoot) {
     "id": "m6e_game",
     "version": "1.0.0",
     "kind": "game",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "title": "M6e Base Game",
     "game": {
       "title": "M6e Base Game",
@@ -223,7 +223,7 @@ void testComprehensiveTotalConversionAndPatchMod(const fs::path& tmpRoot) {
     "id": "crimson_dawn",
     "version": "1.0.0",
     "kind": "mod",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "title": "Crimson Dawn Overhaul",
     "description": "End-to-end M6e overhaul touching SFX, UI, rules, routines, Luau and AI WorldPack.",
     "author": "M6eContract",
@@ -358,7 +358,7 @@ events.on("modkit:open_panel", function(p)
     tx:show_panel({
       id = "crimson_dawn:overview",
       title = "Crimson Dawn",
-      subtitle = query.string("crimson_dawn:banner") or "SDK v3.0",
+      subtitle = query.string("crimson_dawn:banner") or "SDK v4.0",
       width = 620,
       height = 380,
       body = {

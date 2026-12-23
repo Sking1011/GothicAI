@@ -605,6 +605,15 @@ void Npc::syncMeleeShadowSwing() {
   shadow.window = selected;
   shadow.detached = false;
   shadow.contactConsumed = false;
+  // A move of the physics window can remove the floor and walls before
+  // the optimal frame. Keep sight only for this swing and this target.
+  shadow.visibleTarget={};
+  if(owner.physic()->movingTerrain() && currentTarget && !currentTarget->inTransit() &&
+     canRayHitPoint(visual.mapHeadBone(),currentTarget->collosionCenter(),180.f)) {
+    shadow.visibleTarget=currentTarget->entityId();
+    shadow.sightFrom=position();
+    shadow.sightTo=currentTarget->position();
+    }
   owner.noteNpcMeleeWindow(*this,true);
   ++shadow.id;
   shadow.start = attack->start;

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/data/trades.schema.json",
+  "title": "GothicAI Data Domain: trades",
+  "type": "object",
+  "required": [
+    "trades"
+  ],
+  "properties": {
+    "trades": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$"
+          },
+          "trader_id": {
+            "type": "string"
+          },
+          "function_name": {
+            "type": "string"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "once": {
+                  "type": "boolean"
+                },
+                "minimum_chapter": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "requires_old_world": {
+                  "type": "boolean"
+                },
+                "grants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "anyOf": [
+                      {
+                        "required": [
+                          "item_id"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "item_symbol"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "item"
+                        ]
+                      }
+                    ],
+                    "properties": {
+                      "item_id": {
+                        "type": "string"
+                      },
+                      "item_symbol": {
+                        "type": "string"
+                      },
+                      "item": {
+                        "type": "string"
+                      },
+                      "amount": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

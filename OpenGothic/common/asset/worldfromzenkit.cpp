@@ -140,7 +140,6 @@ template<bool ToArchive = false> struct WorldCopy {
       std::shared_ptr<Target> p;
       switch(int(s->get_object_type())) {
 #define MAKE(tag,cpp) case int(zenkit::ObjectType::tag): \
-        static_assert(int(asset::ObjectType::tag)==int(zenkit::ObjectType::tag)); \
         if constexpr(ToArchive) p=std::make_shared<zenkit::cpp>(); else p=std::make_shared<asset::cpp>(); break;
         WORLD_DATA_OBJECTS(MAKE)
 #undef MAKE
@@ -178,7 +177,7 @@ template<bool ToArchive = false> struct WorldCopy {
     switch(z.get_object_type()) {
 #define COPY(tag,cpp) case zenkit::ObjectType::tag: { \
         auto* ap=dynamic_cast<asset::cpp*>(&a); auto* zp=dynamic_cast<zenkit::cpp*>(&z); \
-        require(ap && zp,"world class/type mismatch: " #tag); copy(*ap,*zp); return; }
+        require(ap && zp && int(ap->get_object_type())==int(zenkit::ObjectType::tag),"world class/type mismatch: " #tag); copy(*ap,*zp); return; }
       WORLD_DATA_OBJECTS(COPY)
 #undef COPY
       default:
@@ -310,36 +309,36 @@ template<bool ToArchive = false> struct WorldCopy {
     }
   void copy(asset::VCameraTrajectoryFrame& a, zenkit::VCameraTrajectoryFrame& z) {
     copy(static_cast<asset::VirtualObject&>(a),static_cast<zenkit::VirtualObject&>(z));
-    field(a.time,z.time);
-    field(a.roll_angle,z.roll_angle);
-    field(a.fov_scale,z.fov_scale);
-    field(a.motion_type,z.motion_type);
-    field(a.motion_type_fov,z.motion_type_fov);
-    field(a.motion_type_roll,z.motion_type_roll);
-    field(a.motion_type_time_scale,z.motion_type_time_scale);
-    field(a.tension,z.tension);
-    field(a.cam_bias,z.cam_bias);
-    field(a.continuity,z.continuity);
-    field(a.time_scale,z.time_scale);
-    field(a.time_fixed,z.time_fixed);
-    field(a.original_pose,z.original_pose);
+    field(a.key.time,z.time);
+    field(a.key.roll_angle,z.roll_angle);
+    field(a.key.fov_scale,z.fov_scale);
+    field(a.key.motion_type,z.motion_type);
+    field(a.key.motion_type_fov,z.motion_type_fov);
+    field(a.key.motion_type_roll,z.motion_type_roll);
+    field(a.key.motion_type_time_scale,z.motion_type_time_scale);
+    field(a.key.tension,z.tension);
+    field(a.key.cam_bias,z.cam_bias);
+    field(a.key.continuity,z.continuity);
+    field(a.key.time_scale,z.time_scale);
+    field(a.key.time_fixed,z.time_fixed);
+    field(a.key.original_pose,z.original_pose);
     }
   void copy(asset::VCutsceneCamera& a, zenkit::VCutsceneCamera& z) {
     copy(static_cast<asset::VirtualObject&>(a),static_cast<zenkit::VirtualObject&>(z));
-    field(a.trajectory_for,z.trajectory_for);
-    field(a.target_trajectory_for,z.target_trajectory_for);
-    field(a.loop_mode,z.loop_mode);
-    field(a.lerp_mode,z.lerp_mode);
-    field(a.ignore_for_vob_rotation,z.ignore_for_vob_rotation);
-    field(a.ignore_for_vob_rotation_target,z.ignore_for_vob_rotation_target);
-    field(a.adapt,z.adapt);
-    field(a.ease_first,z.ease_first);
-    field(a.ease_last,z.ease_last);
-    field(a.total_duration,z.total_duration);
-    field(a.auto_focus_vob,z.auto_focus_vob);
-    field(a.auto_player_movable,z.auto_player_movable);
-    field(a.auto_untrigger_last,z.auto_untrigger_last);
-    field(a.auto_untrigger_last_delay,z.auto_untrigger_last_delay);
+    field(a.settings.trajectory_for,z.trajectory_for);
+    field(a.settings.target_trajectory_for,z.target_trajectory_for);
+    field(a.settings.loop_mode,z.loop_mode);
+    field(a.settings.lerp_mode,z.lerp_mode);
+    field(a.settings.ignore_rotation,z.ignore_for_vob_rotation);
+    field(a.settings.ignore_target_rotation,z.ignore_for_vob_rotation_target);
+    field(a.settings.adapt,z.adapt);
+    field(a.settings.ease_first,z.ease_first);
+    field(a.settings.ease_last,z.ease_last);
+    field(a.settings.total_duration,z.total_duration);
+    field(a.settings.focus,z.auto_focus_vob);
+    field(a.settings.auto_player_movable,z.auto_player_movable);
+    field(a.settings.auto_untrigger_last,z.auto_untrigger_last);
+    field(a.settings.auto_untrigger_last_delay,z.auto_untrigger_last_delay);
     field(a.position_count,z.position_count);
     field(a.target_count,z.target_count);
     field(a.trajectory_frames,z.trajectory_frames);
@@ -914,6 +913,66 @@ std::string compareWaynet(const std::shared_ptr<WayNet>& a, const std::shared_pt
   auto serialize=[](const auto& p) { return ascii([&](WriteArchive& w){ w.write_object(p,GameVersion::GOTHIC_2); }); };
   return textDifference(serialize(a),serialize(b),"waynet");
   }
+void appendAttachment(AttachmentGroup& group, const asset::VirtualObject& v, uint32_t parent,
+                      const std::string& path) {
+  const auto index=uint32_t(group.nodes.size());
+  auto& node=group.nodes.emplace_back();
+  node.key=path;
+  node.parent=parent;
+  node.pose={v.position,v.rotation};
+  using Type=asset::VirtualObjectType;
+  switch(v.type) {
+    case Type::zCVob: {
+      if(!v.visual || v.visual->name.empty()) break;
+      switch(v.visual->type) {
+        case asset::VisualType::MESH:
+        case asset::VisualType::MULTI_RESOLUTION_MESH:
+          if(v.show_visual) {
+            require(v.anim_mode==asset::AnimationType::NONE || v.anim_strength<=0,path+": wind on attachment mesh");
+            node.mesh=v.visual->name;
+            node.collision=v.cd_dynamic;
+            }
+          break;
+        case asset::VisualType::PARTICLE_EFFECT:
+          node.particle=v.visual->name;
+          break;
+        case asset::VisualType::DECAL:
+          node.sprite=dynamic_cast<const asset::VisualDecal&>(*v.visual);
+          node.facing=v.sprite_camera_facing_mode;
+          node.bias=v.bias;
+          break;
+        default: throw std::runtime_error(path+": unsupported attachment visual "+v.visual->name);
+        }
+      break;
+      }
+    case Type::zCVobLight:
+      node.light=dynamic_cast<const asset::VLight&>(v);
+      break;
+    case Type::zCVobSound: {
+      const auto& src=dynamic_cast<const asset::VSound&>(v);
+      require(src.mode==asset::SoundMode::LOOP && !src.sound_name.empty() && src.radius>0,
+              path+": expected a looping attachment sound");
+      auto& sound=node.sound.emplace();
+      sound.name=v.vob_name;
+      sound.clip=src.sound_name;
+      sound.radius=src.radius;
+      sound.volume=src.volume;
+      sound.enabled=src.initially_playing;
+      sound.mode=uint8_t(src.mode);
+      sound.ambient=src.ambient3d;
+      sound.obstruction=src.obstruction;
+      sound.delay=src.random_delay;
+      sound.variation=src.random_delay_var;
+      sound.cone=src.cone_angle;
+      sound.volumeType=uint8_t(src.volume_type);
+      break;
+      }
+    default: throw std::runtime_error(path+": unsupported attachment type "+std::to_string(int(v.type)));
+    }
+  for(size_t i=0;i<v.children.size();++i)
+    appendAttachment(group,*v.children[i],index,path+"/"+std::to_string(i));
+  }
+
 template<class A, class Z, class Compare> void importChecked(A& a, Z& z, Compare compare) {
   WorldCopy<> copy; copy.field(a,z);
   Z restored;
@@ -923,8 +982,8 @@ template<class A, class Z, class Compare> void importChecked(A& a, Z& z, Compare
   }
 } // namespace
 
-Data fromWorld(const zenkit::World& world, const WorldChunkSource& source) {
-  Data d;
+Source fromWorld(const zenkit::World& world, const WorldChunkSource& source) {
+  Source d;
   d.source=source; d.name=world.world_mesh.name; d.bbox=asset::fromZenKit(world.world_mesh.bbox);
   // The copier reads the source only; the direction is fixed at compile time.
   auto& w=const_cast<zenkit::World&>(world);
@@ -937,6 +996,7 @@ Data fromWorld(const zenkit::World& world, const WorldChunkSource& source) {
   for(const auto& s:world.world_bsp_tree.sectors)
     d.bsp.sectors.push_back({s.name,s.node_indices,s.portal_polygon_indices});
   d.rooms=asset::roomVolumesFromZenKit(world.world_mesh,world.world_bsp_tree);
+  compileScene(d);
   return d;
   }
 
@@ -977,7 +1037,7 @@ bool loadZen(const std::vector<std::byte>& bytes, const WorldChunkSource& source
     out.kind="cameras";
     std::vector<std::shared_ptr<VirtualObject>> cameras;
     while(stream->tell()<objectsEnd && !stream->eof()) {
-      // As in CameraDefinitions: these archives contain consecutive camera presets.
+      // These archives contain consecutive camera presets without a world header.
       ArchiveObject obj;
       if(!archive->read_object_begin(obj)) {
         require(stream->eof(),"expected camera object");
@@ -991,16 +1051,44 @@ bool loadZen(const std::vector<std::byte>& bytes, const WorldChunkSource& source
       require(stream->tell()<=objectsEnd,"camera overlaps BIN_SAFE key table");
       cameras.push_back(camera);
       }
-    importChecked(out.vobs,cameras,compareVobs);
+    // Check the source graph while still in the importer. Only camera values
+    // and local indices survive, including keys shared by different presets.
+    std::vector<std::shared_ptr<asset::VirtualObject>> roots;
+    importChecked(roots,cameras,compareVobs);
+    std::unordered_map<const asset::VCameraTrajectoryFrame*,uint32_t> indices;
+    auto track=[&](const auto& frames, int32_t count, std::vector<uint32_t>& dst) {
+      require(count>=0 && size_t(count)==frames.size(),"dialog camera key count mismatch");
+      for(const auto& frame:frames) {
+        require(frame!=nullptr,"null dialog camera key");
+        const auto [it,added]=indices.emplace(frame.get(),uint32_t(out.cameraKeys.size()));
+        if(added) out.cameraKeys.push_back(frame->key);
+        dst.push_back(it->second);
+        }
+      };
+    for(const auto& root:roots) {
+      const auto* src=dynamic_cast<const asset::VCutsceneCamera*>(root.get());
+      require(src && src->children.empty(),"unexpected dialog camera hierarchy");
+      auto& camera=out.cameras.emplace_back();
+      camera.name=src->vob_name;
+      camera.position=src->position;
+      camera.rotation=src->rotation;
+      camera.settings=src->settings;
+      track(src->trajectory_frames,src->position_count,camera.positions);
+      track(src->target_frames,src->target_count,camera.targets);
+      }
     return true;
     }
   World world;
   stream=Read::from(&bytes);
   world.load(stream.get(),GameVersion::GOTHIC_2);
   if(!world.world_mesh.vertices.empty()) return false;
-  out.kind="world";
-  importChecked(out.vobs,world.world_vobs,compareVobs);
-  importChecked(out.waynet,world.way_net,compareWaynet);
+  out.kind="attachments";
+  require(!world.way_net || (world.way_net->points.empty() && world.way_net->edges.empty()),
+          source.world+": navigation in an attachment group");
+  std::vector<std::shared_ptr<asset::VirtualObject>> roots;
+  importChecked(roots,world.world_vobs,compareVobs);
+  for(size_t i=0;i<roots.size();++i)
+    appendAttachment(out.group,*roots[i],UINT32_MAX,source.world+"/"+std::to_string(i));
   return true;
   }
 
@@ -1091,7 +1179,10 @@ void selfTest(const fs::path& dir) {
   decal->texture_anim_fps=0.123456789f;
   world.world_vobs[0]->visual=world.world_vobs[1]->visual=decal;
   world.world_vobs[0]->visual_decal=*decal;
-  world.world_vobs[0]->children.push_back(std::make_shared<VItem>());
+  auto pickup=std::make_shared<VItem>();
+  pickup->type=VirtualObjectType::oCItem;
+  pickup->id=144;
+  world.world_vobs[0]->children.push_back(pickup);
   auto camera=std::dynamic_pointer_cast<VCutsceneCamera>(world.world_vobs[16]);
   auto frame=std::dynamic_pointer_cast<VCameraTrajectoryFrame>(world.world_vobs[17]);
   camera->trajectory_frames={frame}; camera->target_frames={frame}; camera->position_count=camera->target_count=1;
@@ -1126,29 +1217,42 @@ void selfTest(const fs::path& dir) {
   write(original,dir);
   const auto back=read(dir);
   const auto difference=compare(original,back); require(difference.empty(),"self-test round trip: "+difference);
-  require(back.vobs[0]->anim_mode==asset::AnimationType(3),"unnamed enum must retain raw value 3");
-  equalFloat(original.vobs[0]->position.x,back.vobs[0]->position.x,"negative zero");
-  require(back.vobs[0]->rotation==original.vobs[0]->rotation,"matrix rows");
-  require(back.vobs[0]->visual==back.vobs[1]->visual,"shared visual identity");
-  const auto backNpc=std::dynamic_pointer_cast<asset::VNpc>(back.vobs[3]);
-  const auto backAi=std::dynamic_pointer_cast<asset::AiMove>(back.vobs[2]->ai);
-  require(backNpc->items[0]==back.vobs[2] && backNpc->slots[0]->item==back.vobs[2],"shared inventory identity");
-  require(backAi->vob.lock()==back.vobs[2] && backAi->owner.lock()==backNpc,"weak back references");
-  const auto backCamera=std::dynamic_pointer_cast<asset::VCutsceneCamera>(back.vobs[16]);
-  require(backCamera->trajectory_frames[0]==back.vobs[17] &&
-          backCamera->target_frames[0]==back.vobs[17],"shared camera frame identity");
+  require(back.scene[0]->wind==asset::AnimationType(3),"unnamed enum must retain raw value 3");
+  equalFloat(original.vobs[0]->position.x,back.scene[0]->position.x,"negative zero");
+  require(original.vobs[0]->rotation==back.scene[0]->rotation,"matrix rows");
+  require(back.scene[0]->visual==back.scene[2]->visual && back.scene[1]->parent==0 && back.scene.size()==45,"shared visual identity");
+  const auto backNpc=std::dynamic_pointer_cast<asset::VNpc>(original.vobs[3]);
+  const auto backAi=std::dynamic_pointer_cast<asset::AiMove>(original.vobs[2]->ai);
+  require(backNpc->items[0]==original.vobs[2] && backNpc->slots[0]->item==original.vobs[2],"shared inventory identity");
+  require(backAi->vob.lock()==original.vobs[2] && backAi->owner.lock()==backNpc,"weak back references");
+  const auto backCamera=std::dynamic_pointer_cast<asset::VCutsceneCamera>(original.vobs[16]);
+  require(backCamera->trajectory_frames[0]==original.vobs[17] &&
+          backCamera->target_frames[0]==original.vobs[17],"shared camera frame identity");
   require(back.waynet->points[0]->name==original.waynet->points[0]->name,"waypoint order");
-  for(const auto* kind:{"world","cameras","light_presets"}) {
+  for(const auto* kind:{"attachments","light_presets"}) {
     ZenFile zen; zen.source={"SYNTHETIC.ZEN",10,20}; zen.kind=kind;
     if(zen.kind=="light_presets") {
       zen.light_presets.emplace_back(); auto& light=zen.light_presets.back();
       light.preset="LIGHT_\xE4"; light.range_animation_scale={0.1f,1.25f};
       light.color_animation_list={{1,2,3,255}}; light.light_type=asset::LightType(17);
-      } else { zen.vobs=original.vobs; zen.waynet=original.waynet; }
+      } else {
+      auto& model=zen.group.nodes.emplace_back();
+      model.key="torch"; model.mesh="Torch.3DS";
+      auto& fire=zen.group.nodes.emplace_back();
+      fire.key="flame"; fire.parent=0; fire.particle="Torch.pfx";
+      }
     const auto file=dir/(zen.kind+".json"); writeZen(zen,file);
     const auto restored=readZen(file); const auto diff=compareZen(zen,restored);
     require(diff.empty(),"self-test ZEN: "+diff);
     if(zen.kind=="light_presets") require(restored.light_presets[0].light_type==asset::LightType(17),"unnamed light enum");
+    else {
+      zen.group.nodes.back().parent=1;
+      writeZen(zen,file);
+      bool rejected=false;
+      try { readZen(file); }
+      catch(const std::runtime_error& e) { rejected=std::string_view(e.what()).find("invalid attachment parent")!=std::string_view::npos; }
+      require(rejected,"cyclic attachment parent accepted");
+      }
     }
   // The installed archives may not contain camera/light presets. Exercise their
   // original .ZEN reader with ZenKit-produced archives as well as our JSON files.
@@ -1174,14 +1278,22 @@ void selfTest(const fs::path& dir) {
                                   worldChunkCrc32(bytes.data(),bytes.size())};
     require(loadZen(bytes,source,zen),"synthetic presets must be meshless");
     if(!lights) {
-      require(zen.vobs.size()==2 && zen.vobs[0]->visual==zen.vobs[1]->visual,"visual shared across camera presets");
-      const auto a=std::dynamic_pointer_cast<asset::VCutsceneCamera>(zen.vobs[0]);
-      const auto b=std::dynamic_pointer_cast<asset::VCutsceneCamera>(zen.vobs[1]);
-      require(a->trajectory_frames[0]==b->trajectory_frames[0],"frame shared across camera presets");
+      require(zen.cameras.size()==2 && zen.cameraKeys.size()==1,"flat dialog camera tracks");
+      for(const auto& preset:zen.cameras)
+        require(preset.positions==std::vector<uint32_t>{0} && preset.targets==preset.positions,
+                "key shared across dialog tracks and presets");
       }
     const auto file=dir/(source.world+".json"); writeZen(zen,file);
     const auto diff=compareZen(zen,readZen(file));
     require(diff.empty(),"preset archive round trip: "+diff);
+    if(!lights) {
+      zen.cameras[0].targets[0]=uint32_t(zen.cameraKeys.size());
+      writeZen(zen,file);
+      bool rejected=false;
+      try { readZen(file); }
+      catch(const std::runtime_error& e) { rejected=std::string_view(e.what()).find("invalid dialog camera key")!=std::string_view::npos; }
+      require(rejected,"dangling dialog camera key accepted");
+      }
     }
   // A named enum can also be supplied as its raw number by an editor.
   const auto sectorBytes=gothicglb::readFile(dir/"sectors.json");

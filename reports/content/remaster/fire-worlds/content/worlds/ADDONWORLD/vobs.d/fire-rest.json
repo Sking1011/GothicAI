@@ -1,13 +1,13 @@
 {
  "format": 1,
  "effect": [
-  {"id": 7763, "pfx": "OWN_BRAZIER_LICKS"},
-  {"id": 9036, "pfx": "OWN_BRAZIER_LICKS"},
-  {"id": 8481, "pfx": "OWN_BRAZIER_SMOKE"}
+  {"key": "ADDONWORLD.ZEN/base_gothic/7763", "pfx": "OWN_BRAZIER_LICKS"},
+  {"key": "ADDONWORLD.ZEN/base_gothic/9036", "pfx": "OWN_BRAZIER_LICKS"},
+  {"key": "ADDONWORLD.ZEN/base_gothic/8481", "pfx": "OWN_BRAZIER_SMOKE"}
  ],
- "remove": [37, 2039, 2037, 2298, 2296, 2679, 2677, 4719, 4721],
+ "remove": ["ADDONWORLD.ZEN/base_gothic/37", "ADDONWORLD.ZEN/base_gothic/2039", "ADDONWORLD.ZEN/base_gothic/2037", "ADDONWORLD.ZEN/base_gothic/2298", "ADDONWORLD.ZEN/base_gothic/2296", "ADDONWORLD.ZEN/base_gothic/2679", "ADDONWORLD.ZEN/base_gothic/2677", "ADDONWORLD.ZEN/base_gothic/4719", "ADDONWORLD.ZEN/base_gothic/4721"],
  "light": [
-  {"id": 4717, "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4721-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [0.0, 38.0, 0.0]}
+  {"key": "ADDONWORLD.ZEN/base_gothic/4717", "color": [230, 84, 15], "near": 12, "flicker_from": "brazier-4721-flame", "jitter_cm": 1.2, "sway_hz": 1.3, "offset_cm": [0.0, 38.0, 0.0]}
  ],
  "add": [
   {"key": "torch-37-flame", "kind": "emitter", "pfx": "OWN_TORCH_FLAME", "position": [-19430.8, -2965.9, -12545.1], "yaw_deg": 0, "flicker": {"pulse_hz": 4.5, "jitter_hz": 12, "amount": 0.2, "seed": 140}},

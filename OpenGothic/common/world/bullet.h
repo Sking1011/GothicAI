@@ -98,6 +98,7 @@ class Bullet final : public DynamicWorld::BulletCallback {
     // with the world's projectile list or tested by moving NPCs.
     std::unique_ptr<DynamicWorld::BulletBody> remote;
     float elapsed=0, flightMs=0;
+    float clearSpellPath=0; // Verified distance along this straight flight, in cm.
     bool aimed=false;
     Tempest::Vec3 aimPosition={},aimContact={};
     uint8_t aimZone=HitZones::None;

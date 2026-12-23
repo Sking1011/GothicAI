@@ -60,6 +60,8 @@ struct Npc::MeleeShadow final {
   std::vector<uintptr_t> struckVobs; // movable vobs this swing already struck
   bool stopped = false, physicsHits = false;
   bool detached = false, contactConsumed = false;
+  modkit::EntityId visibleTarget;
+  Vec3 sightFrom={}, sightTo={};
   float heroDistanceCm = 0;
   struct Magnet final {
     const Npc* target = nullptr;

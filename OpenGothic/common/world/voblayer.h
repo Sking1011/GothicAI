@@ -15,9 +15,8 @@ struct Result {
   };
 
 // Runtime-only own records identify additions without changing the base schema.
-bool isAdded(const asset::VirtualObject& vob);
-const std::string& key(const asset::VirtualObject& vob);
-float upCm(const asset::VirtualObject& vob); // a tree entry's place up the world's vertical from its place in the slot
+bool isAdded(const WorldEntities::SceneEntry& vob);
+const std::string& key(const WorldEntities::SceneEntry& vob);
 // Sorted *.json files commit individually; a rejected file leaves the world untouched.
 Result apply(WorldData::Data& data, const std::filesystem::path& baseWorldDir,
              const std::filesystem::path& worldContentDir, GameHost::ParticleNameCheck particleNames,
@@ -28,8 +27,8 @@ Result check(const std::filesystem::path& baseWorldDir, const std::filesystem::p
              const std::filesystem::path& contentRoot = {});
 
 // Slot-local bundles accept only add entries, using the same validation as a world layer.
-// Ignores runtime flags and replaces tree only when the whole file is valid.
-Result readTree(std::vector<std::shared_ptr<asset::VirtualObject>>& tree,
+// Ignores runtime flags and replaces the group only when the whole file is valid.
+Result readGroup(WorldData::AttachmentGroup& group,
                 const std::filesystem::path& baseRoot, const std::filesystem::path& file,
                 GameHost::ParticleNameCheck particleNames,
                 const std::filesystem::path& contentRoot = {},

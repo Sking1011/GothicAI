@@ -241,7 +241,7 @@ void Npc::tickActivityEvents(bool runLoop) {
 
 void Npc::tickActivityDeadline() {
   // The routine tick runs only with an empty queue and no walk. A wait that a queued use or a walk holds is
-  // checked here: its watchdog, and for a queued use also the end of the row on the perception clock.
+  // checked here for its watchdog and, for a queued use, the same deadline as tickRoutine.
   using ActivityEvents::Stage;
   auto& s = activityEvents;
   const bool busy = aiQueue.size()>0 || !go2.empty();
@@ -252,8 +252,7 @@ void Npc::tickActivityDeadline() {
     fireActivityWatchdog();
     return;
     }
-  if(s.stage==Stage::Attach && aiState.loopNextTime<=owner.tickCount() && aiState.eTime<=now &&
-     currentTarget==nullptr && outputPipe->isFinished())
+  if(s.stage==Stage::Attach && routineEndDue(aiState.loopNextTime<=owner.tickCount()))
     dropActivityCommand(); // the routine tick ends the row once the queue is empty
   }
 
