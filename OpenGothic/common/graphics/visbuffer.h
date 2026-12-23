@@ -45,6 +45,7 @@ class VisBuffer final {
     static float swThresholdPx();
     static float effectiveSwThresholdPx();
     static bool  twoPassHiZEnabled();
+    static bool  fineHiZEnabled();
     static void  setEnabledOverride(std::optional<bool> overrideValue);
     static void  setLandscapeVisBufferOverride(std::optional<bool> overrideValue);
     static void  setMovableVisBufferOverride(std::optional<bool> overrideValue);
@@ -103,10 +104,12 @@ class VisBuffer final {
     bool rasterizedSkinnedThisFrame() const { return rasterizedSkinnedThisFrame_; }
     const Tempest::StorageBuffer& skinnedDrawIndSsbo() const { return !skinDrawInd_.isEmpty() ? skinDrawInd_ : dummySsbo_; }
     bool prevHiZValid() const { return prevHiZValid_ && !prevHiZ_.isEmpty(); }
-    void setPrevHiZValid(bool valid) { prevHiZValid_ = valid; }
+    void setPrevHiZValid(bool valid) { prevHiZValid_ = valid; finePrevValid_ = finePrevValid_ && valid; }
     bool hasDepthForHiZ() const;
 
     const Tempest::StorageBuffer& depthSsbo() const;
+    // Separate owner keys after the second raster pass on 32-bit backends.
+    const Tempest::StorageBuffer& idSsbo32() const { return visSwId32_; }
     Tempest::StorageImage&        ensurePrevHiZ(uint32_t hw, uint32_t hh);
 
     void resize(uint32_t w, uint32_t h);
@@ -169,12 +172,17 @@ class VisBuffer final {
       const Tempest::StorageBuffer* visIndexLists        = nullptr;
       const Tempest::StorageBuffer* treePoseMeta         = nullptr;
       const Tempest::StorageBuffer* treePoses            = nullptr;
+      const Tempest::StorageBuffer* shootData            = nullptr;
       uint32_t                      visPayloadCapacity   = 0u;
       bool                          visQueueReady        = false;
       bool                          valid                = false;
       };
 
     PoolBindings resolvePoolBindings(const ClusterPagePool& pool) const;
+    void buildFineHiZ(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Tempest::ZBuffer& zbuffer);
+    void rasterizeVoxels(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const SceneGlobals& scene, Tempest::ZBuffer& zbuffer,
+                         const Tempest::StorageBuffer& instanceSsbo, const DrawBuckets& buckets, const ClusterPagePool& pool,
+                         const PoolBindings& pb, const Tempest::StorageBuffer& indBuf, bool isPass2);
     void clearBuffer(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::StorageBuffer& buf);
     void ensureDispQueues();
     void ensureTileBinningBuffers();
@@ -226,4 +234,11 @@ class VisBuffer final {
     Tempest::StorageBuffer skinCmdRanges_;
     Tempest::StorageBuffer skinDrawInd_;
     std::vector<SkinnedVisCmd> lastSkinCmds_;
+    // Pyramids of 4x4 pixel tiles: this frame's, rebuilt between the slices, and the last frame's. See vis_pyramid.glsl.
+    static constexpr uint32_t VoxelSlices = 32u;
+    Tempest::StorageImage  fineHiZ_[2];
+    uint32_t               fineCur_                  = 0u;
+    bool                   finePrevValid_            = false;
+    bool                   fineActive_               = false;
+    Tempest::StorageBuffer voxelSlices_;
   };

@@ -86,7 +86,7 @@ class DrawCommands {
     void     visibilityPass(Tempest::Encoder<Tempest::CommandBuffer>& cmd, int pass, bool history = false,
                             bool visBufferActive = false, bool skipVisEligible = false);
     void     cullVisBufferPass1(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::Texture2d* prevHiZ);
-    void     cullVisBufferPass2(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
+    void     cullVisBufferPass2(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::Texture2d* hiZ = nullptr);
     void     visibilityStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
     void     writeTreeOcclusionDecisions(std::ostream& out);
     void     visibilityVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::StorageBuffer* geometryStats,
@@ -108,6 +108,7 @@ class DrawCommands {
     bool hasHistory() const { return history.previousCount!=0; }
     void classifyHistory(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::Texture2d& depth,
                          float depthRoundoff, bool late, bool reset);
+    void prepareHistoryPayload(bool replayHiZ);
     void compactHistory(Tempest::Encoder<Tempest::CommandBuffer>& cmd, bool early);
     void finishHistory(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const Tempest::Texture2d& winners, uint8_t fId);
     void finishBoughVisibility(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId, bool late);
@@ -263,8 +264,10 @@ class DrawCommands {
     bool                     pubDirty = true;
     void                     publish();
 
+    const Tempest::StorageBuffer& historyPayload() const;
+
     struct HistoryCommand {
-      uint32_t first, blocks, flags, pad;
+      uint32_t first, blocks, flags, stride;
       bool operator==(const HistoryCommand&) const = default;
       };
     static_assert(sizeof(HistoryCommand)==4*sizeof(uint32_t));
@@ -275,7 +278,7 @@ class DrawCommands {
       Tempest::StorageBuffer read[Resources::MaxFramesInFlight];
       bool written[Resources::MaxFramesInFlight] = {};
       bool dirty = true;
-      uint32_t blockCount = 0;
+      uint32_t groupCount = 0;
       uint32_t previousCount = 0;
       uint32_t readIndex = 0;
       } history;

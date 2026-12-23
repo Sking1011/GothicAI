@@ -846,6 +846,7 @@ def test_segment_takes_a_fifth_view_and_a_view_measured_again():
     assert report.segment_parts("perf-meadow/view-4") == ("meadow", "view-4")
     assert report.segment_parts("perf-meadow/view-5") == ("meadow", "view-5")
     assert report.segment_parts("perf-meadow/view-5-noroad") == ("meadow", "view-5-noroad")
+    assert report.segment_parts("perf-highpoly/view-3-dense-city") == ("highpoly", "view-3-dense-city")
     assert report.segment_parts("perf-meadow/view-0") is None
     assert report.segment_parts("perf-meadow/view-5-") is None
     assert report.segment_parts("perf-meadow/view-5-No Road") is None

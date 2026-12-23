@@ -1917,8 +1917,9 @@ void WorldView::drawGBuffer(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, b
     cmd.setDebugMarker("Grass");
     { FrameProfile::Scope z(FrameProfile::Zone::EncodeGrassDraw, EncodeBatchOpt::isProfileMarkersEnabled());
       grass->draw(cmd,fId,history!=DrawCommands::HistoryDraw::Off); }
-    cmd.setDebugMarker("GBuffer");
     }
+  // Without grass the previous marker can still be VisBuffer-Resolve.
+  cmd.setDebugMarker("GBuffer");
   visuals.drawGBuffer(cmd, fId, history, skipSkinnedVisBeforeCmdId);
   if(hair && !landscapeOnly && !hair->empty()) {
     cmd.setDebugMarker("Hair");

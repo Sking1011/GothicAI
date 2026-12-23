@@ -40,6 +40,7 @@ endif()
 if(MSVC)
   target_sources(content-convert PRIVATE ../../OpenGothic/cmake/utf8.manifest)
 endif()
+set_property(SOURCE treenanitecook.cpp APPEND PROPERTY COMPILE_DEFINITIONS squish=gothic_import_squish)
 set_property(SOURCE treenanitecook.cpp APPEND PROPERTY COMPILE_OPTIONS
   "$<IF:$<CXX_COMPILER_ID:MSVC>,/fp:precise,-ffp-contract=off>")
 get_filename_component(VOB_LAYER_MOVABLE_CSV "${CMAKE_CURRENT_SOURCE_DIR}/../../OpenGothic/data/movable-vobs.csv" ABSOLUTE)

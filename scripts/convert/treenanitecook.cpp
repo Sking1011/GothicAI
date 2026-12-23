@@ -9,19 +9,23 @@
 #include "worldchunkbinary.h"
 
 #include <meshoptimizer.h>
+#include <squish.h>
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include <miniz.h>
+#include "shootcontours.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <map>
 #include <numbers>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -60,6 +64,8 @@ struct Input {
   std::vector<Skin>            skin;
   std::array<uint8_t,32>       sourceHash, materialsHash, rigHash;
   float                       height;
+  bool                        closedFoliage = false;
+  bool                        hasContours = false;
   };
 
 rapidjson::Document readJson(const std::vector<uint8_t>& bytes, const char* error) {
@@ -67,6 +73,25 @@ rapidjson::Document readJson(const std::vector<uint8_t>& bytes, const char* erro
   require(!bytes.empty() && !document.Parse(reinterpret_cast<const char*>(bytes.data()),bytes.size()).HasParseError() &&
           document.IsObject(),error);
   return document;
+  }
+
+ClusterVoxels::TextureSample readBoughAlbedo(const std::filesystem::path& materials) {
+  const auto doc = readJson(gothicglb::readFile(materials), "invalid materials JSON");
+  const auto& boughs = gothicglb::member(doc, "OWN_TREE_FIR_BOUGHS.TGA");
+  const auto path = materials.parent_path() / gothicglb::jsonToString(gothicglb::member(boughs, "albedo"), "albedo");
+  const auto bytes = gothicglb::readFile(path);
+  // The spruce atlas is a BC3 DDS. Only mip zero contributes to the offline voxel bake.
+  require(bytes.size()>=128 && std::memcmp(bytes.data(), "DDS ", 4)==0 &&
+          std::memcmp(bytes.data()+84, "DXT5", 4)==0, "expected a DXT5 spruce albedo atlas");
+  ClusterVoxels::TextureSample tex;
+  tex.vertexRgbIsWind = true;
+  std::memcpy(&tex.height, bytes.data()+12, 4);
+  std::memcpy(&tex.width, bytes.data()+16, 4);
+  require(tex.width>0 && tex.height>0 && tex.width<=16384 && tex.height<=16384 &&
+          size_t((tex.width+3)/4)*((tex.height+3)/4)*16<=bytes.size()-128, "invalid spruce atlas dimensions");
+  tex.rgba8.resize(size_t(tex.width)*tex.height*4);
+  squish::DecompressImage(tex.rgba8.data(), int(tex.width), int(tex.height), bytes.data()+128, squish::kDxt5);
+  return tex;
   }
 
 void readCardMesh(Input& out, const std::filesystem::path& glb, const rapidjson::Document& document) {
@@ -106,7 +131,7 @@ void readCardMesh(Input& out, const std::filesystem::path& glb, const rapidjson:
     }
   }
 
-void readNeedleMesh(Input& out, const std::filesystem::path& path) {
+void readNeedleMesh(Input& out, const std::filesystem::path& path, bool bough = false, bool dynamicShoots = false) {
   // The pilot's rigid, opaque triangle stream has 32-bit indices rather than
   // the MRM restrictions of the GLB-to-game converter.
   struct FileVertex {
@@ -123,8 +148,11 @@ void readNeedleMesh(Input& out, const std::filesystem::path& path) {
   Header header;
   std::memcpy(header.data(),bytes.data(),sizeof(Header));
   const auto [magic,version,vertexCount,triangleCount] = header;
-  require(magic==0x47524946 && version==1 && vertexCount>0 && triangleCount>0,
-          "unsupported spruce geometry");
+  require(magic==0x47524946 && vertexCount>0 && triangleCount>0,"invalid spruce geometry");
+  require(dynamicShoots ? version==3 : (version==1 || version==2),
+          "expected FIRG v3 with --shoots, v1 or v2 otherwise");
+  // V2 uses the last foliage slot for closed needle and twig surfaces.
+  out.closedFoliage = version==2;
   require(sizeof(Header) + uint64_t(vertexCount)*sizeof(FileVertex) +
           uint64_t(triangleCount)*sizeof(FileTriangle)==bytes.size(),"invalid spruce geometry size");
   out.sourceHash = sha256Bytes(bytes);
@@ -137,24 +165,77 @@ void readNeedleMesh(Input& out, const std::filesystem::path& path) {
     FileVertex v;
     std::memcpy(&v,bytes.data()+cursor,sizeof(v));
     require(v.lock<=1 && v.padding==std::array<uint8_t,2>{},"invalid spruce vertex flags");
+    if(bough) {
+      const auto finite = [](float x) { return std::isfinite(x); };
+      require(std::ranges::all_of(v.vertex.position,finite) && std::ranges::all_of(v.vertex.normal,finite) &&
+              std::ranges::all_of(v.vertex.uv,finite),"invalid bough vertex");
+      }
     out.vertices.push_back(v.vertex);
     out.locks.push_back(v.lock);
     out.skin.push_back({v.first,v.second,v.weight});
     out.height = std::max(out.height,v.vertex.position[1]);
     cursor += sizeof(v);
     }
-  std::array<uint32_t,2> materialCounts{};
+  std::array<uint32_t,3> materialCounts{};
   for(uint32_t i=0; i<triangleCount; ++i) {
     FileTriangle t;
     std::memcpy(t.data(),bytes.data()+cursor,sizeof(t));
     const auto [a,b,c,material] = t;
-    require(a<vertexCount && b<vertexCount && c<vertexCount && material<materialCounts.size(),
+    require(a<vertexCount && b<vertexCount && c<vertexCount &&
+            (dynamicShoots || material<2 || (material==2 && out.closedFoliage && !bough)),
             "invalid spruce triangle");
-    ++materialCounts[material];
-    out.triangles.push_back({{a,b,c},material,material==0});
+    ++materialCounts[dynamicShoots && material!=0 ? 1 : material];
+    // V3 uses a temporary material per placement to keep each contour intact.
+    out.triangles.push_back({{a,b,c},material,dynamicShoots || material!=1});
     cursor += sizeof(t);
     }
-  require(materialCounts[0]>0 && materialCounts[1]>0,"expected spruce bark and needle triangles");
+  out.hasContours = materialCounts[2]>0;
+  if(bough)
+    require(out.closedFoliage && materialCounts[0]==0,"expected a closed FIRG v2 bough with material 1 only");
+  else
+    require(materialCounts[0]>0 && materialCounts[1]>0,"expected spruce bark and needle triangles");
+  }
+
+struct VoxelSource {
+  std::map<std::string,Input>                boughs;
+  std::vector<ClusterVoxels::FoliageInstance> instances;
+  std::vector<ClusterLod::Skin>               skin;
+  };
+
+VoxelSource readInstances(const std::filesystem::path& file, size_t boneCount) {
+  VoxelSource source;
+  std::ifstream rows(file);
+  require(rows.is_open(),"cannot open bough instance list");
+  uint64_t triangles = 0;
+  std::string line;
+  while(std::getline(rows,line)) {
+    const auto error = "invalid bough instance at line " + std::to_string(source.instances.size()+1);
+    std::istringstream row(line);
+    std::string name;
+    row >> name;
+    const std::filesystem::path path(name);
+    require(!path.has_parent_path() && path.extension()==".firg",error);
+    ClusterVoxels::FoliageInstance instance{};
+    for(float& x : instance.transform)
+      require((row >> x) && std::isfinite(x),error);
+    uint32_t first, second, weight, openness;
+    require((row >> first >> second >> weight >> openness) && first<boneCount && second<boneCount &&
+            weight<=255 && openness<=255 && (row >> std::ws).eof(),error);
+    instance.bone = uint16_t(weight>=128 ? first : second);
+    instance.openness = uint8_t(openness);
+    auto [it,added] = source.boughs.try_emplace(name);
+    if(added)
+      readNeedleMesh(it->second,file.parent_path()/path,true);
+    instance.vertices = it->second.vertices;
+    instance.triangles = it->second.triangles;
+    triangles += instance.triangles.size();
+    source.instances.push_back(instance);
+    source.skin.push_back({uint16_t(first),uint16_t(second),uint8_t(weight)});
+    }
+  require(rows.eof() && !rows.bad() && !source.instances.empty(),"empty or incomplete bough instance list");
+  std::cout << "voxel_boughs\t" << source.boughs.size() << "\tinstances\t" << source.instances.size()
+            << "\tsource_triangles\t" << triangles << '\n';
+  return source;
   }
 
 void readRig(Input& out, const std::filesystem::path& path) {
@@ -204,14 +285,14 @@ void readRig(Input& out, const std::filesystem::path& path) {
   }
 
 Input readInput(const std::filesystem::path& geometry, const std::filesystem::path& materials,
-                const std::filesystem::path& rig) {
+                const std::filesystem::path& rig, bool dynamicShoots = false) {
   Input out = {};
   const auto materialBytes = gothicglb::readFile(materials);
   const auto document = readJson(materialBytes,"invalid materials JSON");
   const bool opaque = geometry.extension()==".firg";
   if(opaque) {
     require(!rig.empty(),"opaque spruce geometry needs a bone hierarchy");
-    readNeedleMesh(out,geometry);
+    readNeedleMesh(out,geometry,false,dynamicShoots);
     }
   else {
     readCardMesh(out,geometry,document);
@@ -679,21 +760,44 @@ void cookTreeNanite(const std::filesystem::path& geometry, const std::filesystem
 
 void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::path& materials,
                   const std::filesystem::path& targetGlb, const std::filesystem::path& rig,
-                  bool enableVoxels, float baseVoxelSizeCm) {
+                  bool enableVoxels, float baseVoxelSizeCm, float transitionErrorMult,
+                  const std::filesystem::path& voxelSource, const std::filesystem::path& shootSource,
+                  std::string_view crownMotion, float crownLevelMult) {
   const auto glbBytes = gothicglb::readFile(targetGlb);
   require(!glbBytes.empty(), "target GLB is empty");
   const uint32_t glbCrc = uint32_t(mz_crc32(0, glbBytes.data(), glbBytes.size()));
 
-  const auto input = readInput(geometry, materials, rig);
+  const bool dynamicShoots = !shootSource.empty();
+  require(crownMotion.empty() || (dynamicShoots && (crownMotion=="fixed" || crownMotion=="adaptive")),
+          "Unified crown requires --shoots and fixed or adaptive motion");
+  const auto& sourcePath = voxelSource.empty() ? shootSource : voxelSource;
+  const auto input = readInput(geometry, materials, rig, dynamicShoots);
+  require(sourcePath.empty() || (enableVoxels && geometry.extension()==".firg"),
+          "--voxel-source or --shoots requires a FIRG near mesh");
+  require(!input.hasContours || !sourcePath.empty(),"mixed spruce requires the remaining bough list");
+  // Both representations share a placement table. Only the template meshes may differ.
+  const bool separate = dynamicShoots && sourcePath!=shootSource;
+  if(separate)
+    require(gothicglb::readFile(sourcePath)==gothicglb::readFile(shootSource),
+            "Voxel and near shoot lists must have identical placements");
+  const auto source = sourcePath.empty() ? VoxelSource{} : readInstances(sourcePath,input.bones.size());
   ClusterLod::BuildStats stats;
-  const auto graph = ClusterLod::buildFoliage(input.vertices, input.triangles, input.locks, stats,
-                                              /*logical128=*/false, input.skin);
+  auto graph = ClusterLod::buildFoliage(input.vertices, input.triangles, input.locks, stats,
+                                        /*logical128=*/false, input.skin);
   verifySource(input, graph);
 
   std::vector<ClusterPages::TreeBone> rigBones;
   rigBones.reserve(input.bones.size());
   for(const auto& b : input.bones)
     rigBones.push_back(ClusterPages::TreeBone{b.pivot, b.parent, b.axis, b.kind});
+
+  ShootTemplates::Data shoots;
+  std::vector<uint32_t> shootIds;
+  if(dynamicShoots) {
+    const auto nearSource = separate ? readInstances(shootSource,input.bones.size()) : VoxelSource{};
+    shoots = ShootTemplates::build(separate ? nearSource.instances : source.instances,source.skin);
+    shootIds = ShootTemplates::prepareContours(shoots,graph,source.skin,input.locks,rigBones);
+    }
 
   std::vector<float> matWindPad;
   if(rigBones.empty() && !input.wind.empty()) {
@@ -704,26 +808,47 @@ void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::
 
   ClusterVoxels::BuildResult voxRes;
   if(enableVoxels) {
-    uint32_t maxMat = 0u;
-    for(const auto& t : input.triangles)
-      maxMat = std::max(maxMat, t.material);
-    std::vector<uint8_t> isFoliage(size_t(maxMat) + 1u, 0u);
-    for(const auto& t : input.triangles)
-      if(!t.locked)
-        isFoliage[t.material] = 1u;
+    std::array<uint8_t,3> isFoliage{0,1,0};
 
+    std::array<ClusterVoxels::TextureSample,3> textures;
+    textures[1] = readBoughAlbedo(materials);
     ClusterVoxels::BuildOptions vOpts;
+    if(input.hasContours) {
+      isFoliage[2] = 1;
+      textures[2] = textures[1];
+      vOpts.sectorMaterial = 2;
+      }
+    vOpts.materialTextures    = textures;
+    vOpts.transitionErrorMult = transitionErrorMult;
+    vOpts.crownLevelMult      = crownLevelMult;
     vOpts.baseVoxelSizeCm   = baseVoxelSizeCm;
     vOpts.levelCount        = ClusterVoxels::MaxVoxelLevels;
     vOpts.positionStep      = ClusterPages::MinObjectPositionStep;
     vOpts.materialIsFoliage = isFoliage;
     vOpts.rigBones          = rigBones;
+    vOpts.closedFoliage     = input.closedFoliage;
+    vOpts.instances         = source.instances;
+    vOpts.shootIds          = shootIds;
+    if(!crownMotion.empty()) {
+      vOpts.crownSkin = source.skin;
+      vOpts.adaptiveMotion = crownMotion=="adaptive";
+      }
     voxRes = ClusterVoxels::buildFoliageVoxels(graph, vOpts);
+    if(input.hasContours) {
+      // The two chains use the same foliage bucket, rig and material at runtime.
+      for(auto& c : voxRes.graph.clusters)
+        if(c.material==2)
+          c.material = 1;
+      for(auto& v : voxRes.voxelClusters)
+        if(v.material==2)
+          v.material = 1;
+      }
     }
 
   const auto& buildGraph = (enableVoxels && !voxRes.voxelClusters.empty()) ? voxRes.graph : graph;
   ClusterPages::BuildOptions opts;
   opts.minPositionStep   = ClusterPages::MinObjectPositionStep;
+  opts.fixedPositionStep = input.closedFoliage || dynamicShoots; // Keep the needles on the voxel bake's lattice.
   opts.minUvStep         = ClusterPages::MinUvStep;
   opts.vertexSkin        = buildGraph.skin;
   opts.materialWindPadCm = matWindPad;
@@ -733,6 +858,40 @@ void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::
     opts.voxelClusters   = voxRes.voxelClusters;
 
   const auto asset = ClusterPages::build(buildGraph, opts);
+  if(dynamicShoots)
+    ShootTemplates::collectFallbacks(shoots,asset,shootIds);
+  if(enableVoxels) {
+    require(asset.hasVoxels(), "empty voxel bake");
+    ClusterLod::View view {};
+    view.verticalProjection = 1.f / std::tan(67.5f * std::numbers::pi_v<float> / 360.f);
+    const auto levels = std::max(voxRes.sectorMetrics.size(),voxRes.levelMetrics.size());
+    std::cout << "height_px\tdistance_m\tneedle_clusters";
+    for(size_t level=0; level<levels; ++level)
+      std::cout << "\tV" << level;
+    std::cout << '\n';
+    for(float height : {1440.f, 1080.f, 720.f}) {
+      view.viewportHeight = height;
+      for(int distance : {3, 15, 20, 25, 30, 35, 40, 45, 50, 60, 85, 100, 120, 150, 170, 300}) {
+        view.camera = {0.f, 170.f, float(distance)*100.f};
+        std::vector<size_t> counts(levels);
+        size_t needles = 0;
+        const auto cut = ClusterPages::selectCutBvh(asset, view, 1.f, {});
+        require(!cut.empty() && std::set<uint32_t>(cut.begin(),cut.end()).size()==cut.size(), "empty or duplicate BVH cut");
+        for(auto id : cut) {
+          if(id<buildGraph.clusters.size())
+            needles += buildGraph.clusters[id].material==1u;
+          else {
+            const auto& voxel = voxRes.voxelClusters.at(id-buildGraph.clusters.size());
+            ++counts.at(voxel.level - voxRes.voxelClusters.front().level);
+            }
+          }
+        std::cout << height << '\t' << distance << '\t' << needles;
+        for(auto count : counts)
+          std::cout << '\t' << count;
+        std::cout << '\n';
+        }
+      }
+    }
   uint32_t flags = (!rigBones.empty() || !matWindPad.empty()) ? MeshClusterLod::PagedFlagOfflineWindBounds : 0u;
   if(asset.hasVoxels())
     flags |= MeshClusterLod::PagedFlagVoxels;
@@ -740,18 +899,21 @@ void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::
 
   auto outPath = targetGlb;
   outPath.replace_extension(".clod");
+  if(dynamicShoots)
+    ShootTemplates::write(outPath,asset.clusterCount,uint32_t(rigBones.size()),shoots,voxRes.motionErrors);
   std::cout << "clod_path\t" << outPath.string() << '\n'
             << "pages\t" << asset.pages.size() << "\troot_pages\t" << asset.rootPageCount
             << "\tclusters\t" << asset.clusterCount << "\tvoxel_clusters\t" << voxRes.voxelClusters.size()
             << "\tbvh_nodes\t" << asset.bvhNodes.size()
             << "\tbones\t" << asset.rigBones.size() << "\tmax_wind_cm\t" << asset.rigMaxWindTravelCm
             << "\tbytes\t" << std::filesystem::file_size(outPath) << '\n';
-  for(size_t lvl = 0; lvl < voxRes.levelMetrics.size(); ++lvl) {
-    const auto& m = voxRes.levelMetrics[lvl];
-    std::cout << "voxel_level\tV" << lvl << "\tvoxel_cm\t" << m.voxelSizeCm
-              << "\tclusters\t" << m.clusterCount << "\tbricks\t" << m.brickCount
-              << "\tvoxels\t" << m.occupiedVoxels
-              << "\tporosity_diff_pp\t" << m.porosityDiffPp
-              << "\ttone_diff_pct\t" << m.linearToneDiffPct << '\n';
-    }
+  for(const auto* metrics : {&voxRes.sectorMetrics,&voxRes.levelMetrics})
+    for(size_t lvl = 0; lvl < metrics->size(); ++lvl) {
+      const auto& m = (*metrics)[lvl];
+      std::cout << (metrics==&voxRes.sectorMetrics ? "sector_level" : "voxel_level") << "\tV" << lvl << "\tvoxel_cm\t" << m.voxelSizeCm
+                << "\tclusters\t" << m.clusterCount << "\tbricks\t" << m.brickCount
+                << "\tvoxels\t" << m.occupiedVoxels
+                << "\tporosity_diff_pp\t" << m.porosityDiffPp
+                << "\ttone_diff_pct\t" << m.linearToneDiffPct << '\n';
+      }
   }

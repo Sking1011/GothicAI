@@ -816,7 +816,8 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
     // The instance tables of the paged meshes go up here with the matrices they point at, not from the next tick
     FrameProfile::Scope z(FrameProfile::Zone::VisibilityCpu);
     ClusterPagePool::inst().prepareFrame(cmd, fId);
-    ClusterPagePool::inst().updateTreePoses(cmd, wview.sceneGlobals(), wview.visualObjects().instanceSsbo());
+    ClusterPagePool::inst().updateTreePoses(cmd, wview.sceneGlobals(), wview.visualObjects().instanceSsbo(),
+                                           wview.visualObjects().instanceSsboPrev(), camHistory.continuous);
     }
   }
 
@@ -1031,6 +1032,8 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   prepareEpipolar(cmd, wview);
 
   drawVsm(cmd, fId, wview);
+  if(Shaders::options().voxelStats)
+    ClusterPagePool::inst().recordVoxelStats(cmd, fId);
   frameGraph.recordPass("Shadows", ResDepth | ResGBuffer, ResShadows, QueueKind::Graphics);
 
   FrameProfile::Scope lightingTiming(FrameProfile::Zone::EncodeMain);

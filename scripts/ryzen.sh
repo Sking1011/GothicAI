@@ -1640,7 +1640,7 @@ rsync -a --checksum --no-times --delete \
   --exclude=.claude/ --exclude=.codex/ --exclude=.DS_Store --exclude=node_modules/ \
   --exclude='.env*' --exclude=secrets/ --exclude='*.local.toml' --exclude='*.sqlite*' --exclude='*.log' \
   --exclude='*.sav' --exclude='*.vdf' --exclude='*.VDF' --exclude='*.o' --exclude='*.a' \
-  --exclude=/.bench/ --exclude=/.shorts/ --exclude=/.ryzen/ --exclude=/game/ --exclude=/data/ \
+  --exclude=/.bench/ --exclude=/.bench-out/ --exclude=/.shorts/ --exclude=/.ryzen/ --exclude=/game/ --exclude=/data/ \
   --exclude=/tts-samples/ --exclude=/site/_build/ \
   "$ROOT/" "$RYZEN_HOST:$REMOTE/source/"
 if [[ -n "${RYZEN_RUNNER:-}" ]]; then

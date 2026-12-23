@@ -43,6 +43,7 @@ struct Vertex {
 #define MESH_TYPE 1
 #define T_LANDSCAPE 0
 #define T_OBJ 1
+#define SHOOT_BINDING 13
 #include "materials/cluster_page_decode.glsl"
 #define VIS_TREE_HAS_POSE_BUFFERS 1
 #include "materials/vis_tree_deform.glsl"

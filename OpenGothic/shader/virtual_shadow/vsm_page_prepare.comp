@@ -19,7 +19,11 @@
 layout(local_size_x = 256) in;
 
 layout(push_constant, std430) uniform UboPush {
+#ifdef VSM_PAGE_STATS
+  uint pass; // DrawCommands::VsmPassMode: All, StaticDirty, DynamicOverlay
+#else
   uint fullReset;
+#endif
   uint hasVsmDisp;
   uint dispCap;
   uint hasVsmVoxel;
@@ -31,11 +35,16 @@ layout(push_constant, std430) uniform UboPush {
 
 layout(binding = 0, std430) readonly  buffer PagesBuf       { VsmHeader header; uint pageList[]; } vsm;
 layout(binding = 1, std430) readonly  buffer FrameTileBuf   { uint      frameTileStatic[]; };
+#ifdef VSM_PAGE_STATS
+layout(binding = 2, std430) writeonly buffer PageStats      { uvec4     pageStats[VSM_PAGE_MIPS]; };
+shared uvec3 totals[VSM_PAGE_MIPS];
+#else
 layout(binding = 2, std430) readonly  buffer StaticGenBuf   { uint      staticTileGen[]; };
 layout(binding = 3, std430) buffer           OwnerBuf       { uvec4     pageDataOwner[]; };  // [4096]: (staticSlot, staticGen, hadDyn, 0)
 layout(binding = 4, std430) buffer           PrepDrawBuf    { uint      prepDraw[]; };       // [0..3]=clearInd, [4..7]=copyInd, [8]=clearCnt, [9]=copyCnt, [10]=skipCnt, [11]=dynTileCnt
 layout(binding = 5, std430) writeonly buffer ClearSlotBuf   { uint      pageClearSlots[]; };
 layout(binding = 6, std430) writeonly buffer CopyPairBuf    { uvec2     copyPairs[]; };
+#endif
 layout(binding = 7, std430) readonly  buffer VsmDispClBuf   { uvec4     vsmDispClusters[]; };
 layout(binding = 8, std430) readonly  buffer VsmDispIndBuf  { uint      vsmDispInd[]; };
 layout(binding = 9, std430) readonly  buffer VsmVoxelClBuf  { uvec4     vsmVoxelClusters[]; };
@@ -62,6 +71,10 @@ void markEntryTilesDynamic(const uint entry) {
 
 void main() {
   const uint lane = gl_LocalInvocationIndex;
+#ifdef VSM_PAGE_STATS
+  if(lane<VSM_PAGE_MIPS)
+    totals[lane] = uvec3(0);
+#endif
   if(lane < VSM_PAGE_WORDS)
     sTileDyn[lane] = 0u;
   barrier();
@@ -91,6 +104,33 @@ void main() {
 
   barrier();
 
+#ifdef VSM_PAGE_STATS
+  // Read the pass's submitted queues before the next pass resets them.
+  // Each merged sun entry covers a disjoint rectangle of physical tiles.
+  // A cached tile can have a dynamic overlay in the very same frame.
+  for(uint entry=lane; entry<min(vsm.header.pageCount,uint(VSM_MAX_PAGES)); entry+=256u) {
+    const uint data = vsm.pageList[entry];
+    if(data==0u || vsmPageIsOmni(data))
+      continue;
+    const int mip = unpackVsmPageInfo(data).z;
+    const ivec2 sz = unpackVsmPageSize(data);
+    uvec3 counts = uvec3(0);
+    for(int y=0; y<sz.y; ++y)
+      for(int x=0; x<sz.x; ++x) {
+        const uint tile = entry + uint(y*VSM_PAGE_PER_ROW + x);
+        ++counts.x;
+        if(push.pass==2u && frameTileStatic[tile]<uint(VSM_MAX_SUN_STATIC_PAGES))
+          ++counts.y;
+        counts.z += (sTileDyn[tile>>5u]>>(tile&31u))&1u;
+        }
+    atomicAdd(totals[mip].x,counts.x);
+    atomicAdd(totals[mip].y,counts.y);
+    atomicAdd(totals[mip].z,counts.z);
+    }
+  barrier();
+  if(lane<VSM_PAGE_MIPS)
+    pageStats[lane] = uvec4(totals[lane],push.pass==1u ? vsm.header.pagePerMip[lane] : 0u);
+#else
   // 3. Decide clear / copy / skip for every physical 128x128 tile in pageData.
   for(uint dstSlot = lane; dstSlot < uint(VSM_MAX_PAGES); dstSlot += 256u) {
     if(push.fullReset != 0u)
@@ -133,4 +173,5 @@ void main() {
       }
     pageDataOwner[dstSlot] = uvec4(st, curGen, curDyn, 0u);
     }
+#endif
   }

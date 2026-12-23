@@ -16,6 +16,7 @@
 #include "graphics/visbuffer.h"
 #include "frameprofile.h"
 #include "graphics/foliagefadeinterval.h"
+#include "graphics/foliagebush.h"
 #include "graphics/meshlevels.h"
 #include "graphics/treeboughasset.h"
 #include "graphics/treelevelband.h"
@@ -802,6 +803,39 @@ VisualObjects::Item VisualObjects::get(const AnimMesh& mesh, const Material& mat
   return Item(*this, id);
   }
 
+// Landscape::init uses world-space spheres and the identity transform. Include every level in the slice.
+static bool includeVsmLandscape(VisualObjects::VsmChanges& changes, const Material& mat,
+                                const PackedMesh::Cluster* clusters, size_t count) {
+  if(clusters==nullptr || count==0 || mat.alpha!=Material::Solid || mat.isGhost || mat.isAlphaTestRequired() ||
+     mat.hasFrameAnimation() || mat.hasUvAnimation() || mat.displacement.enabled() || mat.waveMaxAmplitude!=0.f ||
+     mat.foliage.on || mat.aquaticFlora!=0 || mat.waterfallKind!=Waterfalls::Kind::None)
+    return false;
+
+  for(size_t i=0; i<count; ++i) {
+    const auto& c = clusters[i];
+    if(!std::isfinite(c.r) || c.r<=0.f)
+      return false;
+    const double p[] = {c.pos.x, c.pos.y, c.pos.z};
+    for(size_t j=0; j<3; ++j) {
+      if(!std::isfinite(p[j]))
+        return false;
+      changes.lo[j] = changes.hasBounds ? std::min(changes.lo[j], p[j]-c.r) : p[j]-c.r;
+      changes.hi[j] = changes.hasBounds ? std::max(changes.hi[j], p[j]+c.r) : p[j]+c.r;
+      }
+    changes.hasBounds = true;
+    }
+  return true;
+  }
+
+VisualObjects::VsmChanges VisualObjects::takeVsmChanges() const {
+  std::lock_guard<std::recursive_mutex> guard(textureSync);
+  const uint64_t rev = vsmStaticRev();
+  // The first read and any untracked change break the sequence, even between two landscape additions.
+  const auto delta = pendingVsm.rev==rev ? pendingVsm : VsmChanges{pendingVsm.from, rev, true};
+  pendingVsm = {rev, rev};
+  return delta;
+  }
+
 VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& mat,
                                        size_t iboOff, size_t iboLen, const PackedMesh::Cluster* cluster,
                                        DrawCommands::Type type, const Vec3* texturePosition, const TexelDensity* texel,
@@ -868,8 +902,15 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
     }
   { FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand); updateTextureDemand(id); }
   updateRtAs(id);
-  if(type==DrawCommands::Landscape || type==DrawCommands::Static || type==DrawCommands::Movable)
-    bumpVsmStaticRev();
+  if(type==DrawCommands::Landscape || type==DrawCommands::Static || type==DrawCommands::Movable) {
+    const uint64_t before = bumpVsmStaticRev();
+    if(pendingVsm.rev==before && type==DrawCommands::Landscape && obj.textureChunkedLandscape && !usePagedLandscape) {
+      const bool water = mat.alpha==Material::Water && drawCmd[obj.cmdId].pVsm==nullptr;
+      if(water || (mesh.morph.anim==nullptr && iboOff%PackedMesh::MaxInd==0 && iboLen%PackedMesh::MaxInd==0 &&
+                   includeVsmLandscape(pendingVsm, mat, cluster, iboLen/PackedMesh::MaxInd)))
+        ++pendingVsm.rev;
+      }
+    }
   return Item(*this, id);
   }
 
@@ -1960,6 +2001,14 @@ void VisualObjects::prepareImpostors(uint8_t fId) {
     instance.info[0] = clustersMem[obj.clusterId].instanceId;
     instance.info[1] = lightFlags;
     instance.info[2] = obj.animPtr & ~MeshLevels::CanopyVertexNormal;
+    instance.info[3] = 0u;
+    const auto* mesh = meshOf(impostorDraws[i]);
+    if(mesh->pagedAsset && mesh->pagedAsset->hasVoxels) {
+      // The impostor draws the whole tree, even when the submitting submesh is bark.
+      for(const auto& sub : mesh->sub)
+        if(sub.material.foliage.translucency>0.f)
+          instance.info[3] = FoliageBush::packOpt(sub.material.foliage);
+      }
     }
 
   auto& buffer = impostorBuffer[fId];

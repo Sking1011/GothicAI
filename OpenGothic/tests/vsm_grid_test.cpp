@@ -252,6 +252,21 @@ void staticPageCacheContract() {
   ctrl.invalidate();
   require(ctrl.update(sunFull, 0.502f, 2u, true), "invalidate() must force next-frame rebuild");
 
+  require(ctrl.advance(2u, 5u) && !ctrl.update(sunBig, 0.502f, 5u, true), "bounded additions keep cached pages");
+  require(!ctrl.advance(6u, 7u) && ctrl.update(sunBig, 0.502f, 7u, true), "skipped revisions need a full refresh");
+  ctrl.invalidate();
+  require(!ctrl.advance(7u, 8u), "a new world must not inherit the previous revision");
+
+  // Vertical sun: X and Z are the light axes. World bounds are invariant under camera translation.
+  const auto grid = VsmSunGrid::build(Vec3(1056.f, 0.f, -377.f), Vec3(), Vec3(0.f, 1.f, 0.f));
+  const double lo[] = {-0.1, -33., -129.}, hi[] = {64., 11., -1.};
+  VsmCache::SyncPush push;
+  require(push.project(grid.view, lo, hi) && push.phase==VsmCache::SyncPush::Probe &&
+          push.lo16==VsmCache::SyncPush::pack(-2, -4) && push.hi16==VsmCache::SyncPush::pack(2, 0),
+          "sun bounds must include both edges and one guard page");
+  const double farHi[] = {32767.*VsmSunGrid::Mip0PageCm, 11., -1.};
+  require(!push.project(grid.view, lo, farHi), "packed bounds must not wrap");
+
   // 2. VsmCache::ToroidalTable hit/miss, camera walk border-only dirty, 0 physical slot leaks, overflow guard.
   VsmCache::ToroidalTable tbl;
   tbl.beginEpoch(1u);

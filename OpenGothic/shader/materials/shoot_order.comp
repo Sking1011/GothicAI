@@ -1,0 +1,63 @@
+#version 450
+
+// The BVH producers give each entry a unique rank in its depth bin.
+// Prefix once after all batches, then scatter from the saved entries.
+// No in-place reads of the list while other workgroups are writing it.
+layout(local_size_x = 128) in;
+layout(binding = 0, std430) buffer Control { uint control[]; };
+layout(binding = 1, std430) buffer Counts  { uint counts[];  };
+layout(binding = 2, std430) writeonly buffer Queue { uint queue[]; };
+layout(push_constant, std430) uniform Push { uint shadow; uint scatter; } push;
+
+shared uint sums[256];
+
+void main() {
+  const bool sun = (push.shadow&1u)!=0u;
+  const uint count = counts[sun ? 8u : 55u];
+  const uint lane = gl_LocalInvocationID.x;
+  if(push.scatter==0u) {
+    // A queue with no fields keeps the original order and dispatch size, unless the fine pyramid asks for slices (bit 1).
+    const uint fields = control[8]+control[9]+control[10];
+    if((fields==0u && (push.shadow&2u)==0u) || count<2u)
+      return;
+    const uint i = 2u*lane;
+    sums[i]    = control[32u+i];
+    sums[i+1u] = control[33u+i];
+    // Only count populated depth bins, excluding the unsorted prefix.
+    const uint used = uint(i!=0u && sums[i]!=0u) + uint(sums[i+1u]!=0u);
+    if(used!=0u)
+      atomicAdd(control[17],used);
+    barrier();
+    for(uint step=1u;step<256u;step*=2u) {
+      const uint base = (lane/step)*2u*step + step;
+      sums[base+lane%step] += sums[base-1u];
+      barrier();
+      }
+    control[32u+i] = i==0u ? 0u : sums[i-1u];
+    control[33u+i] = sums[i];
+    if(lane==0u && sums[255]==count) {
+      control[16] = fields;
+      control[13] = (count+127u)/128u;
+      control[14] = 1u;
+      control[15] = 1u;
+      // Use consecutive workgroups even beyond the one-dimensional limit.
+      // The old strided loop would visit distant bins before their neighbours.
+      if(!sun)
+        counts[53] = (count+counts[52]-1u)/counts[52];
+      }
+    return;
+    }
+
+  const uint index = gl_GlobalInvocationID.x;
+  if(index>=count)
+    return;
+  const uint src = 320u + (sun ? 5u : 2u)*index;
+  const uint packed = control[src];
+  const uint dst = control[32u+(packed&255u)] + (packed>>8u);
+  if(sun) {
+    for(uint i=0u;i<4u;++i)
+      queue[4u*dst+i] = control[src+1u+i];
+    } else {
+    queue[7u*(queue.length()/8u)+dst] = control[src+1u];
+    }
+  }

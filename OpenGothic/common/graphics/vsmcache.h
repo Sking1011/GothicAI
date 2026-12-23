@@ -215,6 +215,42 @@ inline float mipSunCosThreshold(uint32_t mip) {
   return float(std::cos(rad));
   }
 
+// vsm_cache_sync.comp. World pages are indexed independently of the camera's snapped origin.
+struct SyncPush {
+  enum Phase : uint32_t { Sync, Probe, Apply };
+  uint32_t mipEpoch[TableMips] = {};
+  uint32_t resetEpoch = 0; // tags of an older epoch do not own a physical slot
+  Phase    phase = Sync;
+  uint32_t lo16 = 0, hi16 = 0;
+
+  static constexpr uint32_t pack(int32_t x, int32_t y) {
+    return uint32_t(uint16_t(x)) | (uint32_t(uint16_t(y)) << 16u);
+    }
+
+  bool project(const Tempest::Matrix4x4& view, const double lo[3], const double hi[3]) {
+    // The translation in VsmSunGrid::build cancels the page origin. Project the world AABB
+    // onto the two light axes and keep a page on either side for quantization and rounding.
+    int32_t first[2], last[2];
+    for(int i=0; i<2; ++i) {
+      double a = 0, b = 0;
+      for(int j=0; j<3; ++j) {
+        const double axis = (VsmSunGrid::PageTableSize/2)*double(view.at(j,i));
+        a += axis * (axis<0 ? hi[j] : lo[j]);
+        b += axis * (axis<0 ? lo[j] : hi[j]);
+        }
+      if(!(a>=-32767 && a<=b && b<32767))
+        return false;
+      first[i] = int32_t(std::floor(a))-1;
+      last [i] = int32_t(std::floor(b))+1;
+      }
+    lo16 = pack(first[0], first[1]);
+    hi16 = pack(last [0], last [1]);
+    phase = Probe;
+    return true;
+    }
+  };
+static_assert(sizeof(SyncPush)==80);
+
 // CPU epoch controller tracking sun direction (per-mip staggered), depth snap anchor, world/static revision, and displacement state.
 class Controller final {
   public:
@@ -229,6 +265,17 @@ class Controller final {
     void invalidate() {
       valid_ = false;
       }
+
+    // Only a complete sequence of bounded additions can retain this epoch. update()
+    // still checks the original sun direction, depth anchor and displacement mode.
+    bool advance(uint64_t from, uint64_t rev) {
+      if(!valid_ || from!=staticRev_ || rev<=from)
+        return false;
+      staticRev_ = rev;
+      return true;
+      }
+
+    uint64_t revision() const { return staticRev_; }
 
     // Updates cache validity for the current frame. Returns true if any mip was invalidated.
     // hardReset() is true only when all mips and the physical slot allocator must reset (world/depth/disp/forced).

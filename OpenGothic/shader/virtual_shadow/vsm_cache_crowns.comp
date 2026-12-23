@@ -1,0 +1,135 @@
+#version 450
+
+#extension GL_GOOGLE_include_directive : enable
+#extension GL_ARB_separate_shader_objects : enable
+
+#include "common.glsl"
+#include "scene.glsl"
+#include "virtual_shadow/vsm_common.glsl"
+
+// Per active crown, compare exact object state before sun cache lookup.
+// A moving crown is entirely in the dynamic overlay.
+layout(local_size_x = 64) in;
+
+struct CrownState {
+  uvec4 a, b, c; // twelve matrix words
+  uvec4 key;     // asset + 1 (0 = absent), bucket, 64-bit residency frame
+  ivec4 box;     // inclusive world bounds in mip-0 pages
+  };
+// Same layout as cacheTags in vsm_cache_sync. Keep world coordinates
+// separate so their load cannot race an atomic update to the slot.
+struct CacheTag {
+  ivec2 world;
+  int slot, epoch;
+  };
+
+layout(push_constant, std430) uniform UboPush {
+  uint count, previousCount, visible;
+  float sunFrom, sunTo;
+  } push;
+layout(binding = 0, std140) uniform UboScene { SceneDesc scene; };
+layout(binding = 1, std430) readonly buffer InstanceMem { uvec4 objects[]; };
+layout(binding = 2, std140) readonly buffer Buckets     { Bucket bucket[]; };
+layout(binding = 3, std430) buffer PagedInstBuf         { uvec4 instances[]; };
+layout(binding = 4, std430) readonly buffer TreePoses   { uvec4 poseMeta[]; };
+layout(binding = 5, std430) readonly buffer CrownJobs   { uvec4 jobs[]; };
+layout(binding = 6, std430) buffer History              { CrownState history[]; };
+layout(binding = 7, std430) buffer CacheTags            { CacheTag tags[]; };
+
+// Walk only the cells covered by this crown, including cached pages that
+// are not requested this frame. Keep the physical slot for in-place redraw.
+void dirtyPages(ivec4 box, int lastMip) {
+  const int n = VSM_PAGE_TBL_SIZE;
+  for(int mip=2; mip<=lastMip; ++mip) {
+    // Cover one texel of drift since the last refresh of this mip.
+    const int pad = (1<<mip)/VSM_PAGE_SIZE;
+    const ivec2 lo = (box.xy-pad) >> mip;
+    const ivec2 hi = (box.zw+pad) >> mip;
+    const ivec2 end = min(lo+n,hi+1);
+    for(int y=lo.y; y<end.y; ++y)
+      for(int x=lo.x; x<end.x; ++x) {
+        const int i = (mip*n+(y & (n-1)))*n+(x & (n-1));
+        const ivec2 world = tags[i].world;
+        if(all(greaterThanEqual(world,lo)) && all(lessThanEqual(world,hi)))
+          atomicOr(tags[i].slot,VSM_CROWN_DIRTY);
+        }
+    }
+  }
+
+bool atRest(uvec4 job, uvec4 inst, uvec4 tail) {
+  if(push.visible==0u || job.y==0u || (tail.z & (1u|2u|16u))!=1u || tail.w==0u)
+    return false;
+  if(poseMeta[tail.w-1u].x!=0xffffffffu || inst.y==0xffffffffu)
+    return false;
+  const uint flags = bucket[inst.z].flags;
+  const uvec4 obj = objects[4u*inst.y+3u];
+  return (flags & (BK_SKIN|BK_MORPH|BK_STRAND|BK_WATER))==0u &&
+         obj.x==0u && obj.w==0u && (obj.z & GpuWindMask)!=GpuWindTag;
+  }
+
+mat3 objectAxes(CrownState state) {
+  const vec4 a = uintBitsToFloat(state.a);
+  const vec4 b = uintBitsToFloat(state.b);
+  const vec4 c = uintBitsToFloat(state.c);
+  return mat3(a.xyz,vec3(a.w,b.xy),vec3(b.zw,c.x));
+  }
+
+int driftMip(CrownState state, float radius) {
+  if(push.sunFrom==push.sunTo)
+    return -1;
+  const mat3 m = objectAxes(state);
+  const float scale = sqrt(dot(m[0],m[0])+dot(m[1],m[1])+dot(m[2],m[2]));
+  const float reach = length(uintBitsToFloat(state.c.yzw))+radius*scale;
+  // Mip zero has two texels per cm. Crossing bit k refreshes mips
+  // through k, including jumps over multiple intervals in one frame.
+  const uvec2 travel = uvec2(vec2(push.sunFrom,push.sunTo)*(2.0*reach));
+  return min(findMSB(travel.x^travel.y),VSM_PAGE_MIPS-1);
+  }
+
+ivec4 worldBox(CrownState state, float radius) {
+  const mat3 axes = objectAxes(state);
+  const vec2 center = (scene.viewProject*vec4(uintBitsToFloat(state.c.yzw),1.0)).xy;
+  const mat3 sun = transpose(mat3(scene.viewProject)*axes);
+  const vec2 extent = radius*vec2(length(sun[0]),length(sun[1]));
+  // Pad a mip-0 page for rounding at the world grid boundary.
+  const vec4 box = vec4(center-extent,center+extent)*(0.5*VSM_PAGE_TBL_SIZE);
+  return ivec4(floor(box))+scene.vsmPageOrigin.xyxy+ivec4(-1,-1,1,1);
+  }
+
+void main() {
+  const uint i = gl_GlobalInvocationID.x;
+  if(i>=max(push.count,push.previousCount))
+    return;
+  const bool had = i<push.previousCount && history[i].key.x!=0u;
+  if(i<push.count) {
+    const uvec4 job = jobs[i];
+    // GpuInstance = 3 uvec4, flags and rigPoseRef are its final two words.
+    const uvec4 inst = instances[3u*job.x];
+    const uvec4 tail = instances[3u*job.x+2u];
+    const bool rest = atRest(job,inst,tail);
+    instances[3u*job.x+2u].z = rest ? tail.z|VsmRestedCrown : tail.z & ~VsmRestedCrown;
+    if(rest) {
+      CrownState cur;
+      cur.key = uvec4(inst.x+1u,inst.z,job.zw);
+      cur.a = objects[4u*inst.y];
+      cur.b = objects[4u*inst.y+1u];
+      cur.c = objects[4u*inst.y+2u];
+      int lastMip = VSM_PAGE_MIPS-1;
+      if(had && history[i].key==cur.key &&
+         history[i].a==cur.a && history[i].b==cur.b && history[i].c==cur.c) {
+        lastMip = driftMip(cur,float(job.y));
+        if(lastMip<2)
+          return;
+        }
+      cur.box = worldBox(cur,float(job.y));
+      if(had && history[i].box!=cur.box)
+        dirtyPages(history[i].box,lastMip);
+      dirtyPages(cur.box,lastMip);
+      history[i] = cur;
+      return;
+      }
+    }
+  if(had)
+    dirtyPages(history[i].box,VSM_PAGE_MIPS-1);
+  history[i].key = uvec4(0u);
+  }

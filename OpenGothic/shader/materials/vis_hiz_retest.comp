@@ -101,9 +101,16 @@ float hiZFetch(in ivec2 ibbox[2]) {
   return z;
   }
 
+#include "materials/vis_pyramid.glsl"
 bool hiZTest(vec4 sbbox, float depthMin) {
   if(depthMin <= 0.0)
     return true;
+  if(isVisPyramid(hiZ)) {
+    const ivec2 last = ivec2(scene.screenRes)-ivec2(1);
+    const ivec2 lo   = clamp(ivec2(floor(sbbox.xy*scene.screenRes)), ivec2(0), last);
+    const ivec2 hi   = clamp(ivec2(floor(sbbox.zw*scene.screenRes)), ivec2(0), last);
+    return !(packHiZ(depthMin) > visPyramidFetch(hiZ, ivec4(lo,hi), 4));
+    }
   const ivec2 hiZsize = textureSize(hiZ, 0);
   ivec2 ibbox[2];
   ibbox[0] = ivec2(sbbox.xy * scene.screenRes) / scene.hiZTileSize;

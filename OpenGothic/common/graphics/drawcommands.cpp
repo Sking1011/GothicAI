@@ -286,6 +286,7 @@ void DrawCommands::setBindingsImpl(Tempest::Encoder<CommandBuffer>& cmd, const B
       cmd.setBinding(L_CmdOffsets, views[v].indirectCmd);
       cmd.setBinding(L_VsmPages,   vsmPageListOverride ? *vsmPageListOverride : *scene.vsmPageList);
       cmd.setBinding(L_Lights,     *scene.lights);
+      cmd.setBinding(L_GDepth,     ClusterPagePool::inst().shootDataSsbo()); // Main depth slot is free in VSM.
       }
     st.commonBound = true;
     }
@@ -923,14 +924,14 @@ void DrawCommands::cullVisBufferPass1(Encoder<CommandBuffer>& cmd, const Texture
                                    false, true, prevHiZ, hiddenTypes);
   }
 
-void DrawCommands::cullVisBufferPass2(Encoder<CommandBuffer>& cmd) {
+void DrawCommands::cullVisBufferPass2(Encoder<CommandBuffer>& cmd, const Texture2d* hiZ) {
   if(!isViewEnabled(SceneGlobals::V_Main) || cmdCapsGpu.isEmpty() || scene.hiZ==nullptr)
     return;
   auto& view = views[SceneGlobals::V_Main];
   usesSsbo(view.visClusters, cur->maxPayload*sizeof(uint32_t)*4);
   ClusterPagePool::inst().retestVisDisoccluded(cmd, scene, view.visClusters, view.indirectCmd, cmdCapsGpu,
                                                owner.instanceSsbo(), buckets.ssbo(),
-                                               *scene.hiZ, VisBuffer::effectiveSwThresholdPx());
+                                               hiZ!=nullptr ? *hiZ : *scene.hiZ, VisBuffer::effectiveSwThresholdPx());
   }
 
 void DrawCommands::writeTreeOcclusionDecisions(std::ostream& out) {
@@ -1169,6 +1170,7 @@ void DrawCommands::visibilityVsm(Encoder<CommandBuffer>& cmd, const StorageBuffe
     cmd.setBinding(7, buckets.primitiveOffsetTable());
     cmd.setBinding(8, buckets.primitiveCountTable());
     cmd.setBinding(9, batchOpt ? *poolSnap.pool : ClusterPagePool::inst().poolSsbo());
+    cmd.setBinding(10, batchOpt ? *poolSnap.shootData : ClusterPagePool::inst().shootDataSsbo());
     }
   cmd.setPipeline(geometryStats!=nullptr ? shaders.vsmPackDraw1Stats : shaders.vsmPackDraw1);
   cmd.dispatchIndirect(vsmIndirectCmd, 0u);
@@ -1361,10 +1363,24 @@ void DrawCommands::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
       cmd.setBinding(6, *scene.lights);
       cmd.setBinding(7, *treePoseMeta);
       cmd.setBinding(8, *treePoses);
+      cmd.setBinding(10, ClusterPagePool::inst().shootDataSsbo());
+      if(Shaders::options().voxelStats)
+        cmd.setBinding(11, ClusterPagePool::inst().voxelStatsSsbo());
       if(Shaders::options().doMeshShading && !shaders.vsmVoxelRasterMesh.isEmpty()) {
         cmd.setBinding(9, *voxInd);
         cmd.setPipeline(shaders.vsmVoxelRasterMesh);
         cmd.dispatchMeshIndirect(*voxInd, 16u);
+        auto& pool = ClusterPagePool::inst();
+        if(!shaders.shootSunDual.isEmpty() && pool.hasShoots()) {
+          cmd.setBinding(L_VsmPages, activePageList);
+          cmd.setBinding(L_TreePoseInstMap, pool.treePoseInstMapSsbo());
+          cmd.setBinding(L_TreePoseMeta, *treePoseMeta);
+          cmd.setBinding(L_TreePoses, *treePoses);
+          cmd.setBinding(L_GDepth, pool.shootDataSsbo());
+          cmd.setBinding(L_Orm, *voxInd);
+          cmd.setPipeline(shaders.shootSunDual);
+          cmd.dispatchMeshIndirect(*voxInd, 24u*sizeof(uint32_t));
+          }
         } else {
         cmd.setPipeline(shaders.vsmVoxelRaster);
         cmd.drawIndirect(*voxInd, 0u);
@@ -1501,6 +1517,7 @@ void DrawCommands::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Sce
   const bool compacted = historyDraw==HistoryDraw::Filtered || historyDraw==HistoryDraw::Early ||
                          historyDraw==HistoryDraw::EarlyVerify;
   const auto& view = compacted ? history.view : views[viewId];
+  const auto& payload = compacted ? historyPayload() : view.visClusters;
   PassBindState bindState;
 
   if(EncodeBatchOpt::isBatchEnabled()) {
@@ -1556,7 +1573,7 @@ void DrawCommands::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Sce
       push.firstMeshlet = d.firstPayload;
       push.meshletCount = d.maxPayload;
 
-      setBindings(cmd, d, viewId, view.visClusters, bindState);
+      setBindings(cmd, d, viewId, payload, bindState);
       cmd.setPushData(push);
       if(bindState.boundPipeline != pso) {
         cmd.setPipeline(*pso);
@@ -1614,7 +1631,7 @@ void DrawCommands::drawCommon(Tempest::Encoder<Tempest::CommandBuffer>& cmd, Sce
       push.firstMeshlet = cx.firstPayload;
       push.meshletCount = cx.maxPayload;
 
-      setBindings(cmd, cx, viewId, view.visClusters, bindState);
+      setBindings(cmd, cx, viewId, payload, bindState);
       cmd.setPushData(push);
       cmd.setPipeline(*pso);
       if(cx.isMeshShader())

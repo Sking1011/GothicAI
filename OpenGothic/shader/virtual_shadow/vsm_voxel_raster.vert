@@ -3,6 +3,10 @@
 #extension GL_ARB_separate_shader_objects : enable
 #extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_control_flow_attributes : enable
+#ifdef VOXEL_STATS
+#extension GL_ARB_gpu_shader_int64 : require
+#extension GL_EXT_shader_atomic_int64 : require
+#endif
 
 #include "common.glsl"
 #include "scene.glsl"
@@ -45,6 +49,8 @@ struct Vertex {
 #define VIS_TREE_HAS_POSE_BUFFERS 1
 #include "materials/vis_tree_deform.glsl"
 #include "materials/cluster_voxel_decode.glsl"
+#define SHOOT_BINDING 10
+#include "materials/shoot_density.glsl"
 
 Instance pullInstance(uint i) {
   i *= 16u;
@@ -73,9 +79,33 @@ struct BrickQuad {
   vec2  qMin;
   vec2  qMax;
   float maxZ;
+  vec3  depthPlane;
   float fastDepth;
   uint  brickInfo;
   };
+
+// The sun sees a parallelepiped. Its most front-facing pair of planes
+// bounds Z for every texel, including after clipping the quad to a page.
+// Store the slope in atlas NDC and the intercept at the projected centre.
+vec3 fieldDepthPlane(vec3 x, vec3 y, vec3 z, vec3 radius, float scale) {
+  vec3 n = cross(x,y);
+  const vec3 a = cross(y,z), b = cross(z,x);
+  if(abs(a.z)>abs(n.z)) n = a;
+  if(abs(b.z)>abs(n.z)) n = b;
+  if(abs(n.z)<1e-20)
+    return vec3(0.0,0.0,radius.z);
+  const vec2 slope = -n.xy/n.z;
+  const vec3 residual = vec3(x.z,y.z,z.z) - slope*mat3x2(x.xy,y.xy,z.xy);
+  // Account for atlas coordinate rounding and subpixel vertex snapping.
+  const vec2 g = slope/scale;
+  const float guard = 1e-6 + dot(abs(g),vec2(2e-6));
+  const float height = dot(abs(residual),vec3(0.5))+guard;
+  return height<radius.z ? vec3(g,height) : vec3(0.0,0.0,radius.z);
+  }
+
+float vertexDepth(BrickQuad q, vec2 pos) {
+  return q.depthPlane.z + dot(q.depthPlane.xy,pos-0.5*(q.qMin+q.qMax));
+  }
 
 BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
                                const mat4x3 instMat, const bool hasInst,
@@ -85,6 +115,7 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
   q.qMin      = vec2(0.0);
   q.qMax      = vec2(0.0);
   q.maxZ      = 0.0;
+  q.depthPlane = vec3(0.0);
   q.fastDepth = 0.0;
   q.brickInfo = brickIdx & 0x3Fu;
 
@@ -97,16 +128,16 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
   if(data == 0u || sz.x <= 0 || sz.y <= 0)
     return q;
 
-  const VoxelBrick b = pagedPullVoxelBrick(hdr, brickIdx);
-  if(b.occMask == uvec2(0u))
+  vec3 brickOrigin, size;
+  mat3 basis;
+  uvec2 mask;
+  rasterBox(cl.y,hdr,brickIdx,instMat,hasInst,rigPoseRef,brickOrigin,basis,size,mask);
+  if(mask==uvec2(0u))
     return q;
-
-  const mat4x3 wMat        = voxelComposeWorldMat(instMat, hasInst, rigPoseRef, b.boneId, false);
-  const vec3   localCorner = hdr.originCm + b.offsetVox * hdr.voxelSizeCm;
-  const vec3   brickOrigin = wMat * vec4(localCorner, 1.0);
-  const vec3   eX          = wMat[0] * (hdr.voxelSizeCm * 4.0);
-  const vec3   eY          = wMat[1] * (hdr.voxelSizeCm * 4.0);
-  const vec3   eZ          = wMat[2] * (hdr.voxelSizeCm * 4.0);
+  const bool crown = crownProjection(cl.y,hdr,mask,basis,brickOrigin,size);
+  const vec3 eX = basis[0]*size.x;
+  const vec3 eY = basis[1]*size.y;
+  const vec3 eZ = basis[2]*size.z;
 
   const vec2  pageId     = vec2(unpackVsmPageId(shadowPageId));
   const float invPerRow  = 1.0 / float(VSM_PAGE_PER_ROW);
@@ -124,12 +155,16 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
     const LightSource lx        = lights[light.x];
     const float       sRange    = lx.shadowRange > 0.0 ? lx.shadowRange : lx.range;
     const float       zNearNorm = max(0.03, scene.vsmLampNear / max(sRange, 1e-4));
+    vec2 faceMin = vec2(1e30);
+    vec2 faceMax = vec2(-1e30);
     for(uint cm = 0u; cm < 8u; ++cm) {
       vec3 wp = brickOrigin;
       if((cm & 1u) != 0u) wp += eX;
       if((cm & 2u) != 0u) wp += eY;
       if((cm & 4u) != 0u) wp += eZ;
       const vec3 fPos = vsmMapDirToFace((wp - lx.pos) / max(sRange, 1e-4), light.y);
+      faceMin = min(faceMin, fPos.xy);
+      faceMax = max(faceMax, fPos.xy);
       if(fPos.z <= zNearNorm) {
         ++behindCount;
         zHi = 1.0;
@@ -148,8 +183,12 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
     if(behindCount == 8u)
       return q;
     if(behindCount > 0u) {
-      mn  = pageNdcMin;
-      mx  = pageNdcMax;
+      // Every new vertex from clipping an edge lies inside the original XY bounds.
+      // At the near plane all those vertices have the same perspective divisor.
+      const vec2 nearMin = (faceMin / zNearNorm * 0.5 + 0.5) * vec2(sz);
+      const vec2 nearMax = (faceMax / zNearNorm * 0.5 + 0.5) * vec2(sz);
+      mn = min(mn, ((nearMin + pageId) * invPerRow) * 2.0 - 1.0);
+      mx = max(mx, ((nearMax + pageId) * invPerRow) * 2.0 - 1.0);
       zHi = 1.0;
       zLo = min(zLo, 0.0);
       }
@@ -157,18 +196,22 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
     const ivec3 page    = unpackVsmPageInfo(data);
     const float invScale = 1.0 / float(1u << page.z);
     const vec2  mipBias = vsmMipPageBias(page.z, scene.vsmPageOrigin) - vec2(page.xy);
-    for(uint cm = 0u; cm < 8u; ++cm) {
-      vec3 wp = brickOrigin;
-      if((cm & 1u) != 0u) wp += eX;
-      if((cm & 2u) != 0u) wp += eY;
-      if((cm & 4u) != 0u) wp += eZ;
-      const vec4 p4       = scene.viewProject * vec4(wp, 1.0);
-      const vec2 localP   = (p4.xy * invScale * 0.5 + 0.5) * float(VSM_PAGE_TBL_SIZE) + mipBias;
-      const vec2 atlasNdc = ((localP + pageId) * invPerRow) * 2.0 - 1.0;
-      mn  = min(mn, atlasNdc);
-      mx  = max(mx, atlasNdc);
-      zHi = max(zHi, p4.z);
-      zLo = min(zLo, p4.z);
+    // Orthographic projection is affine. Centre and half-extent give the
+    // exact extrema of all eight corners, also for a skewed placement.
+    const vec3 c = (scene.viewProject * vec4(brickOrigin+0.5*(eX+eY+eZ),1.0)).xyz;
+    const mat3 sun = mat3(scene.viewProject);
+    const vec3 x = sun*eX, y = sun*eY, z = sun*eZ;
+    const vec3 r = 0.5*(abs(x)+abs(y)+abs(z));
+    const vec2 localP = (c.xy*invScale*0.5+0.5)*float(VSM_PAGE_TBL_SIZE)+mipBias;
+    const vec2 atlas = (localP+pageId)*(2.0*invPerRow)-1.0;
+    const vec2 radius = r.xy*(invScale*float(VSM_PAGE_TBL_SIZE)*invPerRow);
+    mn = atlas-radius;
+    mx = atlas+radius;
+    zHi = c.z+r.z;
+    zLo = c.z-r.z;
+    if(isShootId(cl.y)) {
+      q.depthPlane = fieldDepthPlane(x,y,z,r,invScale*float(VSM_PAGE_TBL_SIZE)*invPerRow);
+      q.depthPlane.z += c.z;
       }
     }
 
@@ -178,16 +221,31 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
   // Conservative 0.5-texel pad clamped strictly inside this VSM page's atlas rectangle so sub-texel
   // distant bricks never drop between texel centers and never bleed into neighbor pages.
   const float halfTexelNdc = 1.0 / float(VSM_PAGE_PER_ROW * VSM_PAGE_SIZE);
-  const vec2  qMin         = clamp(mn - vec2(halfTexelNdc), pageNdcMin, pageNdcMax);
-  const vec2  qMax         = clamp(mx + vec2(halfTexelNdc), pageNdcMin, pageNdcMax);
+  const float pad = (isShootId(cl.y) || crown) ? 0.02*halfTexelNdc : halfTexelNdc;
+  const vec2  qMin         = clamp(mn - vec2(pad), pageNdcMin, pageNdcMax);
+  const vec2  qMax         = clamp(mx + vec2(pad), pageNdcMin, pageNdcMax);
   if(qMax.x <= qMin.x || qMax.y <= qMin.y)
     return q;
 
   const vec2  rawTexels = (mx - mn) * (0.5 * float(VSM_PAGE_PER_ROW * VSM_PAGE_SIZE));
-  const bool  isFast    = (behindCount == 0u) && (max(rawTexels.x, rawTexels.y) <= 2.2);
+  const bool  isFast    = !crown && !isShootId(cl.y) && (behindCount == 0u) && (max(rawTexels.x, rawTexels.y) <= 2.2);
   const float maxZ      = clamp(zHi, 0.0, 1.0);
   const float midZ      = clamp(0.5 * (zHi + max(zLo, 0.0)), 0.0, maxZ);
 
+  if(isShootId(cl.y) && !vsmPageIsOmni(data)) {
+    const float side = float(VSM_PAGE_PER_ROW * VSM_PAGE_SIZE);
+    // Reject rectangles between sample centres before they emit triangles.
+    if(any(greaterThan(ceil(qMin*(0.5*side)-0.51),floor(qMax*(0.5*side)-0.49))))
+      return q;
+    q.depthPlane.z += dot(q.depthPlane.xy,0.5*((qMin-mn)+(qMax-mx)));
+    const float span = dot(abs(q.depthPlane.xy),0.5*(qMax-qMin));
+    // Do not clip or clamp individual corners: that could cut through
+    // the true front face and violate the depth_less contract.
+    if(q.depthPlane.z+span>1.0 || q.depthPlane.z-span<0.0)
+      q.depthPlane = vec3(0.0,0.0,maxZ);
+    } else {
+    q.depthPlane = vec3(0.0,0.0,maxZ);
+    }
   q.valid     = true;
   q.qMin      = qMin;
   q.qMax      = qMax;
@@ -221,8 +279,12 @@ void main() {
     instMat = obj.mat;
     }
 
-  const VoxelClusterHeader hdr = pagedPullVoxelCluster(cl.y);
+  const VoxelClusterHeader hdr = rasterHeader(cl.y);
   const BrickQuad q = projectVoxelBrickVsm(cl, hdr, instMat, hasInst, cl.w >> 16u, brickIdx);
+#ifdef VOXEL_STATS
+  if(corner==0u && !vsmPageIsOmni(vsm.pageList[cl.w&0x1fffu]))
+    rasterProjection(cl.y,brickIdx,hdr.brickCount,q.valid);
+#endif
   if(!q.valid) {
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
     vPairIdx    = 0u;
@@ -237,7 +299,7 @@ void main() {
                     (corner == 2u || corner == 4u) ? 2u : 3u;
   const vec2 posXY = vec2(((cIdx == 1u || cIdx == 2u) ? q.qMax.x : q.qMin.x),
                           ((cIdx >= 2u)               ? q.qMax.y : q.qMin.y));
-  gl_Position = vec4(posXY, q.maxZ, 1.0);
+  gl_Position = vec4(posXY, vertexDepth(q,posXY), 1.0);
   vPairIdx    = pairIdx;
   vBrickInfo  = q.brickInfo;
   vFastDepth  = q.fastDepth;
@@ -260,6 +322,7 @@ shared float  sVoxelSizeCm;
 shared uint   sBrickCount;
 shared uint   sBrickWordOff;
 shared uint   sAttrWordOff;
+shared uint   sSurface;
 shared uint   sEmitCount;
 
 void main() {
@@ -284,12 +347,13 @@ void main() {
         applyWorldWind(obj.mat, obj.deformPtr, obj.deformCount, scene.worldWind);
       sInstMat = obj.mat;
       }
-    const VoxelClusterHeader hdr = pagedPullVoxelCluster(cl.y);
+    const VoxelClusterHeader hdr = rasterHeader(cl.y);
     sOriginCm     = hdr.originCm;
     sVoxelSizeCm  = hdr.voxelSizeCm;
     sBrickCount   = min(hdr.brickCount, 64u);
     sBrickWordOff = hdr.brickWordOff;
     sAttrWordOff  = hdr.attrWordOff;
+    sSurface      = uint(hdr.surface);
     sEmitCount    = 0u;
     }
   barrier();
@@ -306,10 +370,14 @@ void main() {
   hdr.brickCount   = sBrickCount;
   hdr.brickWordOff = sBrickWordOff;
   hdr.attrWordOff  = sAttrWordOff;
-  hdr.cFlags       = CLUSTER_FLAG_VOXEL;
+  hdr.surface      = sSurface!=0u;
 
   const uint brickIdx = brickBase + lane;
   const BrickQuad q = projectVoxelBrickVsm(sCl, hdr, sInstMat, sHasInst != 0u, sCl.w >> 16u, brickIdx);
+#ifdef VOXEL_STATS
+  if(!vsmPageIsOmni(vsm.pageList[sCl.w&0x1fffu]))
+    rasterProjection(sCl.y,brickIdx,hdr.brickCount,q.valid);
+#endif
   uint mySlot = 0xFFFFFFFFu;
   if(q.valid)
     mySlot = atomicAdd(sEmitCount, 1u);
@@ -326,7 +394,7 @@ void main() {
       vec2(q.qMax.x, q.qMax.y),
       vec2(q.qMin.x, q.qMax.y));
     [[unroll]] for(uint c = 0u; c < 4u; ++c) {
-      gl_MeshVerticesEXT[vb + c].gl_Position = vec4(corners[c], q.maxZ, 1.0);
+      gl_MeshVerticesEXT[vb + c].gl_Position = vec4(corners[c], vertexDepth(q,corners[c]), 1.0);
       vPairIdx[vb + c]   = pairIdx;
       vBrickInfo[vb + c] = q.brickInfo;
       vFastDepth[vb + c] = q.fastDepth;
