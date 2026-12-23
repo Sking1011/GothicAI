@@ -2142,10 +2142,12 @@ void testLazyPrevPostIkAndRebuildSkipParity() {
       (void)xp.blendReturnPalette(wPos, pal.data(), pal.size(), uint64_t(8016 + f * 16));
       }
 
-    // Second cycle has 2 frames so hasPrevPostIkFrame == true -> still 0 allocs!
-    uint64_t repA = 0, repB = 0;
+    // Second cycle transitions hasPrevPostIkFrame false->true: ReturnState::prevPostIk is already
+    // pre-sized on cycle 1, so at most AnimBlend::externalPrevious (1 alloc, <= 110*sizeof(Sample))
+    // may allocate on the first velocity-seeded transition.
+    uint64_t rep2A = 0, rep2B = 0;
     {
-      ScopedAllocCounter c(repA, repB);
+      ScopedAllocCounter c(rep2A, rep2B);
       xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 16, true, 8500, wPos, 2);
       xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 32, false, 8516, wPos, 2);
       require(XsomaPosePerfContract::hasPrevPostIkFrame(xp), "frame-2 must set hasPrevPostIkFrame");
@@ -2157,8 +2159,26 @@ void testLazyPrevPostIkAndRebuildSkipParity() {
         }
     }
     if(kCanCountAllocs)
-      require(repA == 0 && repB == 0,
-              "repeat return cycle transitioning from hasPrevPostIkFrame false->true must do 0 allocs");
+      require(rep2A <= 1 && rep2B <= 110u * sizeof(asset::AnimationSample),
+              "first velocity-seeded return cycle must not reallocate ReturnState::prevPostIk");
+
+    // Third cycle (both ReturnState::prevPostIk and AnimBlend::externalPrevious warm) -> strictly 0 allocs!
+    uint64_t rep3A = 0, rep3B = 0;
+    {
+      ScopedAllocCounter c(rep3A, rep3B);
+      xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 48, true, 9000, wPos, 3);
+      xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 64, false, 9016, wPos, 3);
+      require(XsomaPosePerfContract::hasPrevPostIkFrame(xp), "cycle-3 frame-2 must set hasPrevPostIkFrame");
+      xp.beginReturnToLayer2B(9032, false, 180, false);
+      for(int f = 1; f <= 14; ++f) {
+        for(size_t i = 0; i < 110; ++i)
+          pal[i] = wPos * ctx.rigSkel().tr[i];
+        (void)xp.blendReturnPalette(wPos, pal.data(), pal.size(), uint64_t(9032 + f * 16));
+        }
+    }
+    if(kCanCountAllocs)
+      require(rep3A == 0 && rep3B == 0,
+              "warm repeat velocity-seeded return cycle must perform 0 heap allocs");
   }
 
   // F) MotionMatch + FootIk + flush parity
