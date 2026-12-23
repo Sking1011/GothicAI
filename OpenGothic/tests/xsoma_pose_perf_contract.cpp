@@ -2142,9 +2142,9 @@ void testLazyPrevPostIkAndRebuildSkipParity() {
       (void)xp.blendReturnPalette(wPos, pal.data(), pal.size(), uint64_t(8016 + f * 16));
       }
 
-    // Second cycle transitions hasPrevPostIkFrame false->true: ReturnState::prevPostIk is already
-    // pre-sized on cycle 1, so at most AnimBlend::externalPrevious (1 alloc, <= 110*sizeof(Sample))
-    // may allocate on the first velocity-seeded transition.
+    // Second cycle transitions hasPrevShownFrame/hasPrevPostIkFrame false->true: ReturnState::prevPostIk
+    // was already pre-sized on cycle 1, so only the two one-time AnimBlend::externalPrevious buffers
+    // (on xp.blend and rs.blend: <= 2 allocs, <= 2 * 110 * sizeof(Sample)) may allocate here.
     uint64_t rep2A = 0, rep2B = 0;
     {
       ScopedAllocCounter c(rep2A, rep2B);
@@ -2159,10 +2159,10 @@ void testLazyPrevPostIkAndRebuildSkipParity() {
         }
     }
     if(kCanCountAllocs)
-      require(rep2A <= 1 && rep2B <= 110u * sizeof(asset::AnimationSample),
-              "first velocity-seeded return cycle must not reallocate ReturnState::prevPostIk");
+      require(rep2A <= 2 && rep2B <= 2u * 110u * sizeof(asset::AnimationSample),
+              "first velocity-seeded return cycle must only allocate one-time externalPrevious buffers");
 
-    // Third cycle (both ReturnState::prevPostIk and AnimBlend::externalPrevious warm) -> strictly 0 allocs!
+    // Third cycle (ReturnState::prevPostIk + both AnimBlend::externalPrevious warm) -> strictly 0 allocs!
     uint64_t rep3A = 0, rep3B = 0;
     {
       ScopedAllocCounter c(rep3A, rep3B);
