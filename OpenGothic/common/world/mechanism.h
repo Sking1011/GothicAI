@@ -28,9 +28,6 @@ class TriggerEvent final {
     TriggerEvent(std::string target, std::string emitter, uint64_t t, Type type)
       :target(std::move(target)), emitter(std::move(emitter)),type(type),timeBarrier(t){}
 
-    void              save(Serialize& fout) const;
-    void              load(Serialize &fin);
-
     std::string       target;
     std::string       emitter;
     Type              type        = T_Trigger;

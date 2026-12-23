@@ -185,6 +185,7 @@ WorldBaseResult tryStandaloneWorldData(WorldData::Data& world, asset::WorldMesh&
     if(hasFullData) {
       data = WorldData::read(dir, {});
       } else {
+      data.source = manifest.source;
       data.name   = std::string(name);
       data.bbox   = mesh.bbox;
       data.waynet = std::make_shared<asset::WayNet>();
@@ -260,7 +261,7 @@ WorldBaseResult tryStandaloneWorldData(WorldData::Data& world, asset::WorldMesh&
 
       if(data.authored.empty()) {
         auto& start=data.authored.emplace_back();
-        start.key=WorldEntities::Key::placed(name,"standalone","start");
+        start.key=WorldEntities::Key::placed(data.source.world,"standalone","start");
         start.world.position=startPos;
         start.bounds={startPos,startPos};
         start.components.emplace_back(WorldEntities::Start{startName});

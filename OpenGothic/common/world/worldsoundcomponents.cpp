@@ -1,6 +1,8 @@
 #include "worldsoundcomponents.h"
 
 #include "resources.h"
+#include "world.h"
+#include "game/gamehost.h"
 #include "sound/soundfx.h"
 
 #include <algorithm>
@@ -72,18 +74,21 @@ struct WorldSound::Components::Impl {
     };
 
   WorldEntities::Simulation& game;
-  Tempest::SoundDevice& device;
+  Tempest::SoundDevice* device;
+  WorldSound* live;
   Stats counters;
   std::map<Id,Location> locations;
   std::map<int64_t,std::map<Cell,std::set<Id>>> grid;
   std::vector<Location> changes;
   std::map<Id,Request> tickets;
+  std::map<Id,bool> inRange;
+  std::vector<Id> order;
   std::map<Id,Source> sources;
   std::map<std::string,std::shared_ptr<Clip>> clips;
   std::map<std::string,SoundFx::Buffer> buffers;
   Read read;
 
-  Impl(WorldEntities::Simulation& game,Tempest::SoundDevice& device):game(game),device(device) {}
+  Impl(WorldEntities::Simulation& game,Tempest::SoundDevice* device,WorldSound* live):game(game),device(device),live(live) {}
 
   void updateIndex(Stream& stream) {
     if(stream.soundChanges(changes)) {
@@ -218,7 +223,8 @@ struct WorldSound::Components::Impl {
     const auto& chosen=samples[size_t(std::rand())%samples.size()];
     try {
       auto voice=std::make_unique<WorldSound::Effect>();
-      voice->eff=device.load(*chosen.sound);
+      voice->eff=device ? device->load(*chosen.sound) : GameHost::inst().loadSound(live->game,*chosen.sound);
+      voice->ambient=desc.ambient || !desc.obstruction;
       if(voice->isEmpty()) throw std::runtime_error("empty device voice");
       voice->eff.setPosition(pos);
       voice->pos=pos;
@@ -239,11 +245,11 @@ struct WorldSound::Components::Impl {
       }
     }
 
-  void tick(Stream& stream,const Tempest::Vec3& listener,const gtime& time,Stream::Frame budget) {
+  void request(Stream& stream,const Tempest::Vec3& listener,bool enabled) {
     updateIndex(stream);
-    device.setListenerPosition(listener);
-    std::map<Id,bool> inRange;
-    for(const auto& [width,cells]:grid) {
+    if(device) device->setListenerPosition(listener);
+    inRange.clear();
+    if(enabled) for(const auto& [width,cells]:grid) {
       const auto [x,z]=cell(listener,width);
       for(int dx=-1;dx<=1;++dx)
         for(int dz=-1;dz<=1;++dz) {
@@ -266,7 +272,7 @@ struct WorldSound::Components::Impl {
       });
 
     // Admit audible sources first, and preserve registration order within a band.
-    std::vector<Id> order;
+    order.clear();
     for(const auto& [id,audible]:inRange) order.push_back(id);
     std::stable_sort(order.begin(),order.end(),[&](Id a,Id b) {
       if(inRange.at(a)!=inRange.at(b)) return inRange.at(a);
@@ -279,8 +285,9 @@ struct WorldSound::Components::Impl {
                                        {Stream::Reason::Listener,0,inRange.at(id) ? 1 : 0});
       if(ticket) tickets[id]={ticket,inRange.at(id),{}};
       }
-    stream.pump(budget);
+    }
 
+  void update(Stream& stream,const gtime& time,Stream::Frame budget) {
     for(auto id:order) {
       auto it=sources.find(id);
       if(it==sources.end()) {
@@ -302,6 +309,7 @@ struct WorldSound::Components::Impl {
         else {
           src.voice->pos=point(locations.at(id));
           src.voice->eff.setPosition(src.voice->pos);
+          if(live) live->tickSlot(*src.voice);
           }
         }
       if(state.sound.value()) select(src,clipAt(*src.description,time));
@@ -329,7 +337,19 @@ struct WorldSound::Components::Impl {
   };
 
 WorldSound::Components::Components(WorldEntities::Simulation& game,Tempest::SoundDevice& device)
-  :impl(std::make_unique<Impl>(game,device)) {}
+  :impl(std::make_unique<Impl>(game,&device,nullptr)) {}
+
+WorldSound::Components::Components(WorldSound& sound)
+  :impl(std::make_unique<Impl>(sound.owner.components(),nullptr,&sound)) {}
+
+void WorldSound::Components::request(Stream& stream) {
+  if(!impl->live) throw std::logic_error("session listener required");
+  impl->request(stream,impl->live->plPos,impl->live->worldSoundsEnabled);
+  }
+
+void WorldSound::Components::update(Stream& stream,const gtime& time,Stream::Frame budget) {
+  impl->update(stream,time,budget);
+  }
 
 WorldSound::Components::~Components()=default;
 
@@ -345,7 +365,9 @@ WorldSound::Components::Stream::Owner WorldSound::Components::owner() {
   }
 
 void WorldSound::Components::tick(Stream& stream,const Tempest::Vec3& listener,const gtime& time,Stream::Frame budget) {
-  impl->tick(stream,listener,time,budget);
+  impl->request(stream,listener,true);
+  stream.pump(budget);
+  update(stream,time,budget);
   }
 
 WorldSound::Components::Stats WorldSound::Components::stats() const {

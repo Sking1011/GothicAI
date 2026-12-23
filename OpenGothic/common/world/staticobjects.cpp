@@ -10,16 +10,13 @@
 #include <stdexcept>
 
 namespace WorldEntities {
-StaticObjects::StaticObjects(const std::filesystem::path& directory,bool graphics,Mechanisms& logic,bool stream) : logic(logic),stream(stream) {
-  const auto manifest=readWorldChunkManifest(directory);
-  world=manifest.source.world;
-  const auto catalogue=Catalogue::open(directory/"entities",manifest);
-  logic=readMechanisms(catalogue);
+StaticObjects::StaticObjects(const Catalogue& catalogue,bool graphics,bool stream,bool streamSounds) : stream(stream) {
   for(const auto& row:catalogue.entities())
     if(row.has(Kind::Model) || row.has(Kind::Collision)) objects.try_emplace(row.key);
   // Only immutable descriptors here. In particular navigation needs to know
   // about colliders even when neither the camera nor the player is present.
   for(const auto& block:catalogue.blocks()) {
+    if(streamSounds && block.kind==Kind::Sound) continue;
     if(block.kind==Kind::Start || block.kind==Kind::Light || block.kind==Kind::Music ||
        block.kind==Kind::Sound || block.kind==Kind::SceneCamera || block.kind==Kind::Damage || block.kind==Kind::Particle) {
       for(auto& row:catalogue.read(block.kind,block.cell)) {
@@ -120,24 +117,7 @@ DynamicWorld::Item StaticObjects::place(const Registration& entry, DynamicWorld&
   return body;
   }
 
-std::string_view StaticObjects::placement(const WorldEntities::SceneEntry& source) const {
-  const auto it=logic.find(source.placement);
-  if(it==logic.end()) return {};
-  return it->first.path;
-  }
-
-void StaticObjects::bind(std::string_view name,modkit::EntityId id) {
-  if(!name.empty()) routes[std::string(name)].push_back(id);
-  }
-
-std::span<const modkit::EntityId> StaticObjects::targets(std::string_view name) const {
-  const auto it=routes.find(name);
-  if(it==routes.end()) return {};
-  return it->second;
-  }
-
 void StaticObjects::report() const {
-  Tempest::Log::i("Logical components: ",logic.size());
   Tempest::Log::i("Static components: models=",models," decals=",decals," wind=",vegetation,
                   " collision placements=",placements," shape assets=",shapes.size());
   }

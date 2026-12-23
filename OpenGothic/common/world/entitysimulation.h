@@ -9,6 +9,8 @@
 #include <optional>
 #include <set>
 
+namespace modkit { class ModHost; }
+
 namespace WorldEntities {
 
 using modkit::EntityId;
@@ -61,6 +63,9 @@ struct Event {
   bool reverse=false;
   EntityId recipient{};
   std::string component{}, value{};
+  TriggerEvent::Type type=TriggerEvent::T_Trigger;
+  asset::MoverMessageType message=asset::MoverMessageType::FIXED_DIRECT;
+  int32_t key=0;
   bool operator==(const Event&) const = default;
   };
 
@@ -76,6 +81,28 @@ struct Delivery {
 // physics body or audio device is needed to edit, dispatch or save state.
 class Simulation final {
   public:
+    // A live RPG world borrows the session clock and script host. Native
+    // adapters advance the same mechanism records as the save codec.
+    explicit Simulation(std::string world);
+    const Catalogue* catalogue() const { return worlds.at(active).catalogue.get(); }
+    const Catalogue& openCatalogue(const std::filesystem::path& directory);
+    Mechanisms& mechanisms() { return current().definitions; }
+    void bindReceiver(std::string_view name,uint32_t handle);
+    void bindInteraction(std::string_view name,EntityId id);
+    void resetInteractions();
+    const std::vector<uint32_t>& receivers(std::string_view name) const;
+    std::span<const EntityId> interactions(std::string_view name) const;
+    void postTrigger(const TriggerEvent& event);
+    std::vector<TriggerEvent> pendingTriggers() const;
+    void saveSession(Serialize& out) const;
+    void bindSession(modkit::ModHost* host,Serialize* saved,
+                     const std::function<EntityId(const Key&,EntityId)>& resolve,
+                     std::function<bool(EntityId)> openDoor);
+    void registerSound(const Key& key,const Pose& pose);
+    bool activateSound(std::string_view name);
+    bool triggerComponent(const TriggerEvent& event,EntityId id);
+    void tickSession(uint64_t time,const std::function<void(const TriggerEvent&)>& deliver);
+
     Simulation(Simulation&&)=default;
     Simulation& operator=(Simulation&&)=default;
     static Simulation newGame(std::string edition, std::span<const Scene> scenes, std::string first,
@@ -128,9 +155,14 @@ class Simulation final {
     void changed(EntityId id);
     struct BehaviorRuntime;
     std::shared_ptr<BehaviorRuntime> runtime;
+    modkit::ModHost* host=nullptr;
+    std::function<bool(EntityId)> openDoor;
     uint64_t calls=0;
+    void bindTypes(modkit::ModHost& host,const std::function<EntityId(const Key&)>& resolve);
+    std::vector<Event> takeDue(uint64_t time);
     void bindComponents(const std::filesystem::path& packages);
     void dispatchComponent(const Event& event,std::string& error);
+    void dispatchSession(const Event& event);
     void advanceMechanisms(uint64_t dt);
     void fire(EntityId id,const TriggerEvent& event);
     void deliver(EntityId id,const TriggerEvent& event);
@@ -149,6 +181,8 @@ class Simulation final {
       std::string event{};
       };
     struct Group {
+      std::vector<uint32_t> receivers;
+      std::vector<EntityId> interactions;
       std::vector<Receiver> triggers;
       std::vector<EntityId> sounds;
       };
@@ -157,14 +191,14 @@ class Simulation final {
       std::shared_ptr<const Catalogue> catalogue;
       std::vector<TriggerBinding> triggers;
       Mechanisms definitions;
-      std::map<Key,std::map<std::string,const modkit::ComponentType*,std::less<>>> bindings;
+      std::map<Key,std::map<std::string,std::shared_ptr<const modkit::ComponentType>,std::less<>>> bindings;
       std::map<std::pair<EntityId,std::string>,modkit::ComponentFields> fields;
       const modkit::ComponentType& component(EntityId id,std::string_view type) const;
       std::map<EntityId,Mechanism> mechanisms;
       std::set<EntityId> busy, occupied;
       std::map<Key,Source> sources;
       std::map<EntityId,Instance> objects;
-      std::map<std::string,Group> routes;
+      std::map<std::string,Group,std::less<>> routes;
       std::map<std::pair<uint64_t,uint64_t>,Event> pending;
       bool entered=false;
 

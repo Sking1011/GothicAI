@@ -3,6 +3,7 @@
 #include "resources.h"
 #include "worldbase.h"
 #include "world/chunkresidency.h"
+#include "world/componentstream.h"
 #include "world/world.h"
 
 #include <algorithm>
@@ -41,6 +42,10 @@ AttachmentGroup::AttachmentGroup(World& world, std::string_view name, bool stati
   }
 
 AttachmentGroup::~AttachmentGroup() {
+  if(auto* queue=world.componentStream.get())
+    for(auto& node:nodes)
+      for(auto& request:node.requests)
+        if(request.ticket) queue->cancel(request.ticket);
   std::erase(world.attachments,this);
   }
 
@@ -75,59 +80,100 @@ void AttachmentGroup::setObjMatrix(const Matrix4x4& socket) {
 
 void AttachmentGroup::tick() {
   if(!placed) return;
+  using Queue=WorldEntities::ComponentQueue;
+  using Kind=WorldEntities::Kind;
+  using State=ChunkResidency::State;
+  auto* queue=world.componentStream.get();
   const auto* residency=world.chunkResidency();
   for(size_t i=0;i<nodes.size();++i) {
     const auto& src=definition->nodes[i];
     auto& node=nodes[i];
     const auto pos=node.position();
-    if(src.sound)
-      world.sound()->updateAttachment(node.voice,*src.sound,pos);
-
-    bool changed=false;
-    // A held torch can cross an empty cell or move outside the landscape table.
-    using State=ChunkResidency::State;
-    const auto previous=node.model || node.light ? State::Far : State::Outside;
-    const bool visible=!residency ||
-        residency->desired(ChunkId::fromPosition(pos.x,pos.z),previous)!=State::Outside;
-    const bool decal=src.sprite && src.facing==asset::SpriteAlignment::NONE;
+    // Register the shape once. TerrainObjects owns body admission independently
+    // of whether the model is drawn or the socket is in particle range.
     if(src.collision && !node.collision) {
       if(auto* mesh=Resources::loadMesh(src.mesh))
         node.collision.emplace(*mesh,*world.physic(),false,node.transform);
       }
-    if(!visible) {
-      node.model.reset();
-      node.light.reset();
-      } else {
-      if(!node.model && (!src.mesh.empty() || decal)) {
-        if(decal)
-          node.model.emplace(world.addDecalView(*src.sprite));
-        else if(auto* mesh=Resources::loadMesh(src.mesh))
-          node.model.emplace(world.addStaticView(mesh,staticDraw));
-        changed=true;
+    const auto previous=node.model || node.light ? State::Far : State::Outside;
+    const auto state=residency ? residency->desired(ChunkId::fromPosition(pos.x,pos.z),previous) : State::Near;
+    const bool visible=state!=State::Outside;
+    const bool decal=src.sprite && src.facing==asset::SpriteAlignment::NONE;
+    auto demand=[&](Part part,Kind kind,bool wanted,bool resident) {
+      const auto reason=part==Voice ? Queue::Reason::Listener :
+                        state==State::Near ? Queue::Reason::NearView : Queue::Reason::View;
+      auto& request=node.requests[part];
+      if(request.ticket) {
+        if(wanted==request.wanted && reason==request.reason) return;
+        queue->cancel(request.ticket);
+        request.ticket=0;
         }
-      if(src.light && !node.light && (src.light->on || src.light->is_static)) {
-        auto& light=node.light.emplace(world.addLight(*src.light));
-        light.configureLamp(*src.light,src.lamp,node.hasFire);
-        const float height=-node.local.at(3,1);
-        if(src.parent!=UINT32_MAX && height>15 && height<140)
-          light.setVolOffsetY(height);
-        changed=true;
+      if(wanted==resident) return;
+      if(!queue) {
+        apply(i,part,wanted);
+        return;
         }
-      }
+      request.reason=reason;
+      request.wanted=wanted;
+      request.ticket=queue->schedule(kind,reason,1,[this,i,part,wanted](Queue::Time) {
+        nodes[i].requests[part].ticket=0;
+        apply(i,part,wanted);
+        return true;
+        });
+      };
 
-    if(!src.particle.empty() || (src.sprite && !decal)) {
-      if(!world.isInPfxRange(pos))
-        node.particles.reset();
-      else if(!node.particles) {
-        if(src.sprite)
-          node.particles.emplace(world,*src.sprite,src.facing,src.bias);
-        else
-          node.particles.emplace(world,src.particle,src.lamp.flicker.active() ? &src.lamp.flicker : nullptr);
-        node.particles->setObjMatrix(node.transform);
-        node.particles->setLooped(true);
-        node.particles->setActive(true);
-        }
+    if(!src.mesh.empty() || decal)
+      demand(Model,Kind::Model,visible,bool(node.model));
+    if(src.light && (src.light->on || src.light->is_static))
+      demand(Light,Kind::Light,visible,bool(node.light));
+    if(!src.particle.empty() || (src.sprite && !decal))
+      demand(Particles,Kind::Particle,world.isInPfxRange(pos),bool(node.particles));
+    if(src.sound) {
+      const bool wanted=world.sound()->wantsAttachment(*src.sound,pos);
+      const bool playing=!node.voice.isEmpty();
+      demand(Voice,Kind::Sound,wanted,playing);
+      if(playing && wanted) world.sound()->updateAttachment(node.voice,*src.sound,pos);
       }
-    if(changed) node.move();
+    }
+  }
+
+void AttachmentGroup::apply(size_t i,Part part,bool wanted) {
+  // Resolve the live socket at publication. It can move while a ticket waits.
+  auto& node=nodes[i];
+  const auto& src=definition->nodes[i];
+  switch(part) {
+    case Model:
+      if(!wanted) { node.model.reset(); return; }
+      if(src.sprite && src.facing==asset::SpriteAlignment::NONE)
+        node.model.emplace(world.addDecalView(*src.sprite));
+      else if(auto* mesh=Resources::loadMesh(src.mesh))
+        node.model.emplace(world.addStaticView(mesh,staticDraw));
+      node.move();
+      return;
+    case Light: {
+      if(!wanted) { node.light.reset(); return; }
+      auto& light=node.light.emplace(world.addLight(*src.light));
+      light.configureLamp(*src.light,src.lamp,node.hasFire);
+      const float height=-node.local.at(3,1);
+      if(src.parent!=UINT32_MAX && height>15 && height<140)
+        light.setVolOffsetY(height);
+      node.move();
+      return;
+      }
+    case Particles:
+      if(!wanted) { node.particles.reset(); return; }
+      if(src.sprite)
+        node.particles.emplace(world,*src.sprite,src.facing,src.bias);
+      else
+        node.particles.emplace(world,src.particle,src.lamp.flicker.active() ? &src.lamp.flicker : nullptr);
+      node.particles->setObjMatrix(node.transform);
+      node.particles->setLooped(true);
+      node.particles->setActive(true);
+      return;
+    case Voice:
+      world.sound()->updateAttachment(node.voice,*src.sound,node.position());
+      return;
+    case Count:
+      break;
     }
   }

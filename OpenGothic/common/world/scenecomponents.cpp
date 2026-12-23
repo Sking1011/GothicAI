@@ -16,6 +16,7 @@
 #include "world.h"
 #include "worlddata.h"
 #include "staticobjects.h"
+#include "entitysimulation.h"
 #include "voblayer.h"
 #include "game/serialize.h"
 #include "graphics/objvisual.h"
@@ -111,11 +112,13 @@ SceneComponents::~SceneComponents() {
 
 void SceneComponents::addPackagePlacements() {
   const auto& registry=world.contentRegistry();
-  const auto* def=registry.findWorldByFile(world.name());
+  const auto& name=world.components().activeWorld();
+  const auto* def=registry.findWorldByFile(name);
+  const auto file=Resources::toUpperAscii(name);
   for(const auto& [id,row]:registry.placements()) {
-    if(row.disabled || row.kind!="entity" || (row.worldId!=world.name() && (!def || row.worldId!=def->id))) continue;
+    if(row.disabled || row.kind!="entity" || ((!def || row.worldId!=def->id) && Resources::toUpperAscii(row.worldId)!=file)) continue;
     WorldEntities::Placement p;
-    p.key=WorldEntities::Key::placed(world.name(),row.ownerMod,id.substr(id.find(':')+1));
+    p.key=WorldEntities::Key::placed(name,row.ownerMod,id.substr(id.find(':')+1));
     p.world.position={row.pos->x,row.pos->y,row.pos->z};
     const auto angle=row.yaw*float(3.14159265358979323846/180.);
     auto& r=p.world.rotation;
@@ -205,6 +208,10 @@ void SceneComponents::install(std::span<const std::shared_ptr<SceneEntry>> rows,
       case Role::Relay: return make.template operator()<Trigger>();
       case Role::Filter: return make.template operator()<MessageFilter>();
       case Role::Control: return make.template operator()<MoverControler>();
+      case Role::Sound:
+        if(!world.sound()->streamSources()) break;
+        world.components().registerSound(key,{row.position,row.rotation});
+        return;
       case Role::Pickup: {
         auto* parts=world.staticObjects();
         if(!parts) throw std::runtime_error(key.path+": missing pickup table");

@@ -34,6 +34,8 @@ class WorldSound final {
     WorldSound(GameSession& game, World& world);
     ~WorldSound();
 
+    void    enableComponentStream();
+    Components* streamSources() { return components.get(); }
     void    addZone(const WorldEntities::Music& music,const asset::Aabb& bounds);
     void    addSound(const WorldEntities::Sound& sound,const Tempest::Vec3& position);
 
@@ -43,6 +45,7 @@ class WorldSound final {
 
     void    aiOutput(const Tempest::Vec3& pos, std::string_view outputname);
 
+    bool    wantsAttachment(const WorldEntities::Sound& source,const Tempest::Vec3& position) const;
     void    updateAttachment(Sound& voice,const WorldEntities::Sound& source,const Tempest::Vec3& position);
     void    tick(Npc& player);
     bool    execTriggerEvent(const TriggerEvent& e);
@@ -151,6 +154,7 @@ class WorldSound final {
     size_t                                  lastTickWorldEffVisited = 0;
     size_t                                  lastExecTriggerVisited = 0;
 
+    std::unique_ptr<Components>              components;
     std::mutex                              sync;
 
     static const float maxDist;

@@ -3,6 +3,8 @@
 #include "objects/attachmentgroup.h"
 #include "triggers/movetrigger.h"
 #include "staticobjects.h"
+#include "entitysimulation.h"
+#include "worldsoundcomponents.h"
 #include "utils/ascii.h"
 #include <functional>
 #include <future>
@@ -54,6 +56,7 @@
 #include "physics/worldcloth.h"
 #include "physics/worldcollisionmesh.h"
 #include "physics/terrainqueries.h"
+#include "physics/terrainobjects.h"
 #include "world/movablevobs.h"
 #include "modkit/worldadapter.h"
 #include "world/bullet.h"
@@ -144,7 +147,8 @@ const char* materialTag(asset::MaterialGroup src) {
   }
 
 World::World(GameSession& game, GameRules& rules, std::string_view file, bool startup, std::function<void(int)> loadProgress)
-  :wname(std::move(file)), game(game), tickCountPtr(GameHost::inst().sessionTickCountPtr(game)), gameRules(&rules), guildKinds(rules.guildTraits()), wsound(game,*this), wobj(*this) {
+  :wname(std::move(file)), game(game), tickCountPtr(GameHost::inst().sessionTickCountPtr(game)), gameRules(&rules), guildKinds(rules.guildTraits()),
+   wsound(game,*this), wobj(*this) {
   const auto loadStarted = std::chrono::steady_clock::now();
   // Keep the entire fresh roster in collision queries until routine placement
   // has finished. The session clock can already be running on a level change.
@@ -160,6 +164,9 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
     WorldData::Data world;
     asset::WorldMesh worldMesh;
     loadWorld(world,worldMesh,wname,&chunks);
+    // Launchers and level changes can pass a lower-case filename. Bind packages
+    // using the same canonical world as the imported placement keys.
+    simulation=std::make_unique<WorldEntities::Simulation>(world.source.world);
     if(LoadProbe::enabled())
       LoadProbe::mark("world_read_total",LoadProbe::msSince(loadStarted));
     residency = ChunkResidency::create(chunks);
@@ -334,12 +341,22 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
     LoadProbe::Vobs::Stage probe;
     {
     Resources::TextureLoadScope textureLoadScope{bool(residency)};
+    const auto* profile=std::getenv("OPENGOTHIC_VOB_STREAMING");
+    const bool stream=profile && std::string_view(profile)=="components";
     if(!world.scene.empty()) {
-      const auto* profile=std::getenv("OPENGOTHIC_VOB_STREAMING");
-      const bool stream=profile && std::string_view(profile)=="components";
       if(stream && (!residency || (wview && !streamLandscape)))
         throw std::runtime_error("static components require chunk streaming");
-      staticParts=std::make_unique<WorldEntities::StaticObjects>(Resources::worldBaseDir(wname),bool(wview),wobj.mechanisms,stream);
+      const auto& catalogue=simulation->openCatalogue(Resources::worldBaseDir(wname));
+      if(stream && wview) wsound.enableComponentStream();
+      staticParts=std::make_unique<WorldEntities::StaticObjects>(catalogue,bool(wview),stream,wsound.streamSources()!=nullptr);
+      }
+    if(stream && residency && (!wview || streamLandscape)) {
+      using Stream=WorldEntities::ComponentStream;
+      auto* audio=wsound.streamSources();
+      constexpr uint64_t block=1024*1024;
+      componentStream=std::make_unique<Stream>(components(),Stream::Limits{512,8*block,block},
+                                               audio ? audio->owner() : Stream::Owner{});
+      if(wview) wview->setComponentQueue(componentStream.get());
       }
     for(const auto& placement:world.authored)
       scene().add(placement);
@@ -361,6 +378,7 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
 
     probeT = LoadProbe::now();
     wobj.finalizePlacedItems();
+    if(startup) bindComponents(nullptr);
     if(LoadProbe::enabled()) {
       // Tempest limits a log line to 255 bytes: census timings get their own record.
       const auto& census=wobj.placedCensusLoad();
@@ -379,6 +397,7 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
         for(size_t i=0;i<wobj.mobsiCount();++i)
           wobj.mobsi(i).prepareInteractionFloor();
       terrain->finishBench();
+      if(auto* objects=terrain->objects()) objects->setComponentQueue(componentStream.get());
       }
     if(LoadProbe::enabled())
       TerrainQueries::reportStartup(*wdynamic);
@@ -397,10 +416,57 @@ World::World(GameSession& game, GameRules& rules, std::string_view file, bool st
 
 WorldEntities::Mechanism* World::mechanism(const WorldEntities::SceneEntry& source) {
   if(source.placement.path.empty()) return nullptr;
-  return &wobj.mechanisms[source.placement];
+  return &components().mechanisms()[source.placement];
+  }
+
+void World::bindComponents(Serialize* saved) {
+  // Native IDs have been assigned (or restored) by WorldObjects at this point.
+  std::vector<modkit::EntityId> retired;
+  auto resolve=[this,&retired](const WorldEntities::Key& key,modkit::EntityId previous) -> modkit::EntityId {
+    const auto* catalogue=components().catalogue();
+    const auto* row=catalogue ? catalogue->find(key) : nullptr;
+    if(!row && !scene().contains(key)) return {};
+    if(row && row->has(WorldEntities::Kind::Interaction)) {
+      for(size_t i=0;i<wobj.mobsiCount();++i)
+        if(wobj.mobsi(i).placementKey()==key) return wobj.mobsi(i).entityId();
+      return {};
+      }
+    if(row && row->has(WorldEntities::Kind::Pickup)) {
+      const auto& items=wobj.placedItemCensus();
+      const auto it=std::find_if(items.begin(),items.end(),[&](const auto& entry){ return entry.placement==key.path; });
+      if(it==items.end()) return {};
+      if(it->item) return it->item->entityId();
+      if(!previous) return {};
+      retired.push_back(previous);
+      }
+    if(!previous) return allocEntityId();
+    if(findInteractiveByEntityId(previous) || findNpcByEntityId(previous) || findItemByEntityId(previous))
+      throw std::runtime_error("component entity id already in use: "+key.path);
+    observeEntityId(previous);
+    return previous;
+    };
+  auto open=[this](modkit::EntityId id) {
+    auto* target=findInteractiveByEntityId(id);
+    if(!target || !target->isDoor() || target->userCount()!=0) return false;
+    if(!target->setMobState(target->schemeName(),std::max(1,target->stateCount()))) return false;
+    target->setAsCracked(true);
+    return true;
+    };
+  simulation->bindSession(modHost(),saved,resolve,open);
+  // A picked-up stack no longer owns its placement, including after reload.
+  for(auto id:retired) simulation->remove(id);
+  }
+
+void World::adoptComponentThread() {
+  if(componentStream) componentStream->adoptOwnerThread();
   }
 
 World::~World() {
+  if(componentStream) {
+    if(wview) wview->setComponentQueue(nullptr);
+    if(auto* terrain=wdynamic->collision().terrainQueries())
+      if(auto* objects=terrain->objects()) objects->setComponentQueue(nullptr);
+    }
   wobj.releaseSocietyWalks();
   if(societyProjection)
     societyProjection->wakeAll(*this);
@@ -409,6 +475,21 @@ World::~World() {
 
 bool World::landscapeReady() const {
   return !wview || wview->landscapeReady();
+  }
+
+void World::pumpComponents() {
+  for(auto* group:attachments) group->tick();
+  auto* audio=SimHooks::arenaFrozenWorld() ? nullptr : wsound.streamSources();
+  if(audio) audio->request(*componentStream);
+  using Stream=WorldEntities::ComponentStream;
+  constexpr uint64_t block=1024*1024;
+  const bool jump=transfer.phase==Transfer::Idle && (textureLoadingPending || residency->viewJumped());
+  const Stream::Frame frame{block,block,Stream::Clock::now()+std::chrono::milliseconds(1),jump};
+  componentStream->pump(frame);
+  if(audio) {
+    FrameProfile::Scope sound(FrameProfile::Zone::VobSoundLoad);
+    audio->update(*componentStream,time(),frame);
+    }
   }
 
 void World::updateLandscape(const Camera& camera) {
@@ -462,6 +543,9 @@ void World::updateLandscape(const Camera& camera) {
   const auto focus=transfer.phase==Transfer::Idle ? npcPlayer->position() : transfer.goal();
   residency->update(focus,teleporting() ? focus : camera.originLwc(),camera.zFar());
   if(staticParts && wview) wobj.detectMover([](MoveTrigger& mover){ mover.updateView(); });
+  // Rendering has joined. Collect the latest camera, mover and attachment
+  // demand before publishing anything, including while a teleport waits.
+  if(componentStream && wview) pumpComponents();
   if(wview)
     wview->finishLandscapeUpdate();
   if(textureLoadingPending) {
@@ -717,6 +801,7 @@ void World::load(Serialize &fin) {
 
   loadTeleport(fin);
   wobj.load(fin);
+  bindComponents(&fin);
   npcPlayer = wobj.findHero();
   if(transfer.phase!=Transfer::Idle && (!npcPlayer || !transfer.owns(npcPlayer->entityId())))
     throw std::runtime_error("teleport save belongs to another actor");
@@ -1689,8 +1774,11 @@ void World::tick(uint64_t dt,uint64_t installed) {
   FrameProfile::Scope timing(FrameProfile::Zone::WorldMisc);
   if(auto pl = player(); pl!=nullptr && !SimHooks::arenaFrozenWorld())
     wsound.tick(*pl);
-  for(auto* group:attachments)
-    group->tick();
+  if(!componentStream) {
+    for(auto* group:attachments) group->tick();
+    }
+  else if(!wview)
+    pumpComponents();
   globFx->tick(dt);
   tickTeleport();
   }
@@ -1820,12 +1908,12 @@ Interactive* World::findInteractive(const Npc& pl) {
   }
 
 void World::triggerEvent(const TriggerEvent &e) {
-  wobj.triggerEvent(e);
+  components().postTrigger(e);
   }
 
 void World::execTriggerEvent(const TriggerEvent& e) {
   if(e.timeBarrier > this->tickCount()) {
-    triggerEvent(std::move(e));
+    triggerEvent(e);
     return;
     }
 

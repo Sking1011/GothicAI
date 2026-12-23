@@ -17,6 +17,7 @@
 #include "graphics/lightsource.h"
 #include "graphics/visualfx.h"
 #include "world/scenecomponents.h"
+#include "world/componentstream.h"
 #include "world/world.h"
 #include "world/movablevobs.h"
 #include "world/objects/attachmentgroup.h"
@@ -1096,6 +1097,12 @@ struct WorldDataContract {
     }
 
   static void stockGroups(World& world) {
+    using Stream=WorldEntities::ComponentStream;
+    using Kind=WorldEntities::Kind;
+    require(world.componentStream!=nullptr,"headless world needs a queue without an audio owner");
+    auto& queue=*world.componentStream;
+    auto pump=[&]{ queue.pump({0,0,Stream::Time::max()}); };
+    pump();
     const auto count=world.attachments.size();
     const auto sources=world.wsound.sourceSnapshot();
     const auto listener=world.wsound.plPos;
@@ -1107,6 +1114,8 @@ struct WorldDataContract {
             std::abs(lamp.nodes[1].position().y+84.918f)<.01f,"stock lamp keeps light offset below the flame");
     AttachmentGroup torch(world,"ITLSTORCHBURNING.ZEN",false);
     torch.setObjMatrix(origin);
+    require(!torch.nodes[1].particles,"torch was published before the frame boundary");
+    pump();
     require(torch.nodes.size()==3 && !torch.definition->nodes[0].mesh.empty() &&
             torch.nodes[1].particles && torch.definition->nodes[2].light &&
             torch.nodes[1].position()==torch.nodes[2].position(),"torch shares the wick between fire and light");
@@ -1117,39 +1126,61 @@ struct WorldDataContract {
       nearby.translate(chunks->viewHero());
       torch.setObjMatrix(nearby);
       torch.tick();
+      pump();
       require(torch.nodes[0].model && torch.nodes[2].light,"loaded torch owns its model and light");
       auto far=nearby;
       far.translate(1000000,0,0);
       torch.setObjMatrix(far);
       torch.tick();
+      pump();
       require(!torch.nodes[0].model && !torch.nodes[2].light && torch.nodes[1].particles,
               "unloading the chunk releases model and light independently of the particle viewer");
       torch.setObjMatrix(nearby);
       torch.tick();
+      pump();
       require(torch.nodes[0].model && torch.nodes[2].light,"torch model and light resume on return");
       }
     AttachmentGroup hearth(world,"FIRETREE_MEDIUM.ZEN",false);
     world.wsound.plPos={0,0,0};
     hearth.setObjMatrix(origin);
+    pump();
     require(hearth.nodes.size()==4 && hearth.nodes[0].hasFire && !hearth.nodes[1].voice.isEmpty() &&
             hearth.nodes[2].particles && hearth.nodes[3].particles,"hearth owns a voice and two emitters");
     auto moved=origin;
     moved.set(3,0,150);
     hearth.setObjMatrix(moved);
     hearth.tick();
+    pump();
     require(std::abs(hearth.nodes[1].voice.position().x-150.f)<.01f,"voice follows the socket");
     world.wsound.plPos={5000,0,0};
     hearth.tick();
+    pump();
     require(hearth.nodes[1].voice.isEmpty() && hearth.nodes[2].particles,"leaving earshot only releases audio");
     world.setHeadlessViewer({5000,0,0});
     hearth.tick();
+    pump();
     require(!hearth.nodes[2].particles && !hearth.nodes[3].particles,"distant emitters released");
     world.hasHeadlessViewer=false;
     world.wsound.plPos={0,0,0};
     hearth.tick();
+    pump();
     require(!hearth.nodes[1].voice.isEmpty() && hearth.nodes[2].particles && hearth.nodes[3].particles,
             "hearth resumes each component on return");
+    world.wsound.plPos={5000,0,0};
+    hearth.tick();
+    world.wsound.plPos={0,0,0};
+    hearth.tick();
+    require(!queue.stats().pending && !hearth.nodes[1].voice.isEmpty(),"return did not cancel voice eviction");
+    world.setHeadlessViewer({5000,0,0});
+    hearth.tick();
+    require(queue.stats().pending>=2,"missing deferred particle evictions");
+    world.hasHeadlessViewer=false;
     }
+    const auto stats=queue.stats();
+    require(!stats.pending && stats.kinds[size_t(Kind::Particle)].cancelled>=2 &&
+            stats.kinds[size_t(Kind::Model)].published && stats.kinds[size_t(Kind::Light)].published &&
+            stats.kinds[size_t(Kind::Sound)].published,"attachment teardown left work or bypassed the queue");
+    pump();
     world.wsound.plPos=listener;
     require(world.attachments.size()==count && world.wsound.sourceSnapshot()==sources,
             "destroying all groups leaves no attached instances or persistent audio sources");
@@ -1425,7 +1456,9 @@ struct WorldDataContract {
         require(foundRemoved && foundMoved,"real base lacks a static model or effect leaf");
         require(foundLamp,"real base must contain a lamp");
         }
+      if(phase==0) setenv("OPENGOTHIC_VOB_STREAMING","components",1);
       gothic.setGame(std::make_unique<GameSession>("NEWWORLD.ZEN"));
+      if(phase==0) unsetenv("OPENGOTHIC_VOB_STREAMING");
       auto& world=*gothic.world();
       if(phase==0) {
         vobTrees(fixture,resources,world);

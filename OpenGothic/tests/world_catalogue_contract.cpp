@@ -20,6 +20,7 @@
 #include "physics/worldcollisionmesh.h"
 #include "physics/dynamicworld.h"
 #include "physics/terrainqueries.h"
+#include "physics/terrainobjects.h"
 #include "physics/worldcollisionpages.h"
 #include "resources.h"
 #include "worldchunkcatalogue.h"
@@ -391,8 +392,7 @@ void staticComponents(const fs::path& root) {
   )");
   writeText(dir/"world.json",json);
   writeStandalone(dir,"harbour",dir/"entities");
-  Mechanisms mechanisms;
-  StaticObjects objects(dir,false,mechanisms);
+  StaticObjects objects(Catalogue::open(dir/"entities",manifest),false,false,false);
   CookedSet set;
   set.source=manifest.source;
   set.index=dir/"chunks.wci";
@@ -442,6 +442,8 @@ void staticComponents(const fs::path& root) {
       },
     [&](const Stream::Resource&,Simulation*) { model=nullptr; }
     });
+  auto* placements=physics->collision().terrainQueries()->objects();
+  placements->setComponentQueue(&stream);
   Stream::Ticket ticket=0;
   auto look=[&](Tempest::Vec3 hero,Tempest::Vec3 camera,bool visible,bool physical) {
     view.update(hero,camera,5000);
@@ -474,6 +476,8 @@ void staticComponents(const fs::path& root) {
   view.update(here,{edge+26000.f,0,here.z},25000);
   require(view.cameraDesired(cell,State::Far)==State::Far && view.cameraDesired(cell,State::Outside)==State::Outside,
           "the hero overrode camera hysteresis");
+  placements->setComponentQueue(nullptr);
+  require(stream.stats().kinds[size_t(Kind::Collision)].published>=2,"terrain bypassed the component queue");
   std::printf("Static components: %s four states passed\n",entry.first.path.c_str());
   }
 
@@ -527,6 +531,33 @@ void componentStreaming(const fs::path& root) {
     };
   const Stream::Frame frame{UINT64_MAX,UINT64_MAX,Clock::time_point::max()};
   const Stream::Limits limits{8,65536,4096};
+  {
+  Stream stream(game,{3,65536,4096},callbacks);
+  std::vector<Kind> order;
+  auto light=stream.schedule(Kind::Light,Reason::View,0,[&](auto){ order.push_back(Kind::Light); return true; });
+  auto sound=stream.request(a,Kind::Sound,{Reason::Listener});
+  require(light && sound && !stream.schedule(Kind::Particle,Reason::View,0,[](auto){ return true; }),
+          "prepared and file work must share admission");
+  int slices=0;
+  auto model=stream.schedule(Kind::Model,Reason::NearView,0,[&](auto){
+    order.push_back(Kind::Model);
+    return ++slices==2;
+    });
+  stream.commitCollision([&]{ order.push_back(Kind::Collision); });
+  stream.pump({0,0,Stream::Time::min(),true});
+  require(order==std::vector{Kind::Collision,Kind::Model} && stream.status(model)==Status::Pending,
+          "support and nearest view must precede optional work");
+  stream.cancel(sound);
+  stream.cancel(light);
+  stream.pump(frame);
+  require(slices==2 && order.back()==Kind::Model && stream.stats().consumers==0,
+          "partial cell did not resume or cancelled work ran");
+  bool caught=false;
+  try { stream.commitCollision([]{ throw std::runtime_error("rejected terrain"); }); }
+  catch(const std::runtime_error&) { caught=true; }
+  require(caught && !stream.stats().pending && stream.stats().kinds[size_t(Kind::Collision)].failed==1,
+          "failed transaction escaped the barrier");
+  }
   auto drain=[&](Stream& stream) {
     waitComponent([&]{ stream.pump(frame); return !stream.stats().pending && !stream.stats().reading; });
     };
@@ -592,7 +623,15 @@ void componentStreaming(const fs::path& root) {
           stream.status(held)==Status::Resident,"corrupt block not isolated");
   stream.cancel(another);
   require(!game.find(a)->sound.value() && stream.status(child)==Status::Resident,"missing writeback");
-  stream.cancel(child);
+  const auto original=game.find(b)->transform;
+  auto moved=original;
+  moved.local.position.x+=2*ChunkId::Size;
+  game.move(b,moved);
+  const auto before=released;
+  stream.commitCollision([]{});
+  require(released==before && stream.status(child)==Status::Missing && released==before+1,
+          "terrain transaction ran the listener release under its lock");
+  game.move(b,original);
   stream.cancel(held);
   stream.cancel(turn);
   stream.cancel(broken);
@@ -608,8 +647,13 @@ void componentStreaming(const fs::path& root) {
   drain(stream);
   require(ahead && stream.status(ahead)==Status::Missing && stream.status(real)==Status::Resident && latest &&
           stream.stats().kinds[size_t(Kind::Sound)].reads==2,"prefetch promotion or stale state");
+  auto obsolete=stream.schedule(Kind::Particle,Reason::View,0,[](auto)->bool {
+    throw std::runtime_error("published an attachment after world exit");
+    });
   game.enter("AWAY");
   game.enter("SESSION");
+  stream.pump(frame);
+  require(obsolete && stream.status(obsolete)==Status::Missing,"world exit kept prepared work");
   require(!game.find(a)->sound.value() && stream.status(real)==Status::Missing,"world exit missed writeback");
   fence.reset();
   }

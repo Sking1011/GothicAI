@@ -535,7 +535,6 @@ struct WorldDataContract {
     require(zones.zoneAt({5,0,0})==a && zones.zoneAt({10,0,0})==b,"overlapping zones or upper bound");
     require(!zones.daytime(gtime(3,59)) && zones.daytime(gtime(4,0)) && zones.daytime(gtime(21,0)) &&
             !zones.daytime(gtime(21,1)),"music day/night boundary");
-    auto& objects=world.wobj;
     const std::string shared="CONTRACT_SHARED", soundOnly="CONTRACT_SOUND";
     for(const auto& name:{shared,soundOnly}) {
       WorldEntities::Sound sound;
@@ -554,19 +553,29 @@ struct WorldDataContract {
       trigger->action->target=name;
       world.addPlacement(trigger,false);
       }
-    const auto& events=objects.triggerEvents;
-    const size_t first=events.size();
+    const auto pending=world.components().pendingTriggers();
+    // The restored mover has a future deadline. Relays post at barrier zero,
+    // after existing immediate signals but before any future delivery.
+    const size_t first=size_t(std::count_if(pending.begin(),pending.end(),[](const TriggerEvent& event) {
+      return event.timeBarrier==0;
+      }));
     field(rows,"dispatch.tick",world.tickCount());
     world.execTriggerEvent({shared,"contract",TriggerEvent::T_Trigger});
-    require(events.size()==first+2 && events[first].target=="CONTRACT_FIRST" &&
+    const auto events=world.components().pendingTriggers();
+    require(events.size()==pending.size()+2 && events[first].target=="CONTRACT_FIRST" &&
             events[first+1].target=="CONTRACT_SECOND","trigger delivery order changed");
+    for(size_t i=0;i<pending.size();++i) {
+      const auto& after=events[i<first ? i : i+2];
+      require(after.target==pending[i].target && after.timeBarrier==pending[i].timeBarrier,
+              "relay reordered or replaced an existing event");
+      }
     for(size_t i=0;i<2;++i)
       field(rows,"dispatch["+std::to_string(i)+"]",events[first+i].target);
     require(world.wsound.sourceSnapshot()==sources,"matching trigger also activated sound");
     world.execTriggerEvent({soundOnly,"contract",TriggerEvent::T_Trigger});
     const auto active=world.wsound.sourceSnapshot();
     require(!sources[offset].second && !sources[offset+1].second && active.size()==sources.size() &&
-            !active[offset].second && active[offset+1].second && events.size()==first+2,
+            !active[offset].second && active[offset+1].second && world.components().pendingTriggers().size()==events.size(),
             "sound fallback failed");
     field(rows,"dispatch.sharedSound",active[offset].second);
     field(rows,"dispatch.onlySound",active[offset+1].second);
@@ -998,9 +1007,10 @@ components.define("ruins:rune_lock", {
       const std::string bytes(reinterpret_cast<const char*>(current.data()),current.size());
       for(auto n:{0u,1u}) {
         const auto path=profile/SaveArchive::slotPath(n);
-        SaveGameHeader::requireWritable(path.string(),nullptr);
+        SaveGameHeader::requireWritable(path.string(),&baseStockProfile());
         writeText(path,bytes);
-        SaveGameHeader::requireWritable(path.string(),nullptr);
+        SaveGameHeader::requireWritable(path.string(),&baseStockProfile());
+        reject([&]{ SaveGameHeader::requireWritable(path.string(),nullptr); },"different Gothic II edition");
         }
       reject([&]{ Simulation::load(profile,0,"edition",scenes); },"cannot open");
       }
@@ -1151,15 +1161,20 @@ components.define("ruins:rune_lock", {
     before.setObjMatrix(pose);
     vector(rows,"mover.item.saved",before.position());
     modkit::EntityId retired,dropped;
+    WorldEntities::Key picked;
     modkit::ItemUid stack;
     Tempest::Vec3 release,velocity;
     if(!profile.empty()) {
       auto& world=*gothic.world();
       for(auto& source:world.wobj.placedItems) {
         if(!source.item || source.item==&before || !source.validation.enabled) continue;
+        picked={source.placement};
         retired=source.item->entityId();
+        require(world.components().placed(picked)==retired,"pickup behavior is not bound to the native item");
+        world.components().postComponent(retired,"pickup:test","later",world.tickCount()+500);
         stack=source.item->uid();
         auto taken=world.takeItem(*source.item);
+        require(!world.components().placed(picked) && !world.components().find(retired),"picked up behavior still registered");
         require(taken && !source.item && stack && !taken->entityId() && taken->uid()==stack &&
                 !world.findItemByEntityId(retired),"picked up item still registered");
         auto transform=source.origin;
@@ -1200,6 +1215,8 @@ components.define("ruins:rune_lock", {
       platform().tick(700);
       require(same(continued,childPose()),"resumed platform diverged");
       const auto* cargo=gothic.world()->findItemByEntityId(dropped);
+      require(!gothic.world()->components().placed(picked) && !gothic.world()->components().find(retired),
+              "restoring a pickup resurrected its behavior");
       require(!gothic.world()->findItemByEntityId(retired) && cargo && cargo->uid()==stack &&
               !cargo->isPlacedItem() && cargo->isDynamic() && !cargo->physicsSleeping() &&
               (cargo->position()-release).length()<.001f && (cargo->physicsVelocity()-velocity).length()<.01f,
@@ -1210,7 +1227,7 @@ components.define("ruins:rune_lock", {
     require(uid.valid() && uid==after.uid(),"mover item identity changed on restore");
     require(std::equal(pose.data(),pose.data()+16,after.transform().data()),"mover item pose changed on restore");
     vector(rows,"mover.item.restored",after.position());
-    const auto& events=gothic.world()->wobj.triggerEvents;
+    const auto events=gothic.world()->components().pendingTriggers();
     require(std::count_if(events.begin(),events.end(),[&](const TriggerEvent& event) {
       return event.target=="CONTRACT_PENDING" && event.emitter=="contract" &&
              event.type==TriggerEvent::T_Trigger && event.timeBarrier==deadline;
@@ -1292,13 +1309,33 @@ components.define("ruins:rune_lock", {
       return;
       }
     {
-    const WorldEntities::Scene scenes[]={{world,{},{}}};
-    auto game=Simulation::newGame("sound",scenes,manifest.source.world);
+    modkit::IdGenerator ids;
+    auto attach=[&](Serialize* saved) {
+      Simulation game(manifest.source.world);
+      game.openCatalogue(world);
+      game.registerSound(key,{day->position,day->rotation});
+      game.bindSession(nullptr,saved,[&](const Key&,EntityId old) { return old ? old : ids.allocEntity(); },{});
+      return game;
+      };
+    auto game=attach(nullptr);
     const auto id=game.placed(key);
     require(id.valid(),"missing imported source");
-    const auto catalogue=Catalogue::open(world/"entities",manifest);
-    for(const auto& row:catalogue.entities())
-      if(row.has(Kind::Sound) && row.key!=key) game.setSound(game.placed(row.key),false);
+    game.soundStarted(id,false,500);
+    std::vector<uint8_t> bytes;
+    {
+    Tempest::MemWriter writer(bytes);
+    Serialize out(writer);
+    game.saveSession(out);
+    }
+    {
+    Tempest::MemReader reader(bytes);
+    Serialize in(reader);
+    game=attach(&in);
+    }
+    require(game.placed(key)==id && !game.find(id)->sound.value() && game.find(id)->soundReadyAt==500,
+            "session lost the source identity or restart time");
+    game.setSound(id,true);
+    game.tickSession(500,[](const TriggerEvent&){ throw std::runtime_error("unexpected signal"); });
     Owner audio(game,device);
     Stream stream(game,limits,audio.owner());
     for(int hour:hours) {
@@ -1542,6 +1579,21 @@ components.define("ruins:rune_lock", {
             } else expectedCamera=std::move(camera);
           const auto profile=(output.empty() ? root : output)/"component-profile";
           checkMoverItem(gothic,actual,useBase ? profile : fs::path{});
+          if(!useBase) {
+            // Bind a stock pickup in the next session without changing the
+            // imported package or its file manifest.
+            for(const auto& item:gothic.world()->wobj.placedItems) {
+              if(!item.item || !item.validation.enabled || item.placement=="NEWWORLD.ZEN/base_gothic/2839") continue;
+              const auto mod=root/"mods"/"pickup";
+              fs::create_directories(mod/"scripts");
+              WorldChunkFixtures::writeText(mod/"mod.json",
+                  R"({"id":"pickup","version":"1.0.0","sdk_api":"^4.0","scripts":["scripts/main.luau"]})");
+              WorldChunkFixtures::writeText(mod/"scripts/main.luau",
+                  "components.define(\"pickup:test\", {version=1, placements={[\""+item.placement+
+                  "\"]={}}, state={hits=0}, events={later=function(ctx) end}})");
+              break;
+              }
+            }
           if(useBase && output.empty()) {
             componentScenario(profile,{},0);
             componentScenario(profile,{},1);
@@ -1654,9 +1706,10 @@ int main(int argc, char** argv) {
       }
     const auto* gothic=std::getenv("GOTHIC_DIR");
     WorldDataContract::require(gothic && *gothic,"GOTHIC_DIR must point to a Gothic II installation");
-    const char* args[]={"gothic-worlddata-contract","-g",gothic};
-    CommandLine commandLine(3,args);
-    fs::create_directories(root);
+    const auto mods=(root/"mods").string();
+    fs::create_directories(mods);
+    const char* args[]={"gothic-worlddata-contract","-g",gothic,"--mods",mods.c_str()};
+    CommandLine commandLine(5,args);
     if(argc==4 && std::string_view(argv[1])=="--component-audio") {
       const std::string_view mode=argv[2];
       WorldDataContract::require(mode=="control" || mode=="stream","expected control or stream");
