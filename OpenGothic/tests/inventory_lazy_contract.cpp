@@ -940,14 +940,16 @@ struct InventoryLazyContract final {
     }
 
   static void testLayoutAndTraits() {
+    // The two embedded MdlSlot names each take 24 bytes on libc++ and 32 on libstdc++.
+    constexpr size_t slotNames = 2 * sizeof(std::string);
     static_assert(sizeof(Inventory) <= 40, "Inventory must be compact (<= 40 B)");
     static_assert(sizeof(Inventory::EquipState) <= 96, "Inventory::EquipState must be <= 96 B");
     static_assert(sizeof(Inventory::ExtraSlots) <= 176, "Inventory::ExtraSlots must be <= 176 B");
 #if defined(__x86_64__) && defined(__LP64__)
     static_assert(sizeof(Inventory) == 40, "Unexpected Inventory size on LP64 x86_64");
     static_assert(sizeof(Inventory::EquipState) == 88, "Unexpected EquipState size on LP64 x86_64");
-    static_assert(sizeof(Inventory::ExtraSlots) == 168, "Unexpected ExtraSlots size on LP64 x86_64");
-    static_assert(sizeof(BaselineInlineInventory) == 288, "Unexpected BaselineInlineInventory size on LP64 x86_64");
+    static_assert(sizeof(Inventory::ExtraSlots) == 104 + slotNames, "Unexpected ExtraSlots size on LP64 x86_64");
+    static_assert(sizeof(BaselineInlineInventory) == 224 + slotNames, "Unexpected BaselineInlineInventory size on LP64 x86_64");
 #endif
     static_assert(std::is_nothrow_move_constructible_v<Inventory>,
                   "Inventory must be nothrow move constructible");
@@ -970,7 +972,7 @@ struct InventoryLazyContract final {
     CHECK(sizeof(Inventory) <= 40);
     CHECK(equipStateBytes() <= 96);
     CHECK(extraSlotsBytes() <= 176);
-    CHECK(savedBytes >= 248);
+    CHECK(savedBytes >= 184 + slotNames);
     }
   };
 
@@ -3273,14 +3275,17 @@ void runAllContracts(const fs::path& repoRoot, const fs::path& tmpGameDir) {
 
   const TestSymbols syms = resolveSymbols(*world);
 
+  // Save the original scene before allocation tests inject temporary chests.
+  // Restoring v64 requires the same placements as the world on disk.
+  const TransformBackSaveArtifact tfArtifact = testMoveSafetyAndLifecycle(*session, *world, syms);
+  std::printf("PASS: section 4 (move safety & lifecycle)\n");
+  std::fflush(stdout);
+
   testZeroAllocInvariants(*session, *world, syms);
   std::printf("PASS: section 2 (zero-alloc invariants)\n");
   std::fflush(stdout);
   testTwoTierAllocationAndReuse(*world, syms);
   std::printf("PASS: section 3 (two-tier allocation & reuse)\n");
-  std::fflush(stdout);
-  const TransformBackSaveArtifact tfArtifact = testMoveSafetyAndLifecycle(*session, *world, syms);
-  std::printf("PASS: section 4 (move safety & lifecycle)\n");
   std::fflush(stdout);
   testSaveFormatAndFunctionalParity(*world, syms);
   std::printf("PASS: section 5a-e (save format & corrupt/current/truncation)\n");
