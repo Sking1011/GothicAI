@@ -94,7 +94,7 @@ void writeTextFile(const fs::path& p, std::string_view text) {
   out.write(text.data(), std::streamsize(text.size()));
   }
 
-void writeSelfContainedAshvaleGlb(const fs::path& path) {
+void writeSelfContainedAshvaleGlb(const fs::path& path, bool crate = false) {
   constexpr int   N    = 8;
   constexpr float Half = 50.f;
   constexpr float Step = (2.f * Half) / float(N);
@@ -128,8 +128,14 @@ void writeSelfContainedAshvaleGlb(const fs::path& path) {
       }
     }
 
+  if(crate) {
+    pos = {-0.4f,0,-0.4f, 0.4f,0,-0.4f, 0,0,0.4f, 0,0.8f,0};
+    nrm.resize(12);
+    uv.resize(8);
+    idx = {0,1,2, 0,3,1, 1,3,2, 2,3,0};
+    }
   gothicglb::GlbBuilder glb;
-  const std::string minMax = ",\"min\":[-50,0,-50],\"max\":[50,0,50]";
+  const std::string minMax = crate ? R"(,"min":[-0.4,0,-0.4],"max":[0.4,0.8,0.4])" : ",\"min\":[-50,0,-50],\"max\":[50,0,50]";
   const size_t aPos = glb.accessor(pos, 5126, "VEC3", 3, false, 34962, minMax);
   const size_t aNrm = glb.accessor(nrm, 5126, "VEC3", 3, false, 34962);
   const size_t aUv  = glb.accessor(uv,  5126, "VEC2", 2, false, 34962);
@@ -537,6 +543,11 @@ void testStandaloneSessionAndAiBridgeLifecycle(const fs::path& repoRoot, const f
   const fs::path glbPath  = tmpRoot / "ashvale_bridge_scene.glb";
   const fs::path worldOut = stagedGame / "content" / "worlds" / "ASHVALE";
   writeSelfContainedAshvaleGlb(glbPath);
+  // The staged package places a dynamic crate at the forge.
+  const auto meshes = stagedGame / "content" / "meshes";
+  fs::create_directories(meshes);
+  writeSelfContainedAshvaleGlb(meshes / "ash_crate.glb", true);
+  writeTextFile(meshes / "meshes.json", R"({"ASH_CRATE":{"glb":"ash_crate.glb"}})");
 
   modkit::WorldBuildOptions opts;
   opts.glbPath         = glbPath;
