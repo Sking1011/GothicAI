@@ -1171,7 +1171,7 @@ components.define("ruins:rune_lock", {
         picked={source.placement};
         retired=source.item->entityId();
         require(world.components().placed(picked)==retired,"pickup behavior is not bound to the native item");
-        world.components().postComponent(retired,"base_gothic:pickup_test","later",world.tickCount()+500);
+        world.components().postComponent(retired,"pickup:test","later",world.tickCount()+500);
         stack=source.item->uid();
         auto taken=world.takeItem(*source.item);
         require(!world.components().placed(picked) && !world.components().find(retired),"picked up behavior still registered");
@@ -1578,23 +1578,22 @@ components.define("ruins:rune_lock", {
             if(!output.empty()) writeRows(output/"dialog-camera.txt",camera);
             } else expectedCamera=std::move(camera);
           const auto profile=(output.empty() ? root : output)/"component-profile";
+          checkMoverItem(gothic,actual,useBase ? profile : fs::path{});
           if(!useBase) {
-            // Bind the first eligible stock placement in the disposable base for
-            // the next session. The reference world keeps the unmodified script.
+            // Bind a stock pickup in the next session without changing the
+            // imported package or its file manifest.
             for(const auto& item:gothic.world()->wobj.placedItems) {
               if(!item.item || !item.validation.enabled || item.placement=="NEWWORLD.ZEN/base_gothic/2839") continue;
-              std::ofstream script(base/"scripts/items.luau",std::ios::app);
-              script << R"(
-components.define("base_gothic:pickup_test", {
-  version=1, placements={[")" << item.placement << R"("]={}},
-  state={hits=0}, events={later=function(ctx) end},
-})
-)";
-              require(script.good(),"cannot install pickup behavior");
+              const auto mod=root/"mods"/"pickup";
+              fs::create_directories(mod/"scripts");
+              WorldChunkFixtures::writeText(mod/"mod.json",
+                  R"({"id":"pickup","version":"1.0.0","sdk_api":"^4.0","scripts":["scripts/main.luau"]})");
+              WorldChunkFixtures::writeText(mod/"scripts/main.luau",
+                  "components.define(\"pickup:test\", {version=1, placements={[\""+item.placement+
+                  "\"]={}}, state={hits=0}, events={later=function(ctx) end}})");
               break;
               }
             }
-          checkMoverItem(gothic,actual,useBase ? profile : fs::path{});
           if(useBase && output.empty()) {
             componentScenario(profile,{},0);
             componentScenario(profile,{},1);
@@ -1707,9 +1706,10 @@ int main(int argc, char** argv) {
       }
     const auto* gothic=std::getenv("GOTHIC_DIR");
     WorldDataContract::require(gothic && *gothic,"GOTHIC_DIR must point to a Gothic II installation");
-    const char* args[]={"gothic-worlddata-contract","-g",gothic};
-    CommandLine commandLine(3,args);
-    fs::create_directories(root);
+    const auto mods=(root/"mods").string();
+    fs::create_directories(mods);
+    const char* args[]={"gothic-worlddata-contract","-g",gothic,"--mods",mods.c_str()};
+    CommandLine commandLine(5,args);
     if(argc==4 && std::string_view(argv[1])=="--component-audio") {
       const std::string_view mode=argv[2];
       WorldDataContract::require(mode=="control" || mode=="stream","expected control or stream");
