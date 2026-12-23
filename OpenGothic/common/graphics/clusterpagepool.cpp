@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <bit>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -110,6 +111,21 @@ bool ClusterPagePool::vsmVoxelLodForced() {
 
 bool ClusterPagePool::nearCrownsCached() {
   static const bool on = envOrIniEnabled("OPENGOTHIC_VSM_NEAR_CROWNS", "vsmNearCrowns", false);
+  return on;
+  }
+
+uint32_t ClusterPagePool::windTurns() {
+  // OPENGOTHIC_VSM_WIND_TURNS=0: a crown that sways is drawn into the sun's pages every frame
+  static const uint32_t turns = [] {
+    const char*    v = std::getenv("OPENGOTHIC_VSM_WIND_TURNS");
+    const uint32_t n = v==nullptr ? 8u : uint32_t(std::clamp(std::atoi(v),0,16));
+    return n==0u ? 0u : std::bit_floor(n);
+    }();
+  return turns;
+  }
+
+bool ClusterPagePool::sunVoxelsSorted() {
+  static const bool on = envOrIniEnabled("OPENGOTHIC_VSM_VOXEL_ORDER", "vsmVoxelOrder", true);
   return on;
   }
 
@@ -1850,7 +1866,7 @@ void ClusterPagePool::updateTreePoses(Encoder<CommandBuffer>& cmd,
 
 void ClusterPagePool::syncCrownShadows(Encoder<CommandBuffer>& cmd, const SceneGlobals& scene,
                                        const VisualObjects& owner, const StorageBuffer& cacheTags,
-                                       StorageBuffer& history, uint32_t& previousCount, float sunFrom, float sunTo) {
+                                       StorageBuffer& history, uint32_t& previousCount, float sunFrom, float sunTo, uint32_t frame) {
   std::lock_guard<std::mutex> lk(mutex_);
   if(crownJobsOwner_!=&owner) {
     struct Job { uint32_t inst, radiusCm, frameLo, frameHi; };
@@ -1861,7 +1877,8 @@ void ClusterPagePool::syncCrownShadows(Encoder<CommandBuffer>& cmd, const SceneG
       for(uint32_t i=0; i<range.count; ++i) {
         const uint32_t idx = ownerInstIdsCpu_[range.first+i];
         const auto& inst = instancesCpu_[idx];
-        if((inst.flags & (1u<<14u))==0 || inst.rigPoseRef==0)
+        // A trunk is a job of its own: it is another object, with the same rig and bounds as its crown.
+        if(((inst.flags & (1u<<14u))==0 && !nearCrownsCached()) || inst.rigPoseRef==0)
           continue;
         const auto radius = rigJobsCpu_[inst.rigPoseRef-1].boneCountAndActive>>17u;
         const auto frame = assets_[inst.assetId].residencyFrame;
@@ -1896,8 +1913,18 @@ void ClusterPagePool::syncCrownShadows(Encoder<CommandBuffer>& cmd, const SceneG
   const auto& buckets = owner.drawBuckets().ssbo();
   const bool visible = ((DrawCommands::hiddenTypes>>DrawCommands::Static)&1u)==0u &&
                        !treePoseMetaGpu_.isEmpty() && !mem.isEmpty() && !buckets.isEmpty();
-  const struct { uint32_t count, previous, visible; float sunFrom, sunTo; int32_t firstMip; } push =
-    {crownJobCount_,previousCount,uint32_t(visible),sunFrom,sunTo,nearCrownsCached() ? 0 : 2};
+  const struct {
+    uint32_t count, previous, visible;
+    float    sunFrom, sunTo;
+    int32_t  firstMip;
+    uint32_t windTurns, frame, pad;
+    float    pad1[3];
+    Vec3     pivot;
+    float    pad2;
+    } push = {
+    crownJobCount_,previousCount,uint32_t(visible),sunFrom,sunTo,nearCrownsCached() ? 0 : 2,
+    nearCrownsCached() ? windTurns() : 0u,frame,0u,{},scene.camPos(),0.f
+    };
   cmd.setBinding(0,scene.uboGlobal[SceneGlobals::V_Vsm]);
   cmd.setBinding(1,mem.isEmpty() ? dummySsbo_ : mem);
   cmd.setBinding(2,buckets.isEmpty() ? dummySsbo_ : buckets);

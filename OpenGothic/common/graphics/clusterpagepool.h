@@ -452,6 +452,8 @@ class ClusterPagePool final {
     static bool             bvhEnabled();
     static bool             treePoseOptEnabled();
     static bool             vsmVoxelLodForced(); // OPENGOTHIC_VSM_VOXEL_LOD=1
+    static uint32_t         windTurns();        // frames to refresh the sun's pages under a swaying crown
+    static bool             sunVoxelsSorted();  // sun pages draw the voxels nearest to the light first
     static bool             nearCrownsCached(); // crowns at rest stay in the sun cache at mips 0 and 1
     static void             setTreePoseOptOverride(std::optional<bool> overrideValue);
     static uint32_t         poolBudgetMb();
@@ -561,7 +563,7 @@ class ClusterPagePool final {
                          const Tempest::StorageBuffer& instancePrev, bool continuous);
     void syncCrownShadows(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const SceneGlobals& scene,
                           const VisualObjects& owner, const Tempest::StorageBuffer& cacheTags,
-                          Tempest::StorageBuffer& history, uint32_t& previousCount, float sunFrom, float sunTo);
+                          Tempest::StorageBuffer& history, uint32_t& previousCount, float sunFrom, float sunTo, uint32_t frame);
     void cullView(const void* ownerTag,
                   Tempest::Encoder<Tempest::CommandBuffer>& cmd,
                   const SceneGlobals& scene,

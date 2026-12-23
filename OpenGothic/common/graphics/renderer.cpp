@@ -242,7 +242,6 @@ void Renderer::updateCamera(const WorldView& wview, const Camera& camera) {
 
   for(size_t i=0; i<Resources::ShadowLayers; ++i)
     shadowMatrix[i] = camera.viewShadow(wview.mainLight().dir(),i);
-  shadowMatrixVsm = camera.viewShadowVsm(wview.mainLight().dir());
 
   auto zNear = camera.zNear();
   auto zFar  = camera.zFar();

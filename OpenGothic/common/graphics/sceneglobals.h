@@ -76,7 +76,7 @@ class SceneGlobals final {
                         float zNear, float zFar,
                         const Tempest::Matrix4x4 *sh);
     void setViewLwc(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& proj, const Tempest::Matrix4x4 *sh);
-    void setViewVsm(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& viewLwc, Tempest::Point pageOrigin = {});
+    void setViewVsm(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& viewLwc, Tempest::Point pageOrigin = {}, float depthAnchor = 0.5f);
     // TAA: the sub-pixel shift J of the main projection (J*proj), taken by the next setViewProject/setViewLwc;
     // nullptr leaves the projection as it is
     void setJitter(const Tempest::Matrix4x4* jitter);
@@ -184,6 +184,8 @@ class SceneGlobals final {
     bool                      grassContactActive() const { return (uboGlobalCpu.viewFlags & VF_GRASS_CONTACT)!=0; }
     Tempest::Point            screenRes() const { return uboGlobalCpu.screenRes; }
     const Tempest::Matrix4x4& vsmView() const { return uboGlobalCpu.viewVirtualShadow; }
+    Tempest::Point            vsmPageOrigin() const { return uboGlobalCpu.vsmPageOrigin; }
+    float                     vsmDepthAnchor() const { return sunDepthAnchor; }
 
     const Tempest::Matrix4x4  viewProjectLwc() const;
     const Tempest::Matrix4x4  viewProjectLwcInv() const;
@@ -368,6 +370,7 @@ class SceneGlobals final {
 
   private:
     UboGlobal                         uboGlobalCpu;
+    float                             sunDepthAnchor = 0.5f; // VsmSunGrid::View::depthAnchor
     std::array<Tempest::Vec4,FoliageActors::MaxActors> stagedFoliageActors = {};
     uint32_t                          stagedFoliageActorCount = 0;
     Tempest::Matrix4x4                jitter;

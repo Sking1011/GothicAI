@@ -316,10 +316,10 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     if(sunActive && (!ctrl.valid() || staticRev!=ctrl.revision())) {
       const auto changes = wview.visualObjects().takeVsmChanges();
       staticRev = changes.rev;
-      if(!changes.full && (!changes.hasBounds || syncPush.project(scene.vsmView(), changes.lo, changes.hi)))
+      if(!changes.full && (!changes.hasBounds || syncPush.project(scene.vsmView(), scene.vsmPageOrigin(), changes.lo, changes.hi)))
         ctrl.advance(changes.from, staticRev);
       }
-    const bool sunInvalidated = sunActive && ctrl.update(wview.mainLight().dir(), scene.vsmView().at(3,2),
+    const bool sunInvalidated = sunActive && ctrl.update(wview.mainLight().dir(), scene.vsmDepthAnchor(),
                                                          staticRev, Displacement::enabled());
     const bool sunHardReset   = sunInvalidated && ctrl.hardReset();
     // A gradual sun rotation renews single mips. The others keep their pages, so added casters still need the probe.
@@ -473,7 +473,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
           vsm.crownSunTravel += step;
           }
         ClusterPagePool::inst().syncCrownShadows(cmd,scene,wview.visualObjects(),cacheTags,
-                                                 vsm.crownHistory,vsm.crownCount,float(from),float(vsm.crownSunTravel));
+                                                 vsm.crownHistory,vsm.crownCount,float(from),float(vsm.crownSunTravel),uint32_t(vsm.frameNo));
         vsm.crownSun = sun;
         }
       cmd.setBinding(0, nearCrowns ? scene.uboGlobal[SceneGlobals::V_Vsm] : sceneUbo);
@@ -489,6 +489,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
         cmd.setBinding(9, usesSsboInit(vsm.nearBudget, 4u*sizeof(uint32_t)));
       cmd.setPipeline(nearCrowns ? shaders.vsmCacheSyncNear : shaders.vsmCacheSync);
       VsmCache::NearSyncPush nearPush;
+      nearPush.frame = uint32_t(vsm.frameNo);
       if(nearCrowns && ClusterPagePool::inst().hasShoots()) {
         const Vec3 eye = scene.camPos();
         if((eye-vsm.nearEye).quadLength()>0.01f)
@@ -573,7 +574,8 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       cmd.setBinding(4, budget.isEmpty() ? vsm.pagePrepDrawZero : budget);
       cmd.setPipeline(shaders.vsmCacheRetry);
       for(uint32_t finish=0; finish<2; ++finish) {
-        cmd.setPushData(finish);
+        const struct { uint32_t finish, pairCap; } retry = {finish, DrawCommands::vsmPairCap()};
+        cmd.setPushData(retry);
         if(finish==0)
           cmd.dispatchThreads(VsmCache::MaxSunPhysicalPages); else
           cmd.dispatch(1u);
@@ -745,6 +747,7 @@ void Renderer::logVsmStats(const WorldView& wview) {
   if(hasCacheStats) {
     Log::i("vsm cache: sun hit/miss = ", cd[10], "/", cd[11],
            ", omni hit/miss = ", cd[12], "/", cd[13],
+           " (marked ", cd[14], ", epoch ", cd[15], ")",
            ", dirtyTiles = ", cd[8],
            ", pageData copy/skip/clear/dyn = ", pd[9], "/", pd[10], "/", pd[8], "/", pd[11]);
     }

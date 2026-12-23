@@ -26,6 +26,7 @@ layout(push_constant, std430) uniform UboPush {
 #ifdef NEAR_BUDGET
   float nearReach; // cm around the camera where the needles' level follows the distance to it, 0 when it is at rest
   uint  nearTurn;
+  uint  frame;
 #endif
   } push;
 
@@ -56,6 +57,18 @@ bool isNearTurn(ivec3 at, ivec2 world) {
   const float reach = push.nearReach*length(vec3(scene.viewProject[0].x,scene.viewProject[1].x,scene.viewProject[2].x))*(0.5*VSM_PAGE_TBL_SIZE)*scale;
   const vec2  d     = max(max(vec2(world)-eye,eye-vec2(world+1)),vec2(0));
   return dot(d,d)<=reach*reach;
+  }
+#endif
+
+#ifdef NEAR_BUDGET
+// A page that still shows its own place, only late: a crown has swayed, the camera has come closer or the sun has
+// turned by the tolerance of its mip. It waits for its turn with the old picture. The overlay would have to walk
+// every crown for a single missing page.
+bool mayWait(ivec3 at, ivec2 world) {
+  const uint mask = (1u << nearShift)-1u;
+  if(((uint(world.x)+3u*uint(world.y)+push.frame) & mask)!=0u)
+    return true;
+  return atomicAdd(nearMisses, 1u) >= (VSM_NEAR_PAGES >> nearShift);
   }
 #endif
 
@@ -108,11 +121,29 @@ void main() {
     return;
 
   uint staticSlot = 0xFFFFFFFFu;
-  bool changed = tag.w == curEpoch && tag.x == wx && tag.y == wy && (tag.z & VSM_CROWN_DIRTY)!=0;
+  const bool here = tag.x == wx && tag.y == wy;
+  bool changed = tag.w == curEpoch && here && (tag.z & (VSM_CROWN_DIRTY | VSM_CROWN_TURN))!=0;
+  const int slot = tag.z & ~(VSM_CROWN_DIRTY | VSM_CROWN_TURN);
 #ifdef NEAR_BUDGET
-  changed = changed || (tag.w == curEpoch && tag.x == wx && tag.y == wy && isNearTurn(at, ivec2(wx, wy)));
+  const bool nearTurn = isNearTurn(at, ivec2(wx, wy));
+  changed = changed || (tag.w == curEpoch && here && nearTurn);
+  bool counted = false;
+  if(at.z < VSM_NEAR_MIPS && here && uint(tag.w) >= push.resetEpoch && (tag.z & VSM_CROWN_DIRTY)==0 &&
+     uint(slot) < VSM_MAX_SUN_STATIC_PAGES && (changed || tag.w != curEpoch)) {
+    if(mayWait(at, ivec2(wx, wy))) {
+      cacheTags[tIdx].z = tag.z | VSM_CROWN_TURN;
+      frameTileStatic[dstSlot] = uint(slot);
+      atomicAdd(cacheDraw[10], 1u);
+      return;
+      }
+    counted = true;
+    }
 #endif
-  tag.z &= ~VSM_CROWN_DIRTY;
+  if(changed)
+    atomicAdd(cacheDraw[14], 1u);
+  else if(tag.w != curEpoch)
+    atomicAdd(cacheDraw[15], 1u);
+  tag.z = slot;
   if(!changed && tag.w == curEpoch && tag.x == wx && tag.y == wy && tag.z >= 0 && uint(tag.z) < VSM_MAX_SUN_STATIC_PAGES) {
     staticSlot = uint(tag.z);
     atomicAdd(cacheDraw[10], 1u);
@@ -120,7 +151,7 @@ void main() {
 #ifdef NEAR_BUDGET
     // Too many crowded pages at once would not fit into the pair list. Leave the rest to the dynamic overlay and
     // keep their tags, so that they are asked for again next frame.
-    if(at.z < VSM_NEAR_MIPS && atomicAdd(nearMisses, 1u) >= (VSM_NEAR_PAGES >> nearShift)) {
+    if(!counted && at.z < VSM_NEAR_MIPS && atomicAdd(nearMisses, 1u) >= (VSM_NEAR_PAGES >> nearShift)) {
       frameTileStatic[dstSlot] = VSM_TILE_UNCACHED;
       return;
       }

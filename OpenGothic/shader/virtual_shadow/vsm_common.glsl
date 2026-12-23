@@ -10,6 +10,7 @@ const int VSM_PAGE_SIZE     = 128;
 const int VSM_PAGE_TBL_SIZE = 32;  // small for testing, 64 can be better
 const int VSM_PAGE_MIPS     = 16;
 const int VSM_CROWN_DIRTY   = 1 << 30; // cacheTags.z, outside the physical slot index
+const int VSM_CROWN_TURN    = 1 << 29; // the same, but the page may be shown as it is for some frames more
 const uint VsmSkinnedCrown = 1u << 14u;
 const uint VsmRestedCrown  = 1u << 15u;
 // The static pages of the finest mips refreshed in one frame, halved after each frame that did not fit

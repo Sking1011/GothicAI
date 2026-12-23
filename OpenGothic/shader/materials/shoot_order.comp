@@ -16,7 +16,7 @@ void main() {
   const uint count = counts[sun ? 8u : 55u];
   const uint lane = gl_LocalInvocationID.x;
   if(push.scatter==0u) {
-    // A queue with no fields keeps the original order and dispatch size, unless the fine pyramid asks for slices (bit 1).
+    // A queue with no fields keeps the original order and dispatch size, unless ordinary voxels are to be sorted too (bit 1).
     const uint fields = control[8]+control[9]+control[10];
     if((fields==0u && (push.shadow&2u)==0u) || count<2u)
       return;

@@ -107,14 +107,8 @@ void emitShadowField(PagedInstance inst, uint id, uint bucketId, uint entry, int
     id |= fieldLevel(id,basis[0]*scale,basis[1]*scale);
     }
   uint bin = 0u;
-  if(mip<16 && shootControl.length()>320) {
-    // All pages use the same light axis. Reversed Z increases towards
-    // the sun. Centre the metre bins on the camera, even at atlas seams.
-    const vec3 axis = normalize(transpose(mat3(scene.viewProject))[2]);
-    const vec3 center = shootCenter(world,at+16u);
-    const float depth = dot(axis,push.lodCamera.xyz-center);
-    bin = uint(clamp(128.0+depth*0.01,1.0,255.0));
-    }
+  if(mip<16 && shootControl.length()>320)
+    bin = sunDepthBin(shootCenter(world,at+16u));
   enqueueVsmVoxel(inst,id,bucketId,entry,mip,bin);
   }
 #endif

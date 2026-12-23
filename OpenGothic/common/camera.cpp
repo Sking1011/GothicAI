@@ -451,8 +451,8 @@ Matrix4x4 Camera::projective() const {
   return ret;
   }
 
-VsmSunGrid::View Camera::vsmSunView(const Tempest::Vec3& ldir) const {
-  return VsmSunGrid::build(inter.target, origin+shake, ldir);
+VsmSunGrid::View Camera::vsmSunView(const Tempest::Vec3& ldir, const VsmSunGrid::Vec3d& shift) const {
+  return VsmSunGrid::build(inter.target, origin+shake, ldir, shift);
   }
 
 Matrix4x4 Camera::viewShadowVsm(const Tempest::Vec3& ldir) const {

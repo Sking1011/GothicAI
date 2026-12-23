@@ -82,7 +82,16 @@ struct BrickQuad {
   vec3  depthPlane;
   float fastDepth;
   uint  brickInfo;
+  // Sun only: ray origin in brick space at the quad's centre, its change per atlas NDC, direction.
+  vec3  rayOrig;
+  mat2x3 raySlope;
+  vec3  rayDir;
+  uvec3 cells; // occupancy or field region, first surface word
   };
+
+vec3 rayOrigin(BrickQuad q, vec2 pos) {
+  return q.rayOrig + q.raySlope*(pos-0.5*(q.qMin+q.qMax));
+  }
 
 // The sun sees a parallelepiped. Its most front-facing pair of planes
 // bounds Z for every texel, including after clipping the quad to a page.
@@ -118,6 +127,10 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
   q.depthPlane = vec3(0.0);
   q.fastDepth = 0.0;
   q.brickInfo = brickIdx & 0x3Fu;
+  q.rayOrig   = vec3(0.0);
+  q.raySlope  = mat2x3(0.0);
+  q.rayDir    = vec3(0.0);
+  q.cells     = uvec3(0u);
 
   if(brickIdx >= hdr.brickCount)
     return q;
@@ -131,9 +144,10 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
   vec3 brickOrigin, size;
   mat3 basis;
   uvec2 mask;
-  rasterBox(cl.y,hdr,brickIdx,instMat,hasInst,rigPoseRef,brickOrigin,basis,size,mask);
+  const uint surfaceStart = rasterBox(cl.y,hdr,brickIdx,instMat,hasInst,rigPoseRef,brickOrigin,basis,size,mask);
   if(mask==uvec2(0u))
     return q;
+  const vec3 cellOrigin = brickOrigin; // crownProjection() moves the projected box only
   const bool crown = crownProjection(cl.y,hdr,mask,basis,brickOrigin,size);
   const vec3 eX = basis[0]*size.x;
   const vec3 eY = basis[1]*size.y;
@@ -252,6 +266,27 @@ BrickQuad projectVoxelBrickVsm(const uvec4 cl, const VoxelClusterHeader hdr,
   q.maxZ      = maxZ;
   q.fastDepth = midZ;
   q.brickInfo = (brickIdx & 0x3Fu) | (isFast ? 64u : 0u);
+  if(!isFast && !vsmPageIsOmni(data)) {
+    // The light is orthographic, so the ray's origin is affine over the quad. Invert the transform
+    // once a brick instead of once a fragment.
+    const mat3 brickToSun = mat3(scene.viewProject)*basis;
+    if(abs(determinant(brickToSun))<1e-18) {
+      q.valid = false;
+      return q;
+      }
+    const mat3  inv   = inverse(brickToSun);
+    const ivec3 page  = unpackVsmPageInfo(data);
+    const float scale = float(1u << page.z);
+    const vec2  local = (0.5*(qMin+qMax)*0.5+0.5)*float(VSM_PAGE_PER_ROW) - pageId;
+    const vec2  uv    = (local + vec2(page.xy) - vsmMipPageBias(page.z, scene.vsmPageOrigin))/float(VSM_PAGE_TBL_SIZE);
+    const vec3  from  = vec3((uv*2.0-1.0)*scale,1.0) - (scene.viewProject*vec4(cellOrigin,1.0)).xyz;
+    const float slope = scale*float(VSM_PAGE_PER_ROW)/float(VSM_PAGE_TBL_SIZE);
+    q.rayOrig   = inv*from;
+    q.raySlope  = mat2x3(inv[0]*slope,inv[1]*slope);
+    q.rayDir    = -inv[2];
+    q.cells     = uvec3(mask,surfaceStart);
+    q.brickInfo |= 128u | (isShootId(cl.y) ? 256u : 0u);
+    }
   return q;
   }
 
@@ -263,6 +298,9 @@ layout(location = 0) flat out uint  vPairIdx;
 layout(location = 1) flat out uint  vBrickInfo;
 layout(location = 2) flat out float vFastDepth;
 layout(location = 3) flat out float vMaxZ;
+layout(location = 4) out vec3       vRayOrig;
+layout(location = 5) flat out vec3  vRayDir;
+layout(location = 6) flat out uvec3 vCells;
 
 void main() {
   const uint  pairIdx  = uint(gl_InstanceIndex);
@@ -291,6 +329,9 @@ void main() {
     vBrickInfo  = 0u;
     vFastDepth  = 0.0;
     vMaxZ       = 0.0;
+    vRayOrig    = vec3(0.0);
+    vRayDir     = vec3(0.0);
+    vCells      = uvec3(0u);
     return;
     }
 
@@ -304,6 +345,9 @@ void main() {
   vBrickInfo  = q.brickInfo;
   vFastDepth  = q.fastDepth;
   vMaxZ       = q.maxZ;
+  vRayOrig    = rayOrigin(q,posXY);
+  vRayDir     = q.rayDir;
+  vCells      = q.cells;
   }
 #else
 out gl_MeshPerVertexEXT {
@@ -313,6 +357,9 @@ layout(location = 0) flat out uint  vPairIdx[];
 layout(location = 1) flat out uint  vBrickInfo[];
 layout(location = 2) flat out float vFastDepth[];
 layout(location = 3) flat out float vMaxZ[];
+layout(location = 4) out vec3       vRayOrig[];
+layout(location = 5) flat out vec3  vRayDir[];
+layout(location = 6) flat out uvec3 vCells[];
 
 shared uvec4  sCl;
 shared mat4x3 sInstMat;
@@ -399,6 +446,9 @@ void main() {
       vBrickInfo[vb + c] = q.brickInfo;
       vFastDepth[vb + c] = q.fastDepth;
       vMaxZ[vb + c]      = q.maxZ;
+      vRayOrig[vb + c]   = rayOrigin(q,corners[c]);
+      vRayDir[vb + c]    = q.rayDir;
+      vCells[vb + c]     = q.cells;
       }
     gl_PrimitiveTriangleIndicesEXT[pb + 0u] = uvec3(vb + 0u, vb + 1u, vb + 2u);
     gl_PrimitiveTriangleIndicesEXT[pb + 1u] = uvec3(vb + 0u, vb + 2u, vb + 3u);

@@ -155,7 +155,8 @@ void SceneGlobals::setViewLwc(const Tempest::Matrix4x4& view, const Tempest::Mat
     uboGlobalCpu.viewShadowLwc[i] = sh[i];
   }
 
-void SceneGlobals::setViewVsm(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& viewLwc, Tempest::Point pageOrigin) {
+void SceneGlobals::setViewVsm(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& viewLwc, Tempest::Point pageOrigin, float depthAnchor) {
+  sunDepthAnchor = depthAnchor;
   static_assert(sizeof(Tempest::Point)==8, "std140: ivec2 is 8 bytes");
   static_assert(offsetof(UboGlobal, viewFlags2)==offsetof(UboGlobal, grassGroundParts)+4,
                 "std140: viewFlags2 occupies the 4-byte slot between grassGroundParts and vsmPageOrigin");

@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 #include <deque>
 #include <mutex>
 #include <numeric>
@@ -1644,8 +1645,13 @@ void WorldView::preFrameUpdate(const Camera& camera, uint64_t tickCount, uint8_t
 
   sGlobal.setViewProject(camera.view(),camera.projective(),camera.zNear(),camera.zFar(),shadow);
   sGlobal.setViewLwc(camera.viewLwc(),camera.projective(),shadowLwc);
-  const auto vsmSun = camera.vsmSunView(ldir);
-  sGlobal.setViewVsm(vsmSun.view, vsmSun.viewLwc, vsmSun.pageOrigin);
+  // OPENGOTHIC_VSM_SUN_ANCHOR=0: the light's space turns about the world's origin
+  static const bool sunAnchor = [] {
+    const char* v = std::getenv("OPENGOTHIC_VSM_SUN_ANCHOR");
+    return v==nullptr || std::string_view(v)!="0";
+    }();
+  const auto vsmSun = camera.vsmSunView(ldir, sunAnchor ? vsmSunAnchor.follow(camera.originLwc(), ldir) : VsmSunGrid::Vec3d());
+  sGlobal.setViewVsm(vsmSun.view, vsmSun.viewLwc, vsmSun.pageOrigin, vsmSun.depthAnchor);
   sGlobal.originLwc = camera.originLwc();
   sGlobal.setUnderWater(camera.isInWater());
   sGlobal.setSky(gSky);

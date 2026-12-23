@@ -308,6 +308,16 @@ uint voxelBin(float distanceCm) {
   return 1u+uint(clamp(log2(max(distanceCm,100.0)*0.01)*25.0,0.0,254.0));
   }
 
+#ifdef VSM
+// All sun pages use the same light axis, reversed Z grows towards the sun. Bins are centred on the
+// camera: about 25 cm each around it, wider with distance, so near layers go before the hidden ones.
+uint sunDepthBin(vec3 center) {
+  const vec3 axis = normalize(transpose(mat3(scene.viewProject))[2]);
+  const float depth = dot(axis,push.lodCamera.xyz-center);
+  return uint(clamp(128.5+127.0*depth/(abs(depth)+3200.0),1.0,255.0));
+  }
+#endif
+
 void recordVoxel(uint slot, uint bin, uvec4 item) {
   if(shootControl.length()<=320)
     return;
@@ -495,7 +505,12 @@ void emitVsmCutCluster(const VsmCutCluster c) {
 #endif
     if(isVoxel) {
       if((push.flags & 65536u) != 0u) {
-        enqueueVsmVoxel(inst,c.pagedMeshletId,clBucketId,entry,sunMip,0u);
+        uint depthBin = 0u;
+#ifdef SHOOTS
+        if(sunMip<16)
+          depthBin = sunDepthBin(sunBounds.xyz);
+#endif
+        enqueueVsmVoxel(inst,c.pagedMeshletId,clBucketId,entry,sunMip,depthBin);
         }
       continue;
       }

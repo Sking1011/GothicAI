@@ -114,6 +114,36 @@ void subPageStillness() {
     }
   }
 
+// The day turns the sun a little every frame. The light's space must turn about the camera, not the world's origin.
+void sunAnchorKeepsCameraInPlace() {
+  const Vec3 eye(31250.f, 480.f, -27400.f), beside = eye + Vec3(600.f, -150.f, 800.f);
+  const auto dirAt = [](double a) { return Vec3(float(-std::sin(a)*0.56), 0.8f, float(std::cos(a)*0.56)); };
+  VsmSunGrid::Anchor anchor;
+  const auto pageOf = [&](const VsmSunGrid::View& v, const Vec3& p) {
+    const Vec4 sh = apply(v.view, Vec4(p.x, p.y, p.z, 1.f));
+    return Vec2(sh.x*16.f + float(v.pageOrigin.x), sh.y*16.f + float(v.pageOrigin.y)); // in 64 cm pages
+    };
+  const auto first = VsmSunGrid::build(eye, eye, dirAt(0.4), anchor.follow(eye, dirAt(0.4)));
+  const auto plain = VsmSunGrid::build(eye, eye, dirAt(0.4));
+  require(first.view==plain.view && first.pageOrigin.x==plain.pageOrigin.x, "the first frame starts from the plain grid");
+  VsmSunGrid::View last = first;
+  const int frames = 100;
+  for(int i=1; i<=frames; ++i) {
+    const auto dir = dirAt(0.4 + 1e-5*i);
+    last = VsmSunGrid::build(eye, eye, dir, anchor.follow(eye, dir));
+    require(last.depthAnchor==first.depthAnchor, "a turning sun must not reset the depth range");
+    }
+  const auto dist = [](Vec2 a, Vec2 b) { return 64.f*std::hypot(a.x-b.x, a.y-b.y); };
+  // 1e-3 rad: at most 1 cm at 10 m. About the world's origin it is tens of centimetres.
+  require(dist(pageOf(last,eye), pageOf(first,eye)) < 0.1f, "the camera's point moved on the light's axes");
+  require(dist(pageOf(last,beside), pageOf(first,beside)) < 1.2f, "a point near the camera drifted too far");
+  const auto still = anchor.follow(eye + Vec3(5000.f,0.f,0.f), dirAt(0.4 + 1e-5*frames));
+  const auto again = anchor.follow(eye, dirAt(0.4 + 1e-5*frames));
+  require(still.x==again.x && still.y==again.y && still.z==again.z, "the shift changes only when the sun turns");
+  const auto jump = anchor.follow(eye, dirAt(1.4));
+  require(jump.x==0.0 && jump.y==0.0 && jump.z==0.0, "a jump of the clock starts from the plain grid");
+  }
+
 void perMipWorldGridInvariance() {
   const Vec3 ldir(0.42f, 0.68f, -0.60f);
   // Fixed world point near the middle of the tested camera walk.
@@ -261,11 +291,11 @@ void staticPageCacheContract() {
   const auto grid = VsmSunGrid::build(Vec3(1056.f, 0.f, -377.f), Vec3(), Vec3(0.f, 1.f, 0.f));
   const double lo[] = {-0.1, -33., -129.}, hi[] = {64., 11., -1.};
   VsmCache::SyncPush push;
-  require(push.project(grid.view, lo, hi) && push.phase==VsmCache::SyncPush::Probe &&
+  require(push.project(grid.view, grid.pageOrigin, lo, hi) && push.phase==VsmCache::SyncPush::Probe &&
           push.lo16==VsmCache::SyncPush::pack(-2, -4) && push.hi16==VsmCache::SyncPush::pack(2, 0),
           "sun bounds must include both edges and one guard page");
   const double farHi[] = {32767.*VsmSunGrid::Mip0PageCm, 11., -1.};
-  require(!push.project(grid.view, lo, farHi), "packed bounds must not wrap");
+  require(!push.project(grid.view, grid.pageOrigin, lo, farHi), "packed bounds must not wrap");
 
   // 2. VsmCache::ToroidalTable hit/miss, camera walk border-only dirty, 0 physical slot leaks, overflow guard.
   VsmCache::ToroidalTable tbl;
@@ -556,7 +586,8 @@ int main() {
   try {
     lwcParityAndLargeCoords();
     subPageStillness();
-    perMipWorldGridInvariance();
+    sunAnchorKeepsCameraInPlace();
+  perMipWorldGridInvariance();
     mipBiasRangeAndAlignedBounds();
     staticPageCacheContract();
     omniPageCacheContract();

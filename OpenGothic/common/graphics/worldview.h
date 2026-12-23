@@ -3,6 +3,7 @@
 #include <Tempest/Device>
 #include <Tempest/Shader>
 
+#include "graphics/vsmgrid.h"
 #include "asset/worldtypes.h"
 
 #include "graphics/mesh/landscape.h"
@@ -247,6 +248,7 @@ class WorldView {
   private:
     std::pair<Tempest::Vec3, Tempest::Vec3> aabb;
     SceneGlobals  sGlobal;
+    VsmSunGrid::Anchor vsmSunAnchor;
     Sky           gSky;
     LightGroup    gLights;
     HouseLamps    houses;

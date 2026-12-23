@@ -227,12 +227,13 @@ struct SyncPush {
     return uint32_t(uint16_t(x)) | (uint32_t(uint16_t(y)) << 16u);
     }
 
-  bool project(const Tempest::Matrix4x4& view, const double lo[3], const double hi[3]) {
-    // The translation in VsmSunGrid::build cancels the page origin. Project the world AABB
-    // onto the two light axes and keep a page on either side for quantization and rounding.
+  bool project(const Tempest::Matrix4x4& view, Tempest::Point pageOrigin, const double lo[3], const double hi[3]) {
+    // The translation in VsmSunGrid::build cancels the page origin, up to the sun anchor's shift. Project the
+    // world AABB onto the two light axes and keep a page on either side for quantization and rounding.
     int32_t first[2], last[2];
     for(int i=0; i<2; ++i) {
-      double a = 0, b = 0;
+      double a = (VsmSunGrid::PageTableSize/2)*double(view.at(3,i)) + double(i==0 ? pageOrigin.x : pageOrigin.y);
+      double b = a;
       for(int j=0; j<3; ++j) {
         const double axis = (VsmSunGrid::PageTableSize/2)*double(view.at(j,i));
         a += axis * (axis<0 ? hi[j] : lo[j]);
@@ -257,8 +258,9 @@ struct NearSyncPush {
   SyncPush sync;
   float    nearReach = 0;
   uint32_t nearTurn  = 0;
+  uint32_t frame     = 0;
   };
-static_assert(sizeof(NearSyncPush)==88);
+static_assert(sizeof(NearSyncPush)==92);
 
 // CPU epoch controller tracking sun direction (per-mip staggered), depth snap anchor, world/static revision, and displacement state.
 class Controller final {

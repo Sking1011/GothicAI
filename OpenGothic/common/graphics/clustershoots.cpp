@@ -171,9 +171,10 @@ void ClusterShoots::order(Encoder<CommandBuffer>& cmd, bool shadow,
                           const StorageBuffer& counts, const StorageBuffer& queue) {
   const auto& pipeline = Shaders::inst().shootOrder;
   if(!pipeline.isEmpty()) {
+    const bool sortAll = shadow ? ClusterPagePool::sunVoxelsSorted() : VisBuffer::fineHiZEnabled();
     // Only the voxel list is reordered. Both the camera payload and the
     // paired triangle groups at the end of the VSM queue stay in place.
-    struct Push { uint32_t shadow, scatter; } push = {shadow ? 1u : (VisBuffer::fineHiZEnabled() ? 2u : 0u), 0u};
+    struct Push { uint32_t shadow, scatter; } push = {(shadow ? 1u : 0u) | (sortAll ? 2u : 0u), 0u};
     cmd.setBinding(0,indirect);
     cmd.setBinding(1,counts);
     cmd.setBinding(2,queue);
