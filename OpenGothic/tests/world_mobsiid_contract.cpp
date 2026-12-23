@@ -177,10 +177,10 @@ struct WorldMobsiIdContract final {
   static WorldObjects&       wobj(World& w) noexcept { return w.wobj; }
   static const WorldObjects& wobj(const World& w) noexcept { return w.wobj; }
 
-  static SpaceIndex<Interactive>& interactiveObj(WorldObjects& wo) noexcept {
+  static std::vector<Interactive*>& interactiveObj(WorldObjects& wo) noexcept {
     return wo.interactiveObj;
     }
-  static const SpaceIndex<Interactive>& interactiveObj(const WorldObjects& wo) noexcept {
+  static const std::vector<Interactive*>& interactiveObj(const WorldObjects& wo) noexcept {
     return wo.interactiveObj;
     }
 
@@ -895,11 +895,11 @@ void testEdgeCasesAndSentinelParity(Gothic& gothic) {
     WorldObjects probeWobj(*world);
     auto&        idx = WorldMobsiIdContract::interactiveObj(probeWobj);
     for(size_t i = 0; i < 80; ++i)
-      idx.add(&wobj.mobsi(i));
+      idx.push_back(&wobj.mobsi(i));
     Interactive* dupPtr = &wobj.mobsi(17);
-    idx.add(dupPtr); // slot 80 is a synthetic duplicate of slot 17
+    idx.push_back(dupPtr); // slot 80 is a synthetic duplicate of slot 17
     for(size_t i = 81; i < 99; ++i)
-      idx.add(&wobj.mobsi(i));
+      idx.push_back(&wobj.mobsi(i));
     CHECK(probeWobj.mobsiCount() == 99);
 
     uint32_t bypassDupId = uint32_t(-1);

@@ -243,7 +243,6 @@ struct MobReservationsContract final {
       p.nodeId     = size_t(-1);
       p.attachMode = (user != nullptr);
       p.started    = (user != nullptr) ? Interactive::Started : Interactive::NotStarted;
-      p.pos.identity();
       mob.attPos.push_back(std::move(p));
       }
     }
