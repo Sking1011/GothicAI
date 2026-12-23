@@ -273,6 +273,64 @@ def test_windows_etw_rejects_missing_exit_and_malformed_lines():
     assert errors_bad
 
 
+def test_windows_etw_name_delete_does_not_hide_file_operations(tmp_path):
+    save(tmp_path, windows_evidence(tmp_path))
+    path = r'C:\Users\player\state.sqlite-wal'
+    with gzip.open(tmp_path / 'etw-trace.jsonl.gz', 'at', encoding='utf-8') as trace:
+        trace.write(json.dumps(dict(kind='file', id=11, pid=4242, path=path)) + '\n')
+    assert check.verify(tmp_path)['passed']
+
+    with gzip.open(tmp_path / 'etw-trace.jsonl.gz', 'at', encoding='utf-8') as trace:
+        for event_id in (12, 26, 27, 30):
+            name = path + str(event_id)
+            for kind in (event_id, 11):
+                trace.write(json.dumps(dict(kind='file', id=kind, pid=4242, path=name)) + '\n')
+    assert check.verify(tmp_path)['forbidden_paths'] == [
+        f'C:/Users/player/state.sqlite-wal{i}' for i in (12, 26, 27, 30)
+    ]
+
+
+def test_windows_etw_name_events_alone_are_not_a_trace():
+    rows = [
+        dict(kind='meta', format='win-etw-v1', root_pid=10),
+        dict(kind='file', id=10, pid=10, path=r'C:\Windows\system32\dxgi.dll'),
+        dict(kind='file', id=11, pid=10, path=r'C:\Windows\system32\dxgi.dll'),
+        dict(kind='process_exit', pid=10),
+    ]
+    _, errors = check.trace_paths_win_etw('\n'.join(map(json.dumps, rows)), r'D:\run', {})
+    assert errors
+
+
+def test_windows_etw_registered_steam_and_sdk_manifests(tmp_path):
+    save(tmp_path, windows_evidence(tmp_path))
+    steam = r'C:\Games\Steam\SteamOverlayVulkanLayer64.json'
+    sdk = r'C:\VulkanSDK\1.4.300.0\Bin\VkLayer_khronos_validation.json'
+    registered = [steam, r'C:\Games\Steam\SteamFossilizeVulkanLayer64.json', sdk]
+    rejected = [
+        r'C:\Games\Steam\steamapps\common\Gothic II\SteamOverlayVulkanLayer64.json',
+        r'C:\Users\player\Steam\SteamOverlayVulkanLayer64.json',
+        r'C:\Games\Steam\settings.json',
+        r'C:\VulkanSDK\1.4.300.0\Bin\VkLayer_khronos_validation.dll',
+        r'C:\VulkanSDK\1.4.300.0\Bin\settings.json',
+    ]
+    report = json.loads((tmp_path / 'report.json').read_text())
+    report['vulkan_implicit_manifests'] = registered + rejected
+    (tmp_path / 'report.json').write_text(json.dumps(report))
+    with gzip.open(tmp_path / 'etw-trace.jsonl.gz', 'at', encoding='utf-8') as trace:
+        for path in registered:
+            for event_id in (12, 10):
+                device_path = path.lower().replace('c:', r'\Device\HarddiskVolume3')
+                trace.write(json.dumps(dict(kind='file', id=event_id, pid=4242, path=device_path)) + '\n')
+    assert check.verify(tmp_path)['passed']
+
+    rejected.append(r'C:\VulkanSDK\1.4.300.0\Bin\VkLayer_monitor.json')  # Unregistered.
+    with gzip.open(tmp_path / 'etw-trace.jsonl.gz', 'at', encoding='utf-8') as trace:
+        for path in rejected:
+            trace.write(json.dumps(dict(kind='file', id=12, pid=4242, path=path)) + '\n')
+        trace.write(json.dumps(dict(kind='file', id=26, pid=4242, path=steam)) + '\n')
+    assert check.verify(tmp_path)['forbidden_paths'] == sorted(p.replace('\\', '/') for p in rejected + [steam])
+
+
 def test_windows_etw_vulkan_implicit_manifest_rules(tmp_path):
     save(tmp_path, windows_evidence(tmp_path))
     report = json.loads((tmp_path / 'report.json').read_text())
