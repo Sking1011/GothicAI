@@ -373,7 +373,7 @@ TextureFormat Renderer::hdrStorageFormat() const {
 
 void Renderer::resetViewport(Tempest::Size res, Tempest::Size fullRes) {
   auto& device = Resources::device();
-  device.waitIdle();
+  Resources::waitIdle();
 
   const uint32_t w = uint32_t(res.w);
   const uint32_t h = uint32_t(res.h);
@@ -835,6 +835,9 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
   if(!captureLandscapeDepth && !settings.pathTraceEnabled) {
     wview.prepareGrassCpu(fId);
     wview.prepareHair(fId);
+    wview.prepareClothGpu(fId);
+    if(treeProbe==nullptr)
+      wview.prepareGpuParticles(fId);
     }
   const auto* bloodWorld = GameServices::inst().bloodDecalSource();
   const bool bloodReady = !captureLandscapeDepth && !settings.pathTraceEnabled && treeProbe==nullptr &&
@@ -888,6 +891,15 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
     }
 
   prepareHistoryVerify();
+
+  // The walk over the live objects: the next tick may add or free one while this frame is recorded
+  prepWaterVisible = prepInWater || wview.hasVisibleWater(frustrum[SceneGlobals::V_Main]);
+  if(!settings.pathTraceEnabled || captureLandscapeDepth) {
+    // The instance tables of the paged meshes go up here with the matrices they point at, not from the next tick
+    FrameProfile::Scope z(FrameProfile::Zone::VisibilityCpu);
+    ClusterPagePool::inst().prepareFrame(cmd, fId);
+    ClusterPagePool::inst().updateTreePoses(cmd, wview.sceneGlobals(), wview.visualObjects().instanceSsbo());
+    }
   }
 
 void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& cmd, uint8_t fId, WorldView& wview, const Camera& camera) {
@@ -944,8 +956,6 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
     visBuffer.setPrevHiZValid(false);
 
   { FrameProfile::Scope z(FrameProfile::Zone::VisibilityCpu);
-    ClusterPagePool::inst().prepareFrame(cmd, fId);
-    ClusterPagePool::inst().updateTreePoses(cmd, wview.sceneGlobals(), wview.visualObjects().instanceSsbo());
     if(GlobalsOpt::isProfileMarkersEnabled())
       cmd.setDebugMarker("Globals-visibility0");
     wview.visibilityPass(cmd, 0, false, false, visTwoPass);
@@ -1164,7 +1174,7 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   lightingInnerTiming.finish();
   lightingTiming.finish();
 
-  const bool waterVisible = prepInWater || wview.hasVisibleWater(frustrum[SceneGlobals::V_Main]);
+  const bool waterVisible = prepWaterVisible;
   FrameProfile::Scope waterTiming(FrameProfile::Zone::EncodeWater);
   if(waterVisible) {
     drawGWater(cmd, wview);
@@ -1621,7 +1631,7 @@ void Renderer::captureTreeOcclusion(Attachment& result, uint8_t fId, WorldView& 
 Tempest::Attachment Renderer::screenshoot(uint8_t frameId, Tempest::Attachment&& reuse, bool benchShot,
                                          Tempest::Pixmap* landscapeCoverage) {
   auto& device = Resources::device();
-  device.waitIdle();
+  Resources::waitIdle();
 
   uint32_t w    = uint32_t(zbuffer.w());
   uint32_t h    = uint32_t(zbuffer.h());

@@ -72,6 +72,7 @@ MainWindow::MainWindow(Device& device)
 #endif
     player(dialogs,inventory),
     handMotion(handMotionConfig()) {
+  Resources::setRecordWait([this]{ waitRecord(); });
   Settings::inst().onSettingsChanged.bind(this,&MainWindow::onSettings);
   onSettings();
 
@@ -202,6 +203,9 @@ MainWindow::~MainWindow() {
   recCv.notify_all();
   if(recordTh.joinable())
     recordTh.join();
+  // a frame handed over and not taken is never recorded: nothing may wait for it below
+  Resources::setRecordWait(nullptr);
+  recDone = true;
   for(auto& e:recEnc)
     delete e;
   Bench::openMenu        = nullptr;
@@ -496,7 +500,13 @@ void MainWindow::drawChunks(Painter& p, const World& world, const Camera& camera
 
 void MainWindow::resizeEvent(SizeEvent&) {
   // The recording thread may still hold the old render target; join before replacing it.
-  joinRecord();
+  waitRecord();
+  try {
+    joinRecord();
+    }
+  catch(const Tempest::SwapchainSuboptimal&) {
+    // the present of the old size: the swapchain is made anew below
+    }
   for(auto& i:fence)
     i.wait();
   if(SystemApi::isOffscreen())
@@ -606,7 +616,7 @@ void MainWindow::tickMouse(uint64_t dt) {
 
 void MainWindow::onSettings() {
   // Renderer reconfiguration replaces attachments and paths the recording thread may still bind.
-  joinRecord();
+  waitRecord();
   auto zMaxFps = Settings::options().fpsLimit;
   if(zMaxFps<=0)
     zMaxFps = Settings::getI("ENGINE", "zMaxFps");
@@ -1266,7 +1276,7 @@ void MainWindow::loadGame(std::string_view slot) {
 
 Attachment MainWindow::screenshotWithUi(Attachment&& reuse) {
   // the frame of the swapchain's size, drawn as render() draws it, into an image of our own
-  device.waitIdle();
+  Resources::waitIdle();
   dispatchPaintEvent(uiLayer,atlas);
   uiMesh[cmdId].update(device,uiLayer);
   auto img = std::move(reuse);
@@ -1386,7 +1396,7 @@ void MainWindow::onWorldLoaded() {
   inventory.onWorldChanged();
   dialogs  .onWorldChanged();
 
-  device.waitIdle();
+  Resources::waitIdle();
   for(auto& c:commands)
     c = device.commandBuffer();
 
@@ -1454,7 +1464,7 @@ void MainWindow::onBenchmarkFinished() {
 
 void MainWindow::setGameImpl(std::unique_ptr<GameSession> &&w) {
   // The recording thread may still read the old world's view/camera; join before teardown.
-  joinRecord();
+  waitRecord();
   // clear pointers to outdated game-state
   inventory.onWorldChanged();
   dialogs  .onWorldChanged();
@@ -1483,6 +1493,11 @@ uint32_t MainWindow::frameH() const {
 void MainWindow::setFullscreen(bool fs) {
   SystemApi::setAsFullscreen(hwnd(),fs);
   setCursorShape(fs ? CursorShape::Hidden : CursorShape::Arrow);
+  }
+
+void MainWindow::waitRecord() {
+  std::unique_lock<std::mutex> lk(recMtx);
+  recCv.wait(lk,[this]{ return recDone; });
   }
 
 void MainWindow::joinRecord() {
@@ -1521,9 +1536,11 @@ void MainWindow::recordLoop() {
       uiMesh[fId].draw(*enc);
       }
       enc.reset();
-      fence[fId] = device.submit(commands[fId]);
-      if(!SystemApi::isOffscreen())
+      { FrameProfile::Scope timing(FrameProfile::Zone::Submit); fence[fId] = device.submit(commands[fId]); }
+      if(!SystemApi::isOffscreen()) {
+        FrameProfile::Scope timing(FrameProfile::Zone::Present);
         device.present(swapchain);
+        }
       Resources::setRecycleFrame(-1);
       }
     catch(...) {
@@ -1740,7 +1757,7 @@ void MainWindow::render(){
     profile.flag(FrameProfile::Flag::Error);
     profile.outcome(FrameProfile::Outcome::Error);
     Log::e("swapchain is outdated - reset renderer");
-    device.waitIdle();
+    Resources::waitIdle();
     if(!SystemApi::isOffscreen())
       swapchain.reset();
     }

@@ -50,6 +50,7 @@ int32_t  Renderer::benchWaterfallFlipbook = -1;
 int32_t  Renderer::benchRiverFlow         = -1;
 
 void Renderer::setupSettings() {
+  Resources::waitRecord();
   settings.zEnvMappingEnabled = ::Settings::getI("ENGINE","zEnvMappingEnabled")!=0;
   settings.zCloudShadowScale  = ::Settings::getI("ENGINE","zCloudShadowScale") !=0;
   // SSAO and the fog shadow mask cost ~15 ms a frame at 3456x1918 on an M1 Pro (docs/performance.md):
@@ -797,15 +798,14 @@ void Renderer::toggleVsm() {
   if(!Shaders::isVsmSupported())
     return;
 
+  Resources::waitIdle();
   settings.vsmEnabled = !settings.vsmEnabled;
-
-  auto& device = Resources::device();
-  device.waitIdle();
 
   setupSettings();
   }
 
 void Renderer::togglePathtrace() {
+  Resources::waitRecord();
   settings.pathTraceEnabled = !settings.pathTraceEnabled;
   pt.numFrames = 0;
   setupSettings();

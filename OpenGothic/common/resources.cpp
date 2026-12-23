@@ -1286,6 +1286,23 @@ void Resources::setRecycleFrame(int fId) {
   t_recycleFrame = fId;
   }
 
+// Set and cleared by the main window; a headless run has none
+static std::function<void()> recordWait;
+
+void Resources::setRecordWait(std::function<void()> wait) {
+  recordWait = std::move(wait);
+  }
+
+void Resources::waitRecord() {
+  if(t_recycleFrame<0 && recordWait)
+    recordWait();
+  }
+
+void Resources::waitIdle() {
+  waitRecord();
+  device().waitIdle();
+  }
+
 uint8_t Resources::recycleBin() const {
   // A recording thread tags its own frame: its recycled resources must wait that frame's fence,
   // not the main thread's current slot.

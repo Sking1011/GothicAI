@@ -1278,7 +1278,7 @@ void WorldView::setWorldDecals(std::vector<WorldDecalData::Decal> list) {
 
 WorldView::~WorldView() {
   // cmd buffers must not be in use
-  Resources::device().waitIdle();
+  Resources::waitIdle();
   aquatic.clear();
   forest.clear();
   streaming.reset();
@@ -1815,7 +1815,7 @@ void WorldView::drawShadow(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, ui
   visuals.drawShadow(cmd,layer);
   if(hair)
     hair->drawShadow(cmd,fId,layer);
-  if(clothGpu && !clothGpu->empty())
+  if(clothGpu)
     clothGpu->drawShadow(cmd,fId,layer);
   pfxGroup.drawShadow(cmd,fId,layer);
   }
@@ -1833,6 +1833,16 @@ void WorldView::prepareGrassCpu(uint8_t fId) {
 void WorldView::prepareHair(uint8_t fId) {
   if(hair)
     hair->prepare(fId);
+  }
+
+void WorldView::prepareClothGpu(uint8_t fId) {
+  if(clothGpu)
+    clothGpu->prepare(fId);
+  }
+
+void WorldView::prepareGpuParticles(uint8_t fId) {
+  if(gpuPfx)
+    gpuPfx->prepare(fId);
   }
 
 void WorldView::simulateHair(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId) {
@@ -1915,7 +1925,7 @@ void WorldView::drawGBuffer(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, b
     hair->drawGBuffer(cmd, fId, history!=DrawCommands::HistoryDraw::Off);
     cmd.setDebugMarker("GBuffer");
     }
-  if(clothGpu && !landscapeOnly && !clothGpu->empty()) {
+  if(clothGpu && !landscapeOnly && clothGpu->hasDraws()) {
     cmd.setDebugMarker("ClothGpu");
     clothGpu->drawGBuffer(cmd, fId, history!=DrawCommands::HistoryDraw::Off);
     cmd.setDebugMarker("GBuffer");

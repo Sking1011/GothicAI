@@ -386,6 +386,12 @@ class Resources final {
     static void resetRecycled(uint8_t fId);
     // Tag the calling thread's recycles with a frame slot (the recording thread); -1 restores the main slot.
     static void setRecycleFrame(int fId);
+    // The frame in flight on the recording thread (MainWindow, OPENGOTHIC_RENDER_PIPELINE). waitRecord() returns when
+    // it is recorded and submitted; waitIdle() waits for the GPU after that. Call one of them on the main thread before
+    // a session, a view or render settings change outside a frame. On the recording thread itself they do not join.
+    static void setRecordWait(std::function<void()> wait);
+    static void waitRecord();
+    static void waitIdle();
     static void recycle(Tempest::DescriptorArray&& arr);
     static void recycle(Tempest::StorageBuffer&& ssbo);
     static void recycle(Tempest::StorageImage&& img);

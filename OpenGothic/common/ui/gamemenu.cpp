@@ -47,7 +47,7 @@ GameMenu::GameMenu(MenuRoot& owner, KeyCodec& keyCodec, std::string_view menuSec
 GameMenu::~GameMenu() {
   Settings::flush();
   GameHost::inst().popPause();
-  Resources::device().waitIdle(); // safe-delete savethumb
+  Resources::waitIdle(); // safe-delete savethumb
   }
 
 void GameMenu::reloadItems() {

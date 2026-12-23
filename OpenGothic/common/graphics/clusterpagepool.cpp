@@ -1005,10 +1005,10 @@ void ClusterPagePool::removeInstance(uint32_t pagedInstanceId) {
   }
 
 bool ClusterPagePool::hasActiveInstancesLocked(const void* ownerTag) const {
-  for(size_t i=0; i<instancesCpu_.size(); ++i) {
-    if((instancesCpu_[i].flags & 1u) == 0u)
+  for(size_t i=0; i<recordedInstances_.size(); ++i) {
+    if((recordedInstances_[i].flags & 1u) == 0u)
       continue;
-    if(ownerTag != nullptr && (i >= instanceOwners_.size() || instanceOwners_[i] != ownerTag))
+    if(ownerTag != nullptr && recordedInstances_[i].owner != ownerTag)
       continue;
     return true;
     }
@@ -1018,8 +1018,8 @@ bool ClusterPagePool::hasActiveInstancesLocked(const void* ownerTag) const {
 bool ClusterPagePool::hasVisBufferInstancesLocked(const void* ownerTag, uint32_t hiddenTypes) const {
   const bool hideStatic    = ((hiddenTypes >> DrawCommands::Static) & 1u) != 0u;
   const bool hideLandscape = ((hiddenTypes >> DrawCommands::Landscape) & 1u) != 0u;
-  for(size_t i=0; i<instancesCpu_.size(); ++i) {
-    const uint32_t f = instancesCpu_[i].flags;
+  for(size_t i=0; i<recordedInstances_.size(); ++i) {
+    const uint32_t f = recordedInstances_[i].flags;
     if((f & 9u) != 9u)
       continue;
     if((f & 4u) != 0u)
@@ -1027,7 +1027,7 @@ bool ClusterPagePool::hasVisBufferInstancesLocked(const void* ownerTag, uint32_t
     const bool isLand = (f & 2u) != 0u;
     if(isLand ? hideLandscape : hideStatic)
       continue;
-    if(ownerTag != nullptr && (i >= instanceOwners_.size() || instanceOwners_[i] != ownerTag))
+    if(ownerTag != nullptr && recordedInstances_[i].owner != ownerTag)
       continue;
     return true;
     }
@@ -1290,6 +1290,11 @@ size_t ClusterPagePool::groupActiveInstances(bool withLeafStats) {
 void ClusterPagePool::prepareFrame(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   std::lock_guard<std::mutex> lk(mutex_);
   visQueueReady_ = false;
+  if(instancesDirty_ || ownerInstDirty_ || recordedInstances_.size()!=instancesCpu_.size()) {
+    recordedInstances_.resize(instancesCpu_.size());
+    for(size_t i=0; i<instancesCpu_.size(); ++i)
+      recordedInstances_[i] = {instancesCpu_[i].flags, i<instanceOwners_.size() ? instanceOwners_[i] : nullptr};
+    }
   if(pageTableCpu_.empty())
     return;
   if(GlobalsOpt::isProfileMarkersEnabled())

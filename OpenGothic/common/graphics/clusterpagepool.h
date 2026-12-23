@@ -703,6 +703,12 @@ class ClusterPagePool final {
 
     std::vector<GpuInstance>     instancesCpu_;
     std::vector<const void*>     instanceOwners_;
+    // Flags and owners of the last upload: what a frame records asks these, the tick already changes the live ones
+    struct RecordedInstance final {
+      uint32_t    flags = 0;
+      const void* owner = nullptr;
+      };
+    std::vector<RecordedInstance> recordedInstances_;
     std::vector<uint32_t>        freeInstances_;
     std::vector<MatLutEntry>     matLutCpu_;
     std::vector<MatLutEntry>     matLutSaved_;

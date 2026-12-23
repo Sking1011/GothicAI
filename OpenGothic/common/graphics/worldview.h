@@ -145,6 +145,8 @@ class WorldView {
                          const Tempest::Texture2d& hiZ, float depthRoundoff = 0.f);
     void prepareGrassCpu(uint8_t frameId);
     void prepareHair    (uint8_t frameId);
+    void prepareClothGpu    (uint8_t frameId);
+    void prepareGpuParticles(uint8_t frameId);
     void simulateHair   (Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId);
     void simulateClothGpu(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId);
     ClothGpu*           clothGpuRenderer() const { return clothGpu.get(); }

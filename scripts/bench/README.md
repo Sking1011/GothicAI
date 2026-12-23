@@ -524,7 +524,7 @@ the dirty-bit scan, the payload memcpy into the patch buffer, and the motion-his
 preparation and recording. Small loops (lights tick, plan copy) measured negative on the worker pool
 under the stand's CPU quota: the dispatch wake and join cost more than the loop saves.
 `encode_record` is the command-recording half of the frame when the render pipeline is on
-(`OPENGOTHIC_RENDER_PIPELINE=1`): it runs on the recording thread while the main thread ticks the next
+(the default with Vulkan, `OPENGOTHIC_RENDER_PIPELINE=0` turns it off): it runs on the recording thread while the main thread ticks the next
 frame; `encode_main` then covers only the preparation half on the main thread.
 
 `npc_full_tick` and `npc_simplified_tick` split the `Npc::tick` loop inside `world_logic` by NPC simulation

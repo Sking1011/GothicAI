@@ -241,10 +241,11 @@ void GpuParticles::tick(uint64_t tickCount) {
     }
   }
 
-void GpuParticles::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
-  const auto& shaders = Shaders::inst();
-  if(shaders.gpuPfxInit.isEmpty() || !GpuPfx::enabled()) {
-    std::lock_guard<std::mutex> guard(sync);
+void GpuParticles::prepare(uint8_t fId) {
+  std::lock_guard<std::mutex> guard(sync);
+  frame = Frame{};
+  frameCmds.clear();
+  if(Shaders::inst().gpuPfxInit.isEmpty() || !GpuPfx::enabled()) {
     pendingCmds.clear();
     pendingSpawns       = 0u;
     pendingDtSec        = 0.f;
@@ -255,53 +256,54 @@ void GpuParticles::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
     return;
     }
 
-  std::vector<GpuPfx::SpawnCmdGpu> frameCmds;
-  uint32_t frameSpawns = 0u;
-  float    dtSec       = 0.f;
-  float    timeSec     = 0.f;
-  bool     doInit      = false;
-  bool     isActive    = false;
-  uint32_t fSeed       = 0u;
-  {
-    std::lock_guard<std::mutex> guard(sync);
-    frameCmds.swap(pendingCmds);
-    frameSpawns   = pendingSpawns;
-    pendingSpawns = 0u;
-    dtSec         = std::clamp(pendingDtSec, 0.f, 0.05f);
-    pendingDtSec  = 0.f;
-    timeSec       = float(simTimeSec);
-    doInit        = needsInit;
-    isActive      = (frameSpawns > 0u) || (simTimeSec <= activeUntil);
-    fSeed         = mixHash(frameCounter * 2246822519u + 3266489917u);
-  }
+  frameCmds.swap(pendingCmds);
+  frame.cmdCount = uint32_t(frameCmds.size());
+  frame.spawns   = pendingSpawns;
+  frame.dtSec    = std::clamp(pendingDtSec, 0.f, 0.05f);
+  frame.timeSec  = float(simTimeSec);
+  frame.active   = (frame.spawns > 0u) || (simTimeSec <= activeUntil);
+  frame.seed     = mixHash(frameCounter * 2246822519u + 3266489917u);
+  pendingSpawns  = 0u;
+  pendingDtSec   = 0.f;
 
   lastStats.enabled        = true;
-  lastStats.active         = isActive;
-  lastStats.lastFrameCmds  = uint32_t(frameCmds.size());
-  lastStats.lastFrameSpawn = frameSpawns;
-  lastStats.totalSpawned  += frameSpawns;
+  lastStats.active         = frame.active;
+  lastStats.lastFrameCmds  = frame.cmdCount;
+  lastStats.lastFrameSpawn = frame.spawns;
+  lastStats.totalSpawned  += frame.spawns;
 
   // True 0 ms GPU cost when idle and already initialized
-  if(!isActive && (!doInit || !buffersReady)) {
+  if(!frame.active && (!needsInit || !buffersReady))
+    return;
+  ensureBuffers();
+  frame.init = needsInit;
+  needsInit  = false;
+  if(frame.active && frame.spawns > 0u && !frameCmds.empty()) {
+    auto& up = spawnUpload[fId];
+    reserveUpload(up, frameCmds.size() * sizeof(GpuPfx::SpawnCmdGpu));
+    up.update(frameCmds.data(), 0, frameCmds.size() * sizeof(GpuPfx::SpawnCmdGpu));
+    }
+  }
+
+void GpuParticles::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
+  if(!frame.active && !frame.init) {
     lastStats.simUs = 0u;
     return;
     }
-
-  const auto t0 = std::chrono::steady_clock::now();
-  ensureBuffers();
+  const auto& shaders = Shaders::inst();
+  const auto  t0      = std::chrono::steady_clock::now();
 
   cmd.setFramebuffer({});
   cmd.setDebugMarker("GpuParticles-sim");
 
-  if(doInit) {
+  if(frame.init) {
     const uint32_t cap = GpuPfx::Capacity;
     cmd.setPipeline(shaders.gpuPfxInit);
     cmd.setBinding(0, deadList);
     cmd.setBinding(1, counters);
     cmd.setPushData(cap);
     cmd.dispatch((GpuPfx::Capacity + 63u) / 64u, 1u, 1u);
-    needsInit = false;
-    if(!isActive) {
+    if(!frame.active) {
       lastStats.simUs = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
                                    std::chrono::steady_clock::now() - t0).count());
       return;
@@ -312,7 +314,7 @@ void GpuParticles::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   struct PreparePush {
     uint32_t requestedSpawns;
     uint32_t capacity;
-    } prepPush = {frameSpawns, GpuPfx::Capacity};
+    } prepPush = {frame.spawns, GpuPfx::Capacity};
 
   cmd.setPipeline(shaders.gpuPfxPrepare);
   cmd.setBinding(0, counters);
@@ -320,15 +322,13 @@ void GpuParticles::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   cmd.dispatch(1u, 1u, 1u);
 
   // Pass 2: Emit new particles on GPU (0 workgroups via dispatchIndirect when frameSpawns == 0)
-  if(!frameCmds.empty() && frameSpawns > 0u) {
+  if(frame.cmdCount > 0u && frame.spawns > 0u) {
     auto& up = spawnUpload[fId];
-    reserveUpload(up, frameCmds.size() * sizeof(GpuPfx::SpawnCmdGpu));
-    up.update(frameCmds.data(), 0, frameCmds.size() * sizeof(GpuPfx::SpawnCmdGpu));
 
     struct EmitPush {
       uint32_t cmdCount;
       uint32_t frameSeed;
-      } emitPush = {uint32_t(frameCmds.size()), fSeed};
+      } emitPush = {frame.cmdCount, frame.seed};
 
     cmd.setPipeline(shaders.gpuPfxEmit);
     cmd.setBinding(0, up);
@@ -349,7 +349,7 @@ void GpuParticles::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
     float    timeSec;
     uint32_t capacity;
     uint32_t flags;
-    } simPush = {dtSec, timeSec, GpuPfx::Capacity, hasDepthNormals ? 1u : 0u};
+    } simPush = {frame.dtSec, frame.timeSec, GpuPfx::Capacity, hasDepthNormals ? 1u : 0u};
 
   cmd.setPipeline(shaders.gpuPfxSim);
   cmd.setBinding(0, scene.uboGlobal[SceneGlobals::V_Main]);
@@ -380,7 +380,7 @@ void GpuParticles::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   }
 
 void GpuParticles::drawTranslucent(Encoder<CommandBuffer>& cmd, uint8_t /*fId*/) {
-  if(!buffersReady || !lastStats.active || !GpuPfx::enabled())
+  if(!buffersReady || !frame.active || !GpuPfx::enabled())
     return;
   const auto& shaders = Shaders::inst();
   if(shaders.gpuPfxDrawAdd.isEmpty() || shaders.gpuPfxDrawAlpha.isEmpty())
@@ -390,7 +390,7 @@ void GpuParticles::drawTranslucent(Encoder<CommandBuffer>& cmd, uint8_t /*fId*/)
     uint32_t isAdditive;
     float    timeSec;
     };
-  const float timeSec = float(simTimeSec);
+  const float timeSec = frame.timeSec;
 
   // Additive sparks & embers (SrcAlpha, One)
   {

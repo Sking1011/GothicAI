@@ -532,7 +532,7 @@ void HairRenderer::prepare(uint8_t fId) {
                                          mustReset, simP, tier)) {
           const uint32_t pIdx = uint32_t(simParamsCpu.size());
           simParamsCpu.push_back(simP);
-          simDispatches.push_back(SimDispatch{&asset, &s.guideStateSsbo, asset.guideCount(), pIdx});
+          simDispatches.push_back(SimDispatch{&asset, s.guideStateSsbo, asset.guideCount(), pIdx});
           ++lastStats.simInstances;
           lastStats.simGuides += asset.guideCount();
           }
@@ -549,7 +549,8 @@ void HairRenderer::prepare(uint8_t fId) {
 
     const uint32_t gpuInstId = uint32_t(instCpu.size());
     bool           emitted   = false;
-    const Tempest::StorageBuffer* slotGuideBuf = !s.guideStateSsbo.isEmpty() ? &s.guideStateSsbo : &dummyGuideStateSsbo;
+    const Tempest::StorageBuffer& slotGuideBuf = !s.guideStateSsbo.isEmpty() ? s.guideStateSsbo : dummyGuideStateSsbo;
+    const uint32_t                slotGuideKey = !s.guideStateSsbo.isEmpty() ? uint32_t(&s-slots.data())+2u : 1u;
 
     for(const HairGroupDesc& grp : asset.groups()) {
       if(s.scalpHidden && (grp.kind == HairGroupKind::HairCrown ||
@@ -572,6 +573,7 @@ void HairRenderer::prepare(uint8_t fId) {
       dc.asset                = &asset;
       dc.ramp                 = s.rampOverride != nullptr ? s.rampOverride : &asset.rampTexture();
       dc.guideState           = slotGuideBuf;
+      dc.guideKey             = slotGuideKey;
       dc.push.instanceId      = gpuInstId;
       dc.push.firstStrand     = grp.firstStrand;
       dc.push.firstPoint      = grp.firstPoint;
@@ -723,10 +725,10 @@ void HairRenderer::simulate(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8
   cmd.setFramebuffer({});
   cmd.setPipeline(shaders.hairSim);
   cmd.setBinding(3, simParamsSsbo[fId]);
-  for(const SimDispatch& sd : simDispatches) {
+  for(SimDispatch& sd : simDispatches) {
     cmd.setBinding(0, sd.asset->guideDescsBuffer());
     cmd.setBinding(1, sd.asset->guideRestBuffer());
-    cmd.setBinding(2, *sd.guideState);
+    cmd.setBinding(2, sd.guideState);
     SimPush push{sd.paramIdx};
     cmd.setPushData(push);
     cmd.dispatch((sd.guideCount + 63u) / 64u, 1u, 1u);
@@ -749,7 +751,7 @@ void HairRenderer::drawGBuffer(Tempest::Encoder<Tempest::CommandBuffer>& cmd, ui
 
   const HairAsset*              boundAsset = nullptr;
   const Tempest::Texture2d*     boundRamp  = nullptr;
-  const Tempest::StorageBuffer* boundGuide = nullptr;
+  uint32_t                      boundGuide = 0;
   for(const DrawCall& dc : gbufDraws) {
     if(boundAsset != dc.asset) {
       cmd.setBinding(1, dc.asset->pointsBuffer());
@@ -762,9 +764,9 @@ void HairRenderer::drawGBuffer(Tempest::Encoder<Tempest::CommandBuffer>& cmd, ui
       cmd.setBinding(4, *dc.ramp, Tempest::Sampler::bilinear(Tempest::ClampMode::ClampToEdge));
       boundRamp = dc.ramp;
       }
-    if(boundGuide != dc.guideState) {
-      cmd.setBinding(8, *dc.guideState);
-      boundGuide = dc.guideState;
+    if(boundGuide != dc.guideKey) {
+      cmd.setBinding(8, dc.guideState);
+      boundGuide = dc.guideKey;
       }
     cmd.setPushData(dc.push);
     cmd.draw(nullptr, 0, dc.vertexCount);
@@ -785,7 +787,7 @@ void HairRenderer::drawOitDepth(Tempest::Encoder<Tempest::CommandBuffer>& cmd, u
   cmd.setBinding(5, skinSsbo[fId]);
 
   const HairAsset*              boundAsset = nullptr;
-  const Tempest::StorageBuffer* boundGuide = nullptr;
+  uint32_t                      boundGuide = 0;
   for(const DrawCall& dc : gbufDraws) {
     if(boundAsset != dc.asset) {
       cmd.setBinding(1, dc.asset->pointsBuffer());
@@ -794,9 +796,9 @@ void HairRenderer::drawOitDepth(Tempest::Encoder<Tempest::CommandBuffer>& cmd, u
       cmd.setBinding(7, dc.asset->guideRestBuffer());
       boundAsset = dc.asset;
       }
-    if(boundGuide != dc.guideState) {
-      cmd.setBinding(8, *dc.guideState);
-      boundGuide = dc.guideState;
+    if(boundGuide != dc.guideKey) {
+      cmd.setBinding(8, dc.guideState);
+      boundGuide = dc.guideKey;
       }
     cmd.setPushData(dc.push);
     cmd.draw(nullptr, 0, dc.vertexCount);
@@ -836,7 +838,7 @@ void HairRenderer::drawOitAccum(Tempest::Encoder<Tempest::CommandBuffer>& cmd, u
 
   const HairAsset*              boundAsset = nullptr;
   const Tempest::Texture2d*     boundRamp  = nullptr;
-  const Tempest::StorageBuffer* boundGuide = nullptr;
+  uint32_t                      boundGuide = 0;
   for(const DrawCall& dc : gbufDraws) {
     if(boundAsset != dc.asset) {
       cmd.setBinding(1, dc.asset->pointsBuffer());
@@ -849,9 +851,9 @@ void HairRenderer::drawOitAccum(Tempest::Encoder<Tempest::CommandBuffer>& cmd, u
       cmd.setBinding(4, *dc.ramp, Tempest::Sampler::bilinear(Tempest::ClampMode::ClampToEdge));
       boundRamp = dc.ramp;
       }
-    if(boundGuide != dc.guideState) {
-      cmd.setBinding(8, *dc.guideState);
-      boundGuide = dc.guideState;
+    if(boundGuide != dc.guideKey) {
+      cmd.setBinding(8, dc.guideState);
+      boundGuide = dc.guideKey;
       }
     cmd.setPushData(dc.push);
     cmd.draw(nullptr, 0, dc.vertexCount);
@@ -885,7 +887,7 @@ void HairRenderer::drawShadow(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uin
   cmd.setBinding(5, skinSsbo[fId]);
 
   const HairAsset*              boundAsset = nullptr;
-  const Tempest::StorageBuffer* boundGuide = nullptr;
+  uint32_t                      boundGuide = 0;
   for(const DrawCall& dc : shadowDraws) {
     if(boundAsset != dc.asset) {
       cmd.setBinding(1, dc.asset->pointsBuffer());
@@ -894,9 +896,9 @@ void HairRenderer::drawShadow(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uin
       cmd.setBinding(7, dc.asset->guideRestBuffer());
       boundAsset = dc.asset;
       }
-    if(boundGuide != dc.guideState) {
-      cmd.setBinding(8, *dc.guideState);
-      boundGuide = dc.guideState;
+    if(boundGuide != dc.guideKey) {
+      cmd.setBinding(8, dc.guideState);
+      boundGuide = dc.guideKey;
       }
     cmd.setPushData(dc.push);
     cmd.draw(nullptr, 0, dc.vertexCount);
