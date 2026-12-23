@@ -87,14 +87,16 @@ try {
     $targets = @('Gothic2Notr')
     if (!$BenchmarkOutput) { $targets += @('engine-platform-link', 'engine-island') }
     Invoke-Step (@('-S', $engine, '-B', $build, '-G', 'Ninja') + $options + $flags)
-    Invoke-Step (@('--build', $build, '--target') + $targets + $parallel + $keepGoing)
+    try { Invoke-Step (@('--build', $build, '--target') + $targets + $parallel + $keepGoing) }
+    finally { if ($lease) { Assert-RunnerDeps $build } }
     if ($BenchmarkOutput) {
         Copy-RunnerTarget $build 'Gothic2Notr' $BenchmarkOutput
         return
     }
 
     Invoke-Step (@('-S', $graph, '-B', $graphBuild, '-G', 'Ninja') + $options + $flags)
-    Invoke-Step (@('--build', $graphBuild, '--target', 'storygraph', 'storygraph-ou') + $parallel + $keepGoing)
+    try { Invoke-Step (@('--build', $graphBuild, '--target', 'storygraph', 'storygraph-ou') + $parallel + $keepGoing) }
+    finally { if ($lease) { Assert-RunnerDeps $graphBuild } }
     if ($lease) {
         # Keep setup and packaging paths stable without exposing a mutable slot.
         $dest = Join-Path $engine 'build'
