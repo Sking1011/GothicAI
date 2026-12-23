@@ -39,6 +39,7 @@ Use the [shared build pools](docs/ryzen-storage.md#builds-from-older-worktrees) 
 - Preserve the spirit, concept and palette of Gothic with modern graphics. Use [remaster](.agents/skills/remaster/SKILL.md) for buildings and sets, [object-design](.agents/skills/object-design/SKILL.md) for item design and [blender-3d](.agents/skills/blender-3d/SKILL.md) to model a concept. The video tool lives in the private `kaifaty/gothic-shorts` repository.
 - 3D generators are allowed only for [city furniture](reports/content/remaster/city-furniture/decisions.md), [head shape references for ICT-FaceKit](reports/content/2026-11-hero-head/README.md), [shape and 4K PBR references for SOMA-X bodies and clothing](reports/content/2026-12-07-body-pipeline-research/README.md) and [botanical source models for baking close-up meadow ground cover](reports/engine/2026-12-07-grass-carpet/README.md#pipeline-and-models-tripo-h35).
 - For original soundtrack composition and arrangement, use [compose-music](.agents/skills/compose-music/SKILL.md) and the [music workspace](scripts/content/music/README.md).
+- For the non-voice sound atlas, creature calls, ambience and game effects, use [sound-design](.agents/skills/sound-design/SKILL.md) and the [effects workspace](scripts/content/sound-design/README.md).
 - When delivering, replacing, removing or accepting an asset, use [asset-manifest](.agents/skills/asset-manifest/SKILL.md). Record changes to the working installation and the user's decision on the installed version in the manifest as part of the same task.
 
 ## Documentation
