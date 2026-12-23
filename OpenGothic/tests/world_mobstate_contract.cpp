@@ -394,6 +394,23 @@ asset::WorldMesh buildMeadowMesh() {
   return mesh;
   }
 
+void writeMobsJson(const fs::path& mobsPath, std::string_view anvilScheme) {
+  std::ofstream mobsOut(mobsPath, std::ios::binary | std::ios::trunc);
+  mobsOut << "{\n  \"mobs\": [\n";
+  mobsOut << "    { \"id\": \"empty_game:test_anvil\", \"name\": \"Anvil\", \"scheme\": \"" << anvilScheme << "\" },\n";
+  mobsOut << "    { \"id\": \"empty_game:test_lamp\", \"name\": \"Lamp\", \"scheme\": \"LAMP\" },\n";
+  mobsOut << "    { \"id\": \"empty_game:test_bench\", \"name\": \"Bench\", \"scheme\": \"BENCH\" },\n";
+  mobsOut << "    { \"id\": \"empty_game:test_long_scheme\", \"name\": \"LongScheme\", \"scheme\": \"LONG_CUSTOM_MOB_SCHEME_OVER_SSO_16\" }";
+  for(int i = 0; i < 32; ++i) {
+    mobsOut << ",\n    { \"id\": \"empty_game:bench_mob_" << i
+            << "\", \"name\": \"BenchMob" << i
+            << "\", \"scheme\": \"SCHEME_" << i << "\" }";
+    }
+  mobsOut << "\n  ]\n}\n";
+  if(!mobsOut.good())
+    throw std::runtime_error("Failed to write synthetic mobs.json");
+  }
+
 void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) {
   const fs::path srcDir = repoRoot / "mods" / "examples" / "empty_game";
   std::error_code ec;
@@ -426,20 +443,7 @@ void prepareStandalonePackage(const fs::path& repoRoot, const fs::path& outDir) 
 )";
   }
 
-  {
-    std::ofstream mobsOut(dataDir / "mobs.json", std::ios::binary | std::ios::trunc);
-    mobsOut << "{\n  \"mobs\": [\n";
-    mobsOut << "    { \"id\": \"empty_game:test_anvil\", \"name\": \"Anvil\", \"scheme\": \"BSANVIL\" },\n";
-    mobsOut << "    { \"id\": \"empty_game:test_lamp\", \"name\": \"Lamp\", \"scheme\": \"LAMP\" },\n";
-    mobsOut << "    { \"id\": \"empty_game:test_bench\", \"name\": \"Bench\", \"scheme\": \"BENCH\" },\n";
-    mobsOut << "    { \"id\": \"empty_game:test_long_scheme\", \"name\": \"LongScheme\", \"scheme\": \"LONG_CUSTOM_MOB_SCHEME_OVER_SSO_16\" }";
-    for(int i = 0; i < 32; ++i) {
-      mobsOut << ",\n    { \"id\": \"empty_game:bench_mob_" << i
-              << "\", \"name\": \"BenchMob" << i
-              << "\", \"scheme\": \"SCHEME_" << i << "\" }";
-      }
-    mobsOut << "\n  ]\n}\n";
-  }
+  writeMobsJson(dataDir / "mobs.json", "BSANVIL");
 
   {
     std::ofstream modOut(outDir / "mod.json", std::ios::binary | std::ios::trunc);
@@ -712,6 +716,70 @@ void testSchemeNameCachingAndReload(Gothic& gothic) {
   CHECK(anvil.stateId() == -1);
   WorldMobStateContract::callSetMobState(wobj, "FORGE", 1);
   CHECK(anvil.stateId() == 1);
+  }
+
+// 2b. Production GameSession::reloadModData() -> ModHost::reloadData() -> prepareReloadPreservingRuntimeIds()
+//     when editing a mob scheme with identical mob/patch counts.
+void testGameSessionHotReloadData(Gothic& gothic, const fs::path& gameDir) {
+  auto session = std::make_unique<GameSession>("meadow.zen", gothic.createStandaloneRules());
+  auto* world  = session->world();
+  CHECK(world != nullptr);
+  if(world == nullptr)
+    return;
+  auto& wobj = WorldMobStateContract::wobj(*world);
+
+  world->addRootVob(makeVMob(25001u, "empty_game:test_anvil", 0.f, 100.f, 0.f), true);
+  CHECK(wobj.mobsiCount() == 1u);
+  Interactive& anvil = wobj.mobsi(0);
+
+  CHECK(anvil.schemeName() == "BSANVIL");
+  WorldMobStateContract::callSetMobState(wobj, "BSANVIL", 1);
+  CHECK(anvil.stateId() == 1);
+  CHECK(!WorldMobStateContract::isMobStateIndexDirty(wobj));
+
+  const uint64_t revBefore = session->contentRegistry().mobRevision();
+  const fs::path mobsPath  = gameDir / "data" / "mobs.json";
+
+  // Edit empty_game:test_anvil's scheme in-place without changing the number of mobs or patches.
+  writeMobsJson(mobsPath, "HOTRELOAD_FORGE");
+  struct RestoreGuard final {
+    const fs::path& path;
+    ~RestoreGuard() {
+      try { writeMobsJson(path, "BSANVIL"); } catch(...) {}
+      }
+    } restoreGuard{mobsPath};
+
+  std::string report;
+  const bool  reloaded = session->reloadModData(report);
+  if(!reloaded)
+    std::fprintf(stderr, "reloadModData failed: %s\n", report.c_str());
+  CHECK(reloaded);
+  CHECK(session->contentRegistry().mobRevision() > revBefore);
+  CHECK(WorldMobStateContract::cachedSchemeRev(anvil) == session->contentRegistry().mobRevision());
+  CHECK(WorldMobStateContract::isMobStateIndexDirty(wobj));
+
+  // Verify zero-alloc cached schemeName() returns the reloaded scheme.
+  CHECK(anvil.schemeName() == "HOTRELOAD_FORGE");
+  CHECK(anvil.checkMobName("HOTRELOAD_FORGE"));
+  CHECK(!anvil.checkMobName("BSANVIL"));
+
+  uint64_t allocCount = 0;
+  uint64_t allocBytes = 0;
+  size_t   sink       = 0;
+  {
+    ScopedAllocCounter alloc(allocCount, allocBytes);
+    for(int i = 0; i < 1000; ++i)
+      sink += anvil.schemeName().size();
+  }
+  CHECK(sink > 0u);
+  CHECK(allocCount == 0u);
+  CHECK(allocBytes == 0u);
+
+  // Verify setMobState dispatches only to HOTRELOAD_FORGE and not stale BSANVIL.
+  WorldMobStateContract::callSetMobState(wobj, "BSANVIL", 2);
+  CHECK(anvil.stateId() == 1);
+  WorldMobStateContract::callSetMobState(wobj, "HOTRELOAD_FORGE", 2);
+  CHECK(anvil.stateId() == 2);
   }
 
 // 3. WorldObjects::setMobState nested hierarchy parity, lazy build, parking preservation & zero-alloc dispatch.
@@ -1144,6 +1212,7 @@ int main() {
     testSetMobStateParityAndIndexing(gothic);
     testResetPositionToTAParityAndSaveLoad(gothic);
     runPairedBenchmarks(gothic);
+    testGameSessionHotReloadData(gothic, tmpGuard.path);
     }
   catch(const std::exception& e) {
     std::fprintf(stderr, "UNCAUGHT EXCEPTION: %s\n", e.what());

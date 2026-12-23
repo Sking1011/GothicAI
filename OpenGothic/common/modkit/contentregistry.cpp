@@ -2290,6 +2290,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
     staged.nextModSpellId = nextId;
   }
 
+  staged.mobDataRevision = std::max(mobDataRevision, staged.mobDataRevision) + 1;
   out.ok = true;
   return true;
   }
@@ -2297,9 +2298,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
 bool ContentRegistry::reloadDataPreservingRuntimeIds(ContentRegistry&& staged, DataReloadResult& out) {
   if(!prepareReloadPreservingRuntimeIds(staged, out))
     return false;
-  const uint64_t nextMobRev = std::max(mobDataRevision, staged.mobDataRevision) + 1;
   *this = std::move(staged);
-  mobDataRevision = nextMobRev;
   return true;
   }
 
