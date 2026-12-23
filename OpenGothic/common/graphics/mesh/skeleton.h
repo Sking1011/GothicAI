@@ -5,6 +5,7 @@
 #include "asset/modeltypes.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -13,6 +14,8 @@
 
 #include "animation.h"
 #include "skeletonprofile.h"
+
+struct SkeletonLookupContract;
 
 class Skeleton final {
   public:
@@ -39,6 +42,11 @@ class Skeleton final {
     Tempest::Vec3                   bboxCol[2]={};
 
     size_t                          findNode(std::string_view name, size_t def=size_t(-1)) const;
+    // Callers that mutate `nodes` after construction should update names via `setNodeName(...)`
+    // or call `invalidateNodeIndex()` / `rebuildNodeIndex()` so `findNode()` preserves exact semantics.
+    void                            setNodeName(size_t index, std::string name);
+    void                            invalidateNodeIndex() noexcept;
+    void                            rebuildNodeIndex();
     size_t                          findRole(BoneRole role, size_t def=size_t(-1)) const;
     const SkeletonProfile&          skeletonProfile() const { return profile; }
     size_t                          findRootNode() const;
@@ -307,9 +315,21 @@ class Skeleton final {
     void                            debug() const;
 
   private:
-    std::string      fileName;
-    const Animation* anim=nullptr;
-    SkeletonProfile  profile;
+    friend struct SkeletonLookupContract;
+
+    struct NameHashSlot final {
+      uint32_t hash  = 0;
+      uint32_t index = EmptyNode;
+      };
+    static constexpr uint32_t EmptyNode = uint32_t(-1);
+
+    std::string               fileName;
+    const Animation*          anim=nullptr;
+    SkeletonProfile           profile;
+    std::vector<NameHashSlot> nodeNameIndex;
+    size_t                    nodeNameIndexCount = 0;
+    uint32_t                  nodeNameMask       = 0;
+    bool                      nodeNameIndexValid = false;
     RigCacheSlot     reachRigSlot;
     RigCacheSlot     footIkRigSlot;
     RigCacheSlot     aimWalkRigSlot;
@@ -323,6 +343,6 @@ class Skeleton final {
     HitZonesFitCache    hitZonesFitSlot;
     MotionMatchMapCache motionMatchMapSlot;
 
+    static uint32_t hashBoneName(std::string_view name) noexcept;
     void mkSkeleton();
-    void mkSkeleton(const Tempest::Matrix4x4& mt,size_t parent);
   };

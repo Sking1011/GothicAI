@@ -1261,6 +1261,15 @@ endif()
   add_custom_target(check-animation-lookup
     COMMAND $<TARGET_FILE:gothic-animation-lookup-contract>
     DEPENDS gothic-animation-lookup-contract USES_TERMINAL)
+  # Skeleton::findNode O(1) nodeNameIndex & linear-time Skeleton::mkSkeleton contract (zero game assets).
+  add_executable(gothic-skeleton-lookup-contract EXCLUDE_FROM_ALL tests/skeleton_lookup_contract.cpp)
+  target_link_libraries(gothic-skeleton-lookup-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-skeleton-lookup-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-skeleton-lookup
+    COMMAND $<TARGET_FILE:gothic-skeleton-lookup-contract>
+    DEPENDS gothic-skeleton-lookup-contract USES_TERMINAL)
   add_executable(gothic-instance-storage-contract EXCLUDE_FROM_ALL tests/instance_storage_contract.cpp)
   target_link_libraries(gothic-instance-storage-contract PRIVATE OpenGothic AiBridge)
   add_custom_target(check-instance-storage

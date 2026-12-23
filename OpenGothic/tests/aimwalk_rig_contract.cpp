@@ -2002,19 +2002,19 @@ void testLifecycleEdgeCasesAndConcurrency() {
       const size_t rArm   = sk.findNode("BIP01 R UPPERARM");
 
       switch(mode) {
-        case 0:  sk.nodes[root].name = "MISSING"; break;
-        case 1:  sk.nodes[pelvis].name = "MISSING"; break;
-        case 2:  sk.nodes[spine].name = "MISSING"; break;
-        case 3:  sk.nodes[spine1].name = "MISSING"; break;
-        case 4:  sk.nodes[spine2].name = "MISSING"; break;
-        case 5:  sk.nodes[lThigh].name = "MISSING"; break;
-        case 6:  sk.nodes[rThigh].name = "MISSING"; break;
-        case 7:  sk.nodes[lArm].name = "MISSING"; break;
-        case 8:  sk.nodes[rArm].name = "MISSING"; break;
-        case 9:  sk.nodes[lFoot].name = "MISSING"; break;
-        case 10: sk.nodes[rFoot].name = "MISSING"; break;
-        case 11: sk.nodes[lCalf].name = "MISSING"; break;
-        case 12: sk.nodes[rCalf].name = "MISSING"; break;
+        case 0:  sk.setNodeName(root,   "MISSING"); break;
+        case 1:  sk.setNodeName(pelvis, "MISSING"); break;
+        case 2:  sk.setNodeName(spine,  "MISSING"); break;
+        case 3:  sk.setNodeName(spine1, "MISSING"); break;
+        case 4:  sk.setNodeName(spine2, "MISSING"); break;
+        case 5:  sk.setNodeName(lThigh, "MISSING"); break;
+        case 6:  sk.setNodeName(rThigh, "MISSING"); break;
+        case 7:  sk.setNodeName(lArm,   "MISSING"); break;
+        case 8:  sk.setNodeName(rArm,   "MISSING"); break;
+        case 9:  sk.setNodeName(lFoot,  "MISSING"); break;
+        case 10: sk.setNodeName(rFoot,  "MISSING"); break;
+        case 11: sk.setNodeName(lCalf,  "MISSING"); break;
+        case 12: sk.setNodeName(rCalf,  "MISSING"); break;
         case 13: sk.nodes[pelvis].parent = size_t(-1); break;
         case 14: sk.nodes[spine].parent = root; break;
         case 15: sk.nodes[spine1].parent = pelvis; break;
