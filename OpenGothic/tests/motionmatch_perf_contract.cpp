@@ -428,13 +428,16 @@ void writeSyntheticBankFile(const std::filesystem::path& outPath,
         quats[(gf * J + j) * 4u + 3u] = 0.f;
         }
       contacts[gf * 4u + 0u] = (std::sin(phase) >= 0.f) ? 1.f : 0.f;
+      contacts[gf * 4u + 1u] = (std::sin(phase - 0.35f) >= 0.f) ? 1.f : 0.f;
       contacts[gf * 4u + 2u] = (std::sin(phase) < 0.f) ? 1.f : 0.f;
+      contacts[gf * 4u + 3u] = (std::sin(phase - 0.35f) < 0.f) ? 1.f : 0.f;
 
       if(periodicMode) {
         for(size_t d = 0; d < D; ++d)
           featsRaw[gf * D + d] = std::sin(float(gf) * 0.1f + float(d) * 0.25f);
         } else {
         const float wob = std::sin(phase) * 6.f;
+        const float drift = float(lf) * 0.03f;
         for(size_t k = 0; k < 3; ++k) {
           const float t = 0.2f * float(k + 1);
           const float yaw = cs.yawRate * t;
@@ -447,7 +450,9 @@ void writeSyntheticBankFile(const std::filesystem::path& outPath,
         featsRaw[gf * D + 13u] = cs.vz + std::cos(phase) * 8.f;
         featsRaw[gf * D + 14u] = cs.yawRate + std::sin(phase * 0.5f) * 0.08f;
         for(size_t d = 15u; d < D; ++d)
-          featsRaw[gf * D + d] = float(ci) * 1.5f + std::sin(phase + float(d) * 0.37f) * 18.f;
+          featsRaw[gf * D + d] = float(ci) * 1.5f +
+                                 std::sin(phase + float(d) * 0.37f) * 18.f +
+                                 (((d & 1u) != 0u) ? drift : -drift);
         }
       }
     cursor += cs.frames;
@@ -981,22 +986,165 @@ void checkStepParity(const MotionMatcher::StepResult& opt, const MotionMatcher::
   if(!opt.valid)
     return;
   const float costDiff = std::abs(opt.matchCost - base.matchCost);
-  if(costDiff > 1.e-3f) {
-    std::fprintf(stderr, "PARITY FAIL [%s]: matchCost opt=%.6f base=%.6f (clip %d vs %d, frame %u vs %u)\n",
-                 ctx, double(opt.matchCost), double(base.matchCost),
-                 opt.clipIndex, base.clipIndex, opt.frameIndex, base.frameIndex);
+  if(opt.clipIndex != base.clipIndex || opt.frameIndex != base.frameIndex || costDiff > 1.e-4f) {
+    std::fprintf(stderr,
+                 "PARITY FAIL [%s]: opt=(clip=%d frame=%u cost=%.6f switched=%d) "
+                 "vs base=(clip=%d frame=%u cost=%.6f switched=%d)\n",
+                 ctx,
+                 opt.clipIndex, opt.frameIndex, double(opt.matchCost), int(opt.switched),
+                 base.clipIndex, base.frameIndex, double(base.matchCost), int(base.switched));
     ++g_failCount;
     return;
     }
-  if(opt.clipIndex == base.clipIndex && opt.frameIndex == base.frameIndex) {
-    CHECK(opt.switched == base.switched);
-    CHECK(std::abs(opt.rootDeltaCm.x - base.rootDeltaCm.x) < 1.e-4f);
-    CHECK(std::abs(opt.rootDeltaCm.y - base.rootDeltaCm.y) < 1.e-4f);
-    CHECK(std::abs(opt.rootDeltaCm.z - base.rootDeltaCm.z) < 1.e-4f);
-    CHECK(std::abs(opt.rootYawDeltaRad - base.rootYawDeltaRad) < 1.e-5f);
-    CHECK(opt.footContacts.leftHeel == base.footContacts.leftHeel);
-    CHECK(opt.footContacts.rightHeel == base.footContacts.rightHeel);
+  CHECK(opt.switched == base.switched);
+  CHECK(std::abs(opt.rootDeltaCm.x - base.rootDeltaCm.x) < 1.e-4f);
+  CHECK(std::abs(opt.rootDeltaCm.y - base.rootDeltaCm.y) < 1.e-4f);
+  CHECK(std::abs(opt.rootDeltaCm.z - base.rootDeltaCm.z) < 1.e-4f);
+  CHECK(std::abs(opt.rootYawDeltaRad - base.rootYawDeltaRad) < 1.e-5f);
+  CHECK(opt.footContacts.leftHeel  == base.footContacts.leftHeel);
+  CHECK(opt.footContacts.leftToe   == base.footContacts.leftToe);
+  CHECK(opt.footContacts.rightHeel == base.footContacts.rightHeel);
+  CHECK(opt.footContacts.rightToe  == base.footContacts.rightToe);
+  }
+
+// Explicit contract for exact ties (earlier global frame wins deterministically) and
+// hysteresis near-ties (< 1e-4f improvement does not flip the winner).
+void testIntentionalTieParity(const std::filesystem::path& tmpDir, const Skeleton& skel) {
+  constexpr size_t J = 65;
+  constexpr size_t D = MotionMatchBank::FeatDim;
+  constexpr size_t N = 48; // 3 blocks
+  constexpr size_t B = (N + MotionMatchBank::BlockSize - 1u) / MotionMatchBank::BlockSize;
+
+  std::vector<float> metaFps = {60.f};
+  std::vector<float> clipRanges = {0.f, 24.f, 24.f, 24.f};
+  std::vector<float> clipFlags  = {
+    float(MotionMatchBank::Loop | MotionMatchBank::Walk),
+    float(MotionMatchBank::Loop | MotionMatchBank::Walk),
+    };
+  std::vector<float> rd(N * 4u, 0.f);
+  std::vector<float> hips(N * 3u, 0.f);
+  std::vector<float> quats(N * J * 4u, 0.f);
+  std::vector<float> contacts(N * 4u, 0.f);
+  std::vector<float> feats(N * D, 5.f);
+  std::vector<float> fmean(D, 0.f);
+  std::vector<float> fstd(D, 1.f);
+
+  for(size_t f = 0; f < N; ++f) {
+    rd[f * 4u + 2u] = 2.f + float(f) * 0.01f;
+    hips[f * 3u + 1u] = 98.f;
+    for(size_t j = 0; j < J; ++j)
+      quats[(f * J + j) * 4u + 0u] = 1.f;
+    contacts[f * 4u + 0u] = ((f & 1u) == 0u) ? 1.f : 0.f;
+    contacts[f * 4u + 1u] = ((f & 2u) != 0u) ? 1.f : 0.f;
+    contacts[f * 4u + 2u] = ((f & 4u) != 0u) ? 1.f : 0.f;
+    contacts[f * 4u + 3u] = ((f & 8u) != 0u) ? 1.f : 0.f;
     }
+
+  // Case A: exact tie between clip 0 frame 5 (gf=5) and clip 1 frame 5 (gf=29): both all-zero.
+  for(size_t d = 0; d < D; ++d) {
+    feats[5u * D + d]  = 0.f;
+    feats[29u * D + d] = 0.f;
+    }
+  // Case B: near-tie within 1e-4f epsilon: gf=10 has dist^2 = 1.00004f, gf=34 has dist^2 = 1.00000f
+  // against target (10, 0, ..., 0) -> gf=10 wins because 1.00000 + 1e-4 >= 1.00004.
+  for(size_t d = 0; d < D; ++d) {
+    feats[10u * D + d] = 0.f;
+    feats[34u * D + d] = 0.f;
+    }
+  feats[10u * D + 0u] = 10.f - std::sqrt(1.00004f);
+  feats[34u * D + 0u] = 10.f - 1.f;
+
+  std::vector<float> bmin(B * D, std::numeric_limits<float>::max());
+  std::vector<float> bmax(B * D, std::numeric_limits<float>::lowest());
+  for(size_t f = 0; f < N; ++f) {
+    const size_t b = f / MotionMatchBank::BlockSize;
+    for(size_t d = 0; d < D; ++d) {
+      bmin[b * D + d] = std::min(bmin[b * D + d], feats[f * D + d]);
+      bmax[b * D + d] = std::max(bmax[b * D + d], feats[f * D + d]);
+      }
+    }
+
+  struct TSpec { const char* name; std::vector<size_t> shape; const std::vector<float>* data; };
+  const std::vector<TSpec> tensors = {
+    {"meta_fps",       {1},     &metaFps},
+    {"clip_ranges",    {2, 2},  &clipRanges},
+    {"clip_flags",     {2},     &clipFlags},
+    {"root_delta",     {N, 4},  &rd},
+    {"hips_local_pos", {N, 3},  &hips},
+    {"joint_quats",    {N, J, 4}, &quats},
+    {"foot_contacts",  {N, 4},  &contacts},
+    {"features",       {N, D},  &feats},
+    {"feat_mean",      {D},     &fmean},
+    {"feat_std",       {D},     &fstd},
+    {"block_min",      {B, D},  &bmin},
+    {"block_max",      {B, D},  &bmax},
+    };
+  size_t offset = 0;
+  std::string hdr = "{\"format\":\"locomatch.v1\",\"meta_magic\":1280136241,\"fps\":60.0,"
+                    "\"num_clips\":2,\"num_frames\":48,\"num_joints\":65,\"block_size\":16,\"bone_names\":[";
+  for(size_t j = 0; j < J; ++j) {
+    if(j > 0) hdr += ",";
+    hdr += std::string("\"") + kBones65[j] + "\"";
+    }
+  hdr += "],\"clip_names\":[\"tie_a\",\"tie_b\"],\"byte_order\":\"little\","
+         "\"offset_origin\":\"first byte after JSON header newline\",\"tensors\":[";
+  for(size_t i = 0; i < tensors.size(); ++i) {
+    if(i > 0) hdr += ",";
+    const size_t nbytes = tensors[i].data->size() * sizeof(float);
+    hdr += "{\"name\":\"" + std::string(tensors[i].name) + "\",\"dtype\":\"float32\",\"shape\":[";
+    for(size_t s = 0; s < tensors[i].shape.size(); ++s) {
+      if(s > 0) hdr += ",";
+      hdr += std::to_string(tensors[i].shape[s]);
+      }
+    hdr += "],\"offset\":" + std::to_string(offset) + ",\"nbytes\":" + std::to_string(nbytes) + "}";
+    offset += nbytes;
+    }
+  hdr += "],\"data_nbytes\":" + std::to_string(offset) + "}\n";
+
+  const auto path = tmpDir / "_mm_perf_ties.parkourclips";
+  {
+    std::ofstream out(path, std::ios::binary);
+    out.write(hdr.data(), std::streamsize(hdr.size()));
+    for(const auto& sp : tensors)
+      out.write(reinterpret_cast<const char*>(sp.data->data()),
+                std::streamsize(sp.data->size() * sizeof(float)));
+  }
+
+  MotionMatchBank bank;
+  CHECK(bank.load(path));
+  std::filesystem::remove(path);
+
+  MotionMatcher opt;
+  CHECK(opt.bind(&bank, skel));
+  BaselineMotionMatcher base;
+  base.bind(&bank, &opt.skeletonMap());
+
+  // Exact tie: query all-zero with unit weights -> earlier global frame (clip 0, frame 5) must win.
+  {
+    MotionMatchQuery q;
+    q.futureDir = {Tempest::Vec2(0.f, 0.f), Tempest::Vec2(0.f, 0.f), Tempest::Vec2(0.f, 0.f)};
+    q.trajPosWeight = 1.f; q.trajDirWeight = 1.f; q.velWeight = 1.f;
+    q.footPosWeight = 1.f; q.footVelWeight = 1.f;
+    const auto ro = opt.step(1.f / 60.f, q, true);
+    const auto rb = base.step(1.f / 60.f, q, true);
+    checkStepParity(ro, rb, "exact-tie");
+    CHECK(ro.clipIndex == 0 && ro.frameIndex == 5u);
+  }
+
+  // Hysteresis near-tie (< 1e-4f): query (10, 0, ...) -> earlier frame (clip 0, frame 10) must hold.
+  {
+    opt.reset();
+    base.reset();
+    MotionMatchQuery q;
+    q.futurePosCm[0] = Tempest::Vec2(10.f, 0.f);
+    q.futureDir = {Tempest::Vec2(0.f, 0.f), Tempest::Vec2(0.f, 0.f), Tempest::Vec2(0.f, 0.f)};
+    q.trajPosWeight = 1.f; q.trajDirWeight = 1.f; q.velWeight = 1.f;
+    q.footPosWeight = 1.f; q.footVelWeight = 1.f;
+    const auto ro = opt.step(1.f / 60.f, q, true);
+    const auto rb = base.step(1.f / 60.f, q, true);
+    checkStepParity(ro, rb, "hysteresis-near-tie");
+    CHECK(ro.clipIndex == 0 && ro.frameIndex == 10u);
+  }
   }
 
 void testSmallPartialAndEdgeClips(const std::filesystem::path& tmpDir, const Skeleton& skel) {
@@ -1391,6 +1539,7 @@ int main() {
   MotionMatchBank multiGaitBank;
 
   testSmallPartialAndEdgeClips(tmpDir, skel);
+  testIntentionalTieParity(tmpDir, skel);
   testMultiGaitParityAndCopyMove(tmpDir, skel, multiGaitBank);
   runBenchmarks(tmpDir, skel, multiGaitBank);
 
