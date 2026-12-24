@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 #include <deque>
 #include <mutex>
 #include <numeric>
@@ -1348,7 +1349,7 @@ void WorldView::setWorldDecals(std::vector<WorldDecalData::Decal> list) {
 
 WorldView::~WorldView() {
   // cmd buffers must not be in use
-  Resources::device().waitIdle();
+  Resources::waitIdle();
   aquatic.clear();
   forest.clear();
   streaming.reset();
@@ -1644,8 +1645,13 @@ void WorldView::preFrameUpdate(const Camera& camera, uint64_t tickCount, uint8_t
 
   sGlobal.setViewProject(camera.view(),camera.projective(),camera.zNear(),camera.zFar(),shadow);
   sGlobal.setViewLwc(camera.viewLwc(),camera.projective(),shadowLwc);
-  const auto vsmSun = camera.vsmSunView(ldir);
-  sGlobal.setViewVsm(vsmSun.view, vsmSun.viewLwc, vsmSun.pageOrigin);
+  // OPENGOTHIC_VSM_SUN_ANCHOR=0: the light's space turns about the world's origin
+  static const bool sunAnchor = [] {
+    const char* v = std::getenv("OPENGOTHIC_VSM_SUN_ANCHOR");
+    return v==nullptr || std::string_view(v)!="0";
+    }();
+  const auto vsmSun = camera.vsmSunView(ldir, sunAnchor ? vsmSunAnchor.follow(camera.originLwc(), ldir) : VsmSunGrid::Vec3d());
+  sGlobal.setViewVsm(vsmSun.view, vsmSun.viewLwc, vsmSun.pageOrigin, vsmSun.depthAnchor);
   sGlobal.originLwc = camera.originLwc();
   sGlobal.setUnderWater(camera.isInWater());
   sGlobal.setSky(gSky);
@@ -1933,7 +1939,7 @@ void WorldView::drawShadow(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, ui
   visuals.drawShadow(cmd,layer);
   if(hair)
     hair->drawShadow(cmd,fId,layer);
-  if(clothGpu && !clothGpu->empty())
+  if(clothGpu)
     clothGpu->drawShadow(cmd,fId,layer);
   pfxGroup.drawShadow(cmd,fId,layer);
   }
@@ -1951,6 +1957,16 @@ void WorldView::prepareGrassCpu(uint8_t fId) {
 void WorldView::prepareHair(uint8_t fId) {
   if(hair)
     hair->prepare(fId);
+  }
+
+void WorldView::prepareClothGpu(uint8_t fId) {
+  if(clothGpu)
+    clothGpu->prepare(fId);
+  }
+
+void WorldView::prepareGpuParticles(uint8_t fId) {
+  if(gpuPfx)
+    gpuPfx->prepare(fId);
   }
 
 void WorldView::simulateHair(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId) {
@@ -2025,15 +2041,16 @@ void WorldView::drawGBuffer(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, b
     cmd.setDebugMarker("Grass");
     { FrameProfile::Scope z(FrameProfile::Zone::EncodeGrassDraw, EncodeBatchOpt::isProfileMarkersEnabled());
       grass->draw(cmd,fId,history!=DrawCommands::HistoryDraw::Off); }
-    cmd.setDebugMarker("GBuffer");
     }
+  // Without grass the previous marker can still be VisBuffer-Resolve.
+  cmd.setDebugMarker("GBuffer");
   visuals.drawGBuffer(cmd, fId, history, skipSkinnedVisBeforeCmdId);
   if(hair && !landscapeOnly && !hair->empty()) {
     cmd.setDebugMarker("Hair");
     hair->drawGBuffer(cmd, fId, history!=DrawCommands::HistoryDraw::Off);
     cmd.setDebugMarker("GBuffer");
     }
-  if(clothGpu && !landscapeOnly && !clothGpu->empty()) {
+  if(clothGpu && !landscapeOnly && clothGpu->hasDraws()) {
     cmd.setDebugMarker("ClothGpu");
     clothGpu->drawGBuffer(cmd, fId, history!=DrawCommands::HistoryDraw::Off);
     cmd.setDebugMarker("GBuffer");

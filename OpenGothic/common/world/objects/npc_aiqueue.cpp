@@ -274,7 +274,7 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
         }
       /*
        * Rhademes doesn't quit talk properly
-      if(owner.rules().isTalk(*this)) {
+      if(isTalk()) {
         queue.pushFront(std::move(act));
         break;
         }*/

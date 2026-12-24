@@ -529,6 +529,254 @@ def test_colour_0_is_laid_out_for_the_tree_wind(spruce):
     assert wood['colour'].shape[1] == boughs['colour'].shape[1] == 4
 
 
+def test_solid_shoot_is_closed_and_its_engine_transform_matches_the_original_attachment(spruce, config):
+    import fir_boughs
+    import fir_bundles
+    import fir_density
+    import fir_needles
+    import fir_reference
+    import fir_thinning
+
+    atlas = config['atlas']
+    cell = atlas['cells']['shoot_1']
+    outline = fir_boughs.Outline(cell, atlas['px_per_m'])
+    rng = np.random.default_rng([11, list(atlas['cells']).index('shoot_1')])
+    bough = fir_boughs.Bough('shoot_1', outline, rng, margin=.022)
+    shoot = bough.geometry(solid=True)
+    faces = shoot['index']
+    a, b, c = shoot['position'][faces].transpose(1, 0, 2)
+    assert np.all(np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1.e-14)
+    # Each directed edge has exactly one opposite edge, even on the twig end caps.
+    size = len(shoot['position'])
+    reverse = np.roll(faces, 1, axis=1)
+    edges = np.sort((faces * size + reverse).ravel())
+    assert not np.any(edges[1:] == edges[:-1])
+    np.testing.assert_array_equal(edges, np.sort((reverse * size + faces).ravel()))
+    # A closed tube can still be inside out. Check the stem and its needles separately.
+    stem = bough.shoots[0]
+    first = len(stem['points']) * 5
+    assert fir_tree.signed_volume(shoot['position'], faces[faces.max(axis=1) < first]) > 0
+    count = int(stem['length'] * .94 * bough.habit['needles'])
+    needles = shoot['position'][first:first + 6 * count].reshape(-1, 6, 3)
+    assert fir_tree.signed_volume(needles[0], faces[faces.min(axis=1) >= first][:8] - first) > 0
+    # Roots must lie within the stem, including the tuft at its end.
+    rings = shoot['position'][:first].reshape(-1, 5, 3)
+    centres = rings.mean(axis=1)
+    segments = np.diff(centres, axis=0)
+    delta = needles[:, None, 0] - centres[:-1]
+    t = np.sum(delta * segments, axis=2) / np.sum(segments ** 2, axis=1)
+    dist = np.linalg.norm(delta - t[..., None] * segments, axis=2)
+    inner = np.linalg.norm(rings[1:, 0] - centres[1:], axis=1) * np.cos(np.pi / 5)
+    assert np.all(((t >= 0) & (t <= 1) & (dist < inner)).any(axis=1))
+
+    # The voxel bake and the near mesh share the centre section, roots and tips.
+    source = np.zeros(size, dtype=fir_nanite.VERTEX)
+    source['position'] = 100 * fir_nanite.engine_axes(shoot['position'])
+    fine, triangles = fir_nanite.slender_needles(source, faces.astype('<u4'))
+    sample = fine['position'][first:first + 14 * count].reshape(-1, 14, 3)
+    original = source['position'][first:first + 6 * count].reshape(-1, 6, 3)
+    np.testing.assert_array_equal(sample[:, (0, 13)], original[:, (0, 5)])
+    width_mm = 10 * np.linalg.norm(sample[:, 5] - sample[:, 7], axis=1)
+    assert .91 < width_mm.min() <= width_mm.max() < 1.20
+    assert len(triangles) - len(faces) == 2 * (len(fine) - len(source))
+
+    # Two sprays separated in depth have the same front projection. The
+    # empty slab between them must survive trilinear deposition and filtering.
+    length = first + 14 * count
+    tuft = fine[:length]
+    twin = tuft.copy()
+    twin['position'][:, 2] += np.ptp(tuft['position'][:, 2]) + 12.
+    cells = triangles[triangles.max(axis=1) < length]
+    tufts = np.concatenate([tuft, twin])
+    tuft_faces = np.vstack([cells, cells + length])
+    field, origin, ids = fir_bundles.density(tufts, tuft_faces)
+    assert len(ids) == 2 * count
+    gap = round(((tuft['position'][:, 2].max() + 6.) / 100 - origin[2]) / fir_bundles.STEP)
+    assert min(field[:, :, :gap].max(), field[:, :, gap:].max()) > fir_bundles.LEVEL
+    assert not field[:, :, gap].any()
+
+    # GPU bytes must preserve the gap even with nonzero skip distances.
+    grid, origin, _ = fir_bundles.density(tufts, tuft_faces,
+                                          step=fir_density.STEP, sigma=fir_density.SIGMA)
+    gap = round(((tuft['position'][:, 2].max() + 6.) / 100 - origin[2]) / fir_density.STEP)
+    # Each tuft has one stem and count needles. Keep the second tuft
+    # until the last step and switch the first as a unit on the first step.
+    ranks = np.repeat([1, fir_density.PARTS], count + 1)
+    # Use the actual compact normals and a two-colour atlas. A needle
+    # interpolates to shorter normals than the tube at the same openness.
+    compact, indices = fir_nanite.slender_needles(source, faces, compact=True)
+    # The paged cut uses sealed solids. Every finer thinned cut retains a
+    # nested subset of actual needle roots and tips, including after packing.
+    coarse, outer = fir_thinning.coarse(compact, indices)
+    assert 0 < len(outer) <= 128 and np.count_nonzero(coarse['lock']) == 1
+    np.testing.assert_array_equal(coarse['position'][0], 0)
+    edges = outer * len(coarse) + np.roll(outer, 1, axis=1)
+    reverse = np.roll(outer, 1, axis=1) * len(coarse) + outer
+    np.testing.assert_array_equal(np.sort(edges.ravel()), np.sort(reverse.ravel()))
+    rows, hits = fir_thinning.needle_exposure(compact, indices)
+    previous = set(rows)
+    words = np.zeros((len(compact), 6), '<u4')
+    words[:, :3] = compact['position'].view('<u4')
+    # Limit the budget to one more meshlet. A two-ring needle adds eight
+    # faces and retains both source endpoints, even when the limit is hit.
+    capacity = (len(indices) + 63) // 64 + 1
+    front, tris = fir_thinning.front_mesh(words, (compact, indices), capacity, rows, hits)
+    extra = (len(tris) - len(indices)) // 8
+    assert extra == (capacity * 64 - len(indices)) // 8 > 0
+    assert len(list(fir_density.pack_triangles(front, tris))) == capacity
+    pts = front[len(words):, :3].view('<f4').reshape(extra, 10, 3)
+    selected = np.setdiff1d(rows, np.unique(tris))
+    np.testing.assert_array_equal(pts[:, (0, 9)], compact['position'][selected[:, None] + [0, 5]])
+    edges = tris * len(front) + np.roll(tris, 1, axis=1)
+    reverse = np.roll(tris, 1, axis=1) * len(front) + tris
+    np.testing.assert_array_equal(np.sort(edges.ravel()), np.sort(reverse.ravel()))
+    cuts = list(fir_thinning.reduced_ranges((compact, indices), 2048, rows, hits))
+    assert len(cuts) == 4
+    for ids, points, normals in cuts:
+        roots = ids[:-len(normals), 0]
+        assert 0 < len(roots) == len(set(roots)) and set(roots) < previous
+        previous = set(roots)
+        np.testing.assert_array_equal(points[:len(roots), 0], compact['position'][roots])
+        np.testing.assert_array_equal(points[:len(roots), 5], compact['position'][roots + 5])
+        chunks = list(fir_thinning.meshlets(words, ids, points, normals))
+        assert sum(int(h[7]) >> 8 for h, _ in chunks) == len(points) * 8
+        for h, data in chunks:
+            nv, nt = int(h[7]) & 255, int(h[7]) >> 8
+            assert nv <= 48 and nt <= 64 and len(data) == 6*nv + nt
+            assert data[-nt:].view('u1').max() < nv
+    compact = compact[:first + 6 * count]
+    indices = indices[indices.max(axis=1) < len(compact)]
+    compact['normal'] = fir_needles.vertex_normals(compact['position'], indices)
+    compact['uv'][:] = .25
+    compact['uv'][:first, 0] = .5
+    colours = np.array([[[0., 1., 0.], [1., 0., 0.]]] * 2)
+    surface = fir_density.surface_table(compact, indices, colours, np.array([[200, 120]] * 2))
+    ramp = surface[:16].view('u1').reshape(16, 4)
+    np.testing.assert_array_equal(ramp[[0, 15]], [[0, 255, 0, 200], [188, 188, 0, 120]])
+    light = surface[16:].view('<u2').reshape(256, 2)
+    assert not light[0].any() and 0 < light[-1, 0] < light[-1, 1]
+    assert np.all(light[1:] >= light[:-1])
+    # A ray enters cell 2 and crosses the opacity threshold at 2 + ln(2).
+    # Only the second triangle is more than ten 5 mm cells behind it.
+    probe = np.zeros((4, 4, 16), dtype='u1')
+    probe[1, 1, 2] = 64
+    face = np.array([[[1., 1., 12.6], [2., 1., 12.6], [1., 2., 12.6]]])
+    assert not fir_density.depth_outliers(face, probe).any()
+    face[:, :, 2] = 12.8
+    np.testing.assert_array_equal(fir_density.depth_outliers(face, probe), probe != 0)
+    packed = fir_density.bake_field(tufts, tuft_faces, ranks, surface)
+    assert packed[0] == 3 + len(surface)
+    for level, offset in enumerate(packed[:3]):
+        header = packed[int(offset):]
+        assert int(header[4]) >> 30 == (3 if level == 0 else 2)
+        dims = (int(header[4]) >> np.arange(0, 30, 10)) & 1023
+        np.testing.assert_array_equal(dims, (np.array(grid.shape) + (1 << level) - 1) >> level)
+        assert header[:4].view('<f4')[3] == .5 * (1 << level)
+        words = header[7 + 2 * int(header[5]):]
+        x, y, z = (dims + 3) // 4
+        index = words[:x*y*z]
+        assert np.any(index == 0)
+        blocks = np.zeros((len(index), 64), dtype='u1')
+        blocks[index != 0] = words[index[index != 0, None] + np.arange(16)].view('u1')
+        decoded = blocks.reshape(z, y, x, 4, 4, 4).transpose(0, 3, 1, 4, 2, 5).reshape(4*z, 4*y, 4*x)
+        assert min(decoded[:gap >> level].max(), decoded[gap >> level:].max()) > 128
+        assert decoded[gap >> level].max() < 128
+        if level == 0:
+            # Independently deposit the unsmoothed half at sample centres.
+            points, area, _, _ = fir_bundles.optical_samples(tufts, tuft_faces)
+            local = np.zeros_like(grid)
+            nearest = np.rint((points - origin) / fir_density.STEP).astype(int)
+            np.add.at(local, tuple(nearest.T), area / fir_density.STEP**2)
+            exact = np.rint(fir_density.front_layer(grid, local) * 64).clip(0, 127)
+            assert not np.array_equal(exact, np.rint(grid * 64).clip(0, 127))
+            np.testing.assert_array_equal(np.maximum(0, decoded.T[tuple(map(slice, dims))].astype(int) - 128), exact)
+            # Decode the two little-endian masks independently of the baker.
+            base = index[index != 0] + 16 + (fir_density.PARTS-1) + 8
+            masks = words[base[:, None] + np.arange(2)]
+            changed = np.unpackbits(masks.view('u1'), axis=1, bitorder='little').astype(bool)
+            assert changed.any() and not changed[blocks[index != 0] <= 128].any()
+            offsets = words[base+2]
+            assert offsets[0] == base[-1]+3
+            np.testing.assert_array_equal(np.diff(offsets), changed.sum(axis=1)[:-1])
+            start = int(offsets[0])
+            assert np.all(words[start:start+changed.sum()] != 0x44444444)
+
+    # Two complete tufts switch at opposite ends of the band. After the
+    # first switch the exact residual must contain only the second tuft.
+    header = packed[int(packed[0]):]
+    words = header[7 + 2 * int(header[5]):]
+    x, y, z = (np.array(grid.shape) + 3) // 4
+    directory = words[:x*y*z]
+    solid = directory != 0
+    for k in (1, fir_density.PARTS - 1):
+        ptr = np.zeros_like(directory)
+        ptr[solid] = words[directory[solid] + 15 + k]
+        kept = np.zeros((len(directory), 64), dtype='u1')
+        kept[ptr != 0] = words[ptr[ptr != 0, None] + np.arange(16)].view('u1')
+        remaining = kept.reshape(z, y, x, 4, 4, 4).transpose(0, 3, 1, 4, 2, 5).reshape(4*z, 4*y, 4*x)
+        assert remaining[:gap].max() < 128
+        density = np.maximum(remaining.T[tuple(map(slice, grid.shape))].astype(int) - 128, 0)
+        np.testing.assert_array_equal(density[:, :, gap:], exact[:, :, gap:])
+        wood = words[ptr[ptr != 0, None] + 16 + np.arange(8)]
+        assert wood.any()
+
+    # An overlapping cell loses support monotonically without closing
+    # empty rays or changing either endpoint.
+    curve = fir_density.coverage(np.arange(128, dtype='u1'), np.full(128, 127, 'u1'))
+    assert curve[0] == 0 and 64 < curve[64] < 127 and curve[-1] == 127
+    detailed = fir_density.coverage(np.arange(128, dtype='u1'), np.full(128, 127, 'u1'), 5)
+    assert np.all(detailed >= curve) and np.all(detailed[1:] >= detailed[:-1])
+    assert detailed[0] == 0 and detailed[64] > curve[64] and detailed[-1] == 127
+    assert np.all(curve[1:] >= curve[:-1])
+
+    uv = np.zeros((size, 2))
+    fir_needles.twig_uv(uv, shoot['position'], shoot['stems'])
+    assert np.all((uv[:first, 1] > 1952 / 2048) & (uv[:first, 1] < 1))
+    assert np.ptp(uv[:first, 0]) > .1
+    assert not uv[first:first + 6 * count].any()
+    part = dict(shoot, uv=uv, colour=source['colour'], skin=np.zeros((size, 4)))
+    near = fir_needles.profile(part, compact=True)
+    full = fir_needles.profile(part, compact=False)
+    def exported(mesh):
+        return (100 * fir_nanite.engine_axes(mesh['position'])).astype('<f4')
+    np.testing.assert_array_equal(exported(full), fine['position'])
+    detail = exported(near)[first:first + 6 * count].reshape(-1, 6, 3)
+    np.testing.assert_array_equal(detail, sample[:, (0, 5, 6, 7, 8, 13)])
+    np.testing.assert_array_equal(near['index'].shape, faces.shape)
+
+    tree = spruce['tree']
+    card = next(c for c in tree.cards if c['kind'] == 'shoot_1')
+    points = tree.parts[1]['position'][card['first']:card['first'] + card['count']].astype(float)
+    basis, origin = fir_needles.placement(points, cell, atlas['px_per_m'])
+    matrix = fir_needles.engine_transform(basis, origin)
+    local = shoot['position'][::71]
+    actual = 100 * fir_nanite.engine_axes(local) @ matrix[:, :3].T + matrix[:, 3]
+    expected = 100 * fir_nanite.engine_axes(local @ basis.T + origin)
+    np.testing.assert_allclose(actual, expected, atol=1.e-6)
+    # The full-crown reference converts both the skin translation and the complete
+    # affine transform back to metres. A rotated shoot must move with its wood.
+    bark = np.zeros(1, dtype=fir_nanite.VERTEX)
+    bark['position'] = matrix[:, 3]
+    bark['bones'] = [0, 1]
+    bark['weight'] = 51
+    pose = np.tile(np.eye(3, 4), (2, 1, 1))
+    pose[1, :, 3] = [5, 10, -15]
+    wood, world = fir_reference.deform(bark, matrix[None], np.array([[0, 1, 51]]), pose)
+    target = origin + [-.04, .12, .08]
+    np.testing.assert_allclose(wood[0], target, atol=1.e-6)
+    np.testing.assert_allclose(local @ world[0, :3, :3].T + world[0, :3, 3], local @ basis.T + target)
+
+    # At 30 cm from the lens the upper edge of the view is at about 190 cm.
+    # The centre misses the frustum, but the lower tip still crosses the view.
+    tip = np.array([[0., -2.7, 1.8], [.1, -2.7, 2.3], [-.1, -2.7, 2.3]])
+    assert fir_needles.in_near_sector(tip)
+    assert not fir_needles.in_near_sector(tip + [0., 0., .3])
+    # A box around the entire shoot can overlap the view between two faces.
+    wings = np.stack([tip + [-.6, 0., 0.], tip + [.6, 0., 0.]])
+    assert fir_needles.in_near_sector(wings.reshape(-1, 3))
+    assert not fir_needles.in_near_sector(wings)
+
+
 def test_nanite_fir_uses_one_skin_per_attachment_and_shares_the_blade_fold(spruce):
     from shapely.geometry import Polygon
 

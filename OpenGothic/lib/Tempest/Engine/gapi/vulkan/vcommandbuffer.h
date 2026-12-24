@@ -126,8 +126,13 @@ class VCommandBuffer:public AbstractGraphicsApi::CommandBuffer {
     void aliasBarrier() override;
     void forkAsyncCompute(AbstractGraphicsApi::CommandBuffer& asyncCmd) override;
     void joinAsyncCompute() override;
+    void measureGpuTime() override;
 
     void generateMipmap(AbstractGraphicsApi::Texture& image, uint32_t texWidth, uint32_t texHeight, uint32_t mipLevels) override;
+#if defined(TEMPEST_BUILD_DLSS)
+    void upscaleTemporal(AbstractGraphicsApi::Texture& color, AbstractGraphicsApi::Texture& depth, AbstractGraphicsApi::Texture& motion,
+                         AbstractGraphicsApi::Texture& dst, const TemporalUpscaleDesc& desc, AbstractGraphicsApi::Texture* reactive) override;
+#endif
 
     void copy(AbstractGraphicsApi::Texture& dest, size_t width, size_t height, size_t mip, const AbstractGraphicsApi::Buffer&  src, size_t offset);
     void copy(AbstractGraphicsApi::Buffer&  dest, size_t offset, AbstractGraphicsApi::Texture& src, uint32_t width, uint32_t height, uint32_t mip) override;
@@ -163,6 +168,7 @@ class VCommandBuffer:public AbstractGraphicsApi::CommandBuffer {
 
   protected:
     void addDependency(VSwapchain& s, size_t imgId);
+    void beginSwapchainPart();
     void vkCmdPipelineBarrier2(VkCommandBuffer impl, const VkDependencyInfoKHR* info);
     void vkCmdBeginRenderingKHR(VkCommandBuffer impl, const VkRenderingInfo* info);
     void vkCmdEndRenderingKHR(VkCommandBuffer impl);
@@ -180,8 +186,8 @@ class VCommandBuffer:public AbstractGraphicsApi::CommandBuffer {
     void profileBegin();
     void profileDraw();
     void profileDispatch();
-    void profileRegion(std::string_view tag);
-    void profileTimestamp(uint32_t id);
+    void profileRegion(std::string_view tag, VkPipelineStageFlagBits stage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+    void profileTimestamp(uint32_t id, VkPipelineStageFlagBits stage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
 #endif
 
     void            bindVbo(const VBuffer& vbo, size_t stride);
@@ -263,6 +269,14 @@ class VCommandBuffer:public AbstractGraphicsApi::CommandBuffer {
 
     bool                                    isDbgRegion = false;
     bool                                    computeOnly = false;
+
+    // measureGpuTime: timestamps read when the buffer is recorded again: [0] start, [1] end, and around the wait for
+    // the screen, if the buffer draws into it, [2] all work before and [3] the first work after
+    enum class GpuTimer : uint8_t { None, Recording, Pending };
+    void                                    collectGpuTime();
+    VkQueryPool                             gpuTimer      = VK_NULL_HANDLE;
+    GpuTimer                                gpuTimerState = GpuTimer::None;
+    bool                                    gpuTimerWait  = false; // [2] and [3] are written
   };
 
 }}

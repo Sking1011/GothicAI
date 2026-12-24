@@ -17,6 +17,14 @@ if(OPENGOTHIC_ENABLE_LTO)
     message(WARNING "LTO requested but not supported: ${OPENGOTHIC_IPO_ERROR}")
   endif()
 endif()
+# CMake's RelWithDebInfo asks MSVC for /Ob1: only functions marked inline are inlined, and the linker keeps the
+# incremental thunks. Build with the code of Release and keep the debug information.
+if(MSVC)
+  foreach(lang C CXX)
+    string(REPLACE "/Ob1" "/Ob2" CMAKE_${lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${lang}_FLAGS_RELWITHDEBINFO}")
+  endforeach()
+  set(CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "/debug /INCREMENTAL:NO")
+endif()
 include(cmake/CompilerCache.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(BUILD_SHARED_LIBS OFF)
@@ -1575,6 +1583,17 @@ endif()
 add_custom_target(check-npc-logical-state
   COMMAND $<TARGET_FILE:gothic-npc-logical-state-contract>
   DEPENDS gothic-npc-logical-state-contract USES_TERMINAL)
+
+# The meaning of NPC states by id, and no search by name or getenv in the NPC tick and pose update (zero Gothic II files).
+add_executable(gothic-hot-path-contract EXCLUDE_FROM_ALL tests/hot_path_contract.cpp)
+target_link_libraries(gothic-hot-path-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-hot-path-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-hot-path-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-hot-path
+  COMMAND $<TARGET_FILE:gothic-hot-path-contract>
+  DEPENDS gothic-hot-path-contract USES_TERMINAL)
 
 # Phase R2 SDK v2.0 & build-world contract (5 schemas, v2 queries/tx/events/hooks, GLB->chunks/Jolt/Recast navmesh.bin, live --game).
 add_executable(gothic-modkit-v2-contract EXCLUDE_FROM_ALL tests/modkit_v2_contract.cpp tools/mod_worldbuilder.cpp)

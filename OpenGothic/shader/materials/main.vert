@@ -10,6 +10,9 @@
 
 #include "materials_common.glsl"
 #include "vertex_process.glsl"
+#if (MESH_TYPE==T_OBJ) && defined(VIRTUAL_SHADOW) && !defined(TREE_BOUGH_CARDS)
+#define SHOOT_BINDING L_GDepth
+#endif
 #if ((MESH_TYPE==T_LANDSCAPE) || (MESH_TYPE==T_OBJ)) && !defined(TREE_BOUGH_CARDS)
 #include "cluster_page_decode.glsl"
 #endif
@@ -21,7 +24,11 @@
 #include "tree_bough_cards.glsl"
 #elif !defined(GL_VERTEX_SHADER)
 layout(local_size_x = 64) in;
+#if defined(SHOOT_DUAL)
+layout(triangles, max_vertices = 2*MaxVert, max_primitives = 2*MaxPrim) out;
+#else
 layout(triangles, max_vertices = MaxVert, max_primitives = MaxPrim) out;
+#endif
 #endif
 #if defined(TREE_BOUGH_JOINT)
 #include "tree_bough_dissolve.glsl"
@@ -121,10 +128,31 @@ uint shadowPageId = 0;
 
 #if defined(VIRTUAL_SHADOW) && !defined(GL_VERTEX_SHADER)
 // the meshlet's vertices in clip space (x, y, w): the facing of its triangles (meshShader)
+#if defined(SHOOT_DUAL)
+shared vec3 vsmClip[2*MaxVert];
+#else
 shared vec3 vsmClip[MaxVert];
-#if defined(ATEST) && (MESH_TYPE==T_OBJ)
+#endif
+#if defined(SHOOT_BINDING)
+// Orthographic sun pages have w=1 and one sample at each texel centre.
+// Shift the centres to integers and intersect the padded bounds with the
+// page. Area alone cannot rule out a hit on a thin diagonal.
+bool emptyShootTriangle(uvec3 prim, uint data) {
+  const vec2 a = vsmClip[prim.x].xy;
+  const vec2 b = vsmClip[prim.y].xy;
+  const vec2 c = vsmClip[prim.z].xy;
+  const float scale = 0.5 * float(VSM_PAGE_PER_ROW * VSM_PAGE_SIZE);
+  const float pad = 1.0 / 16.0; // keep boundary samples through rasterizer rounding
+  const vec2 lo = ceil(min(a,min(b,c))*scale - (0.5+pad));
+  const vec2 hi = floor(max(a,max(b,c))*scale - (0.5-pad));
+  const vec2 first = vec2(unpackVsmPageId(shadowPageId)*VSM_PAGE_SIZE) - scale;
+  const vec2 last = first + vec2(unpackVsmPageSize(data)*VSM_PAGE_SIZE) - 1.0;
+  return any(greaterThan(max(lo,first),min(hi,last)));
+  }
+#endif
+#if (MESH_TYPE==T_OBJ) && (defined(ATEST) || !defined(TREE_BOUGH_CARDS))
 #define SUN_CROWN_PAGE_CULL
-shared uint vsmOutside[MaxVert];
+shared uint vsmOutside[vsmClip.length()];
 #endif
 #endif
 
@@ -322,8 +350,17 @@ vec4  processVertex(out Varyings var, uint instanceOffset, const uint meshletId,
   const Vertex vert = pullVertex(instanceOffset);
 #elif (MESH_TYPE==T_OBJ) && !defined(TREE_BOUGH_CARDS)
   uint skinTmp = 0xFFFFFFFFu;
-  const Vertex vert = isPagedMeshlet(meshletId) ? pagedPullVertexSkinned(meshletId, laneID, skinTmp)
-                                                : pullVertex(bucketId, vboOffset);
+  Vertex vert;
+#if defined(SHOOT_BINDING) && !defined(ATEST) && !defined(TREE_BOUGH_JOINT)
+  // Opaque needles need only the position and the common skin on each
+  // shadow page. Keep the full decode when the normal can move a vertex.
+  if(isShootId(meshletId) && pullInstance(instanceOffset).fatness==0.0 &&
+     (bucket[bucketId].flags & BK_STRAND)==0u && aquaticFloraClass(bucket[bucketId].extraFlags)==AquaticNone) {
+    vert = Vertex(pagedPullPosition(meshletId,laneID),0u,vec3(0.0),vec2(0.0));
+    skinTmp = shootWords[shootPlacement(meshletId)+12u];
+    } else
+#endif
+    vert = isPagedMeshlet(meshletId) ? pagedPullVertexSkinned(meshletId,laneID,skinTmp) : pullVertex(bucketId,vboOffset);
   pagedTreeSkin = skinTmp;
 #elif (MESH_TYPE==T_LANDSCAPE) && !defined(TREE_BOUGH_CARDS)
   const Vertex vert = isPagedMeshlet(meshletId) ? pagedPullVertex(meshletId, laneID) : pullVertex(bucketId, vboOffset);
@@ -337,6 +374,9 @@ vec4  processVertex(out Varyings var, uint instanceOffset, const uint meshletId,
 #endif
   }
 
+#if defined(SHOOT_DUAL)
+#include "shoot_sun_dual.glsl"
+#else
 #if defined(GL_VERTEX_SHADER) && defined(TREE_BOUGH_CARDS)
 #include "tree_bough_vertex.glsl"
 #elif defined(GL_VERTEX_SHADER)
@@ -424,7 +464,8 @@ void meshShader(const uvec4 task, const uint materialRef) {
   // reports/render-features/2026-11-11-lamp-objects-two-sided). One page per workgroup: the branch is uniform.
   barrier();
   if(laneID<primCount) {
-    const bool omni = vsmPageIsOmni(vsm.pageList[shadowPageId]);
+    const uint data = vsm.pageList[shadowPageId];
+    const bool omni = vsmPageIsOmni(data);
     // the sign of the homogeneous determinant is the facing as rasterized, also for a triangle cut by w=0; Tempest's
     // front face is clockwise, CullMode::Front culled a positive one
     const float det = dot(vsmClip[prim.x], cross(vsmClip[prim.y], vsmClip[prim.z]));
@@ -443,7 +484,14 @@ void meshShader(const uvec4 task, const uint materialRef) {
 #if defined(SUN_CROWN_PAGE_CULL)
     // All three vertices must lie strictly outside the same edge of the page.
     if(!omni && (bucket[bucketId].flags & BK_CROWN)!=0u &&
+#if !defined(ATEST)
+       isPagedMeshlet(meshletId) && unpackVsmPageInfo(data).z<=1 &&
+#endif
        (vsmOutside[prim.x] & vsmOutside[prim.y] & vsmOutside[prim.z])!=0u)
+      gl_MeshPrimitivesEXT[laneID].gl_CullPrimitiveEXT = true;
+#endif
+#if defined(SHOOT_BINDING)
+    if(!omni && isShootId(meshletId) && unpackVsmPageInfo(data).z<=1 && emptyShootTriangle(prim,data))
       gl_MeshPrimitivesEXT[laneID].gl_CullPrimitiveEXT = true;
 #endif
     }
@@ -457,6 +505,12 @@ void meshShader(const uvec4 task, const uint materialRef) {
 void main() {
 #if defined(GL_VERTEX_SHADER)
   const uint workIndex = gl_InstanceIndex;
+#elif defined(VIRTUAL_SHADOW)
+  const uint workIndex = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+  if(gl_NumWorkGroups.y>1u && workIndex>=cmd[push.commandId].vertexCount) {
+    SetMeshOutputsEXT(0u, 0u);
+    return;
+    }
 #else
   const uint workIndex = gl_WorkGroupID.x;
 #endif
@@ -517,4 +571,5 @@ void main() {
   meshShader(task, materialRef);
 #endif
   }
+#endif
 #endif

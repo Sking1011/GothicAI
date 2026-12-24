@@ -34,9 +34,14 @@ static int intArg(std::string_view v) {
 bool CommandLine::renderPipelineEnabled() {
   static const bool enabled = [] {
     const char* env = std::getenv("OPENGOTHIC_RENDER_PIPELINE");
-    return env!=nullptr && env[0]=='1';
+#if defined(__APPLE__)
+    return env!=nullptr && env[0]=='1'; // Metal: not accepted yet
+#else
+    return env==nullptr || env[0]!='0';
+#endif
     }();
-  return enabled;
+  // DirectX 12 records on the main thread
+  return enabled && (instance==nullptr || instance->graphicsApi()==GraphicBackend::Vulkan);
   }
 
 CommandLine::CommandLine(int argc, const char** argv) {

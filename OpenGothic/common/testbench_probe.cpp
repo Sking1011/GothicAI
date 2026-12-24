@@ -1,6 +1,7 @@
 #include "testbench.h"
 #include "testbench_internal.h"
 #include "world/benchhooks.h"
+#include "appcadence.h"
 
 namespace {
 class Probe final : public BenchHooks {
@@ -64,6 +65,11 @@ class Probe final : public BenchHooks {
     bool deterministic() override {
       return TestBench::deterministic();
       }
+#ifdef OPENGOTHIC_ENABLE_APP_CADENCE
+    bool steppedClock() override {
+      return !AppCadence::normalClock();
+      }
+#endif
     ArrivalGate arrivalGate() const override {
       const auto gate=TestBench::teleportGate();
       if(gate=="physics") return ArrivalGate::Physics;

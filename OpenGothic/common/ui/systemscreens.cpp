@@ -433,7 +433,7 @@ bool implUpdateSavThumb(State& st, Item& sel) {
 
   const SaveGameHeader& hdr = sel.savHdr;
   char form[64] = {};
-  Resources::device().waitIdle();
+  Resources::waitIdle();
   st.savThumb = Resources::loadTexturePm(sel.savPriview);
 
   setItemTexture(st, "MENUITEM_LOADSAVE_THUMBPIC", &st.savThumb);

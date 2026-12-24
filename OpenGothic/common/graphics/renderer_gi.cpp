@@ -19,7 +19,7 @@ static Size tileCount(Size sz, int s) {
   }
 
 void Renderer::toggleGi() {
-  auto& device = Resources::device();
+  Resources::waitIdle();
   if(!Shaders::options().doRtScene)
     return;
 
@@ -30,7 +30,6 @@ void Renderer::toggleGi() {
   else
     settings.giMethod = GiMethod::None;
 
-  device.waitIdle();
   setupSettings();
   }
 
@@ -89,7 +88,7 @@ void Renderer::prepareLightsBvh(Tempest::Encoder<Tempest::CommandBuffer>& cmd, W
     uint32_t numLightsPot;
     uint32_t numLights;
     } push = {};
-  const uint32_t numLights = uint32_t(wview.lights().size());
+  const uint32_t numLights = uint32_t(wview.lights().publishedCount()); // size() belongs to the tick, which may add or free lamps
   push.numLightsPot = nextPot(numLights);
   push.numLights    = numLights;
 

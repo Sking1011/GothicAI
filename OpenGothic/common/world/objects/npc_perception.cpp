@@ -253,9 +253,7 @@ bool Npc::canHearPhysicsNoise() const {
      isLie() || isTalk() || isAttack() || currentTarget!=nullptr || talkPartner()!=nullptr ||
      GameHost::inst().isNpcInDialog(*this))
     return false;
-  const auto state = owner.rules().symbolName(aiState.funcIni.ptr);
-  return (state!="ZS_SLEEP" && state!="ZS_MAGICSLEEP" &&
-                            state!="ZS_MM_RTN_SLEEP");
+  return !aiState.traits.has(AiStateTraits::Asleep);
   }
 
 float Npc::perceptionRange(PercType perc) const {
@@ -263,7 +261,6 @@ float Npc::perceptionRange(PercType perc) const {
   }
 
 bool Npc::canWitnessDeed(const Npc& culprit, const Npc* victim, PercType perc) const {
-  const auto state = owner.rules().symbolName(aiState.funcIni.ptr);
   DeedWitness gates;
   gates.culprit = this==&culprit;
   gates.victim = this==victim;
@@ -274,8 +271,7 @@ bool Npc::canWitnessDeed(const Npc& culprit, const Npc* victim, PercType perc) c
   gates.lying = isLie();
   gates.simulated = processPolicy()==NpcProcessPolicy::AiNormal;
   gates.stateStarted = aiState.started || !aiState.funcIni.isValid();
-  gates.sleeping = (state=="ZS_SLEEP" || state=="ZS_MAGICSLEEP" ||
-                                    state=="ZS_MM_RTN_SLEEP");
+  gates.sleeping = aiState.traits.has(AiStateTraits::Asleep);
   // A participant in an unrelated fight is occupied. A defender already fighting
   // this culprit may still see a fresh deed against somebody else.
   gates.foreignFight = DeedWitness::foreignCombat(isAttack(),currentTarget==&culprit);

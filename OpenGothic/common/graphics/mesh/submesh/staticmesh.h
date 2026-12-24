@@ -121,7 +121,7 @@ class StaticMesh {
     std::pair<size_t,size_t>              rtSlice(size_t iboOffset, size_t iboLen) const;
     // The meshlets (first, count) the submesh at this slice draws at a level of detail: 0 or one the mesh has not, its own
     std::pair<uint32_t,uint32_t>          levelMeshlets(size_t iboOffset, size_t iboLen, size_t level) const;
-    MeshLevels::Selection                pickLevel(uint8_t previous, float height, bool allowImpostor) const;
+    MeshLevels::Selection                pickLevel(uint8_t previous, float height, bool allowImpostor, float impostorScale = 1.f) const;
     uint32_t                             shadowProbeTriangles(uint32_t first, uint32_t count) const;
     auto                                 treeHiZBounds() const -> std::span<const TreeHiZBounds> { return treeHiZBoxes; }
     const TreeHiZBounds*                  treeHiZBox(uint32_t firstMeshlet, uint32_t meshletCount) const;

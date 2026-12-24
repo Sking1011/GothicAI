@@ -1,8 +1,10 @@
 #include "benchhooks.h"
 #include "objects/npc.h"
 #include "world.h"
+#include "utils/hotpath.h"
 
 std::string_view Bench::who(const Npc* npc) {
+  HotPath::Event event; // names in bench notes and records
   if(npc==nullptr)
     return "none";
   auto name = npc->world().rules().symbolName(size_t(npc->instanceSymbol()));

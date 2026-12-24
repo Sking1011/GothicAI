@@ -114,6 +114,50 @@ void subPageStillness() {
     }
   }
 
+// A cached page keeps the depth range it was drawn in. Its copy adds the snapped steps between the two ranges.
+void depthRangeShift() {
+  const Vec3 ldir = Vec3::normalize(Vec3(0.3f, 0.8f, -0.5f));
+  const Vec3 eye(31250.f, 480.f, -27400.f), caster = eye + Vec3(300.f, 900.f, -200.f);
+  const auto depthOf = [&](const VsmSunGrid::View& v) { return apply(v.view, Vec4(caster.x, caster.y, caster.z, 1.f)).z; };
+  const auto drawn = VsmSunGrid::build(eye, eye, ldir);
+  for(float up : {-3100.f, -210.f, 0.f, 190.f, 2600.f}) {
+    const auto  now   = VsmSunGrid::build(eye + Vec3(0.f, up, 0.f), eye, ldir);
+    const int   steps = VsmSunGrid::View::depthStep(drawn.depthAnchor) - VsmSunGrid::View::depthStep(now.depthAnchor);
+    require((steps!=0) == (drawn.depthAnchor!=now.depthAnchor), "the step must follow the range");
+    require(std::abs(depthOf(drawn) + float(steps)/256.f - depthOf(now)) < 1e-4f, "a shifted depth left its place");
+    }
+  }
+
+// The day turns the sun a little every frame. The light's space must turn about the camera, not the world's origin.
+void sunAnchorKeepsCameraInPlace() {
+  const Vec3 eye(31250.f, 480.f, -27400.f), beside = eye + Vec3(600.f, -150.f, 800.f);
+  const auto dirAt = [](double a) { return Vec3(float(-std::sin(a)*0.56), 0.8f, float(std::cos(a)*0.56)); };
+  VsmSunGrid::Anchor anchor;
+  const auto pageOf = [&](const VsmSunGrid::View& v, const Vec3& p) {
+    const Vec4 sh = apply(v.view, Vec4(p.x, p.y, p.z, 1.f));
+    return Vec2(sh.x*16.f + float(v.pageOrigin.x), sh.y*16.f + float(v.pageOrigin.y)); // in 64 cm pages
+    };
+  const auto first = VsmSunGrid::build(eye, eye, dirAt(0.4), anchor.follow(eye, dirAt(0.4)));
+  const auto plain = VsmSunGrid::build(eye, eye, dirAt(0.4));
+  require(first.view==plain.view && first.pageOrigin.x==plain.pageOrigin.x, "the first frame starts from the plain grid");
+  VsmSunGrid::View last = first;
+  const int frames = 100;
+  for(int i=1; i<=frames; ++i) {
+    const auto dir = dirAt(0.4 + 1e-5*i);
+    last = VsmSunGrid::build(eye, eye, dir, anchor.follow(eye, dir));
+    require(last.depthAnchor==first.depthAnchor, "a turning sun must not reset the depth range");
+    }
+  const auto dist = [](Vec2 a, Vec2 b) { return 64.f*std::hypot(a.x-b.x, a.y-b.y); };
+  // 1e-3 rad: at most 1 cm at 10 m. About the world's origin it is tens of centimetres.
+  require(dist(pageOf(last,eye), pageOf(first,eye)) < 0.1f, "the camera's point moved on the light's axes");
+  require(dist(pageOf(last,beside), pageOf(first,beside)) < 1.2f, "a point near the camera drifted too far");
+  const auto still = anchor.follow(eye + Vec3(5000.f,0.f,0.f), dirAt(0.4 + 1e-5*frames));
+  const auto again = anchor.follow(eye, dirAt(0.4 + 1e-5*frames));
+  require(still.x==again.x && still.y==again.y && still.z==again.z, "the shift changes only when the sun turns");
+  const auto jump = anchor.follow(eye, dirAt(1.4));
+  require(jump.x==0.0 && jump.y==0.0 && jump.z==0.0, "a jump of the clock starts from the plain grid");
+  }
+
 void perMipWorldGridInvariance() {
   const Vec3 ldir(0.42f, 0.68f, -0.60f);
   // Fixed world point near the middle of the tested camera walk.
@@ -240,6 +284,53 @@ void staticPageCacheContract() {
           "depthTz shift must trigger hard reset across all 16 mips");
   require(!ctrl.update(sunFull, 0.502f, 1u, false), "same depthTz must hit cache");
 
+  // Late pages wait for their turns: a day of small steps never resets the cache, a jump of the clock does.
+  VsmCache::Controller day;
+  const auto noon = [](double deg) {
+    const double a = deg*(3.14159265358979323846/180.0);
+    return Vec3(float(std::sin(a)), float(std::cos(a)), 0.f);
+    };
+  day.update(noon(0), 0.5f, 1u, false, false, true);
+  uint32_t resets = 0;
+  for(int i=1; i<=500; ++i)
+    resets += day.update(noon(0.01*i), 0.5f, 1u, false, false, true) && day.hardReset() ? 1u : 0u;
+  require(resets==0 && day.epoch()>50u, "a gradual day must refresh the mips and never reset them");
+  // A page may wait while it is no more than two refreshes of its own mip behind, however often the others refresh.
+  VsmCache::Controller lag;
+  lag.update(noon(0), 0.5f, 1u, false, false, true);
+  std::array<std::array<uint32_t,3>, VsmCache::TableMips> seen;
+  seen.fill({lag.epoch(), lag.epoch(), lag.epoch()});
+  for(int i=1; i<=900; ++i) {
+    if(lag.update(noon(0.01*i), 0.5f, 1u, false, false, true))
+      for(uint32_t m=0; m<VsmCache::TableMips; ++m)
+        if((lag.dirtyMipMask() & (1u << m))!=0u)
+          seen[m] = {lag.mipEpoch(m), seen[m][0], seen[m][1]};
+    uint32_t packed[VsmCache::TableMips/4];
+    lag.lateLags(packed);
+    for(uint32_t m=0; m<VsmCache::TableMips; ++m)
+      require(((packed[m/4u] >> (8u*(m%4u))) & 255u)==seen[m][0]-seen[m][2], "a mip must wait by its own refreshes");
+    }
+
+  // A streamed object makes the pages late once a round of turns. The burst's last one is never lost.
+  uint64_t rev = 1;
+  uint32_t rounds = 0;
+  for(uint32_t i=0; i<4*VsmCache::LateTurns; ++i) {
+    const uint32_t was = day.epoch();
+    day.update(noon(5), 0.5f, ++rev, false, false, true);
+    require(!day.hardReset(), "a streamed object must not reset a gradual cache");
+    rounds += day.epoch()!=was ? 1u : 0u;
+    }
+  require(rounds>=4 && rounds<=5, "changes within a round of turns must share one refresh");
+  const uint32_t last = day.epoch();
+  for(uint32_t i=0; i<VsmCache::LateTurns; ++i)
+    day.update(noon(5), 0.5f, rev, false, false, true);
+  require(day.epoch()==last+1u, "the last change of a burst must reach the pages, once");
+  VsmCache::Controller plain;
+  plain.update(noon(0), 0.5f, 1u, false);
+  require(plain.update(noon(0), 0.5f, 2u, false) && plain.hardReset(), "without the turns a new caster resets");
+
+  require(day.update(noon(7), 0.5f, rev, false, false, true) && day.hardReset(), "a jump of the clock must reset");
+
   // Static scene revision change (chunk streamed or static object added/removed) -> invalidates.
   require(ctrl.update(sunFull, 0.502f, 2u, false), "staticRev change must invalidate cache");
   require(!ctrl.update(sunFull, 0.502f, 2u, false), "same staticRev must hit cache");
@@ -251,6 +342,21 @@ void staticPageCacheContract() {
   // Explicit world-change invalidate() -> invalidates on next frame.
   ctrl.invalidate();
   require(ctrl.update(sunFull, 0.502f, 2u, true), "invalidate() must force next-frame rebuild");
+
+  require(ctrl.advance(2u, 5u) && !ctrl.update(sunFull, 0.502f, 5u, true), "bounded additions keep cached pages");
+  require(!ctrl.advance(6u, 7u) && ctrl.update(sunFull, 0.502f, 7u, true), "skipped revisions need a full refresh");
+  ctrl.invalidate();
+  require(!ctrl.advance(7u, 8u), "a new world must not inherit the previous revision");
+
+  // Vertical sun: X and Z are the light axes. World bounds are invariant under camera translation.
+  const auto grid = VsmSunGrid::build(Vec3(1056.f, 0.f, -377.f), Vec3(), Vec3(0.f, 1.f, 0.f));
+  const double lo[] = {-0.1, -33., -129.}, hi[] = {64., 11., -1.};
+  VsmCache::SyncPush push;
+  require(push.project(grid.view, grid.pageOrigin, lo, hi) && push.phase==VsmCache::SyncPush::Probe &&
+          push.lo16==VsmCache::SyncPush::pack(-2, -4) && push.hi16==VsmCache::SyncPush::pack(2, 0),
+          "sun bounds must include both edges and one guard page");
+  const double farHi[] = {32767.*VsmSunGrid::Mip0PageCm, 11., -1.};
+  require(!push.project(grid.view, grid.pageOrigin, lo, farHi), "packed bounds must not wrap");
 
   // 2. VsmCache::ToroidalTable hit/miss, camera walk border-only dirty, 0 physical slot leaks, overflow guard.
   VsmCache::ToroidalTable tbl;
@@ -541,7 +647,9 @@ int main() {
   try {
     lwcParityAndLargeCoords();
     subPageStillness();
-    perMipWorldGridInvariance();
+    depthRangeShift();
+    sunAnchorKeepsCameraInPlace();
+  perMipWorldGridInvariance();
     mipBiasRangeAndAlignedBounds();
     staticPageCacheContract();
     omniPageCacheContract();

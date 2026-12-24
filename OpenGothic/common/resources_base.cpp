@@ -514,6 +514,7 @@ void Resources::setExtraContentDirs(std::vector<std::filesystem::path> dirs) {
       storage.push_back(std::move(d));
     }
   if(inst!=nullptr) {
+    inst->speech.clear();
     inst->meshOverrides.clear();
     inst->characterHeads.clear();
     inst->animLibCache.clear();

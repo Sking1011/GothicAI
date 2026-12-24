@@ -1469,13 +1469,41 @@ int main(int argc, char** argv) {
       }
     if(!args.empty() && args[0]=="cook-tree-clod") {
       bool enableVoxels = false;
-      float baseVoxelCm = 4.0f;
+      float baseVoxelCm = 4.0f, transitionErrorMult = 1.f, crownLevelMult = 0.f;
+      const auto positive = [](std::string_view text) {
+        size_t used = 0;
+        const auto value = std::stof(std::string(text), &used);
+        if(used!=text.size() || !std::isfinite(value) || value<=0.f)
+          throw std::runtime_error("Expected a positive finite voxel size or transition multiplier");
+        return value;
+        };
+      fs::path voxelSource, shootSource;
+      std::string_view crownMotion;
       std::vector<std::filesystem::path> pos;
       for(size_t i=1; i<args.size(); ++i) {
         if(args[i]=="--voxels") {
           enableVoxels = true;
+          } else if(args[i]=="--crown-motion" && i+1<args.size()) {
+          if(!crownMotion.empty())
+            throw std::runtime_error("Duplicate crown motion mode");
+          crownMotion = args[++i];
+          if(crownMotion!="fixed" && crownMotion!="adaptive")
+            throw std::runtime_error("Expected --crown-motion fixed or adaptive");
+          } else if((args[i]=="--voxel-source" || args[i]=="--shoots") &&
+                    i+1<args.size() && !args[i+1].empty()) {
+          auto& source = args[i]=="--shoots" ? shootSource : voxelSource;
+          if(!source.empty())
+            throw std::runtime_error("Duplicate tree instance list");
+          source = path(++i);
+          enableVoxels = true;
           } else if(args[i]=="--voxel-cm" && i+1<args.size()) {
-          baseVoxelCm = std::stof(std::string(args[++i]));
+          baseVoxelCm = positive(args[++i]);
+          enableVoxels = true;
+          } else if(args[i]=="--transition-error-mult" && i+1<args.size()) {
+          const auto factors = args[++i];
+          const auto comma = factors.find(',');
+          transitionErrorMult = positive(factors.substr(0,comma));
+          crownLevelMult = comma==std::string_view::npos ? 0.f : positive(factors.substr(comma+1));
           enableVoxels = true;
           } else if(args[i].starts_with("--")) {
           pos.clear();
@@ -1485,10 +1513,11 @@ int main(int argc, char** argv) {
           }
         }
       if(pos.size()!=3 && pos.size()!=4) {
-        std::cerr << "usage: content-convert cook-tree-clod <glb|firg> <materials.json> <target.glb> [rig.json] [--voxels] [--voxel-cm <cm>]\n";
+        std::cerr << "usage: content-convert cook-tree-clod <glb|firg> <materials.json> <target.glb> [rig.json] [--voxels] [--voxel-cm <cm>] [--transition-error-mult <entry>[,<crown-levels>]] [--voxel-source <instances.txt>] [--shoots <instances.txt>] [--crown-motion fixed|adaptive]\n";
         return 2;
         }
-      cookTreeClod(pos[0],pos[1],pos[2],pos.size()==4 ? pos[3] : std::filesystem::path{},enableVoxels,baseVoxelCm);
+      cookTreeClod(pos[0],pos[1],pos[2],pos.size()==4 ? pos[3] : std::filesystem::path{},enableVoxels,baseVoxelCm,
+                   transitionErrorMult,voxelSource,shootSource,crownMotion,crownLevelMult);
       return 0;
       }
     if(!args.empty() && (args[0]=="cook-mesh-lod" || (args.size()>=2 && args[0]=="cluster-lod-census" && args[1]=="--meshes"))) {

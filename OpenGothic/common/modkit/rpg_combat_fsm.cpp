@@ -1255,7 +1255,7 @@ bool RpgCombatFsmRuntime::runHumanLifecycleAndCombat(World& world, Npc& npc, std
     }
   if(name == "ZS_ATTACK_END") {
     Npc* target = npc.target() != nullptr ? npc.target() : cb.otherActor;
-    if(target != nullptr && hasAttackReasonToKill(npc, cb) && world.rules().isUnconscious(*target))
+    if(target != nullptr && hasAttackReasonToKill(npc, cb) && target->isUnconscious())
       queueFinishingMove(world, npc, *target);
     npc.aiPush(AiQueue::aiRemoveWeapon());
     if(npc.attribute(ATR_HITPOINTS) < npc.attribute(ATR_HITPOINTSMAX)) {

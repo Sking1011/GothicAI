@@ -49,7 +49,7 @@ class DeviceAllocator {
     void free(const Allocation& a){
       std::lock_guard<std::mutex> guard(sync);
       a.page->free(a);
-      if(a.page->allocated==0){
+      if(a.page->allocated==0 && !keepEmpty){
         device.free(a.page->memory,a.page->allSize,a.page->typeId);
         pages.remove(*a.page);
         }
@@ -68,6 +68,36 @@ class DeviceAllocator {
       for(auto& i:pages)
         add(i.typeId,uint64_t(i.allSize-i.allocated));
       device.held(add);
+      }
+
+    // With `keep` a page that became empty waits for the next allocation instead of going back to the driver.
+    // Without it the empty pages go back now, and the others when they become empty.
+    void setKeepEmpty(bool keep) {
+      std::lock_guard<std::mutex> guard(sync);
+      keepEmpty = keep;
+      if(keep)
+        return;
+      pages.remove_if([this](Page& p) {
+        if(p.allocated!=0)
+          return false;
+        device.free(p.memory,p.allSize,p.typeId);
+        return true;
+        });
+      }
+
+    struct Usage {
+      size_t pages=0;
+      size_t held=0, used=0; // bytes
+      };
+    Usage usage() {
+      std::lock_guard<std::mutex> guard(sync);
+      Usage u;
+      for(auto& i:pages) {
+        ++u.pages;
+        u.held += i.allSize;
+        u.used += i.allocated;
+        }
+      return u;
       }
 
     void setDefaultPageSize(uint32_t sz) {
@@ -103,6 +133,7 @@ class DeviceAllocator {
     std::mutex              sync;
     std::forward_list<Page> pages;
     uint32_t                defPageSize = DEFAULT_PAGE_SIZE;
+    bool                    keepEmpty   = false;
   };
 
 template<class MemoryProvider>
@@ -181,11 +212,8 @@ struct DeviceAllocator<MemoryProvider>::Page : Block {
           }
 
         padding = align-padding;
-        if(size+padding==b->size) {
-          return alloc(*b,size,padding);
-          }
-
-        if(size+padding < b->size){
+        // the padding stays a free block, also when the rest is taken whole
+        if(size+padding<=b->size){
           Block* bp = new(std::nothrow) Block();
           if(bp!=nullptr) {
             bp->next=b->next;
@@ -212,19 +240,6 @@ struct DeviceAllocator<MemoryProvider>::Page : Block {
 
     b.offset +=uint32_t(size);
     b.size   -=uint32_t(size);
-    allocated+=uint32_t(size);
-    return a;
-    }
-
-  Allocation alloc(Block& b, size_t size, size_t padding) noexcept {
-    Allocation a;
-    a.offset=b.offset+padding;
-    a.page  =this;
-    a.size  =size;
-
-    uint32_t sz=uint32_t(size+padding);
-    b.offset +=sz;
-    b.size   -=sz;
     allocated+=uint32_t(size);
     return a;
     }

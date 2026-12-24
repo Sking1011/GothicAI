@@ -1,0 +1,90 @@
+#version 450
+
+#extension GL_GOOGLE_include_directive : enable
+#extension GL_ARB_separate_shader_objects : enable
+
+#include "virtual_shadow/vsm_common.glsl"
+#include "scene.glsl"
+
+// After the static pass has chosen its pairs. A page whose bin did not fit, or whose needles fell back to solid
+// contours, must not stay in the cache that way: mark it for a redraw next frame. Each failure halves the near pages
+// a frame may refresh (vsm_cache_sync, NEAR_BUDGET), so the retries fit. The dynamic overlay draws the rest meanwhile.
+layout(local_size_x = 64) in;
+
+struct CacheTag {
+  ivec2 world;
+  int slot, epoch;
+  };
+
+layout(push_constant, std430) uniform UboPush {
+  uint finish; // 0: a thread per static page, 1: one thread
+  uint pairCap;
+  uint reset;
+  } push;
+layout(binding = 0, std140) uniform UboScene             { SceneDesc scene; };
+layout(binding = 1, std430) buffer CacheTags             { CacheTag tags[]; };
+layout(binding = 2, std430) readonly buffer DirtyPages   { VsmHeader header; uint pageList[]; } vsm;
+layout(binding = 3, std430) buffer NearBudget            { uint nearShift, nearMisses, nearFailed, freeFirst, freeLast, freeEnd, freeReset; };
+layout(binding = 4, std430) readonly buffer SunBudget    { uint useContours; };
+
+bool isDrawn(uint bin) {
+  return (vsm.header.admitBits[bin/32u] & (1u << (bin%32u)))!=0u;
+  }
+
+// A bin larger than the whole budget never fits. Do not redraw its pages forever.
+bool hasProgress() {
+  for(uint bin=0u; bin<VSM_PAIR_BINS; ++bin)
+    if(vsm.header.pairDemand[bin]!=0u && isDrawn(bin))
+      return true;
+  return false;
+  }
+
+// Twice the pages would still fit. Under swaying crowns more pages always wait than a frame may refresh, so the
+// number of misses alone would never let the budget grow back.
+bool hasRoom() {
+  uint sum = 0u;
+  for(uint bin=0u; bin<VSM_PAIR_BINS; ++bin)
+    sum += vsm.header.pairDemand[bin];
+  return sum<push.pairCap/5u*2u;
+  }
+
+void main() {
+  const uint i = gl_GlobalInvocationID.x;
+  if(push.finish!=0u) {
+    if(i!=0u)
+      return;
+    if(nearFailed!=0u)
+      nearShift = min(nearShift+1u,VSM_NEAR_SHIFTS);
+    else if(nearShift>0u && (nearMisses<=(VSM_NEAR_PAGES >> nearShift) || hasRoom()))
+      nearShift--;
+    nearMisses = 0u;
+    nearFailed = 0u;
+    // The slots given back this frame are free from the next one on. A reset hands them all out anew.
+    if(push.reset!=0u || freeReset!=0u)
+      freeFirst = freeLast = freeEnd = 0u;
+    freeFirst = min(freeFirst,freeEnd);
+    freeEnd   = freeLast;
+    freeReset = 0u;
+    return;
+    }
+
+  if(i>=min(vsm.header.pageCount,VSM_MAX_SUN_STATIC_PAGES))
+    return;
+  const uint data = vsm.pageList[i];
+  if(data==0u || vsmPageIsOmni(data))
+    return;
+  const ivec3 at   = unpackVsmPageInfo(data);
+  const uint  bin  = vsmSunBin(at,ivec2(1));
+  const bool  near = at.z<VSM_NEAR_MIPS;
+  const bool  cut  = vsm.header.pairDemand[bin]!=0u && !isDrawn(bin) && hasProgress();
+  const bool  solid = near && useContours!=0u && nearShift<VSM_NEAR_SHIFTS;
+  if(!cut && !solid)
+    return;
+  if(near)
+    atomicOr(nearFailed,1u);
+  const ivec2 world = vsmMipWorldOrigin(at.z,scene.vsmPageOrigin) + at.xy - VSM_PAGE_TBL_SIZE/2;
+  const ivec2 cell  = world & (VSM_PAGE_TBL_SIZE-1);
+  const int   tag   = (at.z*VSM_PAGE_TBL_SIZE+cell.y)*VSM_PAGE_TBL_SIZE+cell.x;
+  if(tags[tag].world==world)
+    atomicOr(tags[tag].slot,VSM_CROWN_DIRTY);
+  }

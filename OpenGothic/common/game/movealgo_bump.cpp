@@ -3,6 +3,7 @@
 #include "game/gamerules.h"
 #include "physics/ragdoll.h"
 #include "settings.h"
+#include "utils/hotpath.h"
 #include "world/objects/npc.h"
 #include "world/objects/npc_melee.h"
 #include "world/world.h"
@@ -22,6 +23,7 @@ std::string bumpWho(const Npc* npc) {
     return "null";
   if(npc->isPlayer())
     return "\"player\"";
+  HotPath::Event event; // rows of melee-posture.jsonl: one per bump, not per frame
   const auto name = npc->world().rules().symbolName(size_t(npc->instanceSymbol()));
   // Daedalus instance names are identifiers, so they need no JSON escaping.
   return "\""+std::string(name.empty() ? "npc" : name)+"\"";

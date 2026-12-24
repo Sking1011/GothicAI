@@ -13,6 +13,7 @@
 #include "blooddecals.h"
 #include "worlddecals.h"
 #include "taa.h"
+#include "dynamicscale.h"
 #include "tonemapping.h"
 #include "grading.h"
 #include "dof.h"
@@ -110,6 +111,8 @@ class Renderer final {
     void dbgDraw(Tempest::Painter& painter);
     const VisBuffer& visBufferState() const { return visBuffer; }
 
+    const VisBuffer& visibility() const { return visBuffer; }
+
     // reuse: an image of an earlier call to draw into again, if its size still fits (a video frame every step)
     Tempest::Attachment screenshoot(uint8_t frameId, Tempest::Attachment&& reuse = Tempest::Attachment(),
                                     bool benchShot = false, Tempest::Pixmap* landscapeCoverage = nullptr);
@@ -128,6 +131,7 @@ class Renderer final {
     bool prepBloodReady = false;
     bool prepShotNative = false;
     bool prepInWater    = false;
+    bool prepWaterVisible = false;
     bool prepSunActive  = false;
     void captureTreeOcclusion(Tempest::Attachment& result, uint8_t fId, WorldView& view, const Camera& camera, bool verify);
     struct {
@@ -179,6 +183,10 @@ class Renderer final {
 
     void prepareUniforms(WorldView& wview);
     void resetViewport(Tempest::Size size, Tempest::Size fullRes);
+    void resetInternalTargets(Tempest::Size res);
+    bool canRescaleViewport(Tempest::Size res, Tempest::Size fullRes) const;
+    void rescaleViewport(Tempest::Size res);
+    void updateRenderScale(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
     void resetShadowmap();
     void resetSkyFog();
 
@@ -332,8 +340,10 @@ class Renderer final {
       bool           ssaoHistory        = true;  // SSAO: 8 samples a frame with a history; off: 32 a frame
       float          taaMipBias         = -0.5f; // material textures of the main view with TAA
       // a study of the temporal upscale (graphics plan 1g): MetalFX Temporal in place of the TAA resolve
-      bool           temporalUpscale    = false; // OPENGOTHIC_UPSCALE=temporal, on Metal
+      bool           temporalUpscale    = false; // the backend's own: OPENGOTHIC_UPSCALE=temporal, [INTERNAL] dlss
       float          renderScale        = 0;     // OPENGOTHIC_RENDER_SCALE=0.5..1 over vidResIndex; 0 unset
+      bool           dynamicScale       = false; // [INTERNAL] dynamicScale, OPENGOTHIC_DYNAMIC_SCALE=0|1: by GPU time
+      DynamicScale::Config dynamicScaleCfg;      // [INTERNAL] dynamicScaleMs, dynamicScaleMin, dynamicScaleMax
       bool           upscaleMipBiasSet  = false; // OPENGOTHIC_UPSCALE_MIP_BIAS over log2(in/out) - 1
       float          upscaleMipBias     = 0;
       // our own temporal upscale in the same place (taau_resolve.frag), any backend
@@ -432,7 +442,6 @@ class Renderer final {
     Frustrum                  frustrum[SceneGlobals::V_Count];
     Tempest::Matrix4x4        proj, viewProj, viewProjLwc;
     Tempest::Matrix4x4        shadowMatrix[Resources::ShadowLayers];
-    Tempest::Matrix4x4        shadowMatrixVsm;
     Tempest::Vec3             clipInfo;
 
     RenderGraph::TransientPool transientPool;
@@ -577,7 +586,14 @@ class Renderer final {
       uint32_t                  phases    = Taa::Phases;
       float                     mipBias   = 0;
       bool                      active    = false;   // this frame is resolved by the temporal upscale
+      bool                      rescaled  = false;   // the internal size has just changed: boxMid, boxExt and depth hold no last frame
       } temporal;
+
+    struct {
+      DynamicScale::Controller              ctl;
+      uint32_t                              serial = 0; // of the last GPU time taken (Device::lastGpuTime)
+      std::chrono::steady_clock::time_point lastTime;
+      } dynScale;
 
     struct Upscale {
       Tempest::Attachment       input;  // tonemapped frame at internal resolution
@@ -672,8 +688,17 @@ class Renderer final {
       Tempest::StorageBuffer    pageListTmp;
       Tempest::StorageBuffer    dirtyPageList;
       Tempest::StorageBuffer    cacheTags;
+      Tempest::StorageBuffer    crownHistory;
+      uint32_t                  crownCount = 0;
+      Tempest::Matrix4x4        crownSun;
+      double                    crownSunTravel = 0;
       Tempest::StorageBuffer    cacheAlloc;
       Tempest::StorageBuffer    cacheAllocZero;
+      Tempest::Vec3             nearEye;
+      uint32_t                  nearTurns = 0; // refreshes left after the camera stopped
+      uint32_t                  nearTurn  = 0;
+      Tempest::StorageBuffer    staticDepthStep; // VsmSunGrid::View::depthStep each static sun page was drawn at
+      Tempest::StorageBuffer    nearBudget; // near static pages a frame may refresh (vsm_cache_retry.comp)
       Tempest::StorageBuffer    cacheDraw;
       Tempest::StorageBuffer    cacheDrawZero;
       Tempest::StorageBuffer    dirtySlots;
@@ -689,6 +714,7 @@ class Renderer final {
       Tempest::StorageBuffer    pageClearSlots;
       Tempest::StorageBuffer    pageTblOmni;
       Tempest::StorageBuffer    visibleLights;
+      VisualObjects::VsmChanges changes; // of static casters, as of prepareFrame
       VsmCache::Controller      cacheCtrl;
       VsmCache::OmniController  omniCtrl;
       uint32_t                  omniCacheFrame = 0u;
@@ -704,6 +730,10 @@ class Renderer final {
       Tempest::StorageBuffer    frameStats[Resources::MaxFramesInFlight];
       Tempest::StorageBuffer    geometryStats;
       Tempest::StorageBuffer    geometryRead[Resources::MaxFramesInFlight];
+      Tempest::StorageBuffer    sunPagesRead[Resources::MaxFramesInFlight][2];
+      bool                      sunCached[Resources::MaxFramesInFlight] = {};
+      Tempest::StorageBuffer    voxelRead[Resources::MaxFramesInFlight][2];
+      uint8_t                   voxelPasses[Resources::MaxFramesInFlight] = {};
       uint64_t                  frameStatsNo[Resources::MaxFramesInFlight] = {};
       bool                      frameStatsWritten[Resources::MaxFramesInFlight] = {};
       uint64_t                  frameNo = 0;

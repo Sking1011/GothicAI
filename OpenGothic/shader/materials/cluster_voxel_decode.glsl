@@ -15,13 +15,14 @@ struct VoxelClusterHeader {
   uint brickCount;
   uint brickWordOff;
   uint attrWordOff;
-  uint cFlags;
+  bool surface;
   };
 
 struct VoxelBrick {
   uvec2 occMask;
   vec3  offsetVox;
   uint  boneId;
+  uint  bindingWord;
   vec3  baseAlbedoSrgb;
   float baseOpenness;
   vec3  baseNormal;
@@ -85,7 +86,6 @@ VoxelClusterHeader pagedPullVoxelCluster(const uint meshletId) {
                               int(clusterPageWords[clWord + 5u]),
                               int(clusterPageWords[clWord + 6u]));
   const uint matCounts   = clusterPageWords[clWord + 7u];
-  const uint colorStride = clusterPageWords[clWord + 10u];
   const uint dataOffsets = clusterPageWords[clWord + 15u];
 
   VoxelClusterHeader hdr;
@@ -94,7 +94,7 @@ VoxelClusterHeader pagedPullVoxelCluster(const uint meshletId) {
   hdr.brickCount   = (matCounts >> 16u) & 0xFFu;
   hdr.brickWordOff = pageBaseWord + (dataOffsets & 0xFFFFu);
   hdr.attrWordOff  = pageBaseWord + ((dataOffsets >> 16u) & 0xFFFFu);
-  hdr.cFlags       = (colorStride >> 28u) & 0xFu;
+  hdr.surface      = (matCounts >> 24u)==2u;
   return hdr;
   }
 
@@ -111,6 +111,8 @@ VoxelBrick pagedPullVoxelBrick(const VoxelClusterHeader hdr, const uint brickIdx
   b.occMask          = uvec2(w0, w1);
   b.offsetVox        = vec3(float(w2 & 0x3Fu), float((w2 >> 6u) & 0x3Fu), float((w2 >> 12u) & 0x3Fu));
   b.boneId           = (w2 >> 18u) & 0xFFFu;
+  // The skinned format places one word per brick immediately before the attributes.
+  b.bindingWord = (w5>>31u)!=0u ? clusterPageWords[hdr.attrWordOff-hdr.brickCount+brickIdx] : 0xffffffffu;
   b.baseAlbedoSrgb   = vec3(float(w3 & 0xFFu), float((w3 >> 8u) & 0xFFu), float((w3 >> 16u) & 0xFFu)) * (1.0 / 255.0);
   b.baseOpenness     = float((w3 >> 24u) & 0xFFu) * (1.0 / 255.0);
   b.baseNormal       = pagedDecodeOctNormal8x2(w4 & 0xFFFFu);
@@ -118,6 +120,31 @@ VoxelBrick pagedPullVoxelBrick(const VoxelClusterHeader hdr, const uint brickIdx
   b.albedoSpread     = float((w4 >> 24u) & 0xFFu) * (1.0 / 255.0);
   b.attrStart        = w5 & 0xFFFFu;
   return b;
+  }
+
+// The source-area centroid and projected radius describe the occupied
+// part of this cell. Clip to the current DDA segment so neighbouring
+// cells and different motion groups keep independent ownership.
+bool voxelSurfaceHit(uint start, uvec2 mask, uint bit, ivec3 cell,
+                     vec3 origin, vec3 dir, float exitT, inout float t) {
+  if(start==0u)
+    return true;
+  const uint code = clusterPageWords[start+voxelRank(mask,bit)] >> 16u;
+  const vec3 center = (vec3((uvec3(code)>>uvec3(0,4,8))&15u)+0.5)*(1.0/16.0);
+  const float radius = float((code>>12u)+1u)*(1.0/24.0);
+  const vec3 q = center - ((origin+dir*t)-vec3(cell));
+  const float inv = 1.0/dot(dir,dir);
+  const float h = dot(q,dir)*inv;
+  const vec3 radial = q-dir*h;
+  const float d = radius*radius-dot(radial,radial);
+  if(d<0.0)
+    return false;
+  const float halfSpan = sqrt(d*inv);
+  const float first = t+max(0.0,h-halfSpan);
+  if(h+halfSpan<0.0 || first>exitT)
+    return false;
+  t = first;
+  return true;
   }
 
 void pagedPullVoxelAttr(const VoxelClusterHeader hdr, const VoxelBrick b, const uint vIdx,
@@ -129,8 +156,8 @@ void pagedPullVoxelAttr(const VoxelClusterHeader hdr, const VoxelBrick b, const 
     return;
     }
   const uint idx   = b.attrStart + voxelRank(b.occMask, vIdx);
-  const uint word  = clusterPageWords[hdr.attrWordOff + (idx >> 1u)];
-  const uint shift = ((idx & 1u) != 0u) ? 16u : 0u;
+  const uint word  = clusterPageWords[hdr.attrWordOff + (hdr.surface ? idx : (idx >> 1u))];
+  const uint shift = !hdr.surface && (idx & 1u) != 0u ? 16u : 0u;
   const uint attr  = (word >> shift) & 0xFFFFu;
 
   localNrm = voxelDecodeOctNormal4x2(attr & 0xFFu);

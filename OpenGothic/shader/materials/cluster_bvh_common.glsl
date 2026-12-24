@@ -19,7 +19,7 @@ struct PagedInstance {
   uint groupOffset;
   uint pageCount;
   uint rootPageCount;
-  uint flags;      // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=vsmDynamic, bit5=offlineWindBounds
+  uint flags;      // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=vsmDynamic, bit5=offlineWindBounds, bit6=merged, bit7=hasVoxels
   uint rigPoseRef; // 0=none, 1+jobIdx -> treePoseMeta[jobIdx]
   };
 
@@ -36,11 +36,22 @@ struct BvhNode {
   BvhChild children[4];
   };
 
+// Only the camera pass reports page usage for streaming. Scalar members keep
+// the std430 stride at 12 bytes in VSM and 16 bytes in the camera pass.
+struct VisibleLeaf {
+  uint instanceId;
+  uint slotAndStart;
+  uint count;
+#ifndef VSM
+  uint globalPage;
+#endif
+  };
+
 struct VsmCutCluster {
   uint pagedInstIdx;
   uint pagedMeshletId;
   uint reserved0;
-  uint reserved1;
+  uint reserved1; // bits 0..15 command, 16..20 shadow LOD mask, 31 voxel
   vec4 bounds;
   };
 
@@ -50,7 +61,7 @@ layout(push_constant, std430) uniform UboPush {
   float lodPx;
   float lodProjection;
   float lodHeight;
-  uint  flags;       // bit0=emitFeedback (VSM: emit), bit1=lodDebug, bit2=useHistory, bit3=mainOrHiZ, bit4=ordered, bit5=vsmDirectEmit, bit6=routeVis, bit7=routeSw, bit8=skipVis, bit9=visOnly, bit10=prevHiZ, bit11=disp, bits12..13=vsmCasterMask, bit14=hideStatic, bit15=hideLandscape, bit16=routeVoxels
+  uint  flags;       // bit0=emitFeedback (VSM: emit), bit1=lodDebug, bit2=useHistory, bit3=mainOrHiZ, bit4=ordered, bit5=vsmDirectEmit, bit6=routeVis, bit7=routeSw, bit8=skipVis, bit9=visOnly, bit10=prevHiZ, bit11=disp, bits12..13=vsmCasterMask, bit14=hideStatic, bit15=hideLandscape, bit16=routeVoxels, bit17=vsmVoxelLod, bit18=vsmPairStats
   uint  instOffset;  // first index in ownerInstIds[] for this owner/chunk
   uint  pairCap;     // VSM pair cap (unused outside VSM)
   vec4  lodCamera;
