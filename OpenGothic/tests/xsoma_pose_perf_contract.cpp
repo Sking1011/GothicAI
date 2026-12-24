@@ -2142,27 +2142,32 @@ void testLazyPrevPostIkAndRebuildSkipParity() {
       (void)xp.blendReturnPalette(wPos, pal.data(), pal.size(), uint64_t(8016 + f * 16));
       }
 
-    // Second cycle transitions hasPrevShownFrame/hasPrevPostIkFrame false->true: ReturnState::prevPostIk
-    // was already pre-sized on cycle 1, so only the two one-time AnimBlend::externalPrevious buffers
-    // (on xp.blend and rs.blend: <= 2 allocs, <= 2 * 110 * sizeof(Sample)) may allocate here.
-    uint64_t rep2A = 0, rep2B = 0;
+    // Second cycle transitions hasPrevPostIkFrame false->true: verify beginReturnToLayer2B itself
+    // does NOT reallocate ReturnState::prevPostIk (already pre-sized on cycle 1); only the one-time
+    // rs.blend.externalPrevious buffer (1 alloc, == 110 * sizeof(Sample)) allocates inside transitionFrom.
+    xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 16, true, 8500, wPos, 2);
+    xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 32, false, 8516, wPos, 2);
+    require(XsomaPosePerfContract::hasPrevPostIkFrame(xp), "frame-2 must set hasPrevPostIkFrame");
+    uint64_t ret2A = 0, ret2B = 0;
     {
-      ScopedAllocCounter c(rep2A, rep2B);
-      xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 16, true, 8500, wPos, 2);
-      xp.evaluateXsomaClip(clipMoveRoot.seq, *clipMoveRoot.clip, 32, false, 8516, wPos, 2);
-      require(XsomaPosePerfContract::hasPrevPostIkFrame(xp), "frame-2 must set hasPrevPostIkFrame");
+      ScopedAllocCounter c(ret2A, ret2B);
       xp.beginReturnToLayer2B(8532, false, 180, false);
-      for(int f = 1; f <= 14; ++f) {
-        for(size_t i = 0; i < 110; ++i)
-          pal[i] = wPos * ctx.rigSkel().tr[i];
-        (void)xp.blendReturnPalette(wPos, pal.data(), pal.size(), uint64_t(8532 + f * 16));
-        }
     }
-    if(kCanCountAllocs)
-      require(rep2A <= 2 && rep2B <= 2u * 110u * sizeof(asset::AnimationSample),
-              "first velocity-seeded return cycle must only allocate one-time externalPrevious buffers");
+    if(kCanCountAllocs) {
+      if(!(ret2A == 1 && ret2B == 110u * sizeof(asset::AnimationSample))) {
+        std::fprintf(stderr, "FAIL: cycle-2 beginReturnToLayer2B allocs=%llu bytes=%llu (expected 1 / %zu)\n",
+                     (unsigned long long)ret2A, (unsigned long long)ret2B,
+                     size_t(110u * sizeof(asset::AnimationSample)));
+        std::exit(EXIT_FAILURE);
+        }
+      }
+    for(int f = 1; f <= 14; ++f) {
+      for(size_t i = 0; i < 110; ++i)
+        pal[i] = wPos * ctx.rigSkel().tr[i];
+      (void)xp.blendReturnPalette(wPos, pal.data(), pal.size(), uint64_t(8532 + f * 16));
+      }
 
-    // Third cycle (ReturnState::prevPostIk + both AnimBlend::externalPrevious warm) -> strictly 0 allocs!
+    // Third cycle (ReturnState::prevPostIk + both AnimBlend::externalPrevious + pend warm) -> strictly 0 allocs!
     uint64_t rep3A = 0, rep3B = 0;
     {
       ScopedAllocCounter c(rep3A, rep3B);
@@ -2176,9 +2181,13 @@ void testLazyPrevPostIkAndRebuildSkipParity() {
         (void)xp.blendReturnPalette(wPos, pal.data(), pal.size(), uint64_t(9032 + f * 16));
         }
     }
-    if(kCanCountAllocs)
-      require(rep3A == 0 && rep3B == 0,
-              "warm repeat velocity-seeded return cycle must perform 0 heap allocs");
+    if(kCanCountAllocs) {
+      if(!(rep3A == 0 && rep3B == 0)) {
+        std::fprintf(stderr, "FAIL: warm repeat cycle-3 allocs=%llu bytes=%llu (expected 0 / 0)\n",
+                     (unsigned long long)rep3A, (unsigned long long)rep3B);
+        std::exit(EXIT_FAILURE);
+        }
+      }
   }
 
   // F) MotionMatch + FootIk + flush parity
