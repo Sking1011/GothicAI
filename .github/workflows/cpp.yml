@@ -228,6 +228,7 @@ jobs:
             gothic-meleecharge-contract \
             gothic-motionmatch-contract \
             gothic-motionmatch-cache-contract \
+            gothic-motionmatch-perf-contract \
             gothic-physics-handoff-contract \
             gothic-xsoma-anim-migration-test \
             gothic-xsoma-overlay-lazy-contract \
@@ -346,6 +347,7 @@ jobs:
             gothic-meleedodge-contract
             gothic-meleecharge-contract
             gothic-motionmatch-cache-contract
+            gothic-motionmatch-perf-contract
             gothic-xsoma-anim-migration-test
             gothic-xsoma-overlay-lazy-contract
             gothic-xsoma-pose-slab-contract

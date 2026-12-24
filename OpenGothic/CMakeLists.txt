@@ -1137,6 +1137,16 @@ endif()
   add_custom_target(check-motionmatch-cache
     COMMAND $<TARGET_FILE:gothic-motionmatch-cache-contract>
     DEPENDS gothic-motionmatch-cache-contract USES_TERMINAL)
+  # MotionMatcher 2-stage SIMD AABB/frame search, 64-frame super-blocks, search-only timing & sampleFramePair contract + paired A/B/B/A microbenchmarks; CPU only.
+  add_executable(gothic-motionmatch-perf-contract EXCLUDE_FROM_ALL tests/motionmatch_perf_contract.cpp)
+  target_link_libraries(gothic-motionmatch-perf-contract PRIVATE engine-platform)
+  target_include_directories(gothic-motionmatch-perf-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)
+  if(NOT MSVC)
+    target_compile_options(gothic-motionmatch-perf-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-motionmatch-perf
+    COMMAND $<TARGET_FILE:gothic-motionmatch-perf-contract>
+    DEPENDS gothic-motionmatch-perf-contract USES_TERMINAL)
   add_executable(gothic-physics-handoff-contract EXCLUDE_FROM_ALL tests/physics_handoff_contract.cpp)
   target_link_libraries(gothic-physics-handoff-contract PRIVATE engine-platform)
   target_include_directories(gothic-physics-handoff-contract SYSTEM BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/lib/rapidjson/include)

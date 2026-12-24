@@ -14,6 +14,7 @@
 #include <vector>
 
 class Skeleton;
+struct MotionMatchPerfContractAccess;
 
 // Kinematic Motion Matching over X-SOMA (60+ articulated joints, locomatch.v1).
 // Strictly platform layer: no dependencies on common/world, common/game, or common/modkit.
@@ -23,10 +24,13 @@ class Skeleton;
 //   rotation so mkMatrix(sample) equals the parent-to-child transform in column-major Matrix4x4).
 class MotionMatchBank final {
   public:
-    static constexpr uint32_t Magic     = 0x4C4D5431u; // "LMT1"
-    static constexpr size_t   FeatDim   = 27;
-    static constexpr size_t   BlockSize = 16;
-    static constexpr size_t   MinJoints = 60;
+    static constexpr uint32_t Magic            = 0x4C4D5431u; // "LMT1"
+    static constexpr size_t   FeatDim          = 27;
+    static constexpr size_t   FeatStride       = 28;          // 4-wide SIMD padded stride (lane 27 == 0)
+    static constexpr size_t   BlockSize        = 16;
+    static constexpr size_t   SuperBlockBlocks = 4;           // 4 blocks = 64 frames per super-block
+    static constexpr size_t   MinJoints        = 60;
+    static constexpr uint32_t FrameEndGuardBit = 0x80000000u; // bit 31 in frameSearchFlags
 
     enum ClipFlag : uint32_t {
       None      = 0u,
@@ -121,10 +125,22 @@ class MotionMatchBank final {
     const float* normalizedFeatures() const { return features.data(); }
     const float* featureMean()        const { return featMean.data(); }
     const float* featureStd()         const { return featStd.data(); }
+    const float* invFeatureStd()      const { return invFeatStd.data(); }
     const float* blockMinPtr()        const { return blockMin.data(); }
     const float* blockMaxPtr()        const { return blockMax.data(); }
+    const float* paddedFeaturesPtr()  const { return featuresPad.data(); }
+    const float* paddedBlockMinPtr()  const { return blockMinPad.data(); }
+    const float* paddedBlockMaxPtr()  const { return blockMaxPad.data(); }
     uint32_t     blockFlagsOr(size_t b)  const { return blockFlagsAny[b]; }
     uint32_t     blockFlagsAnd(size_t b) const { return blockFlagsAll[b]; }
+    const uint32_t* frameSearchFlagsPtr()    const { return frameSearchFlags.data(); }
+    const uint32_t* blockSearchFlagsAnyPtr() const { return blockSearchFlagsAny.data(); }
+    const uint32_t* blockSearchFlagsAllPtr() const { return blockSearchFlagsAll.data(); }
+    size_t          superBlockCount()        const { return numSuperBlocks; }
+    const float*    paddedSuperMinPtr()      const { return superMinPad.data(); }
+    const float*    paddedSuperMaxPtr()      const { return superMaxPad.data(); }
+    const uint32_t* superSearchFlagsAnyPtr() const { return superSearchFlagsAny.data(); }
+    const uint32_t* superSearchFlagsAllPtr() const { return superSearchFlagsAll.data(); }
     int32_t      frameClipIndex(size_t globalFrame)  const { return frameClip[globalFrame]; }
     uint32_t     frameLocalIndex(size_t globalFrame) const { return frameLocal[globalFrame]; }
 
@@ -132,10 +148,13 @@ class MotionMatchBank final {
     void rawFeatures(size_t globalFrame, float* out27) const;
 
   private:
-    bool                     loaded      = false;
-    float                    clipFps     = 60.f;
-    size_t                   totalFrames = 0;
-    size_t                   numBlocks   = 0;
+    friend struct MotionMatchPerfContractAccess;
+
+    bool                     loaded         = false;
+    float                    clipFps        = 60.f;
+    size_t                   totalFrames    = 0;
+    size_t                   numBlocks      = 0;
+    size_t                   numSuperBlocks = 0;
     std::vector<std::string> boneNames;
     std::vector<ClipInfo>    clips;
 
@@ -148,10 +167,24 @@ class MotionMatchBank final {
     std::vector<float>    features;      // [N * 27]: Z-score normalized
     std::array<float, FeatDim> featMean{};
     std::array<float, FeatDim> featStd{};
+    std::array<float, FeatStride> invFeatStd{}; // 1/featStd[0..26], 0 at [27]
     std::vector<float>    blockMin;      // [B * 27]
     std::vector<float>    blockMax;      // [B * 27]
     std::vector<uint32_t> blockFlagsAny; // [B] bitwise OR of clip flags in block
     std::vector<uint32_t> blockFlagsAll; // [B] bitwise AND of clip flags in block
+
+    // SIMD-friendly padded search tables (stride = FeatStride = 28, lane 27 == 0)
+    // and prepacked per-frame/per-block/per-superblock flags including FrameEndGuardBit.
+    std::vector<float>    featuresPad;         // [N * 28]
+    std::vector<float>    blockMinPad;         // [B * 28]
+    std::vector<float>    blockMaxPad;         // [B * 28]
+    std::vector<uint32_t> frameSearchFlags;    // [N]: clip.flags | FrameEndGuardBit
+    std::vector<uint32_t> blockSearchFlagsAny; // [B]
+    std::vector<uint32_t> blockSearchFlagsAll; // [B]
+    std::vector<float>    superMinPad;         // [S * 28]
+    std::vector<float>    superMaxPad;         // [S * 28]
+    std::vector<uint32_t> superSearchFlagsAny; // [S]
+    std::vector<uint32_t> superSearchFlagsAll; // [S]
     uint64_t              cacheUid = nextCacheId();
 
     static uint64_t                    nextCacheId() noexcept;
