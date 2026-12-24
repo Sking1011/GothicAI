@@ -238,6 +238,7 @@ jobs:
             gothic-knownroads-perf-contract \
             gothic-elemental-test \
             gothic-elemental-perf-contract \
+            gothic-npccontactgrid-contract \
             -- -k 0
 
           cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
@@ -353,6 +354,7 @@ jobs:
             gothic-knownroads-perf-contract
             gothic-elemental-test
             gothic-elemental-perf-contract
+            gothic-npccontactgrid-contract
           )
           failed=0
           for t in "${tests[@]}"; do
