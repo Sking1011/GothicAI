@@ -189,7 +189,11 @@ void Gothic::setupGlobalScripts() {
   }
 
 bool Gothic::isInGame() const {
-  return game!=nullptr;
+  return game!=nullptr && !game->isMenuBackdrop();
+  }
+
+bool Gothic::isMenuBackdrop() const {
+  return MenuBackdrop::isLoadingThread() || (game!=nullptr && game->isMenuBackdrop());
   }
 
 bool Gothic::isInGameAndAlive() const {
@@ -217,10 +221,16 @@ void Gothic::setGame(std::unique_ptr<GameSession> &&w) {
   if(world()) world()->adoptComponentThread();
   }
 
+void Gothic::dropMenuBackdrop() {
+  backdrop.cancel();
+  if(game!=nullptr && game->isMenuBackdrop())
+    setGame(nullptr);
+  }
+
 std::unique_ptr<GameSession> Gothic::clearGame() {
   // called from within a tick too (a world change, the exit to the menu): the frame before may still be recorded
   Resources::waitRecord();
-  if(game!=nullptr)
+  if(isInGame())
     onSessionUnload();
   return std::move(game);
   }
@@ -279,7 +289,7 @@ const QuestLog* Gothic::questLog() const {
   }
 
 const modkit::ContentRegistry& Gothic::uiRegistry() const noexcept {
-  if(game != nullptr && game->contentRegistry().uiScreenCount() > 0)
+  if(isInGame() && game->contentRegistry().uiScreenCount() > 0)
     return game->contentRegistry();
   return frontendRegistry;
   }
@@ -439,6 +449,7 @@ bool Gothic::reloadModData(std::string& report) {
     report = "Cannot run mod data reload while loading or saving";
     return false;
     }
+  dropMenuBackdrop();
   if(game != nullptr)
     return game->reloadModData(report);
   refreshModStackDirs(/*includeContentLayers=*/false);
@@ -452,6 +463,7 @@ bool Gothic::reloadModFull(std::string& report) {
     report = "Cannot run full mod reload while loading or saving";
     return false;
     }
+  dropMenuBackdrop();
   onCloseModPanel();
   onClearModHud("");
   if(standaloneGame.has_value()) {
@@ -705,6 +717,8 @@ int Gothic::loadingProgress() const {
   }
 
 void Gothic::setLoadingProgress(int v) {
+  if(MenuBackdrop::isLoadingThread())
+    return MenuBackdrop::checkpoint();
   loadProgress.store(v);
   }
 
@@ -958,6 +972,7 @@ void Gothic::implStartLoadSave(std::string_view banner,
       auto curState = one;
       auto err = (curState==LoadState::Loading) ? LoadState::FailedLoad : LoadState::FailedSave;
       try {
+        backdrop.cancel(); // two worlds are never loaded at once
         if(game && game->world()) game->world()->adoptComponentThread();
         next        = f(std::move(game));
         pendingGame = std::move(next);
@@ -1003,6 +1018,7 @@ void Gothic::implStartLoadSave(std::string_view banner,
   }
 
 void Gothic::cancelLoading() {
+  backdrop.cancel();
   if(loadingFlag.load()!=LoadState::Idle){
     loaderTh.join();
     loadingFlag.store(LoadState::Idle);
@@ -1290,6 +1306,8 @@ bool Gothic::hlp_strcmp(std::string_view a, std::string_view b) {
   }
 
 void Gothic::showChapterBanner(std::string_view title, std::string_view subtitle, std::string_view img, std::string_view sound, int time) {
+  if(isMenuBackdrop())
+    return;
   std::string effTitle(title);
   std::string effSubtitle(subtitle);
   std::string effImg(img);
@@ -1383,12 +1401,14 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
   }
 
 bool Gothic::playvideo(std::string_view name) {
-  onVideo(name,false);
+  if(!isMenuBackdrop())
+    onVideo(name,false);
   return true;
   }
 
 bool Gothic::playvideoex(std::string_view name, bool, bool) {
-  onVideo(name,false);
+  if(!isMenuBackdrop())
+    onVideo(name,false);
   return true;
   }
 

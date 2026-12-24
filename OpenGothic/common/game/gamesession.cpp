@@ -31,6 +31,7 @@
 #include "settings.h"
 #include "resources.h"
 #include "loadprobe.h"
+#include "ui/menuhero.h"
 
 using namespace Tempest;
 
@@ -203,14 +204,23 @@ GameSession::GameSession(std::string file)
   : GameSession(std::move(file), nullptr) {
   }
 
-GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRules) {
-  if(!Resources::isHeadless())
+GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRules)
+  : GameSession(std::move(file), std::move(customRules), nullptr) {
+  }
+
+GameSession::GameSession(std::string file, const MenuScenes::Scene& scene)
+  : GameSession(std::move(file), nullptr, &scene) {
+  }
+
+GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRules, const MenuScenes::Scene* scene)
+  : backdrop(scene) {
+  if(!Resources::isHeadless() && !backdrop)
     sound = std::make_unique<Tempest::SoundDevice>();
   cam.reset(new Camera());
 
   Gothic::inst().setLoadingProgress(0);
   setupSettings();
-  setTime(gtime(8,0));
+  setTime(scene!=nullptr ? MenuHero::time(*scene) : gtime(8,0));
 
   if(LoadProbe::enabled())
     LoadProbe::mark("session_begin");
@@ -265,7 +275,7 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
     LoadProbe::mark("player_postinit",LoadProbe::msSince(probeT));
 
   probeT = LoadProbe::now();
-  if(!testMode)
+  if(!testMode && scene==nullptr) // the menu's world has no inhabitants
     initScripts(true);
   if(LoadProbe::enabled())
     LoadProbe::mark("scripts_startup",LoadProbe::msSince(probeT),
@@ -277,7 +287,11 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
   wrld->startSocietyProjection(clockRate());
   if(LoadProbe::enabled())
     LoadProbe::mark("trigger_start",LoadProbe::msSince(probeT));
+  if(scene!=nullptr)
+    MenuHero::place(*wrld,*scene);
   cam->reset(wrld->player());
+  if(scene!=nullptr)
+    MenuHero::aim(*this);
   wrld->updateLandscape(*cam);
   wrld->updateNpcSimTiers();
   Gothic::inst().setLoadingProgress(96);
@@ -310,7 +324,7 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
       modRuntime.populateWorldSpawns(adapter);
     modRuntime.dispatchWorldLoaded(adapter);
     }
-  if(auto& fn = Gothic::inst().sessionStartFn)
+  if(auto& fn = Gothic::inst().sessionStartFn; fn && !backdrop)
     fn(nullptr);
   }
 

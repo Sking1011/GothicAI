@@ -26,6 +26,7 @@ class ParticleFx;
 class VisualFx;
 class WorldStateStorage;
 class GthFont;
+namespace MenuScenes { struct Scene; }
 
 class GameSession final {
   public:
@@ -33,6 +34,8 @@ class GameSession final {
     GameSession(const GameSession&)=delete;
     GameSession(std::string file);
     GameSession(std::string file, std::unique_ptr<GameRules> customRules);
+    // the world behind the main menu (ui/menubackdrop.h): the hero alone, at the scene's place and hour
+    GameSession(std::string file, const MenuScenes::Scene& scene);
     GameSession(Serialize&  fin);
     GameSession(Serialize&  fin, std::unique_ptr<GameRules> customRules);
     ~GameSession();
@@ -66,6 +69,8 @@ class GameSession final {
     bool                                   reloadModData(std::string& report);
 
     Camera&      camera()       { return     *cam; }
+    bool         isMenuBackdrop() const { return backdrop!=nullptr; }
+    auto         menuScene()     const { return backdrop; }
 
     auto         loadSound(const Tempest::Sound& raw) -> Tempest::SoundEffect;
     auto         loadSound(const SoundFx&        fx, bool& looped)  -> Tempest::SoundEffect;
@@ -99,6 +104,8 @@ class GameSession final {
     bool         isInDialog() const;
 
   private:
+    GameSession(std::string file, std::unique_ptr<GameRules> customRules, const MenuScenes::Scene* scene);
+
     struct ChWorld {
       std::string zen, wp;
       };
@@ -143,6 +150,7 @@ class GameSession final {
     ChWorld                        chWorld;
     std::string                    prevWorldName;
     bool                           exitSessionFlg=false;
+    const MenuScenes::Scene*       backdrop=nullptr;
 
     static const uint64_t          multTime;
     static const uint64_t          divTime;

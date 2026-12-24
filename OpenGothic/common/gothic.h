@@ -24,6 +24,7 @@
 #include <optional>
 #include "ui/documentmenu.h"
 #include "ui/chapterscreen.h"
+#include "ui/menubackdrop.h"
 #include "sound/soundfx.h"
 
 class CameraDefinitions;
@@ -105,6 +106,10 @@ class Gothic final : public GameServices, public GameHost {
     void         setGame(std::unique_ptr<GameSession> &&w);
     auto         clearGame() -> std::unique_ptr<GameSession>;
 
+    // the world behind the main menu: loading on the calling thread, or on the screen
+    bool         isMenuBackdrop() const;
+    MenuBackdrop& menuBackdrop() { return backdrop; }
+
     auto         gameSession() const -> const GameSession*;
     auto         gameSession() -> GameSession*;
     const World* world() const;
@@ -158,7 +163,7 @@ class Gothic final : public GameServices, public GameHost {
     bool         isGodMode() const override { return godMode; }
     void         setGodMode(bool g) { godMode = g; }
     // a scene of its own (the AI bridge's endings): no bars, no focus, no messages over it
-    bool         isHudHidden() const override { return hudHidden; }
+    bool         isHudHidden() const override { return hudHidden || isMenuBackdrop(); }
     void         setHudHidden(bool h) override { hudHidden = h; }
 
     void         toggleDesktop() { desktop = !desktop; }
@@ -331,6 +336,7 @@ class Gothic final : public GameServices, public GameHost {
 #endif
 
     std::unique_ptr<GameSession>            game, pendingGame;
+    MenuBackdrop                            backdrop;
     modkit::ContentRegistry                 frontendRegistry;
     ChronicleData                           chronicleBook;
     std::unique_ptr<FightAi>                fight;
@@ -367,6 +373,7 @@ class Gothic final : public GameServices, public GameHost {
                                                               const std::function<std::unique_ptr<GameSession>(std::unique_ptr<GameSession>&&)> f);
 
     void                                    setupSettings();
+    void                                    dropMenuBackdrop();
 
     auto                                    getDocument(int id) -> std::unique_ptr<DocumentMenu::Show>&;
 

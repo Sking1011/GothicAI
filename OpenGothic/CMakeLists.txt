@@ -208,6 +208,19 @@ endforeach()
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/enginefontdata.h" CONTENT
   "constexpr unsigned char engineFontJson[] = {@font_json@};\nconstexpr unsigned char engineFontPng[] = {@font_png@};\n" @ONLY)
 
+# The menu's font, Kurale (common/ui/frontfont.h). Without the file the menu takes a substitute.
+file(GLOB menu_font CONFIGURE_DEPENDS "${engine_font_dir}/Kurale-Regular.ttf")
+set(menu_font_bytes "0")
+set(menu_font_size 0)
+if(menu_font)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${menu_font}")
+  file(SIZE "${menu_font}" menu_font_size)
+  file(READ "${menu_font}" bytes HEX)
+  string(REGEX REPLACE "(..)" "0x\\1,\n" menu_font_bytes "${bytes}")
+endif()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/menufontdata.h" CONTENT
+  "#pragma once\n#include <cstddef>\nnamespace MenuFontData {\nconstexpr size_t size = @menu_font_size@;\nconstexpr unsigned char ttf[] = {@menu_font_bytes@};\n}\n" @ONLY)
+
 # The census builder digest is generated at build time, without reconfiguring
 # after an implementation edit. Only placedcensuscache.cpp includes the header.
 include(cmake/PlacedCensusBuilder.cmake)
@@ -537,6 +550,10 @@ if(UNIX)
   add_executable(gothic-raytracing-rule-test EXCLUDE_FROM_ALL tests/raytracing_rule_test.cpp)
   target_link_libraries(gothic-raytracing-rule-test PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-raytracing-rule-test PRIVATE -Wall -Wconversion -Werror)
+  # The places behind the main menu (ui/menuscenes.h): the camera and the choice of one; CPU only.
+  add_executable(gothic-menu-scenes-test EXCLUDE_FROM_ALL tests/menu_scenes_test.cpp)
+  target_link_libraries(gothic-menu-scenes-test PRIVATE OpenGothic AiBridge)
+  target_compile_options(gothic-menu-scenes-test PRIVATE -Wall -Wconversion -Werror)
   # The grass system (graphics/grass, graphics/foliagefront.h): the record, the placement on synthetic ground, the
   # wind's travelling front; CPU only, no device or game data.
   add_executable(gothic-grass-test EXCLUDE_FROM_ALL tests/grass_test.cpp tests/grass_cover_test.cpp)
@@ -1761,6 +1778,7 @@ endif()
 
 install(TARGETS Gothic2Notr DESTINATION bin)
 install(FILES "${engine_font_dir}/OFL.txt" DESTINATION share/licenses/OpenGothic/ptserif)
+install(FILES "${engine_font_dir}/Kurale-OFL.txt" DESTINATION share/licenses/OpenGothic/kurale)
 install(FILES common/utils/Unicode-LICENSE.txt DESTINATION share/licenses/OpenGothic/unicode)
 install(FILES "$<TARGET_FILE_DIR:Gothic2Notr>/native-catalog-version.txt" DESTINATION bin)
 

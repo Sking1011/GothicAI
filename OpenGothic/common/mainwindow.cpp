@@ -166,6 +166,8 @@ MainWindow::MainWindow(Device& device)
     }
   else {
     Log::i("Main menu ready: ",Gothic::inst().menuMain());
+    if(!Bench::isActive() && !Gothic::inst().isBenchmarkMode() && MenuBackdrop::availableFor(Gothic::inst().defaultWorld()))
+      Gothic::inst().menuBackdrop().start();
     }
 
   funcKey[2] = Shortcut(*this,Event::M_NoModifier,Event::K_F2);
@@ -671,7 +673,7 @@ void MainWindow::keyDownEvent(KeyEvent &event) {
 
   const bool isModHubKey = (event.key == Event::K_F11) ||
                            (event.key == Event::K_M && (event.modifier & Event::M_Alt) == Event::M_Alt);
-  if(isModHubKey && !chapter.isActive() && !document.isActive() && !dialogs.isActive() &&
+  if(isModHubKey && !Gothic::inst().isMenuBackdrop() && !chapter.isActive() && !document.isActive() && !dialogs.isActive() &&
      !crafting.isActive() && !inventory.isActive()) {
     if(auto* world = Gothic::inst().world()) {
       if(auto* mh = world->modHost(); mh != nullptr && mh->hasMods()) {
@@ -1074,6 +1076,9 @@ std::optional<uint64_t> MainWindow::tick() {
   if(video.isActive())
     return 0;
 
+  if(tickMenuBackdrop(dt))
+    return dt;
+
   if(Gothic::inst().isPause()) {
     return 0;
     }
@@ -1122,6 +1127,27 @@ std::optional<uint64_t> MainWindow::tick() {
     }
   update();
   return dt;
+  }
+
+// The world behind the main menu lives although the menu holds the game's pause.
+bool MainWindow::tickMenuBackdrop(uint64_t& dt) {
+  auto& gothic = Gothic::inst();
+  if(auto next = gothic.menuBackdrop().take()) {
+    setGameImpl(std::move(next));
+    resetRenderer();
+    update();
+    dt = 0;
+    return true;
+    }
+  auto* game = gothic.gameSession();
+  if(game==nullptr || !game->isMenuBackdrop())
+    return false;
+  if(MenuBackdrop::darkness()>0.f)
+    rootMenu.redraw();
+  dt = std::min<uint64_t>(dt,50);
+  if(!MenuBackdrop::tick(*game,dt))
+    dt = 0;
+  return true;
   }
 
 void MainWindow::tickCamera(uint64_t dt) {
@@ -1405,14 +1431,7 @@ void MainWindow::onWorldLoaded() {
   inventory.onWorldChanged();
   dialogs  .onWorldChanged();
 
-  Resources::waitIdle();
-  for(auto& c:commands)
-    c = device.commandBuffer();
-
-  if(auto c = Gothic::inst().camera())
-    c->setViewport(uint32_t(w()),uint32_t(h()));
-
-  renderer.onWorldChanged();
+  resetRenderer();
 
   if(auto pl = Gothic::inst().player())
     rootMenu.setPlayer(*pl);
@@ -1426,6 +1445,17 @@ void MainWindow::onWorldLoaded() {
     const float scale = Gothic::interfaceScale(this);
     Gothic::inst().onPrintScreen(warn, -1, 14, 7, Resources::font(Resources::FontType::Red, scale));
     }
+  }
+
+void MainWindow::resetRenderer() {
+  Resources::waitIdle();
+  for(auto& c:commands)
+    c = device.commandBuffer();
+
+  if(auto c = Gothic::inst().camera())
+    c->setViewport(uint32_t(w()),uint32_t(h()));
+
+  renderer.onWorldChanged();
   }
 
 void MainWindow::onSessionExit() {
@@ -1626,7 +1656,7 @@ void MainWindow::render(){
         Resources::updateTextures(nullptr);
         }
       }
-    else if(Gothic::inst().checkLoading()==Gothic::LoadState::Idle) {
+    else if(Gothic::inst().checkLoading()==Gothic::LoadState::Idle && !Gothic::inst().menuBackdrop().isLoading()) {
       Resources::updateTextures(nullptr);
       }
     if(capture) {

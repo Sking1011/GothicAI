@@ -119,6 +119,12 @@ int32_t   numQuests(const QuestLog* q, QuestStat st);
 std::string_view strEnum(std::string_view en, int id, std::vector<char>& out);
 size_t           strEnumSize(std::string_view en);
 
+// What a row says, and how many values a choice has; for the look out of a game (ui/frontmenu.h)
+std::string displayText(State& st, const Item& it);
+std::string localized(std::string_view raw);
+std::string keyText(const Item& it);
+int         choiceCount(const Item& it);
+
 void setItemTexture(State& st, std::string_view item, const Tempest::Texture2d* value);
 void setItemText(State& st, std::string_view item, std::string_view value);
 
