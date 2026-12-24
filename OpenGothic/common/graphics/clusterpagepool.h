@@ -465,7 +465,7 @@ class ClusterPagePool final {
     static ClusterPagePool& inst();
     // Decodes ONLY the Root Pages of a .clod v3 metadata into a lightweight proxy ClusterLod::Graph
     // (for RT Proxy BLAS, shadowOnly proxy, and bounding box — zero Streaming Pages decoded).
-    // `boxes`: 1 for a submesh that is nothing but boxes of voxels
+    // `boxes`: 1 for a submesh that is nothing but closed bodies of voxels for RtProxyBlas::crownRays()
     static ClusterLod::Graph decodeRootProxyGraph(const MeshClusterLod::PagedMetadata& meta,
                                                   size_t submeshCount,
                                                   std::vector<uint32_t>& submeshMaxClustersOut,

@@ -6,7 +6,6 @@
 #include "graphics/grasscontact.h"
 #include "graphics/hizoccluders.h"
 #include "graphics/lampcontact.h"
-#include "graphics/rtproxyblas.h"
 #include "graphics/specularaa.h"
 #include "physics/worldwind.h"
 #include "settings.h"
@@ -224,8 +223,6 @@ void SceneGlobals::setTaaFrame(bool taa, bool lampTaa, uint32_t frame) {
                            (CrownLight::mode()==CrownLight::Mask ? VF_CROWN_MASK : 0) |
                            (HiZOccluders::skipCrowns() ? VF_HIZ_NO_CANOPY : 0) | (hizPrecise ? VF_HIZ_PRECISE : 0) |
                            (SpecularAa::enabled() ? VF_SPECULAR_AA : 0);
-  if(RtProxyBlas::crownRays())
-    uboGlobalCpu.viewFlags2 |= VF2_CROWN_PROBES;
   }
 
 void SceneGlobals::setMotion(bool enabled, const Tempest::Matrix4x4& reprojectClip,

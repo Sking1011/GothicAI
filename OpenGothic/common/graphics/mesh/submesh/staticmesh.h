@@ -69,7 +69,7 @@ class StaticMesh {
       // the triangles blas is built from: the submesh's own, or the coarsest level's (meshlevels.h)
       size_t                         rtOffset = 0;
       size_t                         rtLength = 0;
-      bool                           rtBoxes  = false; // closed boxes in place of a voxel crown
+      bool                           rtBoxes  = false; // closed bodies in place of a voxel crown (RtProxyBlas::crownRays)
       };
 
     // A level of detail (graphics/meshlevels.h, PackedMesh::Level): a slice of indices of each of sub
@@ -136,6 +136,8 @@ class StaticMesh {
     const Tempest::StorageBuffer& rtIbo() const;
     size_t                        rtFirstIndex(size_t iboOffset) const;
     bool                          isRtBoxes(size_t rtOffset) const;
+    // Rays meet all the needles of the mesh at their density (SubMesh::rtBoxes), its bark included
+    bool                          crownRays() const;
     // A submesh's triangles for a BLAS, from the same buffers
     Tempest::RtGeometry           rtGeometry(size_t iboOffset, size_t iboLength) const;
 

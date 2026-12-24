@@ -673,12 +673,15 @@ void testCrownTufts() {
       const double u[3] = {p[1][0]-p[0][0], p[1][1]-p[0][1], p[1][2]-p[0][2]};
       const double w[3] = {p[2][0]-p[0][0], p[2][1]-p[0][1], p[2][2]-p[0][2]};
       const double n[3] = {u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]};
+      const auto& front = graph.vertices[graph.vertexIndices[c.vertexOffset + graph.indices[c.indexOffset + t*3u]]].normal;
+      require(n[0]*double(front[0]) + n[1]*double(front[1]) + n[2]*double(front[2])<0.0, "a tuft shows rays its back");
       surface += 0.5*std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
       volume  += (p[0][0]*n[0]+p[0][1]*n[1]+p[0][2]*n[2])/6.0;
       }
     }
   require(triangles==added, "clusters must hold every triangle that was counted");
-  require(volume>0.0, "tufts must be closed with their faces outwards: rays from inside leave them");
+  // the engine's front face: the cross product of the edges opposes the normal (frontFaces of mesh_gltf_test.cpp)
+  require(volume<0.0, "tufts must be closed with their fronts outwards: rays from inside leave them");
   // a convex body of random orientation covers a quarter of its surface
   const double share = std::pow(9.0/(24.0*0.78), 2.0), cell = 32.0*32.0;
   require(std::abs(surface/4.0/double(voxels)/cell - share)<0.01, "a tuft must stop the light its needles stop");
@@ -692,6 +695,17 @@ void testCrownTufts() {
   require(ClusterVoxels::appendVoxelProxyToGraph(vc, boxes, 0u, 768u, true)>0u, "boxes must stand in for tufts");
   for(const auto& v : boxes.vertices)
     require(v.uv[0]==float(10u + 200u*256u + 30u*65536u), "boxes must carry the colour of the cluster");
+  for(const auto& c : boxes.clusters)
+    for(uint32_t t=0; t<c.triangleCount; ++t) {
+      const auto at = [&](uint32_t k) -> const ClusterLod::Vertex& {
+        return boxes.vertices[boxes.vertexIndices[c.vertexOffset + boxes.indices[c.indexOffset + t*3u + k]]];
+        };
+      const auto &a = at(0u).position, &b = at(1u).position, &d = at(2u).position, &n = at(0u).normal;
+      const float x = (b[1]-a[1])*(d[2]-a[2]) - (b[2]-a[2])*(d[1]-a[1]);
+      const float y = (b[2]-a[2])*(d[0]-a[0]) - (b[0]-a[0])*(d[2]-a[2]);
+      const float z = (b[0]-a[0])*(d[1]-a[1]) - (b[1]-a[1])*(d[0]-a[0]);
+      require(x*n[0] + y*n[1] + z*n[2]<0.f, "a box shows rays its back");
+      }
   }
 
 void testCrownCuts(const std::filesystem::path& path) {

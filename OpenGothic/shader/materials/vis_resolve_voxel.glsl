@@ -112,7 +112,7 @@ void visResolveVoxel(const uvec4 clAct, const uint primId, const float zPix) {
       } else if(outOrm.a > 0.5) {
       if(hasInst && (bucket[bucketId].extraFlags & BK2_BUSH_OPT)!=0u)
         outDiffuse.rgb *= foliageOptTintFactor(instMat[3], foliageOptTint(bucket[bucketId].dispFadePacked));
-      outOrm.a     = gbufCrownShadeCode(crownShade(openness));
+      outOrm.a     = gbufCrownShadeCode(crownShade(openness), (bucket[bucketId].extraFlags & BK2_CROWN_RAYS)!=0u);
       outDiffuse.a = float(int(outDiffuse.a * 255.0 + 0.5) | GBufCrownBit) / 255.0;
       }
     }

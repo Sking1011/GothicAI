@@ -232,7 +232,7 @@ ClusterLod::Graph ClusterPagePool::decodeRootProxyGraph(const MeshClusterLod::Pa
   if(boxes!=nullptr) {
     boxes->assign(submeshCount, 0u);
     for(size_t i=0; i<submeshCount; ++i)
-      (*boxes)[i] = seen[i]==1u ? 1u : 0u;
+      (*boxes)[i] = crownRays && seen[i]==1u ? 1u : 0u;
     // a submesh with triangles too is drawn to rays with its texture: the colour in uv would be a wrong texel
     for(const auto& [material, from, to] : bodies)
       if(seen[material]!=1u)

@@ -8,7 +8,6 @@
 #include <cstring>
 
 #include "graphics/mesh/submesh/staticmesh.h"
-#include "graphics/rtproxyblas.h"
 #include "graphics/shaders.h"
 #include "frameprofile.h"
 
@@ -349,7 +348,7 @@ void RtScene::setSlot(uint32_t slot, const Matrix4x4& pos, const AccelerationStr
                                 (mesh.pagedAsset != nullptr && mesh.pagedAsset->hasVoxels);
   const auto rtAlpha = opaqueVoxelProxy ? Material::Solid : mat.alpha;
   // The bodies are closed: with two sides a ray from inside one, or a probe in it, would never see the sky.
-  const bool crown     = RtProxyBlas::crownRays() && mesh.isRtBoxes(firstIndex);
+  const bool crown     = mesh.isRtBoxes(firstIndex);
   const auto sides     = crown ? Material::TwoSided::Off : mat.twoSided;
 
   RtInstance ix;

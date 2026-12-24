@@ -68,7 +68,6 @@ class SceneGlobals final {
       VF2_AQUATIC_FLORA     = 0x400,
       VF2_VSM_SUN_EARLY_OUT = 0x800,
       VF2_GRASS_OPT         = 0x1000,
-      VF2_CROWN_PROBES      = 0x2000,
       };
 
     static bool isShadowView(VisCamera v);

@@ -2032,12 +2032,9 @@ size_t appendVoxelProxyToGraph(const VoxelCluster& vc,
           cMax[a] = std::max(cMax[a], q.p[ci][a]);
           }
         }
-      graph.indices.push_back(uint8_t(vBase + 0u));
-      graph.indices.push_back(uint8_t(vBase + 1u));
-      graph.indices.push_back(uint8_t(vBase + 2u));
-      graph.indices.push_back(uint8_t(vBase + 0u));
-      graph.indices.push_back(uint8_t(vBase + 2u));
-      graph.indices.push_back(uint8_t(vBase + 3u));
+      // the engine's front face: the cross product of the edges opposes the normal (gltfmesh.cpp)
+      for(const uint32_t corner : {0u, 2u, 1u, 0u, 3u, 2u})
+        graph.indices.push_back(uint8_t(vBase + corner));
       }
     c.bounds.center = {
       0.5f * (cMin[0] + cMax[0]),
@@ -2062,7 +2059,8 @@ size_t appendVoxelTuftsToGraph(const VoxelCluster& vc, ClusterLod::Graph& graph,
       return 0u;
 
   constexpr uint32_t TuftsPerCluster = std::min(ClusterLod::MaxVertices/6u, ClusterLod::MaxTriangles/8u);
-  static constexpr uint8_t Face[8][3] = {{0,2,4},{2,1,4},{1,3,4},{3,0,4},{2,0,5},{1,2,5},{3,1,5},{0,3,5}};
+  // front faces outwards: the cross product of the edges opposes the normal (gltfmesh.cpp)
+  static constexpr uint8_t Face[8][3] = {{2,0,4},{1,2,4},{3,1,4},{0,3,4},{0,2,5},{2,1,5},{1,3,5},{3,0,5}};
 
   ClusterLod::Cluster c {};
   ClusterLod::Point   lo {}, hi {};

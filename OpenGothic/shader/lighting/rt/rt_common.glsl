@@ -123,7 +123,7 @@ HitDesc pullCommitedHitDesc(in rayQueryEXT rayQuery) {
 
 // ClusterVoxels::appendVoxelProxyToGraph: sRGB8 in the first coordinate, the same for a whole triangle
 vec4 crownColor(vec2 uv) {
-  const uint c = uint(uv.x + 0.5);
+  const uint c = uint(uv.x); // a whole number: adding 0.5 above 2^23 would round it up
   return vec4(float(c & 0xFFu), float((c >> 8u) & 0xFFu), float(c >> 16u), 255.0)/255.0;
   }
 

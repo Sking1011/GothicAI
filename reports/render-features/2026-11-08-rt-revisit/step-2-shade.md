@@ -902,7 +902,7 @@ Median brightness of the frame at the ceiling of 2.5 and of 4:
 | `cave-day-1` | 0.090 | 0.128 |
 | `cave-day-2` | 0.105 | 0.164 |
 | `forest-1` | 0.137 | 0.223 |
-| `forest-2` | 0.152 | 0.156 |
+| `forest-2` | 0.152 | 0.157 |
 | `cave-night-1` | 0.014 | 0.014 |
 | forest at night | 0.025 | 0.025 |
 

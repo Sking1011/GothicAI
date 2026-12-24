@@ -191,7 +191,7 @@ void main() {
       } else {
       if(foliage && foliageOptTint(instance.info.w)>0.0)
         albedo *= foliageOptTintFactor(transform[3].xyz, foliageOptTint(instance.info.w));
-      outOrm.a = gbufCrownShadeCode(crownShade(openness));
+      outOrm.a = gbufCrownShadeCode(crownShade(openness), (disabled & 4u)!=0u);
       hints |= GBufCrownBit;
       }
     }
