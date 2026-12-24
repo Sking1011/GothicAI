@@ -21,7 +21,7 @@ Before writing code, check which declarative or Luau layer solves the task with 
 - **Gameplay hooks, statuses, timers & AI WorldPack:** `hooks.register` (including `combat.formula`, `level.up`, `item.use_effect`/`equip`/`unequip`, `spell.mana`/`execute`, `dialog.{can_show,choices,exec}`, `chapter.enter`, `trigger.fire`, `routine.{enter,exit}`), `status.*`, `timers.{after,every,cancel}`, and `ai/*.json` (`WorldPack` overlays).
 - **Open-format VFS overlay (`content/`):** `.dds`/`.png`, `materials.json`, `.glb` (24-bone `humanoid_base.json` or opt-in 65-bone UE/MPFB `humanoid_ue65.json` with 37 CC0 clips), `.wav`/`.ogg`, `sfx.d/`, `music.d/`, `vfx.d/`, `particles.d/`, `.ttf`, `.gvideo`. Proprietary Gothic formats (`.vdf`, `.zen`, `.dat`, `.mrm`, `.tex`, `.sav`, `.blend`) are forbidden.
 
-If SDK v4.0 lacks a required hook or domain, name the gap explicitly before proposing engine edits.
+If SDK v4.0 lacks a hook or domain, identify the gap and check whether the subsystem already supplies the operation. If so, extend the Mod Kit. Otherwise explain why the SDK alone cannot work in an [engine issue and linked PR](../../../CONTRIBUTING.md#propose-an-sdk-or-engine-change). Expose the reusable capability through the SDK and keep gameplay in the package. See [architecture](../../../docs/architecture.md).
 
 ## 2. Scaffold, state & hot reload
 
