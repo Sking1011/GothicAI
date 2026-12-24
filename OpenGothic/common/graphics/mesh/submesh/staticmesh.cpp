@@ -277,6 +277,13 @@ size_t StaticMesh::rtFirstIndex(size_t iboOffset) const {
   return firstMeshlet()*PackedMesh::MaxInd + iboOffset;
   }
 
+bool StaticMesh::isRtBoxes(size_t rtOffset) const {
+  for(auto& i:sub)
+    if(i.rtBoxes && i.rtOffset==rtOffset)
+      return true;
+  return false;
+  }
+
 Tempest::RtGeometry StaticMesh::rtGeometry(size_t iboOffset, size_t iboLength) const {
   if(pageRange)
     return Tempest::RtGeometry(vboBuffer(),sizeof(Vertex),rtIbo(),Tempest::Detail::IndexClass::i32,

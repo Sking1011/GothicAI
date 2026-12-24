@@ -231,6 +231,7 @@ const uint VF2_RIVER_FLOW        = 0x200; // rivers, mountain streams & progress
 const uint VF2_AQUATIC_FLORA     = 0x400; // modern aquatic & lakeside flora: duckweed, lily pads, blossoms & reeds (aquatic_flora.glsl)
 const uint VF2_VSM_SUN_EARLY_OUT = 0x800; // Phase 7.1c: VSM sun same-page fast-path + 5-tap penumbra early-out (vsm_sun_shadow.glsl)
 const uint VF2_GRASS_OPT         = 0x1000; // Phase 7.1b: Grass VS motion-vector & quadrature fast-paths (grass.vert, grass_mesh.vert)
+const uint VF2_CROWN_PROBES      = 0x2000; // the rays of the probes meet the crown at its own density: no baked shade on their light
 
 const uint BK_SOLID = 0x1;
 const uint BK_SKIN  = 0x2;

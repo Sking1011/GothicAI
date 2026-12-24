@@ -795,6 +795,7 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool co
     PackedMesh packed(zmsh,PackedMesh::PK_Visual,replaced);
     std::optional<PackedMesh> visual;
     std::shared_ptr<ClusterPageAsset> pagedAsset;
+    std::vector<uint8_t>              rtBoxes;
     const MeshOverride* source = nullptr;
     std::string key;
     if(replaced) {
@@ -851,7 +852,7 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool co
                   if(multiLevel) {
                     const bool metaHasVoxels = meta->hasVoxels();
                     std::vector<uint32_t> submeshMaxClusters;
-                    const auto rootGraph = ClusterPagePool::decodeRootProxyGraph(*meta, zmsh.sub_meshes.size(), submeshMaxClusters);
+                    const auto rootGraph = ClusterPagePool::decodeRootProxyGraph(*meta, zmsh.sub_meshes.size(), submeshMaxClusters, &rtBoxes);
                     if(!rootGraph.clusters.empty()) {
                       for(size_t si=0; si<packed.subMeshes.size() && si<submeshMaxClusters.size(); ++si) {
                         const uint32_t l0 = uint32_t(packed.subMeshes[si].iboLength / PackedMesh::MaxInd);
@@ -896,6 +897,9 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool co
     auto& mesh = ret->attach[0];
     mesh.ownMesh = replaced;
     mesh.pagedAsset = std::move(pagedAsset);
+    if(mesh.pagedAsset!=nullptr && mesh.sub.size()==rtBoxes.size())
+      for(size_t i=0; i<rtBoxes.size(); ++i)
+        mesh.sub[i].rtBoxes = rtBoxes[i]!=0u;
     if(source!=nullptr && (!mesh.levels.empty() || !source->hasLevels) &&
        source->impostor.px>0.f && MeshLevels::impostorsEnabled())
       implLoadMeshImpostor(key,source->impostor,mesh);

@@ -1865,7 +1865,8 @@ bool decodeVoxelCluster(std::span<const uint8_t> pageBytes,
 size_t appendVoxelProxyToGraph(const VoxelCluster& vc,
                                ClusterLod::Graph& graph,
                                uint32_t parentGroup,
-                               uint32_t coarsenThresholdVoxels) {
+                               uint32_t coarsenThresholdVoxels,
+                               bool colorInUv) {
   if(vc.bricks.empty() || !(vc.voxelSizeCm > 0.f))
     return 0u;
 
@@ -1910,6 +1911,8 @@ size_t appendVoxelProxyToGraph(const VoxelCluster& vc,
         cellAt(x, y, z) = 1u;
       }
     }
+
+  const std::array<float,2> uv = {colorInUv ? float(vc.baseColor & 0xFFFFFFu) : 0.f, 0.f};
 
   // Greedy-mesh all 6 exterior face directions into minimal quads (2 triangles per merged quad).
   struct Quad {
@@ -2023,7 +2026,7 @@ size_t appendVoxelProxyToGraph(const VoxelCluster& vc,
       const uint8_t vBase = uint8_t(k * 4u);
       for(int ci = 0; ci < 4; ++ci) {
         graph.vertexIndices.push_back(uint32_t(graph.vertices.size()));
-        graph.vertices.push_back(ClusterLod::Vertex{q.p[ci], q.normal, {0.f, 0.f}, vc.baseColor});
+        graph.vertices.push_back(ClusterLod::Vertex{q.p[ci], q.normal, uv, vc.baseColor});
         for(size_t a = 0; a < 3u; ++a) {
           cMin[a] = std::min(cMin[a], q.p[ci][a]);
           cMax[a] = std::max(cMax[a], q.p[ci][a]);
@@ -2049,6 +2052,84 @@ size_t appendVoxelProxyToGraph(const VoxelCluster& vc,
     trianglesAdded += cnt * 2u;
     }
   return trianglesAdded;
+  }
+
+size_t appendVoxelTuftsToGraph(const VoxelCluster& vc, ClusterLod::Graph& graph, uint32_t parentGroup) {
+  if(!(vc.voxelSizeCm > 0.f) || vc.bricks.empty())
+    return 0u;
+  for(const auto& b : vc.bricks)
+    if(b.surfaces.size()!=size_t(std::popcount(b.occMask)))
+      return 0u;
+
+  constexpr uint32_t TuftsPerCluster = std::min(ClusterLod::MaxVertices/6u, ClusterLod::MaxTriangles/8u);
+  static constexpr uint8_t Face[8][3] = {{0,2,4},{2,1,4},{1,3,4},{3,0,4},{2,0,5},{1,2,5},{3,1,5},{0,3,5}};
+
+  ClusterLod::Cluster c {};
+  ClusterLod::Point   lo {}, hi {};
+  size_t              added = 0u;
+  const auto flush = [&]() {
+    if(c.triangleCount==0u)
+      return;
+    double r2 = 0.;
+    for(size_t a=0; a<3u; ++a) {
+      c.bounds.center[a] = 0.5f*(lo[a]+hi[a]);
+      const double d = double(hi[a])-double(c.bounds.center[a]);
+      r2 += d*d;
+      }
+    c.bounds.radius = std::nextafter(float(std::sqrt(r2)), Infinity);
+    graph.clusters.push_back(c);
+    added += c.triangleCount;
+    c = {};
+    };
+
+  for(const auto& b : vc.bricks) {
+    const float    uv   = float(uint32_t(b.baseAlbedo[0]) | (uint32_t(b.baseAlbedo[1])<<8u) | (uint32_t(b.baseAlbedo[2])<<16u));
+    const uint32_t at[] = {b.bx, b.by, b.bz};
+    size_t         rank = 0u;
+    for(auto bits=b.occMask; bits; bits &= bits-1u) {
+      const auto     bit  = uint32_t(std::countr_zero(bits));
+      const uint32_t code = b.surfaces[rank++];
+      // crownSurface(): the radius holds the share of the cell's face the needles cover. A closed convex body
+      // of random orientation covers a quarter of its surface: sqrt(3)*r^2 for an octahedron.
+      const float share  = std::min(1.f, std::pow(float((code>>12u)+1u)/(24.f*0.78f), 2.f));
+      const float radius = vc.voxelSizeCm*std::sqrt(share/1.7320508f);
+      ClusterLod::Point o;
+      for(uint32_t a=0; a<3u; ++a)
+        o[a] = vc.originCm[a] + (float(at[a]+((bit>>(2u*a))&3u)) + (float((code>>(4u*a))&15u)+0.5f)/16.f)*vc.voxelSizeCm;
+
+      if(c.triangleCount==0u) {
+        c.level        = 0u;
+        c.material     = vc.material;
+        c.refinedGroup = ClusterLod::NoGroup;
+        c.parentGroup  = parentGroup;
+        c.vertexOffset = uint32_t(graph.vertexIndices.size());
+        c.indexOffset  = uint32_t(graph.indices.size());
+        lo = {Infinity,Infinity,Infinity};
+        hi = {-Infinity,-Infinity,-Infinity};
+        }
+      const auto base = uint8_t(c.vertexCount);
+      for(uint32_t v=0; v<6u; ++v) {
+        ClusterLod::Point n = {0.f,0.f,0.f}, p = o;
+        n[v/2u]  = (v&1u) ? -1.f : 1.f;
+        p[v/2u] += n[v/2u]*radius;
+        for(size_t a=0; a<3u; ++a) {
+          lo[a] = std::min(lo[a],p[a]);
+          hi[a] = std::max(hi[a],p[a]);
+          }
+        graph.vertexIndices.push_back(uint32_t(graph.vertices.size()));
+        graph.vertices.push_back(ClusterLod::Vertex{p, n, {uv, 0.f}, vc.baseColor});
+        }
+      for(const auto& f : Face)
+        for(const uint8_t v : f)
+          graph.indices.push_back(uint8_t(base+v));
+      c.vertexCount   += 6u;
+      c.triangleCount += 8u;
+      if(c.triangleCount==TuftsPerCluster*8u)
+        flush();
+      }
+    }
+  flush();
+  return added;
   }
 
 } // namespace ClusterVoxels

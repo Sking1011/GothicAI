@@ -98,7 +98,7 @@ HitResolve rayQueryProceedPrimary(const vec3 rayOrigin, const vec3 rayDirection,
     norm = -norm;
 
   const float mip    = mipOverride>=0 ? mipOverride : rayPathTextureLOD(rayT,rayDirection,norm);
-  const vec4  diff   = textureLod(sampler2D(textures[nonuniformEXT(id)], smp),uv,mip);
+  const vec4  diff   = hit.crown ? crownColor(uv0) : textureLod(sampler2D(textures[nonuniformEXT(id)], smp),uv,mip);
 
   HitResolve ret;
   ret.diff  = diff;

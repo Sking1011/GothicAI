@@ -246,7 +246,7 @@ void main() {
       }
     if(through > 0.0)
       color += linear * FoliageThroughTint * throughSum * (through * orm.r);
-    if(crown)
+    if(crown && (scene.viewFlags2 & VF2_CROWN_PROBES)==0u)
       color *= gbufCrownShade(ormG, diff4.a);
     }
 #else

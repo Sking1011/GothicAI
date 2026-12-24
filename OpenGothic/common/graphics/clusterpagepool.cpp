@@ -7,6 +7,7 @@
 #include <Tempest/Log>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <bit>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 #include "graphics/encodebatch.h"
 #include "graphics/globalsopt.h"
 #include "graphics/meshlevels.h"
+#include "graphics/rtproxyblas.h"
 #include "graphics/shaders.h"
 #include "graphics/visbuffer.h"
 #include "graphics/visualobjects.h"
@@ -161,7 +163,8 @@ ClusterPagePool& ClusterPagePool::inst() {
 
 ClusterLod::Graph ClusterPagePool::decodeRootProxyGraph(const MeshClusterLod::PagedMetadata& meta,
                                                         size_t submeshCount,
-                                                        std::vector<uint32_t>& submeshMaxClustersOut) {
+                                                        std::vector<uint32_t>& submeshMaxClustersOut,
+                                                        std::vector<uint8_t>* boxes) {
   ClusterLod::Graph graph;
   submeshMaxClustersOut.assign(submeshCount, 0u);
   if(meta.rootPageCount == 0u || meta.pages.empty())
@@ -182,6 +185,9 @@ ClusterLod::Graph ClusterPagePool::decodeRootProxyGraph(const MeshClusterLod::Pa
       }
     }
   graph.groups.push_back({whole, std::numeric_limits<float>::infinity()});
+  std::vector<uint8_t> seen(submeshCount, 0u); // 1 voxels, 2 triangles
+  const bool crownRays = boxes!=nullptr && RtProxyBlas::crownRays();
+  std::vector<std::array<size_t,3>> bodies;    // material and vertices of the voxel bodies
 
   // Estimate per-submesh max clusters conservatively (used to size DrawCommands payload capacity).
   // Use total asset clusterCount divided across submeshes, or exact count if single-submesh.
@@ -199,11 +205,17 @@ ClusterLod::Graph ClusterPagePool::decodeRootProxyGraph(const MeshClusterLod::Pa
       if(dc.isVoxel) {
         ClusterVoxels::VoxelCluster vc;
         uint32_t gIdx = 0u;
-        if(ClusterVoxels::decodeVoxelCluster(pageBytes, ci, vc, gIdx))
-          ClusterVoxels::appendVoxelProxyToGraph(vc, graph, 0u);
+        if(ClusterVoxels::decodeVoxelCluster(pageBytes, ci, vc, gIdx)) {
+          const size_t from = graph.vertices.size();
+          if(!crownRays || ClusterVoxels::appendVoxelTuftsToGraph(vc, graph, 0u)==0u)
+            ClusterVoxels::appendVoxelProxyToGraph(vc, graph, 0u, 768u, crownRays);
+          seen[dc.meta.material] |= 1u;
+          bodies.push_back({dc.meta.material, from, graph.vertices.size()});
+          }
         continue;
         }
       ClusterLod::Cluster c = dc.meta;
+      seen[c.material] |= 2u;
       c.level        = 0u;
       c.refinedGroup = ClusterLod::NoGroup;
       c.parentGroup  = 0u;
@@ -216,6 +228,16 @@ ClusterLod::Graph ClusterPagePool::decodeRootProxyGraph(const MeshClusterLod::Pa
       graph.indices.insert(graph.indices.end(), dc.indices.begin(), dc.indices.end());
       graph.clusters.push_back(c);
       }
+    }
+  if(boxes!=nullptr) {
+    boxes->assign(submeshCount, 0u);
+    for(size_t i=0; i<submeshCount; ++i)
+      (*boxes)[i] = seen[i]==1u ? 1u : 0u;
+    // a submesh with triangles too is drawn to rays with its texture: the colour in uv would be a wrong texel
+    for(const auto& [material, from, to] : bodies)
+      if(seen[material]!=1u)
+        for(size_t v=from; v<to; ++v)
+          graph.vertices[v].uv = {0.f, 0.f};
     }
   return graph;
   }

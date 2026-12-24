@@ -628,6 +628,72 @@ void testSpruceVoxelPipeline() {
             << ", V0 toneDiff=" << vox.levelMetrics[0].linearToneDiffPct << "%)\n";
   }
 
+// Rays meet a crown with the density of its needles: closed bodies whose mean shadow is the covered share of the cell.
+void testCrownTufts() {
+  ClusterVoxels::VoxelCluster vc;
+  vc.voxelSizeCm = 32.f;
+  vc.originCm    = {100.f, 200.f, 300.f};
+  vc.material    = 1u;
+  for(uint32_t i=0; i<3u; ++i) {
+    ClusterVoxels::Brick b;
+    b.bx            = uint8_t(4u*i);
+    b.occMask       = 0xF00F00F00F00F00Full;
+    b.baseAlbedo[0] = 10u;
+    b.baseAlbedo[1] = 200u;
+    b.baseAlbedo[2] = 30u;
+    b.surfaces.assign(size_t(std::popcount(b.occMask)), uint16_t(0x8888u)); // centre of the cell, code 8 of 0..15
+    vc.bricks.push_back(b);
+    }
+  const size_t voxels = 3u*size_t(std::popcount(vc.bricks.front().occMask));
+
+  ClusterLod::Graph graph;
+  const size_t added = ClusterVoxels::appendVoxelTuftsToGraph(vc, graph, 0u);
+  require(added==voxels*8u, "every voxel must become one octahedron");
+
+  double surface = 0.0, volume = 0.0;
+  size_t triangles = 0u;
+  for(const auto& c : graph.clusters) {
+    require(c.vertexCount>0u && c.vertexCount<=ClusterLod::MaxVertices &&
+            c.triangleCount>0u && c.triangleCount<=ClusterLod::MaxTriangles && c.material==vc.material,
+            "tuft cluster exceeds meshlet limits");
+    triangles += c.triangleCount;
+    for(uint32_t t=0; t<c.triangleCount; ++t) {
+      double p[3][3] = {};
+      for(uint32_t k=0; k<3u; ++k) {
+        const auto& v = graph.vertices[graph.vertexIndices[c.vertexOffset + graph.indices[c.indexOffset + t*3u + k]]];
+        require(v.uv[0]==float(10u + 200u*256u + 30u*65536u), "the colour of the brick must survive a float coordinate");
+        double d2 = 0.0;
+        for(size_t a=0; a<3u; ++a) {
+          p[k][a] = double(v.position[a]) - double(vc.originCm[a]);
+          const double d = double(v.position[a]) - double(c.bounds.center[a]);
+          d2 += d*d;
+          }
+        require(std::sqrt(d2)<=double(c.bounds.radius)*1.0001, "tuft vertex outside the bounds of its cluster");
+        }
+      const double u[3] = {p[1][0]-p[0][0], p[1][1]-p[0][1], p[1][2]-p[0][2]};
+      const double w[3] = {p[2][0]-p[0][0], p[2][1]-p[0][1], p[2][2]-p[0][2]};
+      const double n[3] = {u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]};
+      surface += 0.5*std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+      volume  += (p[0][0]*n[0]+p[0][1]*n[1]+p[0][2]*n[2])/6.0;
+      }
+    }
+  require(triangles==added, "clusters must hold every triangle that was counted");
+  require(volume>0.0, "tufts must be closed with their faces outwards: rays from inside leave them");
+  // a convex body of random orientation covers a quarter of its surface
+  const double share = std::pow(9.0/(24.0*0.78), 2.0), cell = 32.0*32.0;
+  require(std::abs(surface/4.0/double(voxels)/cell - share)<0.01, "a tuft must stop the light its needles stop");
+
+  // without surfaces there is nothing to build them from: the caller falls back to boxes, with the same colour
+  for(auto& b : vc.bricks)
+    b.surfaces.clear();
+  ClusterLod::Graph boxes;
+  require(ClusterVoxels::appendVoxelTuftsToGraph(vc, boxes, 0u)==0u && boxes.vertices.empty(), "no surfaces, no tufts");
+  vc.baseColor = 0xFF1EC80Au;
+  require(ClusterVoxels::appendVoxelProxyToGraph(vc, boxes, 0u, 768u, true)>0u, "boxes must stand in for tufts");
+  for(const auto& v : boxes.vertices)
+    require(v.uv[0]==float(10u + 200u*256u + 30u*65536u), "boxes must carry the colour of the cluster");
+  }
+
 void testCrownCuts(const std::filesystem::path& path) {
   // The GLB is not required here. Use its recorded identity and validate the
   // page payload, shoot payload and their cross-file checksum through the loaders.
@@ -767,6 +833,7 @@ int main(int argc, char** argv) {
     testToksvigRoughnessIncrease();
     testClosedFoliageCoverage();
     testSpruceVoxelPipeline();
+    testCrownTufts();
     return 0;
     }
   catch(const std::exception& e) {
