@@ -438,10 +438,9 @@ struct DynamicWorld::NpcBodyList final {
     }
 
   void add(NpcBody* b){
-    if(cells) {
-      b->activeSlot=body.size();
+    b->activeSlot=body.size();
+    if(cells)
       cells->add(b->pos.x,b->pos.z);
-      }
     Record r;
     r.body = b;
     r.x    = b->pos.x;
@@ -449,40 +448,78 @@ struct DynamicWorld::NpcBodyList final {
     }
 
   void removeActive(size_t i) {
-    if(cells) {
+    if(cells)
       cells->eraseSwap(i);
-      body.back().body->activeSlot=i;
-      body[i].body->activeSlot=size_t(-1);
-      }
+    body.back().body->activeSlot=i;
+    body[i].body->activeSlot=size_t(-1);
     body[i]=body.back();
     body.pop_back();
     }
 
-  bool del(void* b) {
-    if(del(b,body,false))
+  bool del(NpcBody* b) {
+    if(b==nullptr)
+      return false;
+    if(b->activeSlot<body.size() && body[b->activeSlot].body==b) {
+      removeActive(b->activeSlot);
       return true;
-    if(del(b,frozen,true))
+      }
+    if(b->frozen<frozen.size() && frozen[b->frozen].body==b) {
+      eraseFrozenAt(b->frozen);
       return true;
+      }
+    // Defensive linear fallback if cached slot indices are ever stale.
+    for(size_t i=0;i<body.size();++i) {
+      if(body[i].body==b) {
+        removeActive(i);
+        return true;
+        }
+      }
+    for(size_t i=0;i<frozen.size();++i) {
+      if(frozen[i].body==b) {
+        eraseFrozenAt(i);
+        return true;
+        }
+      }
     return false;
     }
 
-  bool del(void* b, std::vector<Record>& arr, bool preserveOrder) {
-    for(size_t i=0;i<arr.size();++i){
-      if(arr[i].body!=b)
-        continue;
-      if(preserveOrder) {
-        arr.erase(arr.begin()+ptrdiff_t(i));
-        // Replacing or removing one frozen NPC shifts every later record.
-        // onMove uses this cached index before the next tick can re-sort it.
-        for(size_t j=i;j<arr.size();++j)
-          if(arr[j].body!=nullptr)
-            arr[j].body->frozen=j;
-        } else {
-        removeActive(i);
-        }
-      return true;
+  void eraseFrozenAt(size_t idx) {
+    NpcBody* b = frozen[idx].body;
+    frozen[idx].body = nullptr;
+    if(b!=nullptr)
+      b->frozen = size_t(-1);
+    ++frozenTombstones;
+    frozenDirty = true;
+    if(frozenTombstones==frozen.size()) {
+      frozen.clear();
+      frozenTombstones = 0;
+      frozenSorted     = true;
+      frozenDirty      = false;
       }
-    return false;
+    else if(frozenTombstones>64 && frozenTombstones*2>=frozen.size()) {
+      compactFrozenTombstones();
+      }
+    }
+
+  void compactFrozenTombstones() {
+    size_t w = 0;
+    for(size_t r=0;r<frozen.size();++r) {
+      if(frozen[r].body!=nullptr) {
+        if(w!=r)
+          frozen[w] = frozen[r];
+        frozen[w].body->frozen = w;
+        ++w;
+        }
+      }
+    frozen.resize(w);
+    frozenTombstones = 0;
+    if(w==0) {
+      frozenSorted = true;
+      frozenDirty  = false;
+      }
+    else if(frozenSorted) {
+      frozenDirty = false;
+      }
     }
 
   void syncFrozenX(NpcBody& n) {

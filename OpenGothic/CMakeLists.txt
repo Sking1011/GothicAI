@@ -554,6 +554,15 @@ if(UNIX)
   add_custom_target(check-elemental-perf
     COMMAND $<TARGET_FILE:gothic-elemental-perf-contract>
     DEPENDS gothic-elemental-perf-contract USES_TERMINAL)
+  # NpcContactGrid flat open-addressed spatial hash + intrusive SlotNode lists & O(1) NpcBodyList::del contract, baseline parity & paired A/B/B/A microbenchmarks; CPU only.
+  add_executable(gothic-npccontactgrid-contract EXCLUDE_FROM_ALL tests/npccontactgrid_contract.cpp)
+  target_link_libraries(gothic-npccontactgrid-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-npccontactgrid-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-npccontactgrid
+    COMMAND $<TARGET_FILE:gothic-npccontactgrid-contract>
+    DEPENDS gothic-npccontactgrid-contract USES_TERMINAL)
   # Windows that glow at night (graphics/windowglow.h) and the house they go out with (graphics/houselights.h); CPU only.
   add_executable(gothic-window-glow-test EXCLUDE_FROM_ALL tests/window_glow_test.cpp)
   target_link_libraries(gothic-window-glow-test PRIVATE OpenGothic AiBridge)
