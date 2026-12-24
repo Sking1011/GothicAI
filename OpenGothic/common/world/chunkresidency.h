@@ -2,16 +2,21 @@
 
 #include <Tempest/Vec>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
-#include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "worldchunksruntime.h"
 #include "graphics/texturelookahead.h"
+
+struct ChunkResidencyContractAccess;
 
 // Desired presentation residency. World logic remains loaded independently.
 class ChunkResidency {
@@ -118,14 +123,196 @@ class ChunkResidency {
       }
 
   private:
+    friend struct ChunkResidencyContractAccess;
+
+    struct IndexSlot final {
+      uint64_t key   = 0;
+      size_t   value = size_t(-1);
+      };
+    static_assert(sizeof(IndexSlot) == 16, "IndexSlot must stay 16 bytes");
+
+    struct ChunkGeom final {
+      int32_t x    = 0;
+      int32_t z    = 0;
+      float   minX = 0.f;
+      float   minY = 0.f;
+      float   minZ = 0.f;
+      float   maxX = 0.f;
+      float   maxY = 0.f;
+      float   maxZ = 0.f;
+      };
+    static_assert(sizeof(ChunkGeom) == 32, "ChunkGeom must stay 32 bytes");
+
+    // Zero-alloc steady-state listener registry preserving ascending ID order,
+    // snapshot-at-dispatch semantics, re-entrancy, and exception safety.
+    template <class Fn>
+    struct ListenerList final {
+      struct Entry final {
+        uint64_t            id     = 0;
+        std::unique_ptr<Fn> fn;
+        bool                active = true;
+        };
+
+      std::vector<Entry> entries;
+      uint32_t           dispatchDepth = 0;
+      bool               needsCompact  = false;
+      size_t             activeCount   = 0;
+
+      void add(uint64_t id, Fn fn) {
+        entries.push_back(Entry{id, std::make_unique<Fn>(std::move(fn)), true});
+        ++activeCount;
+        }
+
+      bool remove(uint64_t id) {
+        auto it = std::lower_bound(entries.begin(), entries.end(), id,
+                                   [](const Entry& e, uint64_t target) { return e.id < target; });
+        if(it == entries.end() || it->id != id || !it->active)
+          return false;
+        it->active = false;
+        --activeCount;
+        if(dispatchDepth == 0) {
+          entries.erase(it);
+          } else {
+          needsCompact = true;
+          }
+        return true;
+        }
+
+      bool empty() const noexcept { return activeCount == 0; }
+
+      void compactIfNeeded() noexcept {
+        if(dispatchDepth == 0 && needsCompact) {
+          entries.erase(std::remove_if(entries.begin(), entries.end(),
+                                       [](const Entry& e) { return !e.active; }),
+                        entries.end());
+          needsCompact = false;
+          }
+        }
+
+      struct DispatchScope final {
+        ListenerList& list;
+        size_t        snapshotCount = 0;
+
+        explicit DispatchScope(ListenerList& l) noexcept
+          : list(l), snapshotCount(l.entries.size()) {
+          ++list.dispatchDepth;
+          }
+
+        ~DispatchScope() noexcept {
+          --list.dispatchDepth;
+          list.compactIfNeeded();
+          }
+
+        DispatchScope(const DispatchScope&)            = delete;
+        DispatchScope& operator=(const DispatchScope&) = delete;
+        };
+      };
+
+    // Power-of-2 ring buffer eliminating std::deque block churn in steady-state sliding windows.
+    template <class T>
+    class RingBuffer final {
+      public:
+        explicit RingBuffer(size_t initialCap = 0) {
+          if(initialCap > 0u)
+            reservePowerOfTwo(initialCap);
+          }
+
+        bool empty() const noexcept { return count == 0u; }
+        size_t size() const noexcept { return count; }
+        const T& front() const noexcept { return buf[head]; }
+        const T& back() const noexcept { return buf[(head + count - 1u) & mask()]; }
+        const T& operator[](size_t i) const noexcept { return buf[(head + i) & mask()]; }
+
+        void clear() noexcept {
+          head  = 0u;
+          count = 0u;
+          }
+
+        template <class... Args>
+        void emplaceBack(Args&&... args) {
+          if(count == buf.size())
+            grow();
+          buf[(head + count) & mask()] = T(std::forward<Args>(args)...);
+          ++count;
+          }
+
+        void popFront() noexcept {
+          head = (head + 1u) & mask();
+          --count;
+          }
+
+      private:
+        size_t mask() const noexcept { return buf.size() - 1u; }
+
+        void reservePowerOfTwo(size_t minCap) {
+          size_t cap = 16u;
+          while(cap < minCap)
+            cap <<= 1u;
+          buf.resize(cap);
+          }
+
+        void grow() {
+          const size_t oldCap = buf.size();
+          const size_t newCap = oldCap == 0u ? 64u : oldCap * 2u;
+          std::vector<T> next(newCap);
+          if(count > 0u) {
+            const size_t m = oldCap - 1u;
+            for(size_t i = 0; i < count; ++i)
+              next[i] = std::move(buf[(head + i) & m]);
+            }
+          buf.swap(next);
+          head = 0u;
+          }
+
+        std::vector<T> buf;
+        size_t         head  = 0u;
+        size_t         count = 0u;
+      };
+
+    class VelocityWindow final {
+      public:
+        VelocityWindow() : history(64u) {}
+
+        void add(const Tempest::Vec3& position, double seconds) {
+          if(!history.empty() && seconds < history.back().first)
+            history.clear();
+          history.emplaceBack(seconds, position);
+          while(history.size() > 2u && seconds - history[1].first >= TextureLookAhead::Window)
+            history.popFront();
+          }
+
+        void reset() noexcept { history.clear(); }
+
+        Tempest::Vec3 velocity() const noexcept {
+          if(history.size() < 2u)
+            return {};
+          const auto& [t0, p0] = history.front();
+          const auto& [t1, p1] = history.back();
+          const double span = t1 - t0;
+          if(!(span >= 0.001))
+            return {};
+          return Tempest::Vec3(float((double(p1.x) - p0.x) / span),
+                               float((double(p1.y) - p0.y) / span),
+                               float((double(p1.z) - p0.z) / span));
+          }
+
+      private:
+        RingBuffer<std::pair<double, Tempest::Vec3>> history;
+      };
+
+    State cameraDesiredAt(ChunkId id, State previous, size_t index) const;
+
     const ChunkTable& chunks;
-    std::map<std::pair<int32_t,int32_t>,size_t> indices;
+    std::vector<IndexSlot> indexSlots;
+    std::vector<ChunkGeom> geoms;
+    std::vector<uint8_t>   hasGeometry;
+    bool                   hasNanGeom = false;
     std::vector<State> states;
     Stats counters;
     uint64_t nextSubscription = 0;
-    std::map<uint64_t,std::shared_ptr<Listener>> listeners;
-    std::map<uint64_t,std::shared_ptr<FocusListener>> focusListeners;
-    std::map<uint64_t,std::shared_ptr<FocusListener>> viewListeners;
+    ListenerList<Listener>      listeners;
+    ListenerList<FocusListener> focusListeners;
+    ListenerList<FocusListener> viewListeners;
     ChunkId heroCell{}, cameraCell{};
     bool focused = false;
     Tempest::Vec3 heroPosition;
@@ -133,9 +320,14 @@ class ChunkResidency {
     double odometer = 0;
     double lastMove = 0;
     double lookAhead = 0;
-    TextureLookAhead::Velocity heroVelocity, cameraVelocity;
+    VelocityWindow heroVelocity, cameraVelocity;
     Tempest::Vec3 heroAhead, cameraAhead;
     float farDistance = 0;
+    // Cached 1-Lipschitz safety margin for O(1) chunk-scan fast path when hero/camera cells stay unchanged.
+    Tempest::Vec3 safeCameraPos;
+    float         safeZFar      = 0.f;
+    double        safeFarMargin = 0.0;
+    bool          safeValid     = false;
     std::deque<Work> work;
-    std::deque<std::pair<Clock::time_point,size_t>> recentTransitions;
+    RingBuffer<std::pair<Clock::time_point, size_t>> recentTransitions{256u};
   };
