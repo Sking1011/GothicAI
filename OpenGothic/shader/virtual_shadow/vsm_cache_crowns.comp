@@ -62,18 +62,23 @@ void dirtyPages(ivec4 box, int lastMip, int flag) {
     }
   }
 
+// The pages whose turn it is under a swaying crown, in the frame's own window of each mip only: a fine mip covers some
+// tens of metres around the camera, and most crowns of a forest have no page there. A hidden page beyond the window
+// takes its turn once it is back.
 void dirtyTurn(ivec4 box) {
   const int n = VSM_PAGE_TBL_SIZE;
   for(int mip=push.firstMip; mip<VSM_PAGE_MIPS; ++mip) {
     // The same sway covers half the texels on the next mip.
     const uint period = min(push.windTurns<<uint(max(mip-1,0)),max(push.windTurns,16u));
-    const ivec2 lo = box.xy >> mip;
-    const ivec2 hi = box.zw >> mip;
-    const ivec2 end = min(lo+n,hi+1);
-    for(int y=lo.y; y<end.y; ++y)
-      for(int x=lo.x; x<end.x; ++x) {
-        if(((vsmPageTurn(ivec2(x,y))^push.frame)&(period-1u))!=0u)
-          continue;
+    const ivec2 first = vsmMipWorldOrigin(mip,scene.vsmPageOrigin)-n/2;
+    const ivec2 lo = max(box.xy >> mip,first);
+    const ivec2 hi = min(box.zw >> mip,first+n-1);
+    // vsmPageTurn(page) is the frame in its low bits: x takes bits 0 and 2 of the period, y bits 1 and 3
+    const ivec2 stride = ivec2(period>=8u ? 4 : (period>=2u ? 2 : 1), period>=16u ? 4 : (period>=4u ? 2 : 1));
+    const ivec2 phase  = ivec2((push.frame&1u)|((push.frame>>1u)&2u),((push.frame>>1u)&1u)|((push.frame>>2u)&2u));
+    const ivec2 start  = lo+((phase-lo)&(stride-1));
+    for(int y=start.y; y<=hi.y; y+=stride.y)
+      for(int x=start.x; x<=hi.x; x+=stride.x) {
         const int i = (mip*n+(y & (n-1)))*n+(x & (n-1));
         if(tags[i].world==ivec2(x,y))
           atomicOr(tags[i].slot,VSM_CROWN_TURN);

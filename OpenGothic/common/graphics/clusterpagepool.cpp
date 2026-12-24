@@ -111,6 +111,16 @@ bool ClusterPagePool::vsmVoxelLodForced() {
   return forced;
   }
 
+uint32_t ClusterPagePool::crownTexelsLog2() {
+  // OPENGOTHIC_VSM_CROWN_TEXELS=1: from mip 2 up a crown is as exact in the sun's pages as at the two finest mips
+  static const uint32_t log2 = [] {
+    const char*    v = std::getenv("OPENGOTHIC_VSM_CROWN_TEXELS");
+    const uint32_t n = v==nullptr ? 4u : uint32_t(std::clamp(std::atoi(v),1,8));
+    return uint32_t(std::bit_width(n))-1u;
+    }();
+  return log2;
+  }
+
 bool ClusterPagePool::nearCrownsCached() {
   static const bool on = envOrIniEnabled("OPENGOTHIC_VSM_NEAR_CROWNS", "vsmNearCrowns", ForestPathOn);
   return on;

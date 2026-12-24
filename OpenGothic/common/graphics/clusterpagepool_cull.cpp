@@ -482,7 +482,7 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
                              (vsmVoxelOn && voxelLod ? 131072u : 0u) |
                              (vsmVoxelOn && !Shaders::inst().shootSunDual.isEmpty() ? 524288u : 0u) |
                              (vsmVoxelOn && MeshLevels::vsmFrameStatsEnabled() ? 262144u : 0u) |
-                             ((casterMask & 3u) << 12u) | (nearCrownsCached() ? 1048576u : 0u) |
+                             ((casterMask & 3u) << 12u) | (nearCrownsCached() ? 1048576u : 0u) | (crownTexelsLog2() << 21u) |
                              (hideStatic ? 16384u : 0u) | (hideLandscape ? 32768u : 0u);
   const StorageBuffer& dispClBuf  = vsmDispOn  ? vsmDispClustersGpu_  : dummySsbo_;
   const StorageBuffer& dispIndBuf = vsmDispOn  ? vsmDispIndGpu_       : dummySsbo_;

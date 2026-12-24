@@ -13,13 +13,15 @@ uint vsmSunLodBit(int mip) {
 // Orthographic projection, 2048 cm across at mip 0 (see vsmProjectSphere).
 // Use exactly the same comparison on both sides of a replacement, even
 // when a cluster straddles two pages. Lamps keep the camera cut.
-uint vsmCrownMask(float errorCm, bool refineLamps) {
+// From mip 2 up the cut may be off by 1<<farTexels texels: those shadows are seen from afar. The two finest mips keep
+// one texel, a coarser crown there visibly closes the gaps between its branches.
+uint vsmCrownMask(float errorCm, uint farTexels, bool refineLamps) {
   const float texels = errorCm * (float(VSM_CLIPMAP_SIZE) / 2048.0);
   // Number of powers of two strictly below texels. Taking the exponent
   // of its predecessor keeps an exact power of two on the coarse side.
   const uint prev = floatBitsToUint(max(1.0,texels))-1u;
   const uint count = min(14u,(prev >> 23u)-126u);
-  return (refineLamps ? VsmOmniLod : 0u) | ((1u << count)-1u);
+  return (refineLamps ? VsmOmniLod : 0u) | (((1u << count)-1u) & 3u) | ((1u << (count-min(count,farTexels)))-1u);
   }
 
 // Legacy geometry only coarsens the camera cut. Keep 0/1 and lamps.
