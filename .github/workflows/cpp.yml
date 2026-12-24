@@ -233,12 +233,14 @@ jobs:
             gothic-xsoma-anim-migration-test \
             gothic-xsoma-overlay-lazy-contract \
             gothic-xsoma-pose-slab-contract \
+            gothic-xsoma-pose-perf-contract \
             gothic-stopfoot-contract \
             gothic-animsample-contract \
             gothic-leanaccel-contract \
             gothic-knownroads-perf-contract \
             gothic-elemental-test \
             gothic-elemental-perf-contract \
+            gothic-npccontactgrid-contract \
             -- -k 0
 
           cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
@@ -349,12 +351,14 @@ jobs:
             gothic-xsoma-anim-migration-test
             gothic-xsoma-overlay-lazy-contract
             gothic-xsoma-pose-slab-contract
+            gothic-xsoma-pose-perf-contract
             gothic-stopfoot-contract
             gothic-animsample-contract
             gothic-leanaccel-contract
             gothic-knownroads-perf-contract
             gothic-elemental-test
             gothic-elemental-perf-contract
+            gothic-npccontactgrid-contract
           )
           failed=0
           for t in "${tests[@]}"; do

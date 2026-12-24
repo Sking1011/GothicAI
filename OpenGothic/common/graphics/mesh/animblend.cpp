@@ -652,7 +652,9 @@ void AnimBlend::begin(uint64_t now) {
 
 bool AnimBlend::apply(const Sample* raw, Sample* out, size_t numBones, uint64_t now) {
   numBones = std::min(numBones,slab.count);
-  if(!dirtyDrivers && activeOffsets==0 && external.empty() && !externalDriven && now>=outTime) {
+  const bool extDone = !externalDriven ||
+                       (!externalClockPending && drivenCount==slab.count && externalWeight(now)<=0.f);
+  if(!dirtyDrivers && activeOffsets==0 && external.empty() && extDone && now>=outTime) {
     const bool next = (now!=outTime);
     if(next)
       easeSeq = nullptr;

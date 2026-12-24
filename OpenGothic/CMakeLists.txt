@@ -562,6 +562,15 @@ if(UNIX)
   add_custom_target(check-elemental-perf
     COMMAND $<TARGET_FILE:gothic-elemental-perf-contract>
     DEPENDS gothic-elemental-perf-contract USES_TERMINAL)
+  # NpcContactGrid flat open-addressed spatial hash + intrusive SlotNode lists & O(1) NpcBodyList::del contract, baseline parity & paired A/B/B/A microbenchmarks; CPU only.
+  add_executable(gothic-npccontactgrid-contract EXCLUDE_FROM_ALL tests/npccontactgrid_contract.cpp)
+  target_link_libraries(gothic-npccontactgrid-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-npccontactgrid-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-npccontactgrid
+    COMMAND $<TARGET_FILE:gothic-npccontactgrid-contract>
+    DEPENDS gothic-npccontactgrid-contract USES_TERMINAL)
   # Windows that glow at night (graphics/windowglow.h) and the house they go out with (graphics/houselights.h); CPU only.
   add_executable(gothic-window-glow-test EXCLUDE_FROM_ALL tests/window_glow_test.cpp)
   target_link_libraries(gothic-window-glow-test PRIVATE OpenGothic AiBridge)
@@ -1242,6 +1251,15 @@ endif()
   add_custom_target(check-xsoma-pose-slab
     COMMAND $<TARGET_FILE:gothic-xsoma-pose-slab-contract>
     DEPENDS gothic-xsoma-pose-slab-contract USES_TERMINAL)
+  # XsomaPose hot-path pipeline (lazy prevPostIk decomposition, BoneSlab trim, redundant rebuildPreIk skip, evaluateXsomaClip root-cancel cache & steady single-layer, decomposeWorldToLocal parent-inverse cache); no game data.
+  add_executable(gothic-xsoma-pose-perf-contract EXCLUDE_FROM_ALL tests/xsoma_pose_perf_contract.cpp)
+  target_link_libraries(gothic-xsoma-pose-perf-contract PRIVATE OpenGothic AiBridge)
+  if(NOT MSVC)
+    target_compile_options(gothic-xsoma-pose-perf-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-xsoma-pose-perf
+    COMMAND $<TARGET_FILE:gothic-xsoma-pose-perf-contract>
+    DEPENDS gothic-xsoma-pose-perf-contract USES_TERMINAL)
   # Lazy Pose::blend (BlendPtr + deferred reset) & compact AnimBlend (BlendSlab + lazy Offset table): footprint, 0-alloc idle/non-switching/deferred-reset invariants, lazy off reuse/reset(0)/clear, 1-to-1 parity vs BaselineInlineAnimBlend & paired before/after benchmark; no game data.
   add_executable(gothic-pose-animblend-lazy-contract EXCLUDE_FROM_ALL tests/pose_animblend_lazy_contract.cpp)
   target_link_libraries(gothic-pose-animblend-lazy-contract PRIVATE OpenGothic AiBridge)

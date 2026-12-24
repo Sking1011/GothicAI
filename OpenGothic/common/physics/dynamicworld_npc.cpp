@@ -86,7 +86,7 @@ void DynamicWorld::NpcItem::setPosition(const Tempest::Vec3& pos, bool keepSuspe
   }
 
 void DynamicWorld::NpcItem::implSetPosition(const Tempest::Vec3& pos) {
-  if(obj->activeSlot!=size_t(-1))
+  if(owner->npcList->cells && obj->activeSlot!=size_t(-1))
     owner->npcList->cells->move(obj->activeSlot,pos.x,pos.z);
   obj->setPosition(pos);
   }
