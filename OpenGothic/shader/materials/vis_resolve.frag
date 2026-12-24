@@ -836,7 +836,7 @@ void main() {
       if((scene.viewFlags & VF_CROWN_MASK) != 0u) {
         outDiffuse.rgb = crownMask(openness, outOrm.b);
         } else if(outOrm.a > 0.5) {
-        outOrm.a     = gbufCrownShadeCode(crownShade(openness));
+        outOrm.a     = gbufCrownShadeCode(crownShade(openness), (bucket[bucketId].extraFlags & BK2_CROWN_RAYS)!=0u);
         outDiffuse.a = float(int(outDiffuse.a * 255.0 + 0.5) | GBufCrownBit) / 255.0;
         }
       }
@@ -940,7 +940,7 @@ void main() {
       if((scene.viewFlags & VF_CROWN_MASK) != 0u) {
         outDiffuse.rgb = crownMask(openness, outOrm.b);
         } else if(outOrm.a > 0.5) {
-        outOrm.a     = gbufCrownShadeCode(crownShade(openness));
+        outOrm.a     = gbufCrownShadeCode(crownShade(openness), (bucket[bucketId].extraFlags & BK2_CROWN_RAYS)!=0u);
         outDiffuse.a = float(int(outDiffuse.a * 255.0 + 0.5) | GBufCrownBit) / 255.0;
         }
       }

@@ -7,6 +7,7 @@
 #include <atomic>
 #include <limits>
 
+#include "graphics/crownlight.h"
 #include "graphics/foliagetree.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "graphics/clusterpagepool.h"
@@ -275,6 +276,23 @@ const Tempest::StorageBuffer& StaticMesh::rtIbo() const {
 
 size_t StaticMesh::rtFirstIndex(size_t iboOffset) const {
   return firstMeshlet()*PackedMesh::MaxInd + iboOffset;
+  }
+
+bool StaticMesh::isRtBoxes(size_t rtOffset) const {
+  for(auto& i:sub)
+    if(i.rtBoxes && i.rtOffset==rtOffset)
+      return true;
+  return false;
+  }
+
+bool StaticMesh::crownRays() const {
+  bool ret = false;
+  for(auto& i:sub) {
+    if(CrownLight::raysMiss(i.material.foliage,i.rtBoxes))
+      return false;
+    ret |= i.rtBoxes;
+    }
+  return ret;
   }
 
 Tempest::RtGeometry StaticMesh::rtGeometry(size_t iboOffset, size_t iboLength) const {

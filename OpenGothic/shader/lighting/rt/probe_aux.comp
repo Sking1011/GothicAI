@@ -79,6 +79,8 @@ void main_init() {
     probeHeader.evictAge    = 0xFFFFFFFFu;
     probeHeader.expireAge   = 0xFFFFFFFFu;
     probeHeader.lightReset  = 0;
+    probeHeader.hitStop     = 0;
+    probeHeader.offDrop     = 0;
     probeHeader.reqCount    = 0;
     probeHeader.hitCount    = 0;
     probeHeader.freedCount  = 0;
@@ -98,12 +100,29 @@ void main_init() {
   }
 
 #if defined(CLEAR)
+uint probeCapacity() {
+  return uint(probe.length()) - 1u - min(reserve, uint(probe.length())/2u);
+  }
+
+void balanceHits() {
+  // Probes that only light the hits of other probes take each other's light every few frames, so none of them ages. In a
+  // dense forest they filled every place, and a pixel without a probe shows the open sky (probeGather). The screen
+  // goes first: near the limit hits get no new probes, over it a share of the probes no pixel takes is freed,
+  // twice the excess (about half of the live ones may be the screen's), so the reserve is back in a few frames.
+  const uint capacity = probeCapacity();
+  uint       live     = probeHeader.newCount;
+  for(uint i=0; i<probeAgeBuckets; ++i)
+    live += req.ageHistogram[i];
+  probeHeader.hitStop = live + min(reserve, capacity)/4u>capacity ? 1u : 0u;
+  probeHeader.offDrop = live>capacity ? min(((live - capacity)*2048u)/live + 1u, 512u) : 0u;
+  }
+
 uint evictAge() {
   // Places run out: free the probes of the oldest use first. The ages are those after the last frame's probe_prune
   // and its new probes are the youngest; keep the youngest that leave `reserve` places free. A probe used in the
   // last two frames stays anyway.
   const uint width    = ageBucketWidth(expireAge);
-  const uint capacity = uint(probe.length()) - 1u - min(reserve, uint(probe.length())/2u);
+  const uint capacity = probeCapacity();
   uint       live     = probeHeader.newCount;
   for(uint i=0; i<probeAgeBuckets; ++i) {
     live += req.ageHistogram[i];
@@ -126,6 +145,7 @@ void main_clear() {
 #if defined(CLEAR)
   if(threadID==0) {
     probeHeader.evictAge    = evictAge();
+    balanceHits();
     probeHeader.expireAge   = expireAge;
     probeHeader.lightReset  = lightReset;
     for(uint i=0; i<probeAgeBuckets; ++i)
@@ -167,7 +187,7 @@ void main_hitAlloc() {
   // A thread per request of the last frame's lighting: the probe of a hit that had none. It won its bucket of the
   // vote table unless a pixel of this frame voted there (pixels go first: their votes are smaller).
   const uint i = gl_GlobalInvocationID.x;
-  if(i>=min(probeHeader.reqCount, uint(req.request.length())))
+  if(i>=min(probeHeader.reqCount, uint(req.request.length())) || probeHeader.hitStop!=0)
     return;
   const ProbeRequest r = req.request[i];
   const uint h = probeGridPosHash(r.gridPos) % voteTable.length();
@@ -197,6 +217,14 @@ void main_clrHash() {
     }
   }
 
+bool dropOffscreen(const uint probeId, const uint bits) {
+  // places run out (balanceHits): a random share of the probes no pixel took in this frame or the last one
+  if(probeHeader.offDrop==0 || (bits & (REUSE_BIT | SEEN_BIT))!=0)
+    return false;
+  uint key = probePositionKey(probe[probeId].pos) + probeHeader.frame*2654435769u;
+  return (wangHash(key) & 1023u)<probeHeader.offDrop;
+  }
+
 void pruneProbe(const uint probeId) {
   if(probeId==0) {
     // the sky: listed for the trace once, then no longer new
@@ -212,7 +240,7 @@ void pruneProbe(const uint probeId) {
     // A probe lives while it is used: a pixel takes it (the vote, REUSE_BIT) or a sample of another probe takes its
     // light as its bounce (probe_lighting.comp). Both stamp lastUse; unused for longer than evictAge, it is freed.
     const uint age = probeHeader.frame - probe[probeId].lastUse;
-    if(age<=probeHeader.evictAge) {
+    if(age<=probeHeader.evictAge && !dropOffscreen(probeId, bits)) {
       // traced in an earlier frame: no longer new (probe_trace.comp sets the bit)
       const bool seen = (bits & REUSE_BIT)!=0;
       bits &= ~(REUSE_BIT | SEEN_BIT);

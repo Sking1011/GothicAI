@@ -156,9 +156,16 @@ bool decodeVoxelCluster(std::span<const uint8_t> pageBytes,
 
 // Greedy-mesh exposed exterior faces of a Root Page voxel cluster into opaque RT Proxy-BLAS triangles
 // (chunked into <= 64-vert / <= 64-tri ClusterLod::Clusters) and append to `graph`.
+// `colorInUv` writes the mean sRGB8 colour of the cluster as r + g*256 + b*65536 to the first texture coordinate.
 size_t appendVoxelProxyToGraph(const VoxelCluster& vc,
                                ClusterLod::Graph& graph,
                                uint32_t parentGroup = 0u,
-                               uint32_t coarsenThresholdVoxels = 768u);
+                               uint32_t coarsenThresholdVoxels = 768u,
+                               bool colorInUv = false);
+
+// The same for rays with the density of the crown: every voxel of a cluster with surfaces becomes a closed octahedron
+// around the centre of its needles that stops as much light as they do, not a full cell. The colour of its brick is in
+// the first texture coordinate as above. Returns 0 for a cluster without surfaces.
+size_t appendVoxelTuftsToGraph(const VoxelCluster& vc, ClusterLod::Graph& graph, uint32_t parentGroup = 0u);
 
 } // namespace ClusterVoxels

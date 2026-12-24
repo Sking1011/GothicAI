@@ -74,7 +74,8 @@ struct ProbesHeader { // 64 bytes
   uint freedCount; // probes freed this frame (counter)
   uint expireAge;  // frames: the expiry T of an unused probe; the width of the age histogram's buckets follows it
   uint lightReset; // 1: the time of day jumped, every live probe is lit anew as a new one (probe_prune)
-  uint padd1[2];
+  uint hitStop;    // 1: places run out, no new probes at hits this frame (probe_hit_alloc): the rest is the screen's
+  uint offDrop;    // of 1024: the share of the probes no pixel takes that probe_prune frees this frame
   };
 
 struct Probe { // 32 bytes

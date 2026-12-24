@@ -2003,6 +2003,8 @@ void VisualObjects::prepareImpostors(uint8_t fId) {
     instance.info[2] = obj.animPtr & ~MeshLevels::CanopyVertexNormal;
     instance.info[3] = 0u;
     const auto* mesh = meshOf(impostorDraws[i]);
+    if(mesh->crownRays())
+      instance.info[1] |= 4u;
     if(mesh->pagedAsset && mesh->pagedAsset->hasVoxels) {
       // The impostor draws the whole tree, even when the submitting submesh is bark.
       for(const auto& sub : mesh->sub)

@@ -32,6 +32,7 @@ struct HitDesc {
   bool water;
   bool twoSided; // materials.json "two_sided": the hit counts on the back side as on the front one
   bool flip;     // "two_sided": "flip": on the back side the surface's normal is turned to the ray
+  bool crown;    // a box of a voxel crown (RtScene::setSlot): its texture coordinates hold its colour
   };
 
 #if defined(RAY_QUERY_AT)
@@ -89,6 +90,7 @@ HitDesc pullHitDesc(in rayQueryEXT rayQuery) {
   d.water        = (desc.firstPrimitive & 0x02000000)!=0;
   d.twoSided     = (desc.firstPrimitive & 0x04000000)!=0;
   d.flip         = (desc.firstPrimitive & 0x08000000)!=0;
+  d.crown        = (desc.firstPrimitive & 0x10000000)!=0;
 
   return d;
   }
@@ -114,8 +116,15 @@ HitDesc pullCommitedHitDesc(in rayQueryEXT rayQuery) {
   d.water        = (desc.firstPrimitive & 0x02000000)!=0;
   d.twoSided     = (desc.firstPrimitive & 0x04000000)!=0;
   d.flip         = (desc.firstPrimitive & 0x08000000)!=0;
+  d.crown        = (desc.firstPrimitive & 0x10000000)!=0;
 
   return d;
+  }
+
+// ClusterVoxels::appendVoxelProxyToGraph: sRGB8 in the first coordinate, the same for a whole triangle
+vec4 crownColor(vec2 uv) {
+  const uint c = uint(uv.x); // a whole number: adding 0.5 above 2^23 would round it up
+  return vec4(float(c & 0xFFu), float((c >> 8u) & 0xFFu), float(c >> 16u), 255.0)/255.0;
   }
 
 vec4 resolveHit(in HitDesc hit) {
@@ -125,6 +134,8 @@ vec4 resolveHit(in HitDesc hit) {
   const vec2   uv0   = pullTexcoord(id,index.x);
   const vec2   uv1   = pullTexcoord(id,index.y);
   const vec2   uv2   = pullTexcoord(id,index.z);
+  if(hit.crown)
+    return crownColor(uv0);
 
   vec3 b  = hit.baryCoord;
   vec2 uv = (b.x*uv0 + b.y*uv1 + b.z*uv2);
