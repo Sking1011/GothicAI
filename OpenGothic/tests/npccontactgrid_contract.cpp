@@ -926,7 +926,7 @@ void runBenchmarks() {
     const float span = (n == 1000) ? 12000.f : (n == 10000 ? 32000.f : 64000.f);
     std::uniform_real_distribution<float> dist(0.f, span);
 
-    std::vector<std::pair<float, float>> initPos(size_t(n));
+    std::vector<std::pair<float, float>> initPos(static_cast<size_t>(n));
     NpcContactGrid fastGrid;
     BaselineNpcContactGrid baseGrid;
     for(int i = 0; i < n; ++i) {
@@ -965,7 +965,7 @@ void runBenchmarks() {
 
     // 2. move_cross_cell_churn: 10% of NPCs cross cell boundaries per tick (toggling +/-600 cm).
     const int kMoveCount = std::max(100, n / 10);
-    std::vector<size_t> moveSlots(size_t(kMoveCount));
+    std::vector<size_t> moveSlots(static_cast<size_t>(kMoveCount));
     for(int i = 0; i < kMoveCount; ++i)
       moveSlots[size_t(i)] = size_t((uint64_t(i) * 2654435761ull) % uint64_t(n));
     int phaseBase = 0, phaseFast = 0;
