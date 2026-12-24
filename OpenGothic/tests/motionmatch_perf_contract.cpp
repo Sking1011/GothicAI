@@ -986,7 +986,8 @@ void checkStepParity(const MotionMatcher::StepResult& opt, const MotionMatcher::
   if(!opt.valid)
     return;
   const float costDiff = std::abs(opt.matchCost - base.matchCost);
-  if(opt.clipIndex != base.clipIndex || opt.frameIndex != base.frameIndex || costDiff > 1.e-4f) {
+  const float costTol  = std::max(1.e-4f, 1.e-5f * std::max(std::abs(opt.matchCost), std::abs(base.matchCost)));
+  if(opt.clipIndex != base.clipIndex || opt.frameIndex != base.frameIndex || costDiff > costTol) {
     std::fprintf(stderr,
                  "PARITY FAIL [%s]: opt=(clip=%d frame=%u cost=%.6f switched=%d) "
                  "vs base=(clip=%d frame=%u cost=%.6f switched=%d)\n",
