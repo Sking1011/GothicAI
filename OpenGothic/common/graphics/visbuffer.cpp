@@ -128,7 +128,7 @@ void VisBuffer::setSwThresholdOverride(std::optional<float> overridePx) {
 
 // The fine pyramid needs one 64-bit key for the triangles and the voxels.
 bool VisBuffer::fineHiZEnabled() {
-  static const bool on = envOrIniEnabled("OPENGOTHIC_VIS_FINE_HIZ", "visFineHiZ", false);
+  static const bool on = envOrIniEnabled("OPENGOTHIC_VIS_FINE_HIZ", "visFineHiZ", ClusterPagePool::ForestPathOn);
   return on && uses64BitAtomics() && !Shaders::inst().visVoxelFine.isEmpty();
   }
 

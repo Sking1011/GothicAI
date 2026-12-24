@@ -454,6 +454,11 @@ class ClusterPagePool final {
     static bool             vsmVoxelLodForced(); // OPENGOTHIC_VSM_VOXEL_LOD=1
     static uint32_t         windTurns();        // frames to refresh the sun's pages under a swaying crown
     static bool             sunVoxelsSorted();  // sun pages draw the voxels nearest to the light first
+#if defined(__APPLE__)
+    static constexpr bool   ForestPathOn = false; // the fine pyramid and the near crowns have not been run on Metal
+#else
+    static constexpr bool   ForestPathOn = true;
+#endif
     static bool             nearCrownsCached(); // crowns at rest stay in the sun cache at mips 0 and 1
     static void             setTreePoseOptOverride(std::optional<bool> overrideValue);
     static uint32_t         poolBudgetMb();

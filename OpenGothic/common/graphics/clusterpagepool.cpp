@@ -110,7 +110,7 @@ bool ClusterPagePool::vsmVoxelLodForced() {
   }
 
 bool ClusterPagePool::nearCrownsCached() {
-  static const bool on = envOrIniEnabled("OPENGOTHIC_VSM_NEAR_CROWNS", "vsmNearCrowns", false);
+  static const bool on = envOrIniEnabled("OPENGOTHIC_VSM_NEAR_CROWNS", "vsmNearCrowns", ForestPathOn);
   return on;
   }
 
