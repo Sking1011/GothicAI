@@ -6,6 +6,7 @@
 #include "graphics/visualfx.h"
 #include "graphics/effect.h"
 #include "game/gamerules.h"
+#include "utils/hotpath.h"
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
 #include "world/world.h"
@@ -123,6 +124,7 @@ void Npc::commitSpell() {
     }
 
   if(active->isSpell()) {
+    HotPath::Event event; // a cast scroll
     size_t cnt = active->count();
     if(inTransit())
       owner.spentTeleportScroll(owner.rules().symbolName(active->clsId()));

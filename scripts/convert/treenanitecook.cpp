@@ -901,6 +901,8 @@ void cookTreeClod(const std::filesystem::path& geometry, const std::filesystem::
   outPath.replace_extension(".clod");
   if(dynamicShoots)
     ShootTemplates::write(outPath,asset.clusterCount,uint32_t(rigBones.size()),shoots,voxRes.motionErrors);
+  else // one of an earlier cook would not match these clusters
+    std::filesystem::remove(std::filesystem::path(outPath).replace_extension(".shoots"));
   std::cout << "clod_path\t" << outPath.string() << '\n'
             << "pages\t" << asset.pages.size() << "\troot_pages\t" << asset.rootPageCount
             << "\tclusters\t" << asset.clusterCount << "\tvoxel_clusters\t" << voxRes.voxelClusters.size()

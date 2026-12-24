@@ -746,6 +746,8 @@ void Renderer::prepareFrame(Tempest::Attachment& result, Encoder<CommandBuffer>&
 
   { FrameProfile::Scope z(FrameProfile::Zone::PrepareUniforms); prepareUniforms(wview); }
   wview.preFrameUpdate(camera, tickCount, fId);
+  // Before the instances are published: a change that slips in between is then drawn twice, never missed.
+  vsm.changes = wview.visualObjects().takeVsmChanges();
   wview.prepareGlobals(cmd,fId);
 
   // Prep, ahead of the recording: the blood and grass CPU lists are built here, so recording only reads them

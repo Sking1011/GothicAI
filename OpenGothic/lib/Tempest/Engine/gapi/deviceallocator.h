@@ -212,11 +212,8 @@ struct DeviceAllocator<MemoryProvider>::Page : Block {
           }
 
         padding = align-padding;
-        if(size+padding==b->size) {
-          return alloc(*b,size,padding);
-          }
-
-        if(size+padding < b->size){
+        // the padding stays a free block, also when the rest is taken whole
+        if(size+padding<=b->size){
           Block* bp = new(std::nothrow) Block();
           if(bp!=nullptr) {
             bp->next=b->next;
@@ -243,19 +240,6 @@ struct DeviceAllocator<MemoryProvider>::Page : Block {
 
     b.offset +=uint32_t(size);
     b.size   -=uint32_t(size);
-    allocated+=uint32_t(size);
-    return a;
-    }
-
-  Allocation alloc(Block& b, size_t size, size_t padding) noexcept {
-    Allocation a;
-    a.offset=b.offset+padding;
-    a.page  =this;
-    a.size  =size;
-
-    uint32_t sz=uint32_t(size+padding);
-    b.offset +=sz;
-    b.size   -=sz;
     allocated+=uint32_t(size);
     return a;
     }

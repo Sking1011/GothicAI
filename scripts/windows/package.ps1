@@ -98,7 +98,9 @@ foreach ($project in $PythonProjects) {
 $gameDir = Join-Path $Root $Game
 Copy-FromRepo "$Game\Gothic2Notr.exe"
 Copy-FromRepo "$Game\native-catalog-version.txt"
-Get-ChildItem -LiteralPath $gameDir -Filter '*.dll' -File | ForEach-Object { Copy-FromRepo "$Game\$($_.Name)" }
+# NVIDIA's DLSS runtime of a -Dlss build is not ours to give out
+Get-ChildItem -LiteralPath $gameDir -Filter '*.dll' -File | Where-Object { $_.Name -notlike 'nvngx_*' } |
+    ForEach-Object { Copy-FromRepo "$Game\$($_.Name)" }
 Copy-Into (Join-Path $Root "$Storygraph\storygraph-ou.exe") "$Storygraph\storygraph.exe"
 Get-ChildItem -LiteralPath (Join-Path $Root $Storygraph) -Filter '*.dll' -File |
     ForEach-Object { Copy-FromRepo "$Storygraph\$($_.Name)" }

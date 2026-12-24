@@ -1,6 +1,6 @@
 # Dynamic render scale, step 1
 
-2026-12-22. Status: implemented on Vulkan, **off by default**. The first run on an RTX 3080 found two faults: the timer counted the wait for the screen (fixed below, not measured again yet), and a change of the scale stalled two frames ([fixed](#the-stall-of-a-change)). All GPU times before the restart at 19:43 were taken [at 1365 MHz](#the-clock-of-the-gpu). Not accepted by view.
+2026-12-22. Status: implemented on Vulkan, **off by default**. The first run on an RTX 3080 found two faults: the timer counted the wait for the screen (fixed below and measured again), and a change of the scale stalled two frames ([fixed](#the-stall-of-a-change)). All GPU times before the restart at 19:43 were taken [at 1365 MHz](#the-clock-of-the-gpu). Not accepted by view.
 
 ## Goal
 

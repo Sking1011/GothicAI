@@ -202,7 +202,9 @@ void main() {
     atomicAdd(cacheDraw[10], 1u);
     return;
     }
-  if(at.z < VSM_NEAR_MIPS && owned && (tag.z & VSM_CROWN_DIRTY)==0 && (changed || tag.w != curEpoch)) {
+  // A page out of sight for long would show a shadow of the past while it waits.
+  const bool old = push.lateTurns!=0u && tag.w != curEpoch && !mayBeLate(at, tag, curEpoch);
+  if(at.z < VSM_NEAR_MIPS && owned && !old && (tag.z & VSM_CROWN_DIRTY)==0 && (changed || tag.w != curEpoch)) {
     if(mayWait(at, ivec2(wx, wy))) {
       cacheTags[tIdx].z = tag.z | VSM_CROWN_TURN;
       frameTileStatic[dstSlot] = uint(slot);

@@ -2615,6 +2615,8 @@ void keptImagePages() {
       set.push_back(pages.alloc(px*b,align,0,0,false));
     for(size_t b:half)
       set.push_back(pages.alloc(px*b/4,align,0,0,false));
+    set.push_back(pages.alloc(px*12,1024*1024,0,0,false)); // a transient heap: its alignment leaves gaps
+    require(set.back().offset%(1024*1024)==0, "a transient heap has its own alignment");
     for(size_t i=0; i<set.size(); ++i) {
       require(set[i].page!=nullptr && set[i].offset%align==0, "a target of the new scale has aligned memory");
       for(size_t r=0; r<i; ++r)
@@ -2644,6 +2646,13 @@ void keptImagePages() {
     for(auto& a:cur)
       pages.free(a);
     require(pages.usage().used==0 && pages.usage().held>0, "empty pages stay");
+    const size_t allocs = driver.allocs;
+    std::vector<Pages::Allocation> whole;
+    for(size_t i=pages.usage().pages; i>0; --i)
+      whole.push_back(pages.alloc(Pages::DEFAULT_PAGE_SIZE,align,0,0,false));
+    require(driver.allocs==allocs, "an empty page is whole again: no gap is lost to alignment");
+    for(auto& a:whole)
+      pages.free(a);
     pages.setKeepEmpty(false);
     require(pages.usage().pages==0 && driver.frees==driver.allocs, "switched off, the pages go back");
   }

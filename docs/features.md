@@ -25,9 +25,9 @@ The video tool lives in the private `kaifaty/gothic-shorts` repository.
 | Server trades and tasks | [server-deals.md](features/server-deals.md) | 7 | Trades, assignments and rewards. |
 | Server story | [server-story.md](features/server-story.md) | 19 | Story, director, WorldPack policy, ModDesk v2 and event progression. |
 | Engine bridge | [engine-bridge.md](features/engine-bridge.md) | 3 | Communication between the engine and AI server. |
-| Engine memory | [engine-memory.md](features/engine-memory.md) | 11 | World memory, perception and navigation. |
+| Engine memory | [engine-memory.md](features/engine-memory.md) | 12 | World memory, perception and navigation. |
 | Engine physics | [engine-physics.md](features/engine-physics.md) | 66 | Jolt physics, bodies, objects and melee combat. |
-| Engine animation | [engine-animation.md](features/engine-animation.md) | 14 | Character animation and movement. |
+| Engine animation | [engine-animation.md](features/engine-animation.md) | 15 | Character animation and movement. |
 | Engine rendering, lighting and anti-aliasing | [engine-render.md](features/engine-render.md) | 34 | Lighting, VSM shadows, ray tracing, GI probes, HZB-SSR, MegaLights stochastic lamp shadows, TAA/TAAU, upscaling, tone mapping, RDG heap aliasing, Vulkan Async Compute, 5-bin & Movable VisBuffer, TreePose reuse, RGBA16F HDR and post-processing. |
 | Engine environment | [engine-environment.md](features/engine-environment.md) | 12 | Materials, decals, clouds, water, windows, fire and vegetation. |
 | Engine fire, particles and water | [engine-effects.md](features/engine-effects.md) | 23 | Fire, custom particles, glow, evening windows, water, reflections and wet surfaces. |

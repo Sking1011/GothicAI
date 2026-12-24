@@ -131,6 +131,7 @@ void Npc::dropTorch(bool burnout) {
   if(!isUsingTorch())
     return;
 
+  HotPath::Event event; // the torch becomes an item, once
   string_frm overlay(visual.visualSkeletonScheme(), humansTorchOverlay);
   visual.setTorch(false,owner);
   delOverlay(overlay);

@@ -254,11 +254,14 @@ bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
   return defCnt != 0u;
   }
 
+// A crown at rest is in the sun's page cache at every level, vsm_cache_crowns refreshes its pages when it changes.
+// Nothing refreshes a lamp's face, so there it still counts as swaying.
+bool isRestedForSun(const uint flags) {
+  return (push.flags & VsmNearCrowns)!=0u && (flags & VsmRestedCrown)!=0u;
+  }
+
 bool isWindDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
-    return false;
-  // A crown at rest is in the page cache at every level. vsm_cache_crowns refreshes its pages when it changes.
-  if((push.flags & VsmNearCrowns)!=0u && (inst.flags & VsmRestedCrown)!=0u)
     return false;
   // Keep the coarse/fine cache split identical to cluster_bvh_traverse.
   if(inst.rigPoseRef != 0u && (scene.foliageWind.w > 0.0 || ((inst.flags >> 8u)&63u)!=0u))
@@ -422,10 +425,11 @@ void emitVsmCutCluster(const VsmCutCluster c) {
   const uint count = useSlice ? slice.y : vsm.header.pageCount;
   const uint casterMask = (push.flags >> 12u) & 3u;
   const bool isAlwaysDyn = (casterMask != 0u) ? isAlwaysDynamicPagedInst(inst) : false;
-  const bool isWindDyn   = (casterMask != 0u) ? isWindDynamicPagedInst(inst) : false;
+  const bool omniWindDyn = casterMask != 0u && vsm.header.pageOmniCount != 0u && isWindDynamicPagedInst(inst);
+  const bool isWindDyn   = casterMask != 0u && !isRestedForSun(inst.flags) && isWindDynamicPagedInst(inst);
   const bool omniDynamic = isAlwaysDyn || (inst.flags & VsmSkinnedCrown)!=0u;
   const bool skipOmni = ((casterMask == 1u) && (omniDynamic || vsm.header.pageOmniCount == 0u)) ||
-                        ((casterMask == 2u) && !omniDynamic && !isWindDyn && vsm.header.uncachedOmniCount == 0u);
+                        ((casterMask == 2u) && !omniDynamic && !omniWindDyn && vsm.header.uncachedOmniCount == 0u);
   const bool skipSun  = ((casterMask == 1u) && (isAlwaysDyn || vsm.header.pagePlaced <= vsm.header.pageOmniCount)) ||
                         ((casterMask == 2u) && !isAlwaysDyn && !isWindDyn && vsm.header.uncachedSunCount == 0u);
   vec4 sunAabb = vec4(0.0);
@@ -470,7 +474,7 @@ void emitVsmCutCluster(const VsmCutCluster c) {
     int  sunMip = 16;
     if(vsmPageIsOmni(data)) {
       const ivec2 sz = unpackVsmPageSize(data);
-      if(skipOmni || (lodMask & VsmOmniLod) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, omniDynamic, isWindDyn, sz.x, entry))
+      if(skipOmni || (lodMask & VsmOmniLod) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, omniDynamic, omniWindDyn, sz.x, entry))
         continue;
       const uvec2       light  = unpackLightId(data);
       const LightSource lx     = lights[light.x];
@@ -729,10 +733,11 @@ void evalOneCluster(const uint pagedInstIdx,
   const uint count = useSlice ? slice.y : vsm.header.pageCount;
   const uint casterMask = (push.flags >> 12u) & 3u;
   const bool isAlwaysDyn = (casterMask != 0u) ? isAlwaysDynamicPagedInst(inst) : false;
-  const bool isWindDyn   = (casterMask != 0u) ? isWindDynamicPagedInst(inst) : false;
+  const bool omniWindDyn = casterMask != 0u && vsm.header.pageOmniCount != 0u && isWindDynamicPagedInst(inst);
+  const bool isWindDyn   = casterMask != 0u && !isRestedForSun(inst.flags) && isWindDynamicPagedInst(inst);
   const bool omniDynamic = isAlwaysDyn || (inst.flags & VsmSkinnedCrown)!=0u;
   const bool skipOmni = ((casterMask == 1u) && (omniDynamic || vsm.header.pageOmniCount == 0u)) ||
-                        ((casterMask == 2u) && !omniDynamic && !isWindDyn && vsm.header.uncachedOmniCount == 0u);
+                        ((casterMask == 2u) && !omniDynamic && !omniWindDyn && vsm.header.uncachedOmniCount == 0u);
   const bool skipSun  = ((casterMask == 1u) && (isAlwaysDyn || vsm.header.pagePlaced <= vsm.header.pageOmniCount)) ||
                         ((casterMask == 2u) && !isAlwaysDyn && !isWindDyn && vsm.header.uncachedSunCount == 0u);
   vec4 sunAabb = vec4(0.0);
@@ -755,7 +760,7 @@ void evalOneCluster(const uint pagedInstIdx,
     uint bin = 0u;
     if(vsmPageIsOmni(data)) {
       const ivec2 sz = unpackVsmPageSize(data);
-      if(skipOmni || (lodMask & VsmOmniLod) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, omniDynamic, isWindDyn, sz.x, entry))
+      if(skipOmni || (lodMask & VsmOmniLod) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, omniDynamic, omniWindDyn, sz.x, entry))
         continue;
       const uvec2       light  = unpackLightId(data);
       const LightSource lx     = lights[light.x];

@@ -534,10 +534,13 @@ class ClusterPagePool final {
     const Tempest::StorageBuffer& visDrawIndirectPass2Ssbo() const;
     const Tempest::StorageBuffer& visPayloadSsbo() const;
     const Tempest::StorageBuffer& visIndexListsSsbo() const;
+    bool                         hasVoxels() const { return voxelAssets_.load(std::memory_order_relaxed)!=0u; }
     bool                         hasShoots() const { return shoots_.active(); }
     bool                         hasShootFields() const { return shoots_.hasFields(); }
     const Tempest::StorageBuffer& shootDataSsbo() const;
-    const Tempest::StorageBuffer& shootBudgetSsbo() const { return shoots_.budget(); } // empty without shoots
+    // Null unless a sun pass recorded since dropShootBudget() has decided about contours.
+    const Tempest::StorageBuffer* shootBudgetSsbo() const { return shoots_.budget(); }
+    void                         dropShootBudget() { shoots_.dropBudget(); }
     const Tempest::StorageBuffer& voxelStatsSsbo() const { return shoots_.voxelStats(); }
     void recordVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId) {
       shoots_.endVoxelStats(cmd,fId,frameIndex_);
@@ -634,6 +637,7 @@ class ClusterPagePool final {
     friend struct ClusterPageAsset;
     struct AssetRecord {
       bool                                  alive              = false;
+      bool                                  hasVoxels          = false;
       std::filesystem::path                 filePath;
       uint64_t                              pageBlobFileOffset = 0;
       uint64_t                              residencyFrame     = 0;
@@ -722,6 +726,7 @@ class ClusterPagePool final {
     uint32_t                     lastTaskCount_     = 0;
 
     std::vector<AssetRecord>     assets_;
+    std::atomic<uint32_t>        voxelAssets_{0u}; // registered assets with voxel clusters
     std::vector<AssetPageRange>  assetPageRanges_;
     std::vector<uint32_t>        pageTableCpu_;
     std::vector<uint32_t>        groupChildPageCpu_;

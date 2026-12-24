@@ -176,11 +176,14 @@ bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
   return defCnt != 0u;
   }
 
+// A crown at rest is in the sun's page cache at every level, vsm_cache_crowns refreshes its pages when it changes.
+// Nothing refreshes a lamp's face, so there it still counts as swaying.
+bool isRestedForSun(const uint flags) {
+  return (push.flags & VsmNearCrowns)!=0u && (flags & VsmRestedCrown)!=0u;
+  }
+
 bool isWindDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
-    return false;
-  // A crown at rest is in the page cache at every level. vsm_cache_crowns refreshes its pages when it changes.
-  if((push.flags & VsmNearCrowns)!=0u && (inst.flags & VsmRestedCrown)!=0u)
     return false;
   // At rest, close-up shoot geometry can still change as the camera moves.
   if(inst.rigPoseRef != 0u && (scene.foliageWind.w > 0.0 || ((inst.flags >> 8u)&63u)!=0u))
@@ -238,7 +241,7 @@ bool vsmTestEntry(const vec4 sphere, const bool sunOk, const vec4 sunAabb, const
   if(skipSun || !sunOk)
     return false;
   const ivec3 page = unpackVsmPageInfo(data);
-  if((lodMask & vsmSunLodBit(page.z))==0u || !vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
+  if((lodMask & vsmSunLodBit(page.z))==0u || !vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn && !isRestedForSun(flags), page.z, entry))
     return false;
   const ivec2 sz = unpackVsmPageSize(data);
   if(sz == ivec2(0))
@@ -364,7 +367,7 @@ bool loadInstanceState(const PagedInstance inst,
   if(casterMask != 0u) {
     const bool omniCrown   = (inst.flags & VsmSkinnedCrown)!=0u && vsm.header.pageOmniCount != 0u;
     const bool isAlwaysDyn = isAlwaysDynamicPagedInst(inst);
-    const bool isWindDyn   = isWindDynamicPagedInst(inst);
+    const bool isWindDyn   = isWindDynamicPagedInst(inst) && (!isRestedForSun(inst.flags) || vsm.header.pageOmniCount != 0u);
     if(casterMask == 1u && isAlwaysDyn)
       return false;
     if(casterMask == 2u && !isAlwaysDyn && !isWindDyn && !omniCrown &&
@@ -500,12 +503,12 @@ void main() {
 #if defined(VSM)
   vsmCasterMask = (push.flags >> 12u) & 3u;
   vsmAlwaysDyn  = isAlwaysDynamicPagedInst(inst);
-  vsmWindDyn    = isWindDynamicPagedInst(inst);
+  vsmWindDyn    = isWindDynamicPagedInst(inst) && (!isRestedForSun(inst.flags) || vsm.header.pageOmniCount != 0u);
   skipOmni = ((vsmCasterMask == 1u) && (vsmAlwaysDyn || (inst.flags & VsmSkinnedCrown)!=0u || vsm.header.pageOmniCount == 0u)) ||
              ((vsmCasterMask == 2u) && !vsmAlwaysDyn && !vsmWindDyn && vsm.header.uncachedOmniCount == 0u &&
               ((inst.flags & VsmSkinnedCrown)==0u || vsm.header.pageOmniCount == 0u));
   skipSun  = ((vsmCasterMask == 1u) && (vsmAlwaysDyn || vsm.header.pagePlaced <= vsm.header.pageOmniCount)) ||
-             ((vsmCasterMask == 2u) && !vsmAlwaysDyn && !vsmWindDyn && vsm.header.uncachedSunCount == 0u);
+             ((vsmCasterMask == 2u) && !vsmAlwaysDyn && (!vsmWindDyn || isRestedForSun(inst.flags)) && vsm.header.uncachedSunCount == 0u);
   if(skipOmni && skipSun)
     return;
   // Build compact per-instance overlapping VSM page list in 64-wide parallel.

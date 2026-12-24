@@ -595,6 +595,7 @@ bool Npc::checkHealth(bool onChange, bool allowUnconscious) {
   }
 
 void Npc::onNoHealth(bool death, HitSound sndMask) {
+  HotPath::Event event;
   interruptItemUse(death ? "death" : "unconscious");
   finishRagdollBrace(death ? "death" : "unconscious");
   Healing::clear(foodPool);

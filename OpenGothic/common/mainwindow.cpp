@@ -204,9 +204,15 @@ MainWindow::~MainWindow() {
   recCv.notify_all();
   if(recordTh.joinable())
     recordTh.join();
+  {
   // a frame handed over and not taken is never recorded: nothing may wait for it below
-  Resources::setRecordWait(nullptr);
+  std::lock_guard<std::mutex> g(recMtx);
   recDone = true;
+  }
+  recCv.notify_all();
+  // The loader asks for the recording when it drops a world: it ends before the hook goes.
+  Gothic::inst().cancelLoading();
+  Resources::setRecordWait(nullptr);
   for(auto& e:recEnc)
     delete e;
   Bench::openMenu        = nullptr;
@@ -215,7 +221,6 @@ MainWindow::~MainWindow() {
   Gothic::inst().ransackInventoryFn = nullptr;
   Gothic::inst().closeInventoryFn   = nullptr;
   GameMusic::inst().stopMusic();
-  Gothic::inst().cancelLoading();
   device.waitIdle();
   takeWidget(&dialogs);
   takeWidget(&crafting);

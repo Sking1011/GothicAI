@@ -314,10 +314,10 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     VsmCache::SyncPush syncPush;
     // Late pages wait for their turns, and the copy to the frame's atlas moves a page to the current depth range.
     const bool gradual = ClusterPagePool::bvhEnabled() && ClusterPagePool::nearCrownsCached() && VsmCache::lateTurns()!=0u;
-    uint64_t staticRev = wview.visualObjects().vsmStaticRev();
+    // Taken in prepareFrame: the next tick may already be moving objects whose instances this frame has not seen.
+    const auto&    changes   = vsm.changes;
+    const uint64_t staticRev = changes.rev;
     if(sunActive && (!ctrl.valid() || staticRev!=ctrl.revision())) {
-      const auto changes = wview.visualObjects().takeVsmChanges();
-      staticRev = changes.rev;
       if(!changes.full && (!changes.hasBounds || syncPush.project(scene.vsmView(), scene.vsmPageOrigin(), changes.lo, changes.hi)))
         ctrl.advance(changes.from, staticRev);
       if(gradual)
@@ -575,16 +575,18 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     (void)omniInvalidated;
 
     cmd.setDebugMarker("VSM-static-dirty");
+    ClusterPagePool::inst().dropShootBudget();
     const auto* dirtyInd = VsmCache::isEmptySkipEnabled(settings.vsmEmptySkip) ? &cacheDraw : nullptr;
     wview.visibilityVsm(cmd, nullptr, &dirtyPageList, DrawCommands::VsmPassMode::StaticDirty, dirtyInd);
     if(nearCrowns) {
-      const auto& budget = ClusterPagePool::inst().shootBudgetSsbo();
+      // Without a decision about contours in this very pass there were none to fall back to.
+      const auto* budget = ClusterPagePool::inst().shootBudgetSsbo();
       cmd.setFramebuffer({});
       cmd.setBinding(0, sceneUbo);
       cmd.setBinding(1, cacheTags);
       cmd.setBinding(2, dirtyPageList);
       cmd.setBinding(3, vsm.nearBudget);
-      cmd.setBinding(4, budget.isEmpty() ? vsm.pagePrepDrawZero : budget);
+      cmd.setBinding(4, budget!=nullptr ? *budget : vsm.cacheAllocZero);
       cmd.setPipeline(shaders.vsmCacheRetry);
       for(uint32_t finish=0; finish<2; ++finish) {
         const struct { uint32_t finish, pairCap, reset; } retry = {finish, DrawCommands::vsmPairCap(), sunHardReset ? 1u : 0u};

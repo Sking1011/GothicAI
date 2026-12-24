@@ -515,7 +515,12 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
   std::vector<uint32_t> shootData;
   if(meta.hasTreeRig() && meta.hasVoxels() && bvhEnabled() &&
      envOrIniEnabled("OPENGOTHIC_TREE_SHOOTS", "treeShoots", true))
-    shootData = ShootData::load(meta.filePath, meta.clusterCount, uint32_t(meta.rigBones.size()));
+    try {
+      shootData = ShootData::load(meta.filePath, meta.clusterCount, uint32_t(meta.rigBones.size()));
+      }
+    catch(const std::exception& e) {
+      Log::e("[shoots] ", meta.filePath.string(), ": ", e.what(), ", the crown keeps its bundles");
+      }
   std::lock_guard<std::mutex> lk(mutex_);
   if(!lru_.canReserveRoots(meta.rootPageCount)) {
     Log::i("[cluster-pool] root budget exhausted (", uint64_t(lru_.reservedRoots()), "+",
@@ -529,6 +534,10 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
   const uint32_t groupOffset     = uint32_t(groupChildPageCpu_.size());
   const uint32_t bvhNodeOffset   = uint32_t(bvhNodesCpu_.size());
 
+  if(!shootData.empty() && !shoots_.hasRoom()) {
+    Log::e("[shoots] ", meta.filePath.string(), ": no slot left, the crown keeps its bundles");
+    shootData.clear();
+    }
   const bool skinnedCrown = !shootData.empty() && (shootData[shootData[5]+13u]&0xfff00000u)==ShootData::CrownTag;
   const uint32_t shootSlot = shoots_.add(std::move(shootData));
 
@@ -634,6 +643,9 @@ std::shared_ptr<ClusterPagePool::Asset> ClusterPagePool::registerAsset(MeshClust
     handle->crownRadiusCm = uint32_t(std::ceil(radius));
     }
   handle->hasVoxels          = meta.hasVoxels();
+  assets_.back().hasVoxels   = handle->hasVoxels;
+  if(handle->hasVoxels)
+    voxelAssets_.fetch_add(1u, std::memory_order_relaxed);
   handle->submeshMaxClusters = std::move(submeshMaxClusters);
   return handle;
   }
@@ -684,6 +696,8 @@ void ClusterPagePool::unregisterAsset(uint32_t assetId) {
       pageInFlight_[gid] = 0u;
     }
   shoots_.remove(rec.shootSlot);
+  if(rec.hasVoxels)
+    voxelAssets_.fetch_sub(1u, std::memory_order_relaxed);
   rec.alive = false;
   rec.pages.clear();
   rec.pageDeps.clear();

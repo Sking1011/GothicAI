@@ -1003,6 +1003,7 @@ void Interactive::autoDetachNpc() {
   }
 
 bool Interactive::checkUseConditions(Npc& npc) {
+  HotPath::Event event;
   const bool isPlayer = npc.isPlayer();
 
   auto& sc = world.rules();

@@ -32,6 +32,8 @@ class VAllocator {
 
       VDevice*     device=nullptr;
 
+      // Two DeviceAllocator share this provider, each with a lock of its own: the kept page needs one here.
+      mutable std::mutex syncLast;
       DeviceMemory lastFree={};
       uint32_t     lastType=0;
       size_t       lastSize=0;
@@ -44,7 +46,11 @@ class VAllocator {
       void         free(DeviceMemory m, size_t size, uint32_t typeId);
       // the freed page kept for reuse, as add(typeId, bytes) (DeviceAllocator::unused)
       template<class F>
-      void         held(F add) const { if(lastFree.impl!=VK_NULL_HANDLE) add(lastType,uint64_t(lastSize)); }
+      void         held(F add) const {
+        std::lock_guard<std::mutex> guard(syncLast);
+        if(lastFree.impl!=VK_NULL_HANDLE)
+          add(lastType,uint64_t(lastSize));
+        }
       };
 
     struct MemRequirements {

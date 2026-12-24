@@ -60,6 +60,7 @@ void ClusterShoots::resetDevice() {
   indirect = {};
   zero = {};
   sunBudget = {};
+  budgetReady = false;
   samples = {};
   raster = {};
   rasterZero = {};
@@ -213,5 +214,6 @@ void ClusterShoots::expand(Encoder<CommandBuffer>& cmd, bool shadow, bool emit) 
   if(shadow && !emit) {
     cmd.setPipeline(sh.shootSunBudget);
     cmd.dispatch(1u);
+    budgetReady = true;
     }
   }

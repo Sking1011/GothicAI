@@ -114,6 +114,8 @@ VAllocator::Provider::~Provider() {
   }
 
 VAllocator::Provider::DeviceMemory VAllocator::Provider::alloc(size_t size, uint32_t typeId) {
+  {
+  std::lock_guard<std::mutex> guard(syncLast);
   if(lastFree.impl!=VK_NULL_HANDLE){
     if(lastType==typeId && lastSize==size){
       DeviceMemory memory=lastFree;
@@ -123,6 +125,7 @@ VAllocator::Provider::DeviceMemory VAllocator::Provider::alloc(size_t size, uint
     release(lastFree, lastSize, lastType);
     lastFree={};
     }
+  }
   VkDeviceMemory memory=VK_NULL_HANDLE;
 
   VkMemoryAllocateInfo memoryAllocateInfo;
@@ -159,6 +162,7 @@ VAllocator::Provider::DeviceMemory VAllocator::Provider::alloc(size_t size, uint
   }
 
 void VAllocator::Provider::free(VAllocator::Provider::DeviceMemory m, size_t size, uint32_t typeId) {
+  std::lock_guard<std::mutex> guard(syncLast);
   if(lastFree.impl!=VK_NULL_HANDLE)
     release(lastFree, lastSize, lastType);
 
@@ -647,6 +651,7 @@ void VAllocator::getImgMemoryRequirements(MemRequirements& out, VkImage img) {
     out.dedicated =
         (memDedicatedRq.requiresDedicatedAllocation != VK_FALSE) ||
         (memDedicatedRq.prefersDedicatedAllocation  != VK_FALSE);
+    out.dedicatedRq = (memDedicatedRq.requiresDedicatedAllocation != VK_FALSE);
     return;
     }
 

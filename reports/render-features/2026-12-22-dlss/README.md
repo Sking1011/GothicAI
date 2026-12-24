@@ -1,6 +1,6 @@
 # NVIDIA DLSS on Vulkan
 
-2026-12-22. Status: implemented, **off by default and not in ordinary builds**. Not run on a real NVIDIA card yet: neither the picture nor the speed is known.
+2026-12-22. Status: implemented, **off by default and not in ordinary builds**. It runs on an RTX 3080 under Windows, where it costs more than our TAAU ([results](#rtx-3080)).
 
 ## Goal
 
@@ -44,11 +44,14 @@ Linux, software Vulkan (llvmpipe, 480×270, `OPENGOTHIC_MS=0`) with the validati
   - No synchronization or usage errors. The undefined-layout messages on the first frame also appear without DLSS.
 - **Without the option:** 8 frames with TAAU at 2/3 are bit-identical to the renderer before this change.
 
-Not checked: the picture, the cost, an MSVC build, a real NVIDIA driver, mesh shaders, async compute, ray tracing, `VK_EXT_descriptor_heap` together with NGX.
+Not checked: `VK_EXT_descriptor_heap` together with NGX.
 
-## Next: RTX 3080
+## RTX 3080
 
-1. **It runs.** The log has `dlss: available` and `dlss: quality`, no `dlss: evaluate`.
-2. **Speed.** `perf-market-walk`, TAAU against DLSS at 2/3 in A/B/B/A order, GPU and frame P50/P95/P99 and the pass itself.
-3. **View.** Trails behind figures, particles and fire without the mask, foliage, thin ropes. A picture that shakes or smears as a whole means a wrong sign: `OPENGOTHIC_UPSCALE_JITTER_SIGN`.
-4. **Dynamic scale.** No stall and no restart of the picture on a change.
+Windows, MSVC build, real driver, 2560×1440, 2026-12-22.
+
+- **It runs**, also with ray tracing, through world changes, saves and changes of the dynamic scale.
+- **Speed.** On the market in motion at 2/3 of the frame the GPU takes 5.8 ms with TAAU and 7.1 ms with DLSS. The pass itself costs 1.65 ms. In the forest bench DLSS at 1/2 is 0.3–0.9 ms faster than TAAU at 2/3, and TAAU at 1/2 is 1.8–2.2 ms faster.
+- **View.** Shadow edges and leaves are cleaner than with TAAU at 1/2, foliage is softer. Small bright details are damped: a torch flame is about 12 % darker than the reference. The cause was not found, `AutoExposure` is the first thing to check.
+
+Open: a clip with a change of scale, and DLSS at 2/3 in motion.

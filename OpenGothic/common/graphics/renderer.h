@@ -714,6 +714,7 @@ class Renderer final {
       Tempest::StorageBuffer    pageClearSlots;
       Tempest::StorageBuffer    pageTblOmni;
       Tempest::StorageBuffer    visibleLights;
+      VisualObjects::VsmChanges changes; // of static casters, as of prepareFrame
       VsmCache::Controller      cacheCtrl;
       VsmCache::OmniController  omniCtrl;
       uint32_t                  omniCacheFrame = 0u;

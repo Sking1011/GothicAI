@@ -68,17 +68,6 @@ using bridge_detail::npcSymbol;
 using bridge_detail::npcBySymbol;
 
 struct AiBridge::Impl final {
-  struct Voice final {
-    std::string                  line;
-    std::string                  npc;
-    std::shared_ptr<VoiceBuffer> buf;
-    Tempest::SoundEffect         effect;
-    uint64_t                     startedAt = 0;  // world ticks
-    uint64_t                     drainedAt = 0;  // app ticks
-    bool                         sized     = false;  // the line got its real length
-    bool                         overlay   = false;  // said on the move: no output barrier to correct
-    };
-
   struct Inbound final {
     enum Kind : uint8_t { Open, Close, Error, Message };
     Kind        kind = Message;

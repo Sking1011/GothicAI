@@ -2,6 +2,8 @@
 
 #include <Tempest/Log>
 
+#include <system_error>
+
 SpeechLoader::~SpeechLoader() {
   shutdown();
   }
@@ -27,6 +29,14 @@ bool SpeechLoader::request(std::string_view cue, const std::function<Job()>& ope
     }
   Job job = open();
   std::lock_guard<std::mutex> guard(sync);
+  if(job && !stop && !th.joinable()) {
+    try {
+      th = std::thread([this]{ run(); });
+      }
+    catch(const std::system_error&) {
+      return true; // no thread to be had: the line is loaded in place when it is spoken
+      }
+    }
   auto& e = lines[std::string(cue)];
   e.used  = ++clock;
   if(!job || stop) {
@@ -35,8 +45,6 @@ bool SpeechLoader::request(std::string_view cue, const std::function<Job()>& ope
     return true;
     }
   tasks.push_back({std::string(cue),std::move(job),epoch});
-  if(!th.joinable())
-    th = std::thread([this]{ run(); });
   wake.notify_one();
   return false;
   }
