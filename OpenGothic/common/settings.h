@@ -2,7 +2,9 @@
 
 #include <Tempest/Signal>
 #include <Tempest/Size>
+#include <atomic>
 #include <memory>
+#include <shared_mutex>
 #include <string_view>
 
 #include "commandline.h"
@@ -116,12 +118,18 @@ class Settings final {
     static float soundVolume();
     static void flush();
 
+    // main thread only; an object made on a loading thread compares revision() instead
     Tempest::Signal<void()> onSettingsChanged;
+    static uint32_t revision() { return instance!=nullptr ? instance->changes.load() : 0; }
 
   private:
     Options opts;
     PhysicsFlags physicsFlagsCache;
     bool physicsFlagsDirty = true;
+    std::shared_mutex     sync;
+    std::atomic<uint32_t> changes{1};
+    template<class T>
+    static void setValue(std::string_view sec, std::string_view name, T val);
     std::unique_ptr<IniFile> defaults;
     std::unique_ptr<IniFile> baseIniFile;
     std::unique_ptr<IniFile> iniFile;
