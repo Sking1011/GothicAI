@@ -26,6 +26,9 @@ struct View {
   Tempest::Matrix4x4 viewLwc;
   Tempest::Point     pageOrigin = {};
   float              depthAnchor = 0.5f; // changes only when the depth range snaps, not while the sun turns
+
+  // The snapped range in quanta of DepthSnapCm. A depth drawn at step a reads as depth+(a-b)/DepthSteps at step b.
+  static int32_t depthStep(float anchor) { return int32_t(std::lround((0.5-double(anchor))*(SmDepth/DepthSnapCm))); }
   };
 
 struct Vec3d { double x = 0, y = 0, z = 0; };

@@ -11,6 +11,10 @@ const int VSM_PAGE_TBL_SIZE = 32;  // small for testing, 64 can be better
 const int VSM_PAGE_MIPS     = 16;
 const int VSM_CROWN_DIRTY   = 1 << 30; // cacheTags.z, outside the physical slot index
 const int VSM_CROWN_TURN    = 1 << 29; // the same, but the page may be shown as it is for some frames more
+const int VSM_CROWN_LATE    = 1 << 28; // the same, until the page's own turn (vsmPageTurn)
+const int VSM_CROWN_FLAGS   = VSM_CROWN_DIRTY | VSM_CROWN_TURN | VSM_CROWN_LATE;
+const uint VSM_LATE_TURNS   = 16u;     // frames a late page may wait. VsmCache::LateTurns
+const float VSM_DEPTH_STEPS = 256.0;   // the sun's depth range snaps by 1/256 of itself. VsmSunGrid::DepthSnapCm
 const uint VsmSkinnedCrown = 1u << 14u;
 const uint VsmRestedCrown  = 1u << 15u;
 // The static pages of the finest mips refreshed in one frame, halved after each frame that did not fit
@@ -387,6 +391,11 @@ float vsmApplyProjective(float fragZ) {
 
   const float refZ  = (fragZ - (fragZ*k + kw))/fragZ;
   return refZ;
+  }
+
+// The turn of a sun page among VSM_LATE_TURNS frames. Neighbours get different turns.
+uint vsmPageTurn(ivec2 world) {
+  return uint((world.x&1)|((world.y&1)<<1)|((world.x&2)<<1)|((world.y&2)<<2));
   }
 
 #endif

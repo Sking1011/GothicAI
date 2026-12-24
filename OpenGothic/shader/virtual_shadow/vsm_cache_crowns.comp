@@ -44,7 +44,7 @@ layout(binding = 7, std430) buffer CacheTags            { CacheTag tags[]; };
 
 // Walk only the cells covered by this crown, including cached pages that
 // are not requested this frame. Keep the physical slot for in-place redraw.
-void dirtyPages(ivec4 box, int lastMip) {
+void dirtyPages(ivec4 box, int lastMip, int flag) {
   const int n = VSM_PAGE_TBL_SIZE;
   for(int mip=push.firstMip; mip<=lastMip; ++mip) {
     // Cover one texel of drift since the last refresh of this mip.
@@ -57,12 +57,11 @@ void dirtyPages(ivec4 box, int lastMip) {
         const int i = (mip*n+(y & (n-1)))*n+(x & (n-1));
         const ivec2 world = tags[i].world;
         if(all(greaterThanEqual(world,lo)) && all(lessThanEqual(world,hi)))
-          atomicOr(tags[i].slot,VSM_CROWN_DIRTY);
+          atomicOr(tags[i].slot,flag);
         }
     }
   }
 
-// The turn of a page among the period's frames. Neighbours get different turns.
 void dirtyTurn(ivec4 box) {
   const int n = VSM_PAGE_TBL_SIZE;
   for(int mip=push.firstMip; mip<VSM_PAGE_MIPS; ++mip) {
@@ -73,8 +72,7 @@ void dirtyTurn(ivec4 box) {
     const ivec2 end = min(lo+n,hi+1);
     for(int y=lo.y; y<end.y; ++y)
       for(int x=lo.x; x<end.x; ++x) {
-        const uint turn = uint((x&1)|((y&1)<<1)|((x&2)<<1)|((y&2)<<2));
-        if(((turn^push.frame)&(period-1u))!=0u)
+        if(((vsmPageTurn(ivec2(x,y))^push.frame)&(period-1u))!=0u)
           continue;
         const int i = (mip*n+(y & (n-1)))*n+(x & (n-1));
         if(tags[i].world==ivec2(x,y))
@@ -146,27 +144,34 @@ void main() {
       cur.b = objects[4u*inst.y+1u];
       cur.c = objects[4u*inst.y+2u];
       int lastMip = VSM_PAGE_MIPS-1;
-      if(had && history[i].key==cur.key &&
+      int flag    = VSM_CROWN_DIRTY;
+      if(had && history[i].key.xy==cur.key.xy &&
          history[i].a==cur.a && history[i].b==cur.b && history[i].c==cur.c) {
+        // Only the levels at hand have changed or the sun has turned. The old picture will do until the page's turn.
+        if(push.windTurns!=0u)
+          flag = VSM_CROWN_LATE;
         // A trunk lies on the pages of its crown, which refreshes them for both.
-        if((tail.z & VsmSkinnedCrown)==0u)
+        if((tail.z & VsmSkinnedCrown)==0u && history[i].key.zw==cur.key.zw)
           return;
         // The turns come round before the sun travels a texel.
-        if(sways)
+        if(sways) {
+          history[i].box = worldBox(cur,float(job.y));
           dirtyTurn(history[i].box);
-        lastMip = sways ? -1 : driftMip(cur,float(job.y));
+          }
+        if(history[i].key.zw==cur.key.zw)
+          lastMip = sways ? -1 : driftMip(cur,float(job.y));
         if(lastMip<push.firstMip)
           return;
         }
       cur.box = worldBox(cur,float(job.y));
       if(had && history[i].box!=cur.box)
-        dirtyPages(history[i].box,lastMip);
-      dirtyPages(cur.box,lastMip);
+        dirtyPages(history[i].box,lastMip,flag);
+      dirtyPages(cur.box,lastMip,flag);
       history[i] = cur;
       return;
       }
     }
   if(had)
-    dirtyPages(history[i].box,VSM_PAGE_MIPS-1);
+    dirtyPages(history[i].box,VSM_PAGE_MIPS-1,VSM_CROWN_DIRTY);
   history[i].key = uvec4(0u);
   }

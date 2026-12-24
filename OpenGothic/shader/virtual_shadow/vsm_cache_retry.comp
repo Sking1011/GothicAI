@@ -19,11 +19,12 @@ struct CacheTag {
 layout(push_constant, std430) uniform UboPush {
   uint finish; // 0: a thread per static page, 1: one thread
   uint pairCap;
+  uint reset;
   } push;
 layout(binding = 0, std140) uniform UboScene             { SceneDesc scene; };
 layout(binding = 1, std430) buffer CacheTags             { CacheTag tags[]; };
 layout(binding = 2, std430) readonly buffer DirtyPages   { VsmHeader header; uint pageList[]; } vsm;
-layout(binding = 3, std430) buffer NearBudget            { uint nearShift, nearMisses, nearFailed; };
+layout(binding = 3, std430) buffer NearBudget            { uint nearShift, nearMisses, nearFailed, freeFirst, freeLast, freeEnd, freeReset; };
 layout(binding = 4, std430) readonly buffer SunBudget    { uint useContours; };
 
 bool isDrawn(uint bin) {
@@ -58,6 +59,12 @@ void main() {
       nearShift--;
     nearMisses = 0u;
     nearFailed = 0u;
+    // The slots given back this frame are free from the next one on. A reset hands them all out anew.
+    if(push.reset!=0u || freeReset!=0u)
+      freeFirst = freeLast = freeEnd = 0u;
+    freeFirst = min(freeFirst,freeEnd);
+    freeEnd   = freeLast;
+    freeReset = 0u;
     return;
     }
 

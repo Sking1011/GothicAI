@@ -20,13 +20,17 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(push_constant, std430) uniform UboPush {
   uvec4 mipEpoch[4];
   uint  resetEpoch;
-  uint  phase; // VsmCache::SyncPush: 0 normal, 1 probe, 2 apply
+  uint  phase; // VsmCache::SyncPush: 0 normal, 1 probe, 2 apply, 3 mark
   uint  lo16;  // Inclusive world bounds in mip-0 pages. Two signed 16-bit coordinates, X first.
   uint  hi16;
 #ifdef NEAR_BUDGET
   float nearReach; // cm around the camera where the needles' level follows the distance to it, 0 when it is at rest
   uint  nearTurn;
   uint  frame;
+  uint  lateTurns;
+  int   depthStep;
+  uint  reset;
+  uint  lateLag[4];
 #endif
   } push;
 
@@ -41,7 +45,13 @@ layout(binding = 7, std430) writeonly buffer  FrameTileBuf   { uint      frameTi
 layout(binding = 8, std430) buffer            StaticGenBuf   { uint      staticTileGen[]; };
 
 #ifdef NEAR_BUDGET
-layout(binding = 9, std430) buffer            NearBudget     { uint      nearShift, nearMisses, nearFailed; };
+layout(binding = 9, std430) buffer            NearBudget     {
+  uint nearShift, nearMisses, nearFailed;
+  // A ring of free slots: taken up to freeEnd, which is where the previous frame's returns ended.
+  uint freeFirst, freeLast, freeEnd, freeReset, pad;
+  uint freeSlots[];
+  };
+layout(binding = 10, std430) buffer           DepthStepBuf   { int       staticDepthStep[]; };
 #endif
 
 #ifdef NEAR_BUDGET
@@ -72,6 +82,37 @@ bool mayWait(ivec3 at, ivec2 world) {
   }
 #endif
 
+#ifdef NEAR_BUDGET
+// Late, but by two refreshes of its mip at most (VsmCache::Controller::lateLag). An older page was out of sight and
+// shows a shadow of the past.
+bool mayBeLate(ivec3 at, ivec4 tag, int curEpoch) {
+  return push.lateTurns!=0u && curEpoch-tag.w <= int((push.lateLag[at.z>>2] >> (8*(at.z&3))) & 255u);
+  }
+
+// The copy to the frame's atlas shifts the depths of a page drawn before the range moved. Far from its own place the
+// range misses casters of the page.
+bool isRangeFar(int slot) {
+  return push.lateTurns!=0u && abs(staticDepthStep[slot]-push.depthStep) > 16;
+  }
+
+// Nothing has asked for this page since the sun turned. Give its slot back once they run short.
+void release(uint tIdx, ivec4 tag, int curEpoch) {
+  const uint slot = uint(tag.z & ~VSM_CROWN_FLAGS);
+  if(push.lateTurns==0u || tag.w==curEpoch || uint(tag.w)<push.resetEpoch || slot>=VSM_MAX_SUN_STATIC_PAGES ||
+     cacheAlloc[0] < VSM_MAX_SUN_STATIC_PAGES/4u*3u)
+    return;
+  freeSlots[atomicAdd(freeLast, 1u) % VSM_MAX_SUN_STATIC_PAGES] = slot;
+  cacheTags[tIdx] = ivec4(0);
+  }
+
+uint takeReleased() {
+  if(push.lateTurns==0u || push.reset!=0u || (push.phase==2u && cacheDraw[9]!=0u))
+    return VSM_MAX_SUN_STATIC_PAGES;
+  const uint i = atomicAdd(freeFirst, 1u);
+  return i<freeEnd ? freeSlots[i % VSM_MAX_SUN_STATIC_PAGES] : VSM_MAX_SUN_STATIC_PAGES;
+  }
+#endif
+
 ivec2 unpackWorldPages(uint v) {
   return ivec2(bitfieldExtract(int(v), 0, 16), bitfieldExtract(int(v), 16, 16));
   }
@@ -84,8 +125,10 @@ void main() {
   const uint pageD = imageLoad(pageTbl, at).r;
   const uint dstSlot = pageD >> 16u;
   const bool placed = pageD != 0u && (pageD & 0xFFFEu) == 0u && dstSlot < uint(VSM_MAX_PAGES);
+#ifndef NEAR_BUDGET
   if(!placed && push.phase == 0u)
     return;
+#endif
   const ivec2 worldOrig = vsmMipWorldOrigin(at.z, scene.vsmPageOrigin);
   const int   wx        = worldOrig.x + at.x - (VSM_PAGE_TBL_SIZE / 2);
   const int   wy        = worldOrig.y + at.y - (VSM_PAGE_TBL_SIZE / 2);
@@ -116,20 +159,50 @@ void main() {
   if(push.phase == 2u && cacheDraw[9]!=0u) {
     tag = ivec4(0);
     cacheTags[tIdx] = tag;
+#ifdef NEAR_BUDGET
+    if(at==ivec3(0))
+      freeReset = 1u;
+#endif
     }
-  if(!placed)
+#ifdef NEAR_BUDGET
+  // New casters within known bounds: only the pages they touch are late, the hidden ones too.
+  if(push.phase == 3u && uint(tag.w) >= push.resetEpoch && uint(tag.z & ~VSM_CROWN_FLAGS) < VSM_MAX_SUN_STATIC_PAGES &&
+     all(greaterThanEqual(tag.xy, unpackWorldPages(push.lo16) >> at.z)) &&
+     all(lessThanEqual   (tag.xy, unpackWorldPages(push.hi16) >> at.z))) {
+    tag.z |= VSM_CROWN_LATE;
+    cacheTags[tIdx].z = tag.z;
+    }
+#endif
+  if(!placed) {
+#ifdef NEAR_BUDGET
+    release(tIdx, tag, curEpoch);
+#endif
     return;
+    }
 
   uint staticSlot = 0xFFFFFFFFu;
   const bool here = tag.x == wx && tag.y == wy;
-  bool changed = tag.w == curEpoch && here && (tag.z & (VSM_CROWN_DIRTY | VSM_CROWN_TURN))!=0;
-  const int slot = tag.z & ~(VSM_CROWN_DIRTY | VSM_CROWN_TURN);
+  bool changed = tag.w == curEpoch && here && (tag.z & VSM_CROWN_FLAGS)!=0;
+  const int slot = tag.z & ~VSM_CROWN_FLAGS;
 #ifdef NEAR_BUDGET
   const bool nearTurn = isNearTurn(at, ivec2(wx, wy));
   changed = changed || (tag.w == curEpoch && here && nearTurn);
+  const bool owned = here && uint(tag.w) >= push.resetEpoch && uint(slot) < VSM_MAX_SUN_STATIC_PAGES;
+  if(owned && tag.w == curEpoch && isRangeFar(slot)) {
+    tag.z  |= VSM_CROWN_LATE;
+    changed = true;
+    }
   bool counted = false;
-  if(at.z < VSM_NEAR_MIPS && here && uint(tag.w) >= push.resetEpoch && (tag.z & VSM_CROWN_DIRTY)==0 &&
-     uint(slot) < VSM_MAX_SUN_STATIC_PAGES && (changed || tag.w != curEpoch)) {
+  // The sun has turned by the tolerance of this mip: every page of it is late at once. A sixteenth of them is redrawn
+  // a frame, in the order of the swaying crowns' turns, so that a page those refresh anyway costs nothing more.
+  if(owned && (tag.w != curEpoch || (tag.z & VSM_CROWN_LATE)!=0) &&
+     (tag.z & (VSM_CROWN_DIRTY | VSM_CROWN_TURN))==0 && !nearTurn && mayBeLate(at, tag, curEpoch) &&
+     ((vsmPageTurn(ivec2(wx, wy)) ^ push.frame) & (VSM_LATE_TURNS-1u))!=0u) {
+    frameTileStatic[dstSlot] = uint(slot);
+    atomicAdd(cacheDraw[10], 1u);
+    return;
+    }
+  if(at.z < VSM_NEAR_MIPS && owned && (tag.z & VSM_CROWN_DIRTY)==0 && (changed || tag.w != curEpoch)) {
     if(mayWait(at, ivec2(wx, wy))) {
       cacheTags[tIdx].z = tag.z | VSM_CROWN_TURN;
       frameTileStatic[dstSlot] = uint(slot);
@@ -161,6 +234,12 @@ void main() {
       staticSlot = uint(tag.z);
       } else {
       staticSlot = atomicAdd(cacheAlloc[0], 1u);
+#ifdef NEAR_BUDGET
+      if(staticSlot >= VSM_MAX_SUN_STATIC_PAGES) {
+        atomicMin(cacheAlloc[0], VSM_MAX_SUN_STATIC_PAGES);
+        staticSlot = takeReleased();
+        }
+#endif
       }
     if(staticSlot >= VSM_MAX_SUN_STATIC_PAGES) {
       atomicMin(cacheAlloc[0], VSM_MAX_SUN_STATIC_PAGES);
@@ -169,6 +248,9 @@ void main() {
       return;
       }
     cacheTags[tIdx] = ivec4(wx, wy, int(staticSlot), curEpoch);
+#ifdef NEAR_BUDGET
+    staticDepthStep[staticSlot] = push.depthStep;
+#endif
 #ifdef VSM_PAGE_STATS
     if(changed)
       atomicAdd(dirtyVsm.header.pagePerMip[at.z], 1u);

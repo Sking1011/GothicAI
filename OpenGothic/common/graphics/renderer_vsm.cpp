@@ -312,16 +312,23 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
   if(useStaticCache) {
     auto& ctrl = vsm.cacheCtrl;
     VsmCache::SyncPush syncPush;
+    // Late pages wait for their turns, and the copy to the frame's atlas moves a page to the current depth range.
+    const bool gradual = ClusterPagePool::bvhEnabled() && ClusterPagePool::nearCrownsCached() && VsmCache::lateTurns()!=0u;
     uint64_t staticRev = wview.visualObjects().vsmStaticRev();
     if(sunActive && (!ctrl.valid() || staticRev!=ctrl.revision())) {
       const auto changes = wview.visualObjects().takeVsmChanges();
       staticRev = changes.rev;
       if(!changes.full && (!changes.hasBounds || syncPush.project(scene.vsmView(), scene.vsmPageOrigin(), changes.lo, changes.hi)))
         ctrl.advance(changes.from, staticRev);
+      if(gradual)
+        syncPush.phase = syncPush.phase==VsmCache::SyncPush::Probe ? VsmCache::SyncPush::Mark : VsmCache::SyncPush::Sync;
       }
-    const bool sunInvalidated = sunActive && ctrl.update(wview.mainLight().dir(), scene.vsmDepthAnchor(),
-                                                         staticRev, Displacement::enabled());
+    const int32_t depthStep = gradual ? VsmSunGrid::View::depthStep(scene.vsmDepthAnchor()) : 0;
+    const bool sunInvalidated = sunActive && ctrl.update(wview.mainLight().dir(), gradual ? 0.5f : scene.vsmDepthAnchor(),
+                                                         staticRev, Displacement::enabled(), false, gradual);
     const bool sunHardReset   = sunInvalidated && ctrl.hardReset();
+    if(settings.vsmStatsFrames && sunInvalidated)
+      Log::i("vsm sun epoch ", vsm.frameNo, sunHardReset ? " reset by " : " mips ", sunHardReset ? ctrl.resetCause() : "", ctrl.dirtyMipMask());
     // A gradual sun rotation renews single mips. The others keep their pages, so added casters still need the probe.
     if(sunHardReset)
       syncPush.phase = VsmCache::SyncPush::Sync;
@@ -486,10 +493,16 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       cmd.setBinding(7, frameTileStatic);
       cmd.setBinding(8, staticTileGen);
       if(nearCrowns)
-        cmd.setBinding(9, usesSsboInit(vsm.nearBudget, 4u*sizeof(uint32_t)));
+        cmd.setBinding(10, usesSsboInit(vsm.staticDepthStep, VsmCache::MaxSunPhysicalPages*sizeof(int32_t)));
+      if(nearCrowns)
+        cmd.setBinding(9, usesSsboInit(vsm.nearBudget, VsmCache::NearBudgetWords*sizeof(uint32_t)));
       cmd.setPipeline(nearCrowns ? shaders.vsmCacheSyncNear : shaders.vsmCacheSync);
       VsmCache::NearSyncPush nearPush;
       nearPush.frame = uint32_t(vsm.frameNo);
+      nearPush.lateTurns = VsmCache::lateTurns();
+      nearPush.depthStep = depthStep;
+      nearPush.reset     = sunHardReset ? 1u : 0u;
+      ctrl.lateLags(nearPush.lateLag);
       if(nearCrowns && ClusterPagePool::inst().hasShoots()) {
         const Vec3 eye = scene.camPos();
         if((eye-vsm.nearEye).quadLength()>0.01f)
@@ -574,7 +587,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       cmd.setBinding(4, budget.isEmpty() ? vsm.pagePrepDrawZero : budget);
       cmd.setPipeline(shaders.vsmCacheRetry);
       for(uint32_t finish=0; finish<2; ++finish) {
-        const struct { uint32_t finish, pairCap; } retry = {finish, DrawCommands::vsmPairCap()};
+        const struct { uint32_t finish, pairCap, reset; } retry = {finish, DrawCommands::vsmPairCap(), sunHardReset ? 1u : 0u};
         cmd.setPushData(retry);
         if(finish==0)
           cmd.dispatchThreads(VsmCache::MaxSunPhysicalPages); else
@@ -648,13 +661,13 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
         vsmVoxInd = &pool.vsmVoxelIndSsbo();
         }
       }
-    struct PrepPush { uint32_t fullReset, hasVsmDisp, dispCap, hasVsmVoxel, voxCap, pad0, pad1, pad2; } pp = {
+    struct PrepPush { uint32_t fullReset, hasVsmDisp, dispCap, hasVsmVoxel, voxCap; int32_t depthStep; uint32_t shifted, pad; } pp = {
       fullResetPageData ? 1u : 0u,
       hasVsmDisp ? 1u : 0u,
       vsmDispCap,
       hasVsmVoxel ? 1u : 0u,
       vsmVoxCap,
-      0u, 0u, 0u,
+      depthStep, gradual && sunActive ? 1u : 0u, 0u,
       };
     cmd.setBinding(0, pageList);
     cmd.setBinding(1, frameTileStatic);
@@ -667,6 +680,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
     cmd.setBinding(8, *vsmDispInd);
     cmd.setBinding(9, *vsmVoxCl);
     cmd.setBinding(10, *vsmVoxInd);
+    cmd.setBinding(11, usesSsboInit(vsm.staticDepthStep, VsmCache::MaxSunPhysicalPages*sizeof(int32_t)));
     cmd.setPushData(pp);
     cmd.setPipeline(shaders.vsmPagePrepare);
     cmd.dispatch(1u);

@@ -28,9 +28,9 @@ layout(push_constant, std430) uniform UboPush {
   uint dispCap;
   uint hasVsmVoxel;
   uint voxCap;
-  uint pad0;
-  uint pad1;
-  uint pad2;
+  int  depthStep;
+  uint shifted; // static sun pages keep the depth range they were drawn in (staticDepthStep)
+  uint pad;
   } push;
 
 layout(binding = 0, std430) readonly  buffer PagesBuf       { VsmHeader header; uint pageList[]; } vsm;
@@ -40,7 +40,7 @@ layout(binding = 2, std430) writeonly buffer PageStats      { uvec4     pageStat
 shared uvec3 totals[VSM_PAGE_MIPS];
 #else
 layout(binding = 2, std430) readonly  buffer StaticGenBuf   { uint      staticTileGen[]; };
-layout(binding = 3, std430) buffer           OwnerBuf       { uvec4     pageDataOwner[]; };  // [4096]: (staticSlot, staticGen, hadDyn, 0)
+layout(binding = 3, std430) buffer           OwnerBuf       { uvec4     pageDataOwner[]; };  // [4096]: (staticSlot, staticGen, hadDyn, depth shift)
 layout(binding = 4, std430) buffer           PrepDrawBuf    { uint      prepDraw[]; };       // [0..3]=clearInd, [4..7]=copyInd, [8]=clearCnt, [9]=copyCnt, [10]=skipCnt, [11]=dynTileCnt
 layout(binding = 5, std430) writeonly buffer ClearSlotBuf   { uint      pageClearSlots[]; };
 layout(binding = 6, std430) writeonly buffer CopyPairBuf    { uvec2     copyPairs[]; };
@@ -49,6 +49,9 @@ layout(binding = 7, std430) readonly  buffer VsmDispClBuf   { uvec4     vsmDispC
 layout(binding = 8, std430) readonly  buffer VsmDispIndBuf  { uint      vsmDispInd[]; };
 layout(binding = 9, std430) readonly  buffer VsmVoxelClBuf  { uvec4     vsmVoxelClusters[]; };
 layout(binding = 10, std430) readonly buffer VsmVoxelIndBuf { uint      vsmVoxelInd[]; };
+#ifndef VSM_PAGE_STATS
+layout(binding = 11, std430) readonly buffer DepthStepBuf   { int       staticDepthStep[]; };
+#endif
 
 shared uint sTileDyn[VSM_PAGE_WORDS];
 
@@ -157,8 +160,9 @@ void main() {
     if(curDyn != 0u)
       atomicAdd(prepDraw[11], 1u);
 
+    const int shift = push.shifted!=0u && st<VSM_MAX_SUN_STATIC_PAGES ? staticDepthStep[st]-push.depthStep : 0;
     const uvec4 prev = pageDataOwner[dstSlot];
-    if(push.fullReset == 0u && prev.x == st && prev.y == curGen && curGen != 0u && prev.z == 0u) {
+    if(push.fullReset == 0u && prev.x == st && prev.w == uint(shift) && prev.y == curGen && curGen != 0u && prev.z == 0u) {
       // Exact static contents are already resident in pageData[dstSlot] -> skip both clear and copy!
       if(curDyn != 0u)
         pageDataOwner[dstSlot].z = 1u;
@@ -168,10 +172,10 @@ void main() {
 
     const uint cIdx = atomicAdd(prepDraw[9], 1u);
     if(cIdx < uint(VSM_MAX_PAGES)) {
-      copyPairs[cIdx] = uvec2(st, dstSlot);
+      copyPairs[cIdx] = uvec2(st | (uint(shift) << 16u), dstSlot);
       atomicMax(prepDraw[5], cIdx + 1u);
       }
-    pageDataOwner[dstSlot] = uvec4(st, curGen, curDyn, 0u);
+    pageDataOwner[dstSlot] = uvec4(st, curGen, curDyn, uint(shift));
     }
 #endif
   }

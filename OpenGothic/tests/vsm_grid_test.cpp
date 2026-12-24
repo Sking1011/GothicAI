@@ -114,6 +114,20 @@ void subPageStillness() {
     }
   }
 
+// A cached page keeps the depth range it was drawn in. Its copy adds the snapped steps between the two ranges.
+void depthRangeShift() {
+  const Vec3 ldir = Vec3::normalize(Vec3(0.3f, 0.8f, -0.5f));
+  const Vec3 eye(31250.f, 480.f, -27400.f), caster = eye + Vec3(300.f, 900.f, -200.f);
+  const auto depthOf = [&](const VsmSunGrid::View& v) { return apply(v.view, Vec4(caster.x, caster.y, caster.z, 1.f)).z; };
+  const auto drawn = VsmSunGrid::build(eye, eye, ldir);
+  for(float up : {-3100.f, -210.f, 0.f, 190.f, 2600.f}) {
+    const auto  now   = VsmSunGrid::build(eye + Vec3(0.f, up, 0.f), eye, ldir);
+    const int   steps = VsmSunGrid::View::depthStep(drawn.depthAnchor) - VsmSunGrid::View::depthStep(now.depthAnchor);
+    require((steps!=0) == (drawn.depthAnchor!=now.depthAnchor), "the step must follow the range");
+    require(std::abs(depthOf(drawn) + float(steps)/256.f - depthOf(now)) < 1e-4f, "a shifted depth left its place");
+    }
+  }
+
 // The day turns the sun a little every frame. The light's space must turn about the camera, not the world's origin.
 void sunAnchorKeepsCameraInPlace() {
   const Vec3 eye(31250.f, 480.f, -27400.f), beside = eye + Vec3(600.f, -150.f, 800.f);
@@ -269,6 +283,53 @@ void staticPageCacheContract() {
   require(ctrl.hardReset() && ctrl.dirtyMipMask() == 0xFFFFu && ctrl.resetEpoch() == ctrl.epoch(),
           "depthTz shift must trigger hard reset across all 16 mips");
   require(!ctrl.update(sunFull, 0.502f, 1u, false), "same depthTz must hit cache");
+
+  // Late pages wait for their turns: a day of small steps never resets the cache, a jump of the clock does.
+  VsmCache::Controller day;
+  const auto noon = [](double deg) {
+    const double a = deg*(3.14159265358979323846/180.0);
+    return Vec3(float(std::sin(a)), float(std::cos(a)), 0.f);
+    };
+  day.update(noon(0), 0.5f, 1u, false, false, true);
+  uint32_t resets = 0;
+  for(int i=1; i<=500; ++i)
+    resets += day.update(noon(0.01*i), 0.5f, 1u, false, false, true) && day.hardReset() ? 1u : 0u;
+  require(resets==0 && day.epoch()>50u, "a gradual day must refresh the mips and never reset them");
+  // A page may wait while it is no more than two refreshes of its own mip behind, however often the others refresh.
+  VsmCache::Controller lag;
+  lag.update(noon(0), 0.5f, 1u, false, false, true);
+  std::array<std::array<uint32_t,3>, VsmCache::TableMips> seen;
+  seen.fill({lag.epoch(), lag.epoch(), lag.epoch()});
+  for(int i=1; i<=900; ++i) {
+    if(lag.update(noon(0.01*i), 0.5f, 1u, false, false, true))
+      for(uint32_t m=0; m<VsmCache::TableMips; ++m)
+        if((lag.dirtyMipMask() & (1u << m))!=0u)
+          seen[m] = {lag.mipEpoch(m), seen[m][0], seen[m][1]};
+    uint32_t packed[VsmCache::TableMips/4];
+    lag.lateLags(packed);
+    for(uint32_t m=0; m<VsmCache::TableMips; ++m)
+      require(((packed[m/4u] >> (8u*(m%4u))) & 255u)==seen[m][0]-seen[m][2], "a mip must wait by its own refreshes");
+    }
+
+  // A streamed object makes the pages late once a round of turns. The burst's last one is never lost.
+  uint64_t rev = 1;
+  uint32_t rounds = 0;
+  for(uint32_t i=0; i<4*VsmCache::LateTurns; ++i) {
+    const uint32_t was = day.epoch();
+    day.update(noon(5), 0.5f, ++rev, false, false, true);
+    require(!day.hardReset(), "a streamed object must not reset a gradual cache");
+    rounds += day.epoch()!=was ? 1u : 0u;
+    }
+  require(rounds>=4 && rounds<=5, "changes within a round of turns must share one refresh");
+  const uint32_t last = day.epoch();
+  for(uint32_t i=0; i<VsmCache::LateTurns; ++i)
+    day.update(noon(5), 0.5f, rev, false, false, true);
+  require(day.epoch()==last+1u, "the last change of a burst must reach the pages, once");
+  VsmCache::Controller plain;
+  plain.update(noon(0), 0.5f, 1u, false);
+  require(plain.update(noon(0), 0.5f, 2u, false) && plain.hardReset(), "without the turns a new caster resets");
+
+  require(day.update(noon(7), 0.5f, rev, false, false, true) && day.hardReset(), "a jump of the clock must reset");
 
   // Static scene revision change (chunk streamed or static object added/removed) -> invalidates.
   require(ctrl.update(sunFull, 0.502f, 2u, false), "staticRev change must invalidate cache");
@@ -586,6 +647,7 @@ int main() {
   try {
     lwcParityAndLargeCoords();
     subPageStillness();
+    depthRangeShift();
     sunAnchorKeepsCameraInPlace();
   perMipWorldGridInvariance();
     mipBiasRangeAndAlignedBounds();
