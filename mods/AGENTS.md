@@ -2,6 +2,8 @@
 
 See the [modding guide](../docs/modding.md), [API reference](../sdk/v4/api.md), [types](../sdk/v4/gothic_sdk.d.luau), [JSON Schemas](../sdk/v4/schemas/index.json), [standalone reference for external agents](../sdk/v4/llms.txt), [step-by-step modding skill](../.agents/skills/modding/SKILL.md) and the root [AGENTS.md](../AGENTS.md).
 
+Follow the [architecture](../docs/architecture.md) for mods and standalone games. Use SDK data, components and Luau first. If blocked, propose a reusable Mod Kit extension over existing subsystems. Only when that cannot work, explain the missing engine capability in an [issue and linked PR](../CONTRIBUTING.md#propose-an-sdk-or-engine-change). Keep game rules in the package.
+
 - **Namespaces and validation.** Every mod must use its own `<mod_id>:*` prefix for entities (`items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions`, `worlds`, `npcs`, `mobs`, `spells`, `statuses`, `routines`, `activities`, panels, HUD, settings, hotkeys and events). Modify other entities only through `patches/*.json` (Data Stage Pass 2). Do not copy their JSON.
 - **Checks after any mod or catalog change**
   - Run `python3 scripts/gothic_mod.py validate mods/examples` (enforces all 51 Draft 2020-12 schemas in `sdk/v4/schemas/`) or use the target mod directory.

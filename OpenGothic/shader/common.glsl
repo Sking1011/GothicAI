@@ -85,15 +85,25 @@ float clothDecodeSheen(float ormA) {
   return clamp((ormA - 0.55)/(0.99 - 0.55), 0.0, 1.0);
   }
 
-float gbufCrownShadeCode(float shade) {
-  return 1.0 - EmissiveOrmCode*(1.0 - shade);
+// rays: the rays of the probes meet this crown at the density of its needles (BK2_CROWN_RAYS). The lowest of the eight
+// bits keeps it: an even code
+float gbufCrownShadeCode(float shade, bool rays) {
+  const int code = int((1.0 - EmissiveOrmCode*(1.0 - shade))*255.0 + 0.5);
+  return float(rays ? (code & ~1) : (code | 1))/255.0;
   }
 
 // what the crown leaves of the light of the pixel; 1 for any other pixel. orm: the raw G-buffer ORM
 float gbufCrownShade(vec4 orm, float hint) {
   if(orm.a<=0.5 || !isGBufCrown(hint))
     return 1.0;
+  if(orm.a>253.5/255.0)
+    return 1.0; // the outside in either code
   return clamp(1.0 - (1.0 - orm.a)/EmissiveOrmCode, 0.0, 1.0);
+  }
+
+// the same for the light of the probes: rays that met the crown have already taken its shade
+float gbufCrownShadeProbes(vec4 orm, float hint) {
+  return (int(orm.a*255.0 + 0.5) & 1)==0 ? 1.0 : gbufCrownShade(orm, hint);
   }
 
 vec3 emberColour(float share) {

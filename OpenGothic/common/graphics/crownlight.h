@@ -71,12 +71,18 @@ inline float shade(float openness) {
   }
 
 // gbufCrownShadeCode and gbufCrownShade through the eight bits of the G-buffer's ORM alpha
-inline uint8_t shadeCode(float shade) {
-  return uint8_t((1.f - OrmCode*(1.f - shade))*255.f + 0.5f);
+// An even code: rays meet this crown at its own density, so the light of the probes takes no shade on top
+inline uint8_t shadeCode(float shade, bool rays = false) {
+  const int code = int((1.f - OrmCode*(1.f - shade))*255.f + 0.5f);
+  return uint8_t(rays ? (code & ~1) : (code | 1));
+  }
+
+inline bool raysOfCode(uint8_t code) {
+  return (code & 1u)==0u;
   }
 
 inline float shadeOfCode(uint8_t code) {
-  return std::clamp(1.f - (1.f - float(code)/255.f)/OrmCode, 0.f, 1.f);
+  return code>=254u ? 1.f : std::clamp(1.f - (1.f - float(code)/255.f)/OrmCode, 0.f, 1.f);
   }
 
 // crownSkyThrough: the share of the irradiance behind a leaf that comes through it; facing: the cosine between the
@@ -92,6 +98,13 @@ inline bool lit(const FoliageWind::Params& p, uint8_t halves, bool on, float emi
   return on && emissive<=0.f && p.on &&
          (p.anchor==FoliageWind::AnchorTree || p.anchor==FoliageWind::AnchorField || p.anchor==FoliageWind::AnchorBush) &&
          (halves & FoliageWind::Light)!=0;
+  }
+
+// Rays do not meet this submesh of a tree as the needles stand: it is out of the ray scene, or its leaves (they let
+// light through) are not bodies of voxels. Bark has the crown's anchor too and is no leaf: rays meet its triangles, and
+// the needles around it shade it
+inline bool raysMiss(const FoliageWind::Params& p, bool bodies) {
+  return p.on && (!p.rt || (p.translucency>0.f && !bodies));
   }
 
 }

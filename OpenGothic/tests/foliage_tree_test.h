@@ -30,6 +30,12 @@ void crownLightMaths() {
   require(lit(leaf,FoliageWind::Both,true,0.f) && !lit(leaf,FoliageWind::Both,true,0.5f),
           "a glowing material is no crown: the glow and the crown's shade ride in the same alpha of the G-buffer");
 
+  Params hidden = leaf;
+  hidden.rt = false;
+  require(!raysMiss(leaf,true) && raysMiss(leaf,false) && !raysMiss(bark,false) && raysMiss(hidden,true) &&
+          !raysMiss(Params(),false),
+          "leaves without voxel bodies or out of the ray scene keep the shade under the probes; bark does not decide");
+
   // the openness rides to the pixel in the normal's length; its top tenth reads as fully open
   for(uint32_t a=0; a<256; ++a) {
     const float len  = normalLength(uint8_t(a));
@@ -39,11 +45,15 @@ void crownLightMaths() {
     if(a>0)
       require(shade(openness(len))>=shade(openness(normalLength(uint8_t(a-1)))),"a more open vertex is not lit less");
     // the shade through the eight bits of the ORM alpha: it stays an own material's and comes back within a step
-    const uint8_t code = shadeCode(shade(openness(len)));
-    require(code>127 && std::abs(shadeOfCode(code)-shade(openness(len)))<=0.5f/(255.f*OrmCode)+1e-5f,
-            "the shade of a crown survives the alpha of the G-buffer");
+    for(const bool rays : {false,true}) {
+      const uint8_t code = shadeCode(shade(openness(len)),rays);
+      require(code>127 && raysOfCode(code)==rays &&
+              std::abs(shadeOfCode(code)-shade(openness(len)))<=1.5f/(255.f*OrmCode)+1e-5f,
+              "the shade of a crown and what its rays meet survive the alpha of the G-buffer");
+      }
     }
-  require(normalLength(255)==1.f && openness(1.f)==1.f && shade(1.f)==1.f && shadeCode(1.f)==255 && shadeOfCode(255)==1.f,
+  require(normalLength(255)==1.f && openness(1.f)==1.f && shade(1.f)==1.f && shadeCode(1.f)==255 && shadeOfCode(255)==1.f &&
+          shadeOfCode(shadeCode(1.f,true))==1.f,
           "a mesh without COLOR_0 (alpha 1) keeps the normal's length, the alpha of any own material and all of its light");
   // a trunk of ten sides: the normal between two of its vertices is cos(18 deg) long
   require(openness(0.9511f)==1.f && openness(0.94f)<1.f,

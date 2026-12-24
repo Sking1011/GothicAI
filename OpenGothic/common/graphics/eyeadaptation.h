@@ -35,7 +35,7 @@ class EyeAdaptation final {
     // (luminance: -6.35 and -6.88, the key -6.6, the lead's decision Н1)
     static constexpr float KeyDay     = 1.6f;
     static constexpr float KeyNight   = -2.0f;
-    static constexpr float MaxEv      = 2.5f;  // the ceiling: the cave's 2.1 of the decomposition, up to half a stop
+    static constexpr float MaxEv      = 4.0f;  // the ceiling: a dense spruce forest at noon lacks about 4 (the user, 24.12.2026; was 2.5)
     static constexpr float UpEvPerS   = 1.f;   // into the dark: UE's default
     static constexpr float DownEvPerS = 3.f;   // into the light: UE's default
     static constexpr float NightL     = 1.5f;  // the night's term of the scene's exposure (Renderer::prepareExposure)

@@ -12,6 +12,14 @@ Before you start, check the assignee, recent comments and [open pull requests](h
 
 A playtest report can go straight into the issue. For a larger change, describe the player-visible problem and how you would verify the result before committing to an implementation.
 
+## Propose an SDK or engine change
+
+Follow the [architecture](docs/architecture.md) for Gothic mods and standalone games alike. Try the public SDK first. If a subsystem already provides what you need, propose a reusable Mod Kit extension with a small example and the relevant API, type or schema updates.
+
+Only propose engine work when the SDK cannot supply the missing capability on its own. Find or [open an issue](https://github.com/kaifaty/GothicAI/issues/new) before coding. Include the intended behavior, a minimal example, the SDK options you tried, why extending the SDK alone falls short, the missing subsystem operation and a way to verify it without your game.
+
+Commit the reusable change on a branch and [submit a PR](#submit-a-pull-request) linked to the issue. Show how the SDK exposes it, what you tested and how existing packages are affected. Keep project rules and assets in the consuming package.
+
 ## Run a first check
 
 Fork [kaifaty/GothicAI](https://github.com/kaifaty/GothicAI) on GitHub. Replace `YOUR-USERNAME` with your account name and choose a branch name for your change.

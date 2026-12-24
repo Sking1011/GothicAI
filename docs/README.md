@@ -6,6 +6,8 @@ Start here to find a component, see how it connects to the rest of the project a
 
 The map describes the current system. A PR that adds a module, service, flag, scenario or document should update the corresponding row under `docs/map/`.
 
+Read [Engine, Mod Kit and games](architecture.md) to decide where a mechanic belongs and how to propose a missing capability.
+
 Explore the engine through its [overview and layers](map/engine.md), [rendering](map/engine-render.md), [base and streaming](map/engine-streaming.md), [physics and modules](map/engine-physics.md) and [navigation](map/engine-navigation.md). Other sections cover the [server and services](map/server.md), [hosts](map/machines.md), [tests and runs](map/tests.md) and [documentation](map/documents.md). The [feature registry](features.md) lists capabilities and their switches.
 
 **Research and design notes**

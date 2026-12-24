@@ -18,7 +18,7 @@ The engine connects what characters perceive to what happens in the physical wor
 
 The [visual overhaul](docs/remaster-pipeline.md) aims to preserve the atmosphere of Gothic while rebuilding environments and characters with modern materials, lighting and animation. [World streaming](docs/world-streaming.md) and levels of detail let the renderer concentrate work on the parts of the landscape closest to the player.
 
-The project also develops tools for other RPGs. Authors can use data files and Luau scripts to change game rules, write quests and build interfaces. Standalone games can supply their own worlds and characters and run without Gothic II data.
+Our [architecture](docs/architecture.md) separates the engine, its public Mod Kit and the games built with it. Gothic II is one such game. Our goal is to support any genre. Today the SDK focuses on action RPGs. Authors can use data files and Luau scripts to change game rules, write quests and build interfaces. Standalone games can supply their own worlds and characters and run without Gothic II data.
 
 ## How the systems fit together
 

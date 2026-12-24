@@ -2,6 +2,10 @@
 
 Guide for Mod Authors and Engine Developers. Short rules for coding agents live in [`mods/AGENTS.md`](../mods/AGENTS.md), the step-by-step skill in [`.agents/skills/modding/SKILL.md`](../.agents/skills/modding/SKILL.md), and the self-contained English specification for external agents in [`sdk/v4/llms.txt`](../sdk/v4/llms.txt) alongside [`sdk/v4/gothic_sdk.d.luau`](../sdk/v4/gothic_sdk.d.luau), [`sdk/v4/api.md`](../sdk/v4/api.md), and the 51 Draft 2020-12 JSON Schemas in [`sdk/v4/schemas/`](../sdk/v4/schemas/index.json).
 
+## Choosing the right layer
+
+Use `kind: "mod"` to extend Gothic II or another game. Use `kind: "game"` for your own project. Both use the same public SDK as `base_gothic`. Start with package data, components and Luau. If the SDK lacks a way to use an existing subsystem, extend the Mod Kit first. Only a missing subsystem capability calls for an [engine issue and linked PR](../CONTRIBUTING.md#propose-an-sdk-or-engine-change). See [layer responsibilities and examples](architecture.md).
+
 ## How it works now
 
 Gothic II asks `chapter.enter` before the world entry script runs `B_KAPITELWECHSEL`.

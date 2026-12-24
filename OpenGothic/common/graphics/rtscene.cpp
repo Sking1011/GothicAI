@@ -255,6 +255,9 @@ RtScene::RtObjectDesc RtScene::objectDesc(const Geometry& geom, Material::AlphaF
     desc.bits |= 0x4;
   if(sides==Material::TwoSided::Flip)
     desc.bits |= 0x8;
+  // the texture coordinates hold the colour of a crown's box
+  if(geom.crown)
+    desc.bits |= 0x10;
   return desc;
   }
 
@@ -344,11 +347,14 @@ void RtScene::setSlot(uint32_t slot, const Matrix4x4& pos, const AccelerationStr
   const bool opaqueVoxelProxy = (mat.alpha == Material::AlphaTest) &&
                                 (mesh.pagedAsset != nullptr && mesh.pagedAsset->hasVoxels);
   const auto rtAlpha = opaqueVoxelProxy ? Material::Solid : mat.alpha;
+  // The bodies are closed: with two sides a ray from inside one, or a probe in it, would never see the sky.
+  const bool crown     = mesh.isRtBoxes(firstIndex);
+  const auto sides     = crown ? Material::TwoSided::Off : mat.twoSided;
 
   RtInstance ix;
   ix.mat   = pos;
   ix.blas  = &blas;
-  ix.flags = instanceFlags(mat.isWaterfallBody() ? Material::Solid : rtAlpha, mat.twoSided);
+  ix.flags = instanceFlags(mat.isWaterfallBody() ? Material::Solid : rtAlpha, sides);
 
   if(!visible)
     ix.mask = 0;
@@ -361,8 +367,9 @@ void RtScene::setSlot(uint32_t slot, const Matrix4x4& pos, const AccelerationStr
   else
     ix.mask = CullMask::CM_Unknown;
 
-  const Geometry geom = {mat.tex, &mesh.vboBuffer(), &mesh.rtIbo(), mesh.rtFirstIndex(firstIndex), iboLength};
-  writeSlot(slot, ix, rtAlpha, mat.twoSided, &geom, 1);
+  const Geometry geom = {mat.tex, &mesh.vboBuffer(), &mesh.rtIbo(), mesh.rtFirstIndex(firstIndex), iboLength,
+                         crown};
+  writeSlot(slot, ix, rtAlpha, sides, &geom, 1);
   }
 
 void RtScene::setLandscapeSlot(uint32_t slot, const AccelerationStructure& blas, Material::AlphaFunc alpha,

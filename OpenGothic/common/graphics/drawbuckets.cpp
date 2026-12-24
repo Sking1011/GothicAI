@@ -663,8 +663,11 @@ bool DrawBuckets::commit(Encoder<CommandBuffer>& cmd, uint8_t fId) {
             }
           // a tree's or bush's crown (graphics/crownlight.h): with the foliage's light, whatever the material lets through
           if(i.mat.hasMaterialMaps() &&
-             CrownLight::lit(i.mat.foliage, FoliageWind::enabled(), CrownLight::enabled(), i.mat.emissive))
+             CrownLight::lit(i.mat.foliage, FoliageWind::enabled(), CrownLight::enabled(), i.mat.emissive)) {
             bx.flags |= BK_CROWN;
+            if(i.staticMesh!=nullptr && i.staticMesh->crownRays())
+              bx.extraFlags |= BK2_CROWN_RAYS;
+            }
           // Undergrowth performance controls (graphics/foliagebush.h): shadow skip/cutoff, screen-size cull, camera fade, tint
           if(!FoliageBush::castsShadow(i.mat.foliage))
             bx.extraFlags |= BK2_NO_SHADOW;

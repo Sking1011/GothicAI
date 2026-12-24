@@ -382,6 +382,7 @@ void Renderer::surfelsTrace(Tempest::Encoder<Tempest::CommandBuffer>& cmd, World
 // Probes of -gi 1 independent of the view (step 2b of the ray-tracing revisit, step-2b.md «2б-1: сделано»):
 // - giExpire: s, a probe nobody uses (no pixel, no sample of another probe) for longer is freed;
 // - giReserve: places kept free for a frame's allocations, the probes of the oldest use go first to keep them;
+//   near the limit hits get no new probes, over it probes no pixel takes are freed (probe_aux.comp, balanceHits);
 // - giHitRadius: cm, a hit of a probe's ray this close to the camera without a probe requests one;
 // - giMaxRequests: requests a frame (the probes allocated at hits in the next frame);
 // - giOffPeriod: a probe no pixel takes is relit and integrated once in so many frames.

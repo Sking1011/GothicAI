@@ -890,3 +890,20 @@ View unchanged: cone, window, keys, stroke and formula D4 same. Re-shot only `fo
 The user took the eye addictive and haze in the shade on clips of the 4 (`clips-4`) and field sheet at noon. Measured by light, 50–95 % window, +1,6 and −2,0 keys, 2,5 step ceiling and 45° cone remain as is. Fields at noon on the +0,8…0,9 steps and the residue of haze in the forest (45–55 %) taken in view.
 
 GI the entire 2 step was taken on the same day by the user in a separate response, according to the same clips; record [step-by-step](README.md#steps).  `-rt 1` silence is not switched by this.
+
+## Ceiling of the eye raised to 4 (24.12.2026)
+
+The ceiling of +2.5 came from the darkest daytime cave of the first set. A dense forest of voxel spruces at noon lacks about 4 EV even after its [GI rays were repaired](../../engine/2026-11-16-modern-trees/crown-light.md#5-noon-in-a-dense-forest-24122026), so the eye stopped short and the frame stayed almost black. The user compared frames with both ceilings and chose 4 on 24.12.2026. The keys, the window and the speeds are unchanged.
+
+Median brightness of the frame at the ceiling of 2.5 and of 4:
+
+| View | 2.5 | 4 |
+|---|---:|---:|
+| `cave-day-1` | 0.090 | 0.128 |
+| `cave-day-2` | 0.105 | 0.164 |
+| `forest-1` | 0.137 | 0.223 |
+| `forest-2` | 0.152 | 0.157 |
+| `cave-night-1` | 0.014 | 0.014 |
+| forest at night | 0.025 | 0.025 |
+
+Day caves gain 0.6 to 0.7 EV and the old forest up to 1 EV. Nights do not reach the old ceiling and stay as they were. The numbers of +2.5 in the sections above describe the state before this change.
