@@ -19,7 +19,7 @@
 #include "world/benchhooks.h"
 #include "settings.h"
 #include "game/gamehost.h"
-#include "modkit/modgamerules.h"
+#include "modkit/rpg_effects.h"
 #include "modkit/modhost.h"
 #include "modkit/worldadapter.h"
 
@@ -351,6 +351,8 @@ bool Npc::knockDownMelee(Npc& attacker, const Vec3& impulse, std::string_view re
   const auto hazards = ragdollQuestReturn.armed ? ragdollQuestReturn.hazards : uint8_t(0);
   ragdollQuestReturn.armed = !isPlayer() && Settings::physicsFlags().questGuard && ragdollQuestReturn.hasAnchor;
   ragdollQuestReturn.hazards = ragdollQuestReturn.armed ? hazards : 0;
+  if(ragdollQuestReturn.armed)
+    owner.noteNpcRagdollPrepare(*this);
   meleeSavePosition = position();
   living.reset();
   finishMeleeShadowSwing(true);
@@ -611,36 +613,8 @@ void Npc::takeDamage(Npc& other, const Bullet* b, const VisualFx* vfx, int32_t s
     Effect::onCollide(owner,vfx,position(),this,&other,splId);
     if((bMask & (COLL_APPLYVICTIMSTATE | COLL_DOEVERYTHING)) != 0) {
       if(const auto* sdef = owner.contentRegistry().findSpellByRuntimeId(splId);
-         sdef != nullptr && !sdef->victimStatus.empty()) {
-        bool applyModVictimStatus =
-            (sdef->ownerMod != "base_gothic") ||
-            (sdef->runtimeId >= modkit::ContentRegistry::ModSpellIdBase) ||
-            (dynamic_cast<const modkit::ModGameRules*>(&owner.rules()) != nullptr);
-        if(!applyModVictimStatus) {
-          for(const auto& rec : owner.contentRegistry().patchHistory()) {
-            if(rec.domain == "spells" && rec.targetId == sdef->id &&
-               rec.op != "disable" && rec.op != "remove" &&
-               (rec.field.empty() || rec.field == "*" || rec.field == "victim_status")) {
-              applyModVictimStatus = true;
-              break;
-              }
-            }
-          }
-        if(applyModVictimStatus) {
-          owner.syncModBindingsIfNeeded();
-          bool immune = false;
-          if(const auto* stDef = owner.statuses().findDef(sdef->victimStatus)) {
-            for(uint32_t g : stDef->immuneGuilds) {
-              if(g == guild()) {
-                immune = true;
-                break;
-                }
-              }
-            }
-          if(!immune)
-            owner.statuses().apply(this, sdef->victimStatus, owner.tickCount(), &other);
-          }
-        }
+         sdef != nullptr && (!sdef->victimStatus.empty() || sdef->effectKind == "fear"))
+        modkit::SpellRuntime::applyVictim(other, *this, *sdef);
       }
     }
   takeDamage(other,b,bMask,splId,true);
@@ -936,6 +910,7 @@ bool Npc::queueMeleeReaction(const Npc& other, const Vec3& at, const MeleeBladeC
   // the blow pushes the struck chain on the living rig like an arrow does, its motors bring it back
   if(!Settings::physicsFlags().meleeReactions || !living || !isHuman())
     return false;
+  owner.noteNpcRagdollPrepare(*this);
   size_t bone = contact!=nullptr ? contact->bone : size_t(-1);
   if(bone>=visual.pose().boneCount()) {
     const auto& transform = visual.transform();

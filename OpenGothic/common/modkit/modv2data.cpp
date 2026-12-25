@@ -1,10 +1,10 @@
 #include "contentregistry.h"
+#include "contentregistry_internal.h"
 #include "world/statuseffects.h"
 
 #include <rapidjson/document.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 
@@ -12,38 +12,114 @@ namespace modkit {
 
 namespace {
 
-std::string strOf(const rapidjson::Value& obj, const char* key, std::string_view fallback = {}) {
-  if(auto it = obj.FindMember(key); it != obj.MemberEnd() && it->value.IsString())
-    return std::string(it->value.GetString(), it->value.GetStringLength());
-  return std::string(fallback);
-  }
+using detail::findWithAlias;
+using detail::readVec3;
+using detail::strOf;
+using detail::syncSpellDamageTypeFromMask;
 
-std::string lowerAscii(std::string_view s) {
-  std::string out(s.size(), '\0');
-  for(size_t i = 0; i < s.size(); ++i)
-    out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i])));
-  return out;
-  }
-
-uint32_t parseStatusTag(std::string_view raw) {
-  const std::string tag = lowerAscii(raw);
-  if(tag == "buff")     return StatusTag::Buff;
-  if(tag == "debuff")   return StatusTag::Debuff;
-  if(tag == "fire")     return StatusTag::Fire;
-  if(tag == "frost")    return StatusTag::Frost;
-  if(tag == "poison")   return StatusTag::Poison;
-  if(tag == "bleed")    return StatusTag::Bleed;
-  if(tag == "wet")      return StatusTag::Wet;
-  if(tag == "electric") return StatusTag::Electric;
-  if(tag == "stun")     return StatusTag::Stun;
-  if(tag == "slow")     return StatusTag::Slow;
-  if(tag == "haste")    return StatusTag::Haste;
-  if(tag == "shield")   return StatusTag::Shield;
-  if(tag == "dot")      return StatusTag::DoT;
-  if(tag == "hot")      return StatusTag::HoT;
-  if(tag == "magic")    return StatusTag::Magic;
-  if(tag == "alchemy")  return StatusTag::Alchemy;
-  return StatusTag::None;
+bool readCombatSpells(const rapidjson::Value& rules, RulesDef& def, std::string& error) {
+  auto read = [&](const rapidjson::Value& obj, const char* key, auto& dst) {
+    auto it = obj.FindMember(key);
+    if(it == obj.MemberEnd())
+      return true;
+    const auto& v = it->value;
+    using T = std::decay_t<decltype(dst)>;
+    if constexpr(std::is_same_v<T, std::string>) {
+      if(v.IsString() && v.GetStringLength()) {
+        dst = v.GetString();
+        return true;
+        }
+      } else if constexpr(std::is_same_v<T, bool>) {
+      if(v.IsBool()) {
+        dst = v.GetBool();
+        return true;
+        }
+      } else if constexpr(std::is_same_v<T, std::optional<int32_t>>) {
+      if(v.IsInt()) {
+        dst = v.GetInt();
+        return true;
+        }
+      } else if(v.IsArray()) {
+      dst.clear();
+      for(const auto& item : v.GetArray()) {
+        if constexpr(std::is_same_v<T, std::vector<int32_t>>) {
+          if(!item.IsInt())
+            break;
+          dst.push_back(item.GetInt());
+          } else {
+          if(!item.IsString() || !item.GetStringLength())
+            break;
+          dst.emplace_back(item.GetString());
+          }
+        }
+      if(dst.size() == v.Size())
+        return true;
+      }
+    error = std::string("Invalid combat rule field ") + key;
+    return false;
+    };
+  if(!read(rules, "replenish_ammo", def.replenishAmmo) || !read(rules, "finishing_weapon", def.finishingWeapon))
+    return false;
+  auto list = rules.FindMember("combat_spells");
+  if(list == rules.MemberEnd())
+    return true;
+  if(!list->value.IsArray()) {
+    error = "combat_spells must be an array";
+    return false;
+    }
+  def.combatSpells.clear();
+  for(const auto& entry : list->value.GetArray()) {
+    if(!entry.IsObject() || !entry.HasMember("actions") || !entry["actions"].IsArray()) {
+      error = "Each combat_spells group requires an actions array";
+      return false;
+      }
+    auto& g = def.combatSpells.emplace_back();
+    if(!(read(entry, "guild", g.guild) &&
+         read(entry, "magic", g.magic) &&
+         read(entry, "npc_type", g.npcType) &&
+         read(entry, "player_below_guild", g.playerBelowGuild) &&
+         read(entry, "tactic", g.tactic) &&
+         read(entry, "profile", g.profile) &&
+         read(entry, "species", g.species) &&
+         read(entry, "grants", g.grants) &&
+         read(entry, "keep_drawn", g.keepDrawn) &&
+         read(entry, "start_roll", g.startRoll) &&
+         read(entry, "reset_at", g.resetAt) &&
+         read(entry, "reset_to", g.resetTo) &&
+         read(entry, "hold", g.hold) &&
+         read(entry, "clear_queue", g.clearQueue)))
+      return false;
+    if(g.startRoll.value_or(1) <= 0 || g.resetTo.value_or(0) < 0 || (g.resetTo && !g.resetAt)) {
+      error = "Invalid combat_spells cycle";
+      return false;
+      }
+    for(const auto& row : entry["actions"].GetArray()) {
+      if(!row.IsObject() || !row.HasMember("spell")) {
+        error = "Each combat_spells action requires a spell ID";
+        return false;
+        }
+      auto& a = g.actions.emplace_back();
+      if(!(read(row, "spell", a.spell) &&
+           read(row, "before", a.before) &&
+           read(row, "at", a.at) &&
+           read(row, "next", a.next) &&
+           read(row, "through_chapter", a.throughChapter) &&
+           read(row, "max_roll", a.maxRoll) &&
+           read(row, "hp_below", a.hpBelow) &&
+           read(row, "flags", a.flags) &&
+           read(row, "min_distance", a.minDistance) &&
+           read(row, "target_profile", a.targetProfile) &&
+           read(row, "exclude_state", a.excludeState) &&
+           read(row, "nonlethal", a.nonlethal) &&
+           read(row, "evil", a.evil)))
+        return false;
+      if(a.maxRoll && (*a.maxRoll < 0 || *a.maxRoll >= 100)) {
+        error = "combat_spells max_roll must be in [0,99]";
+        return false;
+        }
+      }
+    }
+  return true;
   }
 
 uint32_t readJsonTagMask(const rapidjson::Value& obj, const char* key) {
@@ -65,77 +141,13 @@ uint32_t readJsonTagMask(const rapidjson::Value& obj, const char* key) {
   return 0u;
   }
 
-uint8_t parseStackPolicyName(std::string_view raw) {
-  const std::string p = lowerAscii(raw);
-  if(p == "stack")             return static_cast<uint8_t>(StatusStackPolicy::Stack);
-  if(p == "replace_strongest") return static_cast<uint8_t>(StatusStackPolicy::ReplaceStrongest);
-  if(p == "independent")       return static_cast<uint8_t>(StatusStackPolicy::Independent);
-  return static_cast<uint8_t>(StatusStackPolicy::Refresh);
-  }
-
-bool readVec3(const rapidjson::Value& val, Vec3f& out) {
-  if(val.IsArray() && val.Size() == 3 &&
-     val[0].IsNumber() && val[1].IsNumber() && val[2].IsNumber()) {
-    out = Vec3f{float(val[0].GetDouble()), float(val[1].GetDouble()), float(val[2].GetDouble())};
-    return true;
-    }
-  if(val.IsObject() &&
-     val.HasMember("x") && val["x"].IsNumber() &&
-     val.HasMember("y") && val["y"].IsNumber() &&
-     val.HasMember("z") && val["z"].IsNumber()) {
-    out = Vec3f{float(val["x"].GetDouble()), float(val["y"].GetDouble()), float(val["z"].GetDouble())};
-    return true;
-    }
-  return false;
-  }
-
 std::string lowerStem(std::string_view p) {
-  std::string s = std::filesystem::path(std::string(p)).stem().string();
-  for(auto& c : s)
-    c = char(std::tolower(static_cast<unsigned char>(c)));
-  return s;
-  }
-
-template<class Map>
-typename Map::const_iterator findWithAlias(const Map& map, std::string_view id) {
-  if(auto it = map.find(id); it != map.end())
-    return it;
-  if(const auto alias = ContentRegistry::canonicalAliasId(id); !alias.empty())
-    return map.find(alias);
-  return map.end();
-  }
-
-std::string_view damageBitName(uint32_t bitIdx) noexcept {
-  switch(bitIdx) {
-    case 0: return "barrier";
-    case 1: return "blunt";
-    case 2: return "edge";
-    case 3: return "fire";
-    case 4: return "fly";
-    case 5: return "magic";
-    case 6: return "point";
-    case 7: return "fall";
-    default: return {};
-    }
-  }
-
-void syncDamageTypeFieldsFromMask(SpellDef& def, uint32_t mask, bool explicitZero) {
-  def.damageTypeMask = mask;
-  def.hasExplicitDamageTypeMask = true;
-  def.damageTypes.clear();
-  for(uint32_t i = 0; i < 8; ++i) {
-    if((mask & (1u << i)) != 0)
-      def.damageTypes.emplace_back(damageBitName(i));
-    }
-  if(!def.damageTypes.empty())
-    def.damageType = def.damageTypes.front();
-  else if(explicitZero)
-    def.damageType = "none";
+  return detail::toLowerAscii(std::filesystem::path(std::string(p)).stem().string());
   }
 
 bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::string& error) {
   if(val.IsString()) {
-    const std::string raw = lowerAscii(std::string_view(val.GetString(), val.GetStringLength()));
+    const std::string raw = detail::toLowerAscii(std::string_view(val.GetString(), val.GetStringLength()));
     const uint32_t bit = SpellDef::damageBitForName(raw);
     def.damageType = raw.rfind("dam_", 0) == 0 ? raw.substr(4) : raw;
     def.damageTypes.clear();
@@ -147,7 +159,7 @@ bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::strin
     }
   if(val.IsUint()) {
     const uint32_t mask = val.GetUint();
-    syncDamageTypeFieldsFromMask(def, mask, mask == 0);
+    syncSpellDamageTypeFromMask(def, mask, mask == 0);
     return true;
     }
   if(val.IsArray()) {
@@ -155,7 +167,7 @@ bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::strin
     std::vector<std::string> names;
     for(const auto& el : val.GetArray()) {
       if(el.IsString()) {
-        std::string s = lowerAscii(std::string_view(el.GetString(), el.GetStringLength()));
+        std::string s = detail::toLowerAscii(std::string_view(el.GetString(), el.GetStringLength()));
         if(s.rfind("dam_", 0) == 0)
           s.erase(0, 4);
         const uint32_t bit = SpellDef::damageBitForName(s);
@@ -173,7 +185,7 @@ bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::strin
     def.hasExplicitDamageTypeMask = true;
     def.damageTypes = std::move(names);
     if(def.damageTypes.empty() && mask != 0)
-      syncDamageTypeFieldsFromMask(def, mask, false);
+      syncSpellDamageTypeFromMask(def, mask, false);
     else
       def.damageType = def.damageTypes.empty() ? std::string("none") : def.damageTypes.front();
     return true;
@@ -547,10 +559,7 @@ const NpcArchetypeDef* ContentRegistry::findNpcBySymbolOrId(std::string_view idO
     return nullptr;
   if(const auto* direct = findNpc(idOrSymbol))
     return direct;
-  std::string lower;
-  lower.reserve(idOrSymbol.size());
-  for(char c : idOrSymbol)
-    lower.push_back(char(std::tolower(static_cast<unsigned char>(c))));
+  const std::string lower = detail::toLowerAscii(idOrSymbol);
   if(lower.find(':') != std::string::npos)
     return findNpc(lower);
   return findNpc("base_gothic:" + lower);
@@ -583,7 +592,7 @@ const SpellDef* ContentRegistry::findSpellBySymbolOrId(std::string_view idOrSymb
     return nullptr;
   if(const auto* direct = findSpell(idOrSymbol))
     return direct;
-  std::string lower = lowerAscii(idOrSymbol);
+  std::string lower = detail::toLowerAscii(idOrSymbol);
   if(lower.find(':') != std::string::npos)
     return findSpell(lower);
   if(lower.rfind("spl_", 0) == 0) {
@@ -788,6 +797,7 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
       def.skeleton  = strOf(nVal, "skeleton");
       def.faction   = strOf(nVal, "faction");
       def.aiPersona = strOf(nVal, "ai_persona");
+      def.combatProfile = strOf(nVal, "combat_profile");
       if(auto it = nVal.FindMember("is_monster"); it != nVal.MemberEnd() && it->value.IsBool())
         def.isMonster = it->value.GetBool();
       if(auto it = nVal.FindMember("is_boss"); it != nVal.MemberEnd() && it->value.IsBool())
@@ -1081,7 +1091,7 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
         def.disabled = it->value.GetBool();
       if(auto it = sVal.FindMember("spell_type"); it != sVal.MemberEnd()) {
         if(it->value.IsString())
-          def.spellType = lowerAscii(std::string_view(it->value.GetString(), it->value.GetStringLength()));
+          def.spellType = detail::toLowerAscii(std::string_view(it->value.GetString(), it->value.GetStringLength()));
         else if(it->value.IsInt()) {
           const int32_t st = it->value.GetInt();
           def.spellType = (st == 0) ? "good" : (st == 1 ? "neutral" : "bad");
@@ -1192,7 +1202,7 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
       def.spec.dispelsTags     = readJsonTagMask(stVal, "dispels_tags");
       def.spec.blockedByTags   = readJsonTagMask(stVal, "blocked_by_tags");
       if(auto it = stVal.FindMember("stack_policy"); it != stVal.MemberEnd() && it->value.IsString())
-        def.spec.stackPolicy = parseStackPolicyName(std::string_view(it->value.GetString(), it->value.GetStringLength()));
+        def.spec.stackPolicy = static_cast<uint8_t>(parseStatusStackPolicy(std::string_view(it->value.GetString(), it->value.GetStringLength())));
       if(auto it = stVal.FindMember("max_stacks"); it != stVal.MemberEnd() && it->value.IsUint())
         def.spec.maxStacks = static_cast<uint16_t>(std::clamp(it->value.GetUint(), 1u, 1000u));
       if(auto it = stVal.FindMember("duration_ms"); it != stVal.MemberEnd() && it->value.IsUint64())
@@ -1622,6 +1632,8 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
       readSlot("magic_user",         def.aivarSlots.magicUser);
       readSlot("tough_guy",          def.aivarSlots.toughGuy);
       }
+    if(!readCombatSpells(rVal, def, error))
+      return false;
     if(auto it = rVal.FindMember("guild_ecology"); it != rVal.MemberEnd() && it->value.IsObject()) {
       const auto& ge = it->value;
       def.guildEcology.hasConfig = true;
@@ -1637,6 +1649,16 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
         };
       readIntVec("fire_immune_guilds", def.guildEcology.fireImmuneGuilds);
       readIntVec("ice_immune_guilds",  def.guildEcology.iceImmuneGuilds);
+      readIntVec("evil_species", def.guildEcology.evilSpecies);
+      readIntVec("undead_species", def.guildEcology.undeadSpecies);
+      readIntVec("undead_guilds", def.guildEcology.undeadGuilds);
+      readIntVec("sturdy_guilds", def.guildEcology.sturdyGuilds);
+      readIntVec("troll_guilds", def.guildEcology.trollGuilds);
+      readIntVec("fire_creature_guilds", def.guildEcology.fireCreatureGuilds);
+      readIntVec("fire_creature_species", def.guildEcology.fireCreatureSpecies);
+      readIntVec("heat_species", def.guildEcology.heatSpecies);
+      readIntVec("cold_species", def.guildEcology.coldSpecies);
+      readIntVec("freeze_resistant_species", def.guildEcology.freezeResistantSpecies);
       readIntVec("evil_guilds",        def.guildEcology.evilGuilds);
       readIntVec("guard_alarm_guilds", def.guildEcology.guardAlarmGuilds);
       readIntVec("predator_guilds",    def.guildEcology.predatorGuilds);
@@ -1645,6 +1667,55 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
       }
     if(auto it = rVal.FindMember("routine_behavior"); it != rVal.MemberEnd() && it->value.IsObject()) {
       const auto& rb = it->value;
+      auto& behavior = def.routineBehavior;
+      if(auto props = rb.FindMember("props"); props != rb.MemberEnd()) {
+        if(!props->value.IsObject()) {
+          error = "routine_behavior.props must map states to items";
+          return false;
+          }
+        for(const auto& prop : props->value.GetObject()) {
+          if(!prop.name.GetStringLength() || !prop.value.IsString() || !prop.value.GetStringLength()) {
+            error = "routine_behavior.props requires non-empty states and items";
+            return false;
+            }
+          behavior.props.emplace(prop.name.GetString(), prop.value.GetString());
+          }
+        }
+      if(auto foods = rb.FindMember("foods"); foods != rb.MemberEnd()) {
+        if(!foods->value.IsArray()) {
+          error = "routine_behavior.foods must be an array";
+          return false;
+          }
+        for(const auto& food : foods->value.GetArray()) {
+          if(!food.IsObject() || strOf(food, "item").empty() || strOf(food, "gesture").empty() ||
+             (food.HasMember("enter_gesture") && !food["enter_gesture"].IsString())) {
+            error = "routine_behavior.foods requires item and gesture strings";
+            return false;
+            }
+          behavior.foods.push_back({strOf(food, "item"), strOf(food, "gesture"), strOf(food, "enter_gesture")});
+          }
+        }
+      if(rb.HasMember("food_end_gesture") && !rb["food_end_gesture"].IsString()) {
+        error = "routine_behavior.food_end_gesture must be a string";
+        return false;
+        }
+      behavior.foodEndGesture = strOf(rb, "food_end_gesture");
+      if(auto gestures = rb.FindMember("practice_gestures"); gestures != rb.MemberEnd()) {
+        if(!gestures->value.IsArray()) {
+          error = "routine_behavior.practice_gestures must be an array";
+          return false;
+          }
+        int32_t last = -1;
+        for(const auto& g : gestures->value.GetArray()) {
+          if(!g.IsObject() || strOf(g, "gesture").empty() || !g.HasMember("max_roll") ||
+             !g["max_roll"].IsInt() || g["max_roll"].GetInt() <= last || g["max_roll"].GetInt() > 99) {
+            error = "routine_behavior.practice_gestures requires a gesture and increasing max_roll in [0,99]";
+            return false;
+            }
+          last = g["max_roll"].GetInt();
+          behavior.practiceGestures.emplace_back(last, strOf(g, "gesture"));
+          }
+        }
       if(auto x = rb.FindMember("bed_scheme");       x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.bedScheme.assign(x->value.GetString(), x->value.GetStringLength());
       if(auto x = rb.FindMember("flee_overlay");     x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.fleeOverlay.assign(x->value.GetString(), x->value.GetStringLength());
       if(auto x = rb.FindMember("sanctum_waypoint"); x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.sanctumWaypoint.assign(x->value.GetString(), x->value.GetStringLength());
