@@ -325,9 +325,12 @@ class ChunkResidency {
     float farDistance = 0;
     // Cached 1-Lipschitz safety margin for O(1) chunk-scan fast path when hero/camera cells stay unchanged.
     Tempest::Vec3 safeCameraPos;
-    float         safeZFar      = 0.f;
-    double        safeFarMargin = 0.0;
-    bool          safeValid     = false;
+    float         safeZFar         = 0.f;
+    double        safeFarMargin    = 0.0;
+    bool          safeValid        = false;
+    bool          lastScanComplete = false;
+    uint32_t      chunkScanDepth   = 0;
+    uint64_t      scanGeneration   = 0;
     std::deque<Work> work;
     RingBuffer<std::pair<Clock::time_point, size_t>> recentTransitions{256u};
   };

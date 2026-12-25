@@ -111,7 +111,7 @@ void ChunkResidency::update(const Tempest::Vec3& hero, const Tempest::Vec3& came
   const bool focusChanged=!focused || heroCell!=nextHeroCell || cameraCell!=nextCameraCell;
   const bool finiteCam = isFiniteVec(camera);
   const bool validZFar = std::isfinite(zFar) && zFar>=0.f;
-  const bool exactSameView = focused && !focusChanged &&
+  const bool exactSameView = focused && lastScanComplete && !focusChanged &&
                              camera==cameraPosition && zFar==farDistance &&
                              finiteCam && validZFar;
 
@@ -146,7 +146,7 @@ void ChunkResidency::update(const Tempest::Vec3& hero, const Tempest::Vec3& came
   focused=true;
 
   bool skipChunkScan = exactSameView;
-  if(!skipChunkScan && !focusChanged && safeValid && finiteCam && validZFar) {
+  if(!skipChunkScan && lastScanComplete && !focusChanged && safeValid && finiteCam && validZFar) {
     const double camMove = distanceBetween(camera,safeCameraPos);
     const double farDelta = std::abs(double(zFar)-double(safeZFar));
     if(camMove+farDelta<safeFarMargin)
@@ -155,6 +155,20 @@ void ChunkResidency::update(const Tempest::Vec3& hero, const Tempest::Vec3& came
 
   size_t transitions=0;
   if(!skipChunkScan) {
+    // Invalidate fast-path validity before scanning so any mid-scan exception or
+    // nested re-entrant update() forces a clean authoritative full scan next time.
+    lastScanComplete = false;
+    safeValid        = false;
+    safeFarMargin    = 0.0;
+    const uint64_t myScanGen = ++scanGeneration;
+    struct ScanDepthGuard final {
+      uint32_t& depth;
+      explicit ScanDepthGuard(uint32_t& d) noexcept : depth(d) { ++depth; }
+      ~ScanDepthGuard() noexcept { --depth; }
+      ScanDepthGuard(const ScanDepthGuard&)            = delete;
+      ScanDepthGuard& operator=(const ScanDepthGuard&) = delete;
+      } scanDepthGuard(chunkScanDepth);
+
     counters.near=0;
     counters.far=0;
     counters.outside=0;
@@ -228,22 +242,23 @@ void ChunkResidency::update(const Tempest::Vec3& hero, const Tempest::Vec3& came
         }
       }
 
-    if(!hasNanGeom && finiteCam && validZFar) {
-      double margin = std::numeric_limits<double>::infinity();
-      if(hasOutsideGeo)
-        margin = std::isfinite(minOutsideDistSq)
-                   ? std::min(margin,std::sqrt(double(minOutsideDistSq))-double(zFar))
-                   : 0.0;
-      if(hasFarGeo)
-        margin = std::min(margin,double(zFar)+double(FarExitMargin)-std::sqrt(double(maxFarDistSq)));
-      const double slack = std::max(1.0,(double(zFar)+double(FarExitMargin))*1.e-4);
-      safeFarMargin = std::max(0.0,margin-slack);
-      safeCameraPos = camera;
-      safeZFar      = zFar;
-      safeValid     = true;
-      } else {
-      safeValid     = false;
-      safeFarMargin = 0.0;
+    const bool cleanOutermostScan = (chunkScanDepth==1u && scanGeneration==myScanGen);
+    if(cleanOutermostScan) {
+      lastScanComplete = true;
+      if(!hasNanGeom && finiteCam && validZFar) {
+        double margin = std::numeric_limits<double>::infinity();
+        if(hasOutsideGeo)
+          margin = std::isfinite(minOutsideDistSq)
+                     ? std::min(margin,std::sqrt(double(minOutsideDistSq))-double(zFar))
+                     : 0.0;
+        if(hasFarGeo)
+          margin = std::min(margin,double(zFar)+double(FarExitMargin)-std::sqrt(double(maxFarDistSq)));
+        const double slack = std::max(1.0,(double(zFar)+double(FarExitMargin))*1.e-4);
+        safeFarMargin = std::max(0.0,margin-slack);
+        safeCameraPos = camera;
+        safeZFar      = zFar;
+        safeValid     = true;
+        }
       }
     }
 

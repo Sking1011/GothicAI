@@ -243,8 +243,10 @@ struct ChunkResidencyContractAccess final {
       }
     }
 
-  static bool   safeValid(const ChunkResidency& r) noexcept { return r.safeValid; }
-  static double safeFarMargin(const ChunkResidency& r) noexcept { return r.safeFarMargin; }
+  static bool     safeValid(const ChunkResidency& r) noexcept { return r.safeValid; }
+  static bool     lastScanComplete(const ChunkResidency& r) noexcept { return r.lastScanComplete; }
+  static uint32_t chunkScanDepth(const ChunkResidency& r) noexcept { return r.chunkScanDepth; }
+  static double   safeFarMargin(const ChunkResidency& r) noexcept { return r.safeFarMargin; }
   };
 
 namespace {
@@ -818,7 +820,114 @@ void testReentrantListenersAndExceptions() {
   // RAII DispatchScope must have restored dispatchDepth == 0 and compacted throwId!
   ChunkResidencyContractAccess::verifyInvariants(r, "post-exception");
 
-  // 4. Cooperative work queue with re-entrant enqueue().
+  // 4. Mid-scan transition callback exception: exactSameView & margin fast path must NOT
+  //    skip the unscanned remainder when update() is retried with the exact same position.
+  {
+    const ChunkTable grid = makeGridTable(-6, 5, -6, 5, true); // 12x12 = 144 chunks
+    ChunkResidency opt(grid);
+    BaselineChunkResidency ref(grid);
+    const Tempest::Vec3 pos{1000.f, 100.f, 1000.f};
+    const float zFar = 22000.f;
+    auto t = Clock::time_point{};
+
+    int seenTransitions = 0;
+    uint64_t throwingId = 0;
+    throwingId = opt.subscribe([&](ChunkId, ChunkResidency::State, ChunkResidency::State) {
+      ++seenTransitions;
+      if(seenTransitions == 2) {
+        opt.unsubscribe(throwingId);
+        throw std::runtime_error("mid-scan-transition-throw");
+        }
+      });
+
+    bool threwMidScan = false;
+    try {
+      t += std::chrono::milliseconds(16);
+      opt.update(pos, pos, zFar, t);
+      } catch(const std::runtime_error&) {
+      threwMidScan = true;
+      }
+    CHECK(threwMidScan);
+    CHECK(seenTransitions == 2);
+    CHECK(!ChunkResidencyContractAccess::lastScanComplete(opt));
+    CHECK(!ChunkResidencyContractAccess::safeValid(opt));
+    CHECK(ChunkResidencyContractAccess::chunkScanDepth(opt) == 0u);
+
+    // Retry with the EXACT same (hero, camera, zFar): must NOT take exactSameView fast path,
+    // must complete every unscanned chunk and match a clean BaselineChunkResidency bit-for-bit.
+    int remainingTransitions = 0;
+    const uint64_t obsId = opt.subscribe([&](ChunkId, ChunkResidency::State, ChunkResidency::State) {
+      ++remainingTransitions;
+      });
+    t += std::chrono::milliseconds(16);
+    opt.update(pos, pos, zFar, t);
+    ref.update(pos, pos, zFar, t);
+
+    CHECK(remainingTransitions > 10);
+    CHECK(ChunkResidencyContractAccess::lastScanComplete(opt));
+    CHECK(ChunkResidencyContractAccess::safeValid(opt));
+    CHECK(opt.stats().near == ref.stats().near);
+    CHECK(opt.stats().far == ref.stats().far);
+    CHECK(opt.stats().outside == ref.stats().outside);
+    for(size_t i = 0; i < grid.entries.size(); ++i)
+      CHECK(opt.desired(i) == ref.desired(i));
+    ChunkResidencyContractAccess::verifyInvariants(opt, "post-mid-scan-exception-retry");
+
+    // Subsequent identical update now cleanly skips with 0 transitions.
+    remainingTransitions = 0;
+    t += std::chrono::milliseconds(16);
+    opt.update(pos, pos, zFar, t);
+    CHECK(remainingTransitions == 0);
+    opt.unsubscribe(obsId);
+  }
+
+  // 5. Nested re-entrant update() from inside a chunk transition callback must invalidate
+  //    fast-path caching until a clean outermost full scan runs (even when the next call
+  //    repeats the inner call's exact position).
+  {
+    const ChunkTable grid = makeGridTable(-4, 3, -4, 3, false); // 8x8 = 64 chunks
+    ChunkResidency opt(grid);
+    const Tempest::Vec3 posA{1000.f, 100.f, 1000.f};
+    const Tempest::Vec3 posFar{200000.f, 100.f, 200000.f}; // far outside grid -> all 64 must be Outside
+    const float zFar = 20000.f;
+    auto t = Clock::time_point{};
+
+    bool reentered = false;
+    uint64_t reentId = 0;
+    reentId = opt.subscribe([&](ChunkId, ChunkResidency::State, ChunkResidency::State) {
+      if(!reentered) {
+        reentered = true;
+        opt.unsubscribe(reentId);
+        t += std::chrono::milliseconds(16);
+        opt.update(posFar, posFar, zFar, t);
+        }
+      });
+
+    // Outer update(posA) triggers inner update(posFar), then outer resumes remaining chunks
+    // with stale camera=posA (leaving Far chunks while cameraPosition==posFar).
+    t += std::chrono::milliseconds(16);
+    opt.update(posA, posA, zFar, t);
+    CHECK(reentered);
+    CHECK(!ChunkResidencyContractAccess::lastScanComplete(opt));
+    CHECK(!ChunkResidencyContractAccess::safeValid(opt));
+    CHECK(ChunkResidencyContractAccess::chunkScanDepth(opt) == 0u);
+    CHECK(opt.stats().far > 0u); // outer loop left stale Far chunks behind!
+
+    // Next update repeats posFar (exact same cameraPosition & zFar as inner call):
+    // must NOT take exactSameView fast path, must rescan all 64 chunks to Outside.
+    t += std::chrono::milliseconds(16);
+    opt.update(posFar, posFar, zFar, t);
+    CHECK(ChunkResidencyContractAccess::lastScanComplete(opt));
+    CHECK(ChunkResidencyContractAccess::safeValid(opt));
+    CHECK(opt.stats().near == 0u);
+    CHECK(opt.stats().far == 0u);
+    CHECK(opt.stats().outside == grid.entries.size());
+    for(size_t i = 0; i < grid.entries.size(); ++i)
+      CHECK(opt.desired(i) == ChunkResidency::State::Outside);
+    ChunkResidencyContractAccess::verifyInvariants(opt, "post-nested-transition-scan");
+  }
+
+  // 6. Cooperative work queue with re-entrant enqueue().
   int workSteps = 0;
   r.enqueue([&](Clock::time_point) {
     ++workSteps;
