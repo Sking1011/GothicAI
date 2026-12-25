@@ -13,6 +13,7 @@
 #include "blooddecals.h"
 #include "worlddecals.h"
 #include "taa.h"
+#include "dynamicscale.h"
 #include "tonemapping.h"
 #include "grading.h"
 #include "dof.h"
@@ -110,6 +111,8 @@ class Renderer final {
     void dbgDraw(Tempest::Painter& painter);
     const VisBuffer& visBufferState() const { return visBuffer; }
 
+    const VisBuffer& visibility() const { return visBuffer; }
+
     // reuse: an image of an earlier call to draw into again, if its size still fits (a video frame every step)
     Tempest::Attachment screenshoot(uint8_t frameId, Tempest::Attachment&& reuse = Tempest::Attachment(),
                                     bool benchShot = false, Tempest::Pixmap* landscapeCoverage = nullptr);
@@ -128,6 +131,7 @@ class Renderer final {
     bool prepBloodReady = false;
     bool prepShotNative = false;
     bool prepInWater    = false;
+    bool prepWaterVisible = false;
     bool prepSunActive  = false;
     void captureTreeOcclusion(Tempest::Attachment& result, uint8_t fId, WorldView& view, const Camera& camera, bool verify);
     struct {
@@ -162,6 +166,7 @@ class Renderer final {
     Tempest::Size internalResolution(Tempest::Size src) const;
     float         internalResolutionScale() const;
     Tempest::Size effectResolution() const;
+    Tempest::Size fogMaskResolution() const;
 
     void updateCamera(const WorldView& wview, const Camera &camera);
     void prepareTaa(WorldView& wview, const Camera& camera);
@@ -179,6 +184,10 @@ class Renderer final {
 
     void prepareUniforms(WorldView& wview);
     void resetViewport(Tempest::Size size, Tempest::Size fullRes);
+    void resetInternalTargets(Tempest::Size res);
+    bool canRescaleViewport(Tempest::Size res, Tempest::Size fullRes) const;
+    void rescaleViewport(Tempest::Size res);
+    void updateRenderScale(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
     void resetShadowmap();
     void resetSkyFog();
 
@@ -332,25 +341,14 @@ class Renderer final {
       bool           ssaoHistory        = true;  // SSAO: 8 samples a frame with a history; off: 32 a frame
       float          taaMipBias         = -0.5f; // material textures of the main view with TAA
       // a study of the temporal upscale (graphics plan 1g): MetalFX Temporal in place of the TAA resolve
-      bool           temporalUpscale    = false; // OPENGOTHIC_UPSCALE=temporal, on Metal
+      bool           temporalUpscale    = false; // the backend's own: OPENGOTHIC_UPSCALE=temporal, [INTERNAL] dlss
       float          renderScale        = 0;     // OPENGOTHIC_RENDER_SCALE=0.5..1 over vidResIndex; 0 unset
+      bool           dynamicScale       = false; // [INTERNAL] dynamicScale, OPENGOTHIC_DYNAMIC_SCALE=0|1: by GPU time
+      DynamicScale::Config dynamicScaleCfg;      // [INTERNAL] dynamicScaleMs, dynamicScaleMin, dynamicScaleMax
       bool           upscaleMipBiasSet  = false; // OPENGOTHIC_UPSCALE_MIP_BIAS over log2(in/out) - 1
       float          upscaleMipBias     = 0;
       // our own temporal upscale in the same place (taau_resolve.frag), any backend
       bool           taau               = false; // [INTERNAL] temporalUpscale, OPENGOTHIC_UPSCALE=taau|off
-      float          taauAlpha          = 0.2f;  // OPENGOTHIC_TAAU_ALPHA: a full history's share of a sample at the centre
-      float          taauKernel         = 6.f;   // OPENGOTHIC_TAAU_KERNEL: exp(-k*d^2), d in output pixels
-      float          taauClipTrust      = 4.f;   // OPENGOTHIC_TAAU_CLIP_TRUST: weight lost by a clipped history
-      float          taauGamma          = 1.f;   // OPENGOTHIC_TAAU_GAMMA: the variance box in sigmas
-      float          taauBoxStatic      = 3.f;   // OPENGOTHIC_TAAU_BOX_STATIC: the colour box of a still point, times
-      float          taauBoxMotion      = 20.f;  // OPENGOTHIC_TAAU_BOX_MOTION: output px a frame of the box's own size
-      float          taauHistSharp      = 0.75f; // OPENGOTHIC_TAAU_HIST_SHARP: the history's cubic in motion from 2x (Keys' -a)
-      float          taauMoveShare      = 0.2f;  // OPENGOTHIC_TAAU_MOVE_SHARE: the enlarged frame's share in motion; 0: off
-      float          taauMoveSpeed      = 1.f;   // OPENGOTHIC_TAAU_MOVE_SPEED: output px a frame of the full motion
-      float          taauMoveWeight     = 1.f;   // OPENGOTHIC_TAAU_MOVE_WEIGHT: the most weight a history keeps in motion
-      float          taauDepthTol       = 0.01f; // OPENGOTHIC_TAAU_DEPTH_TOL: a history nearer by this share of the depth hid the point; 0: no test
-      float          taauDepthClip      = 1.f;   // OPENGOTHIC_TAAU_DEPTH_CLIP: the weight a hidden point's history loses
-      float          taauEdgeBox        = 1.f;   // OPENGOTHIC_TAAU_EDGE_BOX: 1: no wider box at another surface's edge
       float          taauAntiFlicker    = 1.f;   // [INTERNAL] taauAntiFlicker / OPENGOTHIC_TAAU_ANTI_FLICKER: phase-scaled edge stability boost (0: off)
       bool           bloomEnabled       = true;
       bool           hdr16f             = true;  // [INTERNAL] hdr16f=0|1, OPENGOTHIC_HDR16F wins: RGBA16F vs R11G11B10UF linear HDR
@@ -412,13 +410,7 @@ class Renderer final {
       bool           vsmStatsFrames     = false; // OPENGOTHIC_VSM_STATS=frames: the bins of pairs of every frame
       uint32_t       vsmLampMode        = 0;     // OPENGOTHIC_VSM_LAMP: 0 pcss, 1 hard, 2 flat (lamp filter study)
       float          vsmLampNarrow      = -1;    // OPENGOTHIC_VSM_LAMP_NARROW: four-tap penumbra, texels; <0 the shader's
-      // under TAA (light.frag, the frame-turned pattern): taps of the first and second blocker search, of a narrow
-      // and of a wide penumbra; the defaults are the shader's OmniTaa* (OPENGOTHIC_VSM_LAMP_TAPS)
-      uint32_t       vsmLampTaps[4]     = {2, 2, 4, 6};
-      uint32_t       vsmLampFlags       = 0;     // 1 OPENGOTHIC_VSM_LAMP_FLOOR, 2 OPENGOTHIC_VSM_LAMP_CENTRE (under TAA)
-      uint32_t       vsmLampExp         = 0;     // OPENGOTHIC_VSM_LAMP_EXP: experiments (light.frag, probeExp)
-      bool           vsmLampTaa         = false; // OPENGOTHIC_VSM_LAMP_TAA=1: the frame-turned lamp taps under TAA (study)
-      bool           vsmLampStudy       = false; // any OPENGOTHIC_VSM_LAMP*: the study shader light_vsm_probe
+      bool           vsmLampStudy       = false; // lamp filter study or VSM statistics
       float          vsmLampNearCm      = 30;    // [INTERNAL] vsmLampNearCm: a lamp's fixture this close casts no shadow
       float          lampNearKnee       = 30;    // OPENGOTHIC_LAMP_KNEE: the light near a lamp never passes this, 0 off
       // [INTERNAL] vsmLampSoft (0 hard, 1 soft PCSS, 2 stochastic MegaLights; 2 on Metal, 1 elsewhere),
@@ -432,7 +424,6 @@ class Renderer final {
     Frustrum                  frustrum[SceneGlobals::V_Count];
     Tempest::Matrix4x4        proj, viewProj, viewProjLwc;
     Tempest::Matrix4x4        shadowMatrix[Resources::ShadowLayers];
-    Tempest::Matrix4x4        shadowMatrixVsm;
     Tempest::Vec3             clipInfo;
 
     RenderGraph::TransientPool transientPool;
@@ -504,7 +495,9 @@ class Renderer final {
       bool                   cloudsActiveThisFrame = false;
       float                  lastCloudCoverage     = -1.f;
       float                  lastCloudStorm        = -1.f;
-      Tempest::StorageImage  cloudsLut, fogLut3D, fogLut3DMs;
+      Tempest::StorageImage  cloudsLut, fogLut3D, fogLut3DMs, fogLamps, fogHistory;
+      uint32_t               fogFrame = 0;
+      float                  fogScale = 0.f;
       Tempest::StorageImage  occlusionLut, irradianceLut;
       } sky;
 
@@ -577,7 +570,14 @@ class Renderer final {
       uint32_t                  phases    = Taa::Phases;
       float                     mipBias   = 0;
       bool                      active    = false;   // this frame is resolved by the temporal upscale
+      bool                      rescaled  = false;   // the internal size has just changed: boxMid, boxExt and depth hold no last frame
       } temporal;
+
+    struct {
+      DynamicScale::Controller              ctl;
+      uint32_t                              serial = 0; // of the last GPU time taken (Device::lastGpuTime)
+      std::chrono::steady_clock::time_point lastTime;
+      } dynScale;
 
     struct Upscale {
       Tempest::Attachment       input;  // tonemapped frame at internal resolution
@@ -672,8 +672,17 @@ class Renderer final {
       Tempest::StorageBuffer    pageListTmp;
       Tempest::StorageBuffer    dirtyPageList;
       Tempest::StorageBuffer    cacheTags;
+      Tempest::StorageBuffer    crownHistory;
+      uint32_t                  crownCount = 0;
+      Tempest::Matrix4x4        crownSun;
+      double                    crownSunTravel = 0;
       Tempest::StorageBuffer    cacheAlloc;
       Tempest::StorageBuffer    cacheAllocZero;
+      Tempest::Vec3             nearEye;
+      uint32_t                  nearTurns = 0; // refreshes left after the camera stopped
+      uint32_t                  nearTurn  = 0;
+      Tempest::StorageBuffer    staticDepthStep; // VsmSunGrid::View::depthStep each static sun page was drawn at
+      Tempest::StorageBuffer    nearBudget; // near static pages a frame may refresh (vsm_cache_retry.comp)
       Tempest::StorageBuffer    cacheDraw;
       Tempest::StorageBuffer    cacheDrawZero;
       Tempest::StorageBuffer    dirtySlots;
@@ -689,6 +698,7 @@ class Renderer final {
       Tempest::StorageBuffer    pageClearSlots;
       Tempest::StorageBuffer    pageTblOmni;
       Tempest::StorageBuffer    visibleLights;
+      VisualObjects::VsmChanges changes; // of static casters, as of prepareFrame
       VsmCache::Controller      cacheCtrl;
       VsmCache::OmniController  omniCtrl;
       uint32_t                  omniCacheFrame = 0u;
@@ -704,6 +714,10 @@ class Renderer final {
       Tempest::StorageBuffer    frameStats[Resources::MaxFramesInFlight];
       Tempest::StorageBuffer    geometryStats;
       Tempest::StorageBuffer    geometryRead[Resources::MaxFramesInFlight];
+      Tempest::StorageBuffer    sunPagesRead[Resources::MaxFramesInFlight][2];
+      bool                      sunCached[Resources::MaxFramesInFlight] = {};
+      Tempest::StorageBuffer    voxelRead[Resources::MaxFramesInFlight][2];
+      uint8_t                   voxelPasses[Resources::MaxFramesInFlight] = {};
       uint64_t                  frameStatsNo[Resources::MaxFramesInFlight] = {};
       bool                      frameStatsWritten[Resources::MaxFramesInFlight] = {};
       uint64_t                  frameNo = 0;

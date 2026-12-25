@@ -56,7 +56,7 @@ bool Npc::nativeCombatMovement() const {
   }
 
 bool Npc::hasNativeCombatActivity() const {
-  return aiState.hintCombat || currentTarget!=nullptr || go2.nativeCombatTarget!=nullptr ||
+  return aiState.traits.has(AiStateTraits::Combat) || currentTarget!=nullptr || go2.nativeCombatTarget!=nullptr ||
          fghAlgo.hasInstructions() || go2.flag==GT_Flee || go2.flag==GT_Enemy || go2.flag==GT_EnemyG ||
          isLiveRagdollFall() || isMeleeStunned() || visual.pose().isAttackAnim();
   }
@@ -437,7 +437,7 @@ bool Npc::implGoTo(uint64_t dt) {
 
 const WayPoint* Npc::societyRouteDestination() const {
   if(go2.flag!=GT_Way || !go2.activity || go2.wp==nullptr || currentFp!=go2.wp || currentFpLock.point()!=go2.wp ||
-     !aiState.started || std::string_view(aiState.hint)!="ZS_STAND_WP" || aiState.eTime<=owner.time() ||
+     !aiState.started || aiState.traits.kind!=AiStateTraits::Kind::StandWp || aiState.eTime<=owner.time() ||
      activityEvents.stage!=ActivityEvents::Stage::Approach || activityEvents.restart || activityEvents.retry ||
      isExternalControl() || isInAir() || !usesGraphMovement() || nativeBodyAction() || pendingSimpleGoTo()!=nullptr)
     return nullptr;

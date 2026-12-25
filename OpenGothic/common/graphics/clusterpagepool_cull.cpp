@@ -9,6 +9,7 @@
 
 #include "graphics/drawcommands.h"
 #include "graphics/encodebatch.h"
+#include "graphics/meshlevels.h"
 #include "graphics/shaders.h"
 #include "graphics/visbuffer.h"
 #include "graphics/vsmcache.h"
@@ -108,9 +109,9 @@ void ClusterPagePool::cullView(const void* ownerTag,
                                 : 0.f;
 
   if(useBvh) {
-    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), 2097152u));
+    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), LeafBudget / CameraLeafBytes));
     ensureBvhScratchBuffers(false, targetLeaves);
-    const uint64_t leafCap = uint64_t(bvhLeavesGpu_.byteSize() / 16u);
+    const uint64_t leafCap = bvhLeavesGpu_.byteSize() / CameraLeafBytes;
     struct BvhPush {
       uint32_t instCount;
       float    znear;
@@ -144,6 +145,9 @@ void ClusterPagePool::cullView(const void* ownerTag,
         };
     static_assert(sizeof(BvhPush) == 80);
 
+    // Jobs contain absolute instance and page IDs. Retain all batches until
+    // the end of the pass so expansion and its counters cover the entire view.
+    const bool selectShoots = routeVoxels && shoots_.active();
     auto runBatch = [&](uint32_t batchFirst, uint32_t batchCount) {
       // Reset indirect dispatch counters in 1 workgroup (<1 us).
       cmd.setFramebuffer({});
@@ -182,6 +186,8 @@ void ClusterPagePool::cullView(const void* ownerTag,
         }
 
       // Pass 2: load-balanced leaf cluster evaluation across all GPU SMs via dispatchIndirect.
+      if(selectShoots && batchFirst==range.first)
+        shoots_.begin(cmd, visPayloadCap_, false);
       push.instCount  = batchCount;
       push.instOffset = batchFirst;
       cmd.setBinding(0,  scene.uboGlobal[viewId]);
@@ -209,9 +215,12 @@ void ClusterPagePool::cullView(const void* ownerTag,
       ensureDummyBuffers();
       cmd.setBinding(19, matLutGpu_.isEmpty() ? dummySsbo_ : matLutGpu_);
       cmd.setPushData(push);
-      cmd.setPipeline(usePrevHiZ ? Shaders::inst().clusterBvhEvalHiZ2
-                                 : ((withHiZ && hiZ != nullptr) ? Shaders::inst().clusterBvhEvalHiZ
-                                                                : Shaders::inst().clusterBvhEval));
+      if(selectShoots)
+        shoots_.bind(cmd, treePoseMetaSsbo(), treePosesSsbo());
+      const auto& eval = selectShoots ? shaders.shootEval : shaders.clusterBvhEval;
+      const auto& hiz  = selectShoots ? shaders.shootEvalHiZ : shaders.clusterBvhEvalHiZ;
+      const auto& hiz2 = selectShoots ? shaders.shootEvalHiZ2 : shaders.clusterBvhEvalHiZ2;
+      cmd.setPipeline(usePrevHiZ ? hiz2 : (withHiZ && hiZ!=nullptr ? hiz : eval));
       if(ordered)
         cmd.dispatch(1u, 1u, 1u);
       else
@@ -238,6 +247,10 @@ void ClusterPagePool::cullView(const void* ownerTag,
         }
       if(batchStart < rangeEnd)
         runBatch(batchStart, rangeEnd - batchStart);
+      }
+    if(selectShoots) {
+      shoots_.expand(cmd, false, false);
+      shoots_.order(cmd, false, visIndBuf, visIdxBuf);
       }
     return;
     }
@@ -413,7 +426,7 @@ uint32_t ClusterPagePool::vsmInstGroupCountLocked(const void* ownerTag) const {
     if(it == ownerInstRanges_.end() || it->second.count == 0u)
       return 0u;
     const auto& range = it->second;
-    const uint64_t leafCap = std::max<uint64_t>(bvhLeavesGpu_.byteSize() / 16u, 2097152u);
+    const uint64_t leafCap = std::max<uint64_t>(bvhLeavesGpu_.byteSize(), LeafBudget) / VsmLeafBytes;
     if(range.count > maxGroupsX || range.maxLeaves > leafCap)
       return 0u;
     return range.count;
@@ -464,8 +477,12 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
                              !vsmVoxelClustersGpu_.isEmpty() && !vsmVoxelIndGpu_.isEmpty();
   const bool hideStatic    = ((hiddenTypes >> DrawCommands::Static) & 1u) != 0u;
   const bool hideLandscape = ((hiddenTypes >> DrawCommands::Landscape) & 1u) != 0u;
+  const bool voxelLod = vsmVoxelLodForced();
   const uint32_t baseFlags = (emit ? 1u : 0u) | (vsmDispOn ? 2048u : 0u) | (vsmVoxelOn ? 65536u : 0u) |
-                             ((casterMask & 3u) << 12u) |
+                             (vsmVoxelOn && voxelLod ? 131072u : 0u) |
+                             (vsmVoxelOn && !Shaders::inst().shootSunDual.isEmpty() ? 524288u : 0u) |
+                             (vsmVoxelOn && MeshLevels::vsmFrameStatsEnabled() ? 262144u : 0u) |
+                             ((casterMask & 3u) << 12u) | (nearCrownsCached() ? 1048576u : 0u) | (crownTexelsLog2() << 21u) |
                              (hideStatic ? 16384u : 0u) | (hideLandscape ? 32768u : 0u);
   const StorageBuffer& dispClBuf  = vsmDispOn  ? vsmDispClustersGpu_  : dummySsbo_;
   const StorageBuffer& dispIndBuf = vsmDispOn  ? vsmDispIndGpu_       : dummySsbo_;
@@ -495,9 +512,9 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
                                 : 32768u;
 
   if(useBvh) {
-    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), 2097152u));
+    const uint32_t targetLeaves = uint32_t(std::min<uint64_t>(std::max<uint64_t>(range.maxLeaves, range.maxInstLeaves), LeafBudget / VsmLeafBytes));
     ensureBvhScratchBuffers(true, targetLeaves, pairCap);
-    const uint64_t leafCap = uint64_t(bvhLeavesGpu_.byteSize() / 16u);
+    const uint64_t leafCap = bvhLeavesGpu_.byteSize() / VsmLeafBytes;
     struct BvhPush {
       uint32_t instCount;
       float    znear;
@@ -568,7 +585,17 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         }
       };
 
-    auto bindVsmEval = [&]() {
+    // A scaled crown can still select a density field at mip >= 2.
+    // Preserve that field on dirty pages without running the near budget.
+    const bool cacheFields = casterMask==1u && vsmVoxelOn && crownJobsOwner_==ownerTag && crownJobCount_!=0u;
+    // The two finest sun levels belong to the dynamic overlay, unless crowns at rest are cached
+    // there. A cached page keeps the shoot levels of the moment it was drawn.
+    const bool selectShoots = vsmVoxelOn && shoots_.active() && (casterMask!=1u || (cacheFields && nearCrownsCached()));
+    if((selectShoots || cacheFields) && !emit) {
+      cmd.setFramebuffer({});
+      shoots_.begin(cmd, vsmVoxelCap_, true);
+      }
+    auto runVsmEval = [&](size_t offset) {
       cmd.setBinding(0,  scene.uboGlobal[SceneGlobals::V_Vsm]);
       cmd.setBinding(1,  vsmClusters);
       cmd.setBinding(2,  instanceSsbo);
@@ -593,6 +620,15 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         }
       ensureDummyBuffers();
       cmd.setBinding(18, matLutGpu_.isEmpty() ? dummySsbo_ : matLutGpu_);
+      cmd.setPushData(push);
+      auto& sh = Shaders::inst();
+      if(selectShoots || cacheFields) {
+        shoots_.bind(cmd, treePoseMetaSsbo(), treePosesSsbo());
+        cmd.setPipeline(emit ? sh.shootEvalVsmEmit : sh.shootEvalVsm);
+        } else {
+        cmd.setPipeline(emit ? sh.clusterBvhEvalVsmEmit : sh.clusterBvhEvalVsm);
+        }
+      cmd.dispatchIndirect(bvhIndirectGpu_, offset);
       };
 
     if(range.maxLeaves <= leafCap) {
@@ -601,16 +637,10 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         runVsmTraverse(range.first, range.count, vsmStaticDirtyInd != nullptr && range.count <= maxGroupsX);
         push.instCount  = range.count;
         push.instOffset = range.first;
-        bindVsmEval();
-        cmd.setPushData(push);
-        cmd.setPipeline(Shaders::inst().clusterBvhEvalVsm);
-        cmd.dispatchIndirect(bvhIndirectGpu_, 0u);
+        runVsmEval(0u);
         } else {
         // Direct indirect dispatch over compact hitting cut clusters (with automatic overflow fallback to visibleLeaves[]).
-        bindVsmEval();
-        cmd.setPushData(push);
-        cmd.setPipeline(Shaders::inst().clusterBvhEvalVsmEmit);
-        cmd.dispatchIndirect(bvhIndirectGpu_, 16u);
+        runVsmEval(16u);
         }
       } else {
       // Multi-batch overflow-free path when an owner's possible leaf count exceeds leafCap.
@@ -623,10 +653,7 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         runVsmTraverse(bf, bc, false);
         push.instCount  = bc;
         push.instOffset = bf;
-        bindVsmEval();
-        cmd.setPushData(push);
-        cmd.setPipeline(emit ? Shaders::inst().clusterBvhEvalVsmEmit : Shaders::inst().clusterBvhEvalVsm);
-        cmd.dispatchIndirect(bvhIndirectGpu_, 0u);
+        runVsmEval(0u);
         };
       for(uint32_t i = range.first; i < rangeEnd; ++i) {
         const uint32_t instIdx = ownerInstIdsCpu_[i];
@@ -641,6 +668,11 @@ void ClusterPagePool::cullVsm(const void* ownerTag,
         }
       if(batchStart < rangeEnd)
         flushVsmBatch(batchStart, rangeEnd - batchStart);
+      }
+    if(selectShoots) {
+      shoots_.expand(cmd, true, emit);
+      if(emit)
+        shoots_.order(cmd, true, voxIndBuf, voxClBuf);
       }
     return;
     }

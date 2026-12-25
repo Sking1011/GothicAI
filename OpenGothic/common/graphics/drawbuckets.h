@@ -151,6 +151,7 @@ class DrawBuckets {
       BK2_CARPET           = 0x400, // near volumetric carpet slices under grass (grass_layers.glsl; packed in dispParams)
       BK2_NO_SHADOW        = 0x800, // undergrowth material casts no shadow map geometry (graphics/foliagebush.h)
       BK2_BUSH_OPT         = 0x1000,// undergrowth opts packed in BucketGpu::dispFadePacked (graphics/foliagebush.h)
+      BK2_CROWN_RAYS       = 0x2000,// rays meet this crown at the density of its needles (StaticMesh::crownRays)
       };
 
     struct BucketGpu final {

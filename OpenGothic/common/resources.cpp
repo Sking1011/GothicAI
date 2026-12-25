@@ -157,6 +157,7 @@ Resources::Resources(Tempest::Device &device, Audio audio)
   }
 
 Resources::~Resources() {
+  speech.shutdown();
   for(auto& reload:textureReloads)
     if(reload->pending.valid())
       reload->pending.wait();
@@ -858,6 +859,7 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool co
     auto& packed=*ready;
     std::optional<PackedMesh> visual;
     std::shared_ptr<ClusterPageAsset> pagedAsset;
+    std::vector<uint8_t>              rtBoxes;
     const MeshOverride* source = nullptr;
     std::string key;
     if(replaced) {
@@ -914,7 +916,7 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool co
                   if(multiLevel) {
                     const bool metaHasVoxels = meta->hasVoxels();
                     std::vector<uint32_t> submeshMaxClusters;
-                    const auto rootGraph = ClusterPagePool::decodeRootProxyGraph(*meta, zmsh.sub_meshes.size(), submeshMaxClusters);
+                    const auto rootGraph = ClusterPagePool::decodeRootProxyGraph(*meta, zmsh.sub_meshes.size(), submeshMaxClusters, &rtBoxes);
                     if(!rootGraph.clusters.empty()) {
                       for(size_t si=0; si<packed.subMeshes.size() && si<submeshMaxClusters.size(); ++si) {
                         const uint32_t l0 = uint32_t(packed.subMeshes[si].iboLength / PackedMesh::MaxInd);
@@ -959,6 +961,9 @@ std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool co
     auto& mesh = ret->attach[0];
     mesh.ownMesh = replaced;
     mesh.pagedAsset = std::move(pagedAsset);
+    if(mesh.pagedAsset!=nullptr && mesh.sub.size()==rtBoxes.size())
+      for(size_t i=0; i<rtBoxes.size(); ++i)
+        mesh.sub[i].rtBoxes = rtBoxes[i]!=0u;
     if(source!=nullptr && (!mesh.levels.empty() || !source->hasLevels) &&
        source->impostor.px>0.f && MeshLevels::impostorsEnabled())
       implLoadMeshImpostor(key,source->impostor,mesh);
@@ -1381,6 +1386,23 @@ static thread_local int t_recycleFrame = -1;
 
 void Resources::setRecycleFrame(int fId) {
   t_recycleFrame = fId;
+  }
+
+// Set and cleared by the main window; a headless run has none
+static std::function<void()> recordWait;
+
+void Resources::setRecordWait(std::function<void()> wait) {
+  recordWait = std::move(wait);
+  }
+
+void Resources::waitRecord() {
+  if(t_recycleFrame<0 && recordWait)
+    recordWait();
+  }
+
+void Resources::waitIdle() {
+  waitRecord();
+  device().waitIdle();
   }
 
 uint8_t Resources::recycleBin() const {

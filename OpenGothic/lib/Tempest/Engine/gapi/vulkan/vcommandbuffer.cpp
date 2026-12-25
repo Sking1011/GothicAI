@@ -109,14 +109,14 @@ void VCommandBuffer::profileBegin() {
       info.pipelineStatistics=VK_QUERY_PIPELINE_STATISTIC_CLIPPING_INVOCATIONS_BIT;
       vkAssert(vkCreateQueryPool(device.device.impl,&info,nullptr,&query->pool));
       }
-    if(device.profileTimestampBits>0) {
+    if(device.timestampBits>0) {
       VkQueryPoolCreateInfo info={};
       info.sType=VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
       info.queryType=VK_QUERY_TYPE_TIMESTAMP;
       info.queryCount=VFrameProfileQueries::MaxTimestamps;
       vkAssert(vkCreateQueryPool(device.device.impl,&info,nullptr,&query->timestamps));
-      query->timestampMask  =device.profileTimestampBits>=64 ? ~uint64_t(0) : ((uint64_t(1)<<device.profileTimestampBits)-1);
-      query->timestampPeriod=device.profileTimestampPeriod;
+      query->timestampMask  =device.timestampBits>=64 ? ~uint64_t(0) : ((uint64_t(1)<<device.timestampBits)-1);
+      query->timestampPeriod=device.timestampPeriod;
       }
     if(vkEncodeBatchEnabled())
       query->regions.reserve(128);
@@ -140,20 +140,20 @@ void VCommandBuffer::profileBegin() {
     }
   }
 
-void VCommandBuffer::profileTimestamp(uint32_t id) {
+void VCommandBuffer::profileTimestamp(uint32_t id, VkPipelineStageFlagBits stage) {
   // Bottom of pipe: written once all earlier work of the queue is done, so a region reads
   // from the end of the previous work to the end of its own.
-  vkCmdWriteTimestamp(impl,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,profileQueries->timestamps,id);
+  vkCmdWriteTimestamp(impl,stage,profileQueries->timestamps,id);
   }
 
-void VCommandBuffer::profileRegion(std::string_view tag) {
+void VCommandBuffer::profileRegion(std::string_view tag, VkPipelineStageFlagBits stage) {
   if(profileQueries==nullptr || !profileQueries->passes)
     return;
   auto& query=*profileQueries;
   if(query.region!=size_t(-1)) {
     const auto& r=query.regions[query.region];
     if(r.timed)
-      profileTimestamp(r.first+1);
+      profileTimestamp(r.first+1,stage);
     query.region=size_t(-1);
     }
   if(tag.empty())
@@ -172,7 +172,7 @@ void VCommandBuffer::profileRegion(std::string_view tag) {
   r.timed=query.timestamps!=VK_NULL_HANDLE && query.timestampCount+2<=VFrameProfileQueries::MaxTimestamps;
   if(r.timed) {
     query.timestampCount+=2;
-    profileTimestamp(r.first);
+    profileTimestamp(r.first,stage);
     }
   query.region=idx;
   }
@@ -429,6 +429,8 @@ VCommandBuffer::VCommandBuffer(VDevice& device, VkCommandPoolCreateFlags flags, 
   }
 
 VCommandBuffer::~VCommandBuffer() {
+  if(gpuTimer!=VK_NULL_HANDLE)
+    vkDestroyQueryPool(device.device.impl,gpuTimer,nullptr);
   if(impl!=nullptr) {
     vkFreeCommandBuffers(device.device.impl,pool.impl,1,&impl);
     }
@@ -494,7 +496,48 @@ void VCommandBuffer::reset() {
     clearBindlessL1(device.descPool.epoch.load(std::memory_order_acquire));
   }
 
+void VCommandBuffer::measureGpuTime() {
+  if(computeOnly || device.timestampBits==0 || gpuTimerState==GpuTimer::Recording || impl==nullptr || state==RenderPass)
+    return;
+  if(gpuTimer==VK_NULL_HANDLE) {
+    VkQueryPoolCreateInfo info = {};
+    info.sType      = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    info.queryType  = VK_QUERY_TYPE_TIMESTAMP;
+    info.queryCount = 4;
+    vkAssert(vkCreateQueryPool(device.device.impl,&info,nullptr,&gpuTimer));
+    }
+  vkCmdResetQueryPool(impl,gpuTimer,0,4);
+  // Bottom of pipe: written once all earlier work of the queue is done, so the previous frame is not counted in.
+  vkCmdWriteTimestamp(impl,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuTimer,0);
+  gpuTimerState = GpuTimer::Recording;
+  gpuTimerWait  = false;
+  }
+
+void VCommandBuffer::collectGpuTime() {
+  const bool pending = gpuTimerState==GpuTimer::Pending;
+  gpuTimerState = GpuTimer::None;
+  if(!pending)
+    return;
+  // The owner has waited for the fence of this buffer to record it again: read without a wait of our own. A buffer
+  // that was never submitted has no result and is skipped.
+  uint64_t       ticks[4] = {};
+  const uint32_t count    = gpuTimerWait ? 4 : 2;
+  if(vkGetQueryPoolResults(device.device.impl,gpuTimer,0,count,sizeof(ticks),ticks,sizeof(ticks[0]),VK_QUERY_RESULT_64_BIT)!=VK_SUCCESS)
+    return;
+  const uint64_t mask = device.timestampBits>=64 ? ~uint64_t(0) : ((uint64_t(1)<<device.timestampBits)-1);
+  uint64_t       span = ((ticks[1]&mask)-(ticks[0]&mask))&mask; // a narrower counter may wrap once
+  if(gpuTimerWait) {
+    // the screen gives its image when it is ready to: with vsync that is most of a light frame, and no work of ours
+    const uint64_t wait = ((ticks[3]&mask)-(ticks[2]&mask))&mask;
+    if(wait<span)
+      span -= wait;
+    }
+  device.gpuTimeNs    .store(uint64_t(double(span)*device.timestampPeriod+0.5),std::memory_order_relaxed);
+  device.gpuTimeSerial.fetch_add(1,std::memory_order_release);
+  }
+
 void VCommandBuffer::begin(SyncHint hint) {
+  collectGpuTime();
   state  = Idle;
   curVbo = VK_NULL_HANDLE;
   curIbo = VK_NULL_HANDLE;
@@ -540,6 +583,10 @@ void VCommandBuffer::end() {
   if(profileQueries!=nullptr && profileQueries->timestamps!=VK_NULL_HANDLE)
     profileTimestamp(1);
 #endif
+  if(gpuTimerState==GpuTimer::Recording) {
+    vkCmdWriteTimestamp(impl,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuTimer,1);
+    gpuTimerState = GpuTimer::Pending;
+    }
   state = NoRecording;
 
   pushChunk();
@@ -1485,6 +1532,40 @@ void VCommandBuffer::blit(AbstractGraphicsApi::Texture& srcTex, uint32_t srcW, u
                  filter);
   }
 
+#if defined(TEMPEST_BUILD_DLSS)
+void VCommandBuffer::upscaleTemporal(AbstractGraphicsApi::Texture& color, AbstractGraphicsApi::Texture& depth,
+                                     AbstractGraphicsApi::Texture& motion, AbstractGraphicsApi::Texture& dst,
+                                     const TemporalUpscaleDesc& desc, AbstractGraphicsApi::Texture* /*reactive*/) {
+  if(device.dlss==nullptr)
+    throw std::system_error(Tempest::GraphicsErrc::UnsupportedExtension);
+
+  auto& c = reinterpret_cast<VTexture&>(color);
+  auto& z = reinterpret_cast<VTexture&>(depth);
+  auto& m = reinterpret_cast<VTexture&>(motion);
+  auto& d = reinterpret_cast<VTexture&>(dst);
+
+  // as dispatch(): it is a compute pass that reads three images and writes one
+  resState.onUavUsage(c.nonUniqId|z.nonUniqId|m.nonUniqId, d.nonUniqId, PipelineStage::S_Compute);
+  resState.flush(*this);
+  const bool done = device.dlss->evaluate(impl,c,z,m,d,desc);
+
+  // NGX has bound a pipeline and descriptors of its own: go on in a command buffer where nothing is bound
+  newChunk();
+  state = Idle;
+  if(done)
+    return;
+
+  // DLSS failed in the middle of a game (the reason is in the log): a plain enlarged frame rather than a stop
+  resState.onTranferUsage(c.nonUniqId, d.nonUniqId, false);
+  resState.setLayout(color, ResourceLayout::TransferSrc, 0);
+  resState.setLayout(dst,   ResourceLayout::TransferDst, 0, true);
+  resState.flush(*this);
+  blit(color,desc.inputW,desc.inputH,0, dst,desc.outputW,desc.outputH,0);
+  resState.setLayout(color, ResourceLayout::Default, 0);
+  resState.setLayout(dst,   ResourceLayout::Default, 0);
+  }
+#endif
+
 void VCommandBuffer::buildBlas(VkAccelerationStructureKHR dest, AbstractGraphicsApi::Buffer& bbo,
                                AbstractGraphicsApi::BlasBuildCtx& rtctx, AbstractGraphicsApi::Buffer& scratch) {
   auto& ctx = reinterpret_cast<VBlasBuildCtx&>(rtctx);
@@ -1963,8 +2044,38 @@ void VCommandBuffer::addDependency(VSwapchain& s, size_t imgId) {
     if(i==sc)
       return;
   assert(sc!=nullptr);
-  swapchainFirstChunk = std::min<uint32_t>(swapchainFirstChunk, uint32_t(chunks.size()));
+  if(swapchainSync.empty())
+    beginSwapchainPart();
   swapchainSync.push_back(sc);
+  }
+
+void VCommandBuffer::beginSwapchainPart() {
+  // From here on the buffer needs the image of the screen: VDevice::submit lets only this part wait for it, so the
+  // work before is not held back, and the wait stands apart from the work in both timers.
+  // The stage is the one the semaphore blocks: a timestamp of a later stage could pass it.
+  const auto after = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+#if defined(OPENGOTHIC_ENABLE_FRAME_PROFILE) && OPENGOTHIC_ENABLE_FRAME_PROFILE
+  std::string label;
+  const bool  inRegion = profileQueries!=nullptr && profileQueries->region!=size_t(-1);
+  if(inRegion) {
+    label = profileQueries->regions[profileQueries->region].labelView();
+    profileRegion("Swapchain-wait");
+    }
+#endif
+  if(gpuTimerState==GpuTimer::Recording)
+    vkCmdWriteTimestamp(impl,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,gpuTimer,2);
+
+  newChunk();
+  swapchainFirstChunk = uint32_t(chunks.size());
+
+  if(gpuTimerState==GpuTimer::Recording) {
+    vkCmdWriteTimestamp(impl,after,gpuTimer,3);
+    gpuTimerWait = true;
+    }
+#if defined(OPENGOTHIC_ENABLE_FRAME_PROFILE) && OPENGOTHIC_ENABLE_FRAME_PROFILE
+  if(inRegion)
+    profileRegion(label,after);
+#endif
   }
 
 #endif

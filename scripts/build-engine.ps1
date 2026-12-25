@@ -20,12 +20,15 @@ The game also needs vulkan-1.dll at run time, which graphics drivers and the Vul
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-engine.ps1
   ... -BuildType Release        (RelWithDebInfo by default; Debug is not supported by the engine's MSVC flags)
   ... -Jobs 4                   fewer parallel compilers on a PC with little memory
+  ... -Dlss                     with NVIDIA DLSS: downloads its proprietary SDK. Before you give such a build to other
+                                people, read OpenGothic\lib\Tempest\Engine\cmake\Dlss.cmake
   ... -CheckOnly                only report missing prerequisites (exit 2 when something is missing)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('RelWithDebInfo', 'Release')] [string]$BuildType = 'RelWithDebInfo',
     [int]$Jobs = 0,
+    [switch]$Dlss,
     [switch]$CheckOnly,
     [string]$BenchmarkOutput
 )
@@ -76,6 +79,7 @@ try {
     $build = Join-Path $engine 'build'
     $graphBuild = Join-Path $graph 'build'
     $options = @(Get-RunnerOptions $BuildType -Benchmark:([bool]$BenchmarkOutput))
+    $options += "-DTEMPEST_BUILD_DLSS=$(if ($Dlss) { 'ON' } else { 'OFF' })"
     $flags = @()
     if ($BenchmarkOutput -and !$runnerRoot) { throw 'Ryzen: set RYZEN_WIN_ROOT for managed benchmarks' }
     if ($runnerRoot) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <vector>
@@ -54,6 +55,19 @@ struct FloraMeshLibrary final {
   bool                         textured   = false;
   std::vector<uint32_t>        triCount;     // actual non-degenerate LOD0 triangle count per species
   std::vector<uint32_t>        lod1TriCount; // actual non-degenerate LOD1 triangle count per species
+  };
+
+// The low 21 bits address up to two million vertices. Higher bits select the plant in a pack.
+constexpr uint32_t FloraVertexBits = 21;
+struct FloraMeshIndices final {
+  struct Range { uint32_t first, count; };
+  void build(const FloraMeshLibrary& lib);
+  Range range(uint8_t mesh, uint8_t links, uint32_t pack) const;
+  std::vector<uint32_t> packed(uint32_t pack) const;
+
+  private:
+    std::array<std::array<Range,FloraMeshSpeciesCount>,2> ranges = {};
+    std::vector<uint32_t> vertices;
   };
 
 FloraMeshLibrary buildFloraMeshLibrary();

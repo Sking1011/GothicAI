@@ -218,6 +218,8 @@ void Gothic::setGame(std::unique_ptr<GameSession> &&w) {
   }
 
 std::unique_ptr<GameSession> Gothic::clearGame() {
+  // called from within a tick too (a world change, the exit to the menu): the frame before may still be recorded
+  Resources::waitRecord();
   if(game!=nullptr)
     onSessionUnload();
   return std::move(game);
@@ -1146,6 +1148,7 @@ std::string_view Gothic::menuMain() const {
   }
 
 void Gothic::setupSettings() {
+  Resources::waitRecord(); // the first of the handlers: recording reads the options they change
   Resources::configureTextures(Settings::getS("GAME","texture_budget_mb"),Settings::getS("GAME","texture_far_skip_mips"),
                                Settings::getS("GAME","texture_target_mb"),Settings::getS("GAME","texture_screen_mips"),
                                Settings::getS("GAME","texture_lookahead"));

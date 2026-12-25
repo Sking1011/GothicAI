@@ -43,6 +43,10 @@ class WorldSound final {
     Sound   addDlgSound(std::string_view s, const Tempest::Vec3& pos, float range, uint64_t &timeLen,
                         std::shared_ptr<LipSync::Track>* voice = nullptr);
 
+    // The npc is about to say this line: true - say it, its sound is here; false - it is being loaded, ask in the next
+    // tick. OPENGOTHIC_SPEECH_ASYNC=0: always true, the line is loaded as it begins
+    static bool prepareSpeech(std::string_view s);
+
     void    aiOutput(const Tempest::Vec3& pos, std::string_view outputname);
 
     bool    wantsAttachment(const WorldEntities::Sound& source,const Tempest::Vec3& position) const;

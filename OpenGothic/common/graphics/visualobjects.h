@@ -153,6 +153,14 @@ class VisualObjects final {
     const DrawBuckets&  drawBuckets()  const { return bucketsMem; };
     uint64_t            vsmStaticRev() const { return vsmStaticRev_.load(std::memory_order_relaxed); }
 
+    // Changes since the last sun cache update. Water alone advances rev without adding bounds.
+    struct VsmChanges {
+      uint64_t from = 0, rev = 0;
+      bool     full = false, hasBounds = false;
+      double   lo[3] = {}, hi[3] = {};
+      };
+    VsmChanges takeVsmChanges() const;
+
     void preFrameUpdate (uint8_t fId);
     void prepareGlobals (Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
     void postFrameupdate();
@@ -391,13 +399,14 @@ class VisualObjects final {
     // Marks the object for the ray scene: its slot takes the object's state when the frame is built
     void     updateRtAs(size_t id);
     void     updateRtSlot(RtScene& out, Object& obj);
-    void     bumpVsmStaticRev() { vsmStaticRev_.fetch_add(1u, std::memory_order_relaxed); }
+    uint64_t bumpVsmStaticRev() { return vsmStaticRev_.fetch_add(1u, std::memory_order_relaxed); }
 
     void     dbgDraw(Tempest::Painter& p, Tempest::Vec2 wsz, const Camera& cam, const DrawClusters::Cluster& cx);
     void     dbgDrawBBox(Tempest::Painter& p, Tempest::Vec2 wsz, const Camera& cam, const DrawClusters::Cluster& c);
 
     const SceneGlobals&        scene;
     std::atomic<uint64_t>      vsmStaticRev_{1u};
+    mutable VsmChanges         pendingVsm; // protected by textureSync
 
     InstanceStorage            instanceMem;
     DrawBuckets                bucketsMem;
@@ -449,6 +458,7 @@ class VisualObjects final {
       Tempest::Vec3 cam;
       float    py      = 0;
       int      resY    = 0;
+      float    cardScale = 1;
       float    nearPx  = 0;
       float    probePx = 0;
       uint32_t flags   = 0;

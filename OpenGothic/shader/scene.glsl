@@ -48,7 +48,7 @@ struct SceneDesc {
   float mipBias;     // TAA: material textures of the main view a little sharper (0 without TAA and in shadows)
   float mipGradScale; // exp2(mipBias), for textureGrad
   uint  taaFrame;  // TAA: the frame number (hashed alpha in main.frag, the lamp taps in light.frag); 0 without TAA
-  uint  taaActive; // 1 when the lamp shadows turn their taps by the TAA frame (OPENGOTHIC_VSM_LAMP_TAA), else 0
+  uint  taaActive; // 1 for stochastic lamp sampling with temporal AA
   uint  motionVectors; // motion vectors of objects into the G-buffer (main view only), 0 elsewhere
   float reactiveLrefInv; // TAA reactive mask: 1/Lref, the added light on screen of a fully reactive additive pixel
   mat4  reprojectClip;   // this frame's clip -> the previous camera's, for a point that stood still (Taa::reprojection)
@@ -230,7 +230,6 @@ const uint VF2_HEARTH_FIRE     = 0x100; // world-wide automatic procedural HDR f
 const uint VF2_RIVER_FLOW        = 0x200; // rivers, mountain streams & progressive 2.5D GPU flow solver (water/river_flow.glsl)
 const uint VF2_AQUATIC_FLORA     = 0x400; // modern aquatic & lakeside flora: duckweed, lily pads, blossoms & reeds (aquatic_flora.glsl)
 const uint VF2_VSM_SUN_EARLY_OUT = 0x800; // Phase 7.1c: VSM sun same-page fast-path + 5-tap penumbra early-out (vsm_sun_shadow.glsl)
-const uint VF2_GRASS_OPT         = 0x1000; // Phase 7.1b: Grass VS motion-vector & quadrature fast-paths (grass.vert, grass_mesh.vert)
 
 const uint BK_SOLID = 0x1;
 const uint BK_SKIN  = 0x2;
@@ -278,6 +277,7 @@ const uint BK2_ALPHA_TEST       = 0x200u; // masked Material::AlphaTest (VisBuff
 const uint BK2_CARPET           = 0x400u; // near volumetric carpet slices under grass (grass_layers.glsl; packed in dispParams)
 const uint BK2_NO_SHADOW        = 0x800u; // undergrowth material casts no shadow map geometry (graphics/foliagebush.h)
 const uint BK2_BUSH_OPT         = 0x1000u;// undergrowth opts packed in Bucket::dispFadePacked (graphics/foliagebush.h)
+const uint BK2_CROWN_RAYS       = 0x2000u;// rays meet this crown at the density of its needles: probe light takes no baked shade on top
 
 // Strands in a shadow view: the first part of the list casts the shadow for all of it (the meshlets are dealt out
 // evenly, groommesh.cpp), each strand as wide as that part is small (strandShadowRibbon, vertex_process.glsl).

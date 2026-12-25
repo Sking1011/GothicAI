@@ -246,3 +246,48 @@ OPENGOTHIC_CONTENT=$SET TEMPEST_WINDOW_SIZE=2560x1440 BENCH_HOST=ryzen scripts/b
 ```
 
 The pair is the second run with `OPENGOTHIC_CROWN_LIGHT=0`; classes - third, with `OPENGOTHIC_CROWN_LIGHT=mask`: depth red, middle green, outer needles blue, purple bark. Twilight and Night – `scripts/bench.sh crown-light <папка>` on a copy of a [`crown-light-lamp.json`](crown-light-lamp.json) set `worlds/NEWWORLD/vobs.d/`; pair, too.
+
+## 5. Noon in a dense forest (24.12.2026)
+
+**Goal.** 1024 voxel spruces at the original spacing of 6.6 m were almost black at noon, inside the forest and on the run through it. A path traced frame showed that the sun and the shadows were right and the scattered light was missing.
+
+**Causes.**
+
+- GI rays saw a crown as solid cubes of 32 cm. The needles cover about 23 % of such a cell, so the rays met several times more wood than there is.
+- The light of the probes was then multiplied by the baked shade of the crown (`COLOR_0` A, down to a quarter). The rays had already met that shade, so it was counted twice.
+- The eye stopped at its ceiling of +2.5 EV. See [the ceiling raised to 4](../../render-features/2026-11-08-rt-revisit/step-2-shade.md#ceiling-of-the-eye-raised-to-4-24122026).
+
+**What was built.** Every voxel of the root pages becomes a closed octahedron around the centre of its needles (`ClusterVoxels::appendVoxelTuftsToGraph`). A convex body of random orientation covers a quarter of its surface, so the radius is `voxel · sqrt(share / sqrt(3))`, where `share` is what the needles cover. The mean colour of the brick travels in the first texture coordinate. The faces are one-sided with their fronts outwards by the engine's rule (the cross product of the edges opposes the normal): a ray from outside stops at the near side and meets the sun there, and a ray or a probe that starts inside a body leaves it. Voxels without surfaces stay full cells with the colour of their cluster. A submesh that mixes voxels and triangles keeps its texture. The baked shade is no longer applied to the light of the probes on such a tree (`BK2_CROWN_RAYS`; the lowest bit of the shade's code in the ORM alpha carries it to the light pass). Trees without voxels, mixed submeshes and trees out of the ray scene keep it, and so do the sun, lamps and the sky without GI.
+
+**Median brightness of the frame**, 0 to 1, 2560×1440, noon:
+
+| View | Before | After, with the ceiling of 4 |
+|---|---:|---:|
+| inside the forest | 0.047 | 0.143 |
+| inside, the other way | 0.025 | 0.136 |
+| thicket, the game's camera | 0.000 | 0.031 |
+| edge | 0.255 | 0.255 |
+
+At the old ceiling of 2.5 a first version of the crown rays gave 0.073, 0.046 and 0.008 in the three dark views, so both parts are needed.
+
+**The screen gets its probes first.** A dense forest used up all 65 536 places of the probe pool, on `main` too. Probes that only light the hits of other probes take each other's light every few frames, so none of them aged out, and a pixel without a probe shows the open sky. The double shade hid it; without it, teal patches covered up to 5.5 % of a frame on the run through the thicket. Now hits get no new probes near the limit, and over it a random share of the probes no pixel takes is freed (`balanceHits`, `dropOffscreen` in `probe_aux.comp`). The standing views hold about 51 to 57 thousand probes, and the patches are back to 0.01 % of the frame, as before. While running, 440 to 470 probes a frame are freed and about as many traced anew.
+
+**Cost.** Frame time p50 of two runs each on an RTX 3080, without and with the crown rays: inside 21.3/21.5 and 21.5/22.0 ms, running 22.1/22.4 and 21.9/22.6 ms, from 30 m 14.3/14.4 and 14.4/14.7 ms. The difference is within the spread of the runs.
+
+**In motion.** Lockstep clips of 5 s, old light against new. Flicker is half the second difference of the luminance in time, taken relative to the mean brightness of the clip, because a brighter frame flickers more in absolute numbers.
+
+| Clip | Mean brightness | Flicker, absolute (of 255) | Flicker, relative |
+|---|---:|---:|---:|
+| standing inside the forest | 0.120 → 0.230 | 2.69 → 3.19 | 8.8 % → 5.4 % |
+| running through it | 0.014 → 0.070 | 1.98 → 4.58 | 54.6 % → 25.5 % |
+| edge | 0.240 → 0.241 | 0.23 → 0.23 | 0.4 % → 0.4 % |
+
+Clips of the market, a walk through the city, a house by day and by night, and the harbour have the same brightness and flicker before and after.
+
+**Limitations.**
+
+- The run through the forest is still dark: the eye sits at its ceiling of 4. The thicket stays very dark: it lacks about 8 to 10 EV.
+- Boxes with their own colour and one-sided faces alone did not help (0.044 inside); the density did.
+- Not run on Metal, AMD or Intel.
+
+`OPENGOTHIC_RT_CROWN=0` returns the old rays and the double shade.

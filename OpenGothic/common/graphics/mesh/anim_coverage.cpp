@@ -147,9 +147,11 @@ void addClipSample(ShardData& data, size_t idx, std::string_view key, double dtS
   }
 }
 
+// A later TLS destructor can still record a sample after the guard is gone.
+thread_local bool shardRetired = false;
+
 struct ThreadShardGuard final {
   std::shared_ptr<Shard> shard;
-  bool                   destroyed = false;
 
   ThreadShardGuard() {
     shard = std::make_shared<Shard>();
@@ -159,6 +161,7 @@ struct ThreadShardGuard final {
   }
 
   ~ThreadShardGuard() {
+    shardRetired = true;
     if(shard) {
       auto& reg = registry();
       std::lock_guard<std::mutex> regLock(reg.regSync);
@@ -174,14 +177,13 @@ struct ThreadShardGuard final {
     // Removing the registry reference can leave this thread as the only
     // owner. Release the mutex before destroying the shard that owns it.
     shard.reset();
-    destroyed = true;
   }
 };
 
 template<typename Fn>
 void withThreadShardData(Fn&& fn) {
-  thread_local ThreadShardGuard guard;
-  if(guard.shard && !guard.destroyed) {
+  if(!shardRetired) {
+    thread_local ThreadShardGuard guard;
     std::lock_guard<std::mutex> lock(guard.shard->shardSync);
     fn(guard.shard->data);
     return;

@@ -21,12 +21,25 @@ layout(push_constant, std140) uniform ApplyPush {
 layout(binding = 0, std140) uniform UboScene {
   SceneDesc scene;
   };
-layout(binding = 1) uniform sampler2D volLight; // half-res accumulated volumetric radiance
+#ifdef FROXEL
+layout(binding = 1) uniform sampler3D volLight;
+#else
+layout(binding = 1) uniform sampler2D volLight;
+#endif
 layout(binding = 2) uniform sampler2D depthTex; // full-res zbuffer
 
 void main() {
   const ivec2 fullPx  = ivec2(gl_FragCoord.xy);
   const ivec2 fullRes = textureSize(depthTex, 0);
+#ifdef FROXEL
+  const vec2 uv = gl_FragCoord.xy / vec2(fullRes);
+  const float z = min(texelFetch(depthTex, fullPx, 0).r, dFogMax);
+  const float start = linearDepth(dFogMin, scene.clipInfo);
+  const float end = linearDepth(dFogMax, scene.clipInfo);
+  const float d = (linearDepth(z, scene.clipInfo) - start) / (end - start);
+  const int n = textureSize(volLight, 0).z;
+  vec3 vol = textureLod(volLight, vec3(uv, fogCoord(d, n)), 0).rgb * fogFade(d, n);
+#else
   const ivec2 volRes  = textureSize(volLight, 0);
 
   const float z0     = texelFetch(depthTex, fullPx, 0).r;
@@ -50,7 +63,7 @@ void main() {
 
       float wDepth = 1.0;
       if(isSky0 != sn) {
-        wDepth = 0.02;
+        wDepth = 0.0;
         } else if(!isSky0) {
         const float linZn = linearDepth(zn, scene.clipInfo);
         const float dz    = (linZn - linZ0) * zInv;
@@ -65,7 +78,10 @@ void main() {
       }
     }
 
-  vec3 vol = (sumW > 1e-4) ? (sumColor / sumW) : max(texelFetch(volLight, baseQ, 0).rgb, vec3(0.0));
+  // A thin foreground may miss every depth anchor. Never normalize a tiny
+  // background weight back to full brightness or copy the occluded centre.
+  vec3 vol = sumColor / max(sumW, 0.05);
+#endif
   vol *= push.gain;
 
   // Soft hue-preserving HDR luminance knee so overlapping torches keep rich warm depth without turning milky.

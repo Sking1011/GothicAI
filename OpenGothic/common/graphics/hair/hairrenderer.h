@@ -155,14 +155,15 @@ class HairRenderer final {
     struct DrawCall final {
       const HairAsset*              asset       = nullptr;
       const Tempest::Texture2d*     ramp        = nullptr;
-      const Tempest::StorageBuffer* guideState  = nullptr;
+      Tempest::StorageBuffer        guideState; // shared, as SimDispatch::guideState
+      uint32_t                      guideKey    = 0; // equal keys: the same buffer
       DrawPush                      push;
       uint32_t                      vertexCount = 0;
       };
 
     struct SimDispatch final {
       const HairAsset*        asset      = nullptr;
-      Tempest::StorageBuffer* guideState = nullptr;
+      Tempest::StorageBuffer  guideState; // shared: a tick may free or move the slot while the frame is recorded
       uint32_t                guideCount = 0;
       uint32_t                paramIdx   = 0;
       };

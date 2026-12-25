@@ -30,7 +30,7 @@ layout(binding = 6, std430) readonly  buffer  PoolWordsBuf    { uint          pa
 layout(binding = 7, std430) readonly  buffer  PageTableBuf    { uint          pageTable[];      };
 layout(binding = 8, std430) readonly  buffer  GroupChildBuf   { uint          groupChildPage[]; };
 layout(binding = 9, std430) buffer            IndirectCtrlBuf { uint          bvhIndirect[];    };
-layout(binding = 10, std430) readonly buffer  VisibleLeafBuf  { uvec4         visibleLeaves[];  };
+layout(binding = 10, std430) readonly buffer  VisibleLeafBuf  { VisibleLeaf   visibleLeaves[];  };
 #if defined(VSM)
 layout(binding = 11, std430) buffer           PagesBuf        { VsmHeader header; uint pageList[]; } vsm;
 layout(binding = 12, std430) readonly buffer  LightsBuf       { LightSource   lights[];         };
@@ -154,6 +154,7 @@ bool hiZTest(vec4 sbbox, float depthMin) {
 #endif
 
 #if defined(VIS_HIZ_2PASS)
+#include "materials/vis_pyramid.glsl"
 float prevHiZFetch(in ivec2 ibbox[2]) {
   if(ibbox[0] == ibbox[1])
     return texelFetch(prevHiZ, ibbox[0], 0).x;
@@ -198,6 +199,13 @@ bool prevHiZOccluded(const vec4 sphere) {
     }
   if(mn.x < 0.0 || mn.y < 0.0 || mx.x > 1.0 || mx.y > 1.0 || minZ <= 0.0)
     return false;
+  if(isVisPyramid(prevHiZ)) {
+    // A tile of slack on every side for the reprojection, as below.
+    const ivec2 last = ivec2(scene.screenRes)-ivec2(1);
+    const ivec2 lo   = clamp(ivec2(mn*scene.screenRes)-ivec2(4), ivec2(0), last);
+    const ivec2 hi   = clamp(ivec2(mx*scene.screenRes)+ivec2(4), ivec2(0), last);
+    return packHiZ(minZ) > visPyramidFetch(prevHiZ, ivec4(lo,hi), 4);
+    }
   const ivec2 hiZsize = textureSize(prevHiZ, 0);
   ivec2 ibbox[2];
   ibbox[0] = ivec2(mn * scene.screenRes) / scene.hiZTileSize;
@@ -236,7 +244,7 @@ bool sphereVisible(const vec4 sphere) {
 bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
     return false;
-  if((inst.flags & 16u) != 0u)
+  if((inst.flags & 16u)!=0u || (inst.flags & (VsmSkinnedCrown|VsmRestedCrown))==VsmSkinnedCrown)
     return true;
   const uint bFlags = bucket[inst.bucketId].flags;
   if((bFlags & (BK_SKIN | BK_MORPH | BK_STRAND | BK_WATER)) != 0u)
@@ -246,10 +254,17 @@ bool isAlwaysDynamicPagedInst(const PagedInstance inst) {
   return defCnt != 0u;
   }
 
+// A crown at rest is in the sun's page cache at every level, vsm_cache_crowns refreshes its pages when it changes.
+// Nothing refreshes a lamp's face, so there it still counts as swaying.
+bool isRestedForSun(const uint flags) {
+  return (push.flags & VsmNearCrowns)!=0u && (flags & VsmRestedCrown)!=0u;
+  }
+
 bool isWindDynamicPagedInst(const PagedInstance inst) {
   if(inst.instanceId == INVALID_INDEX)
     return false;
-  if(inst.rigPoseRef != 0u && scene.foliageWind.w > 0.0)
+  // Keep the coarse/fine cache split identical to cluster_bvh_traverse.
+  if(inst.rigPoseRef != 0u && (scene.foliageWind.w > 0.0 || ((inst.flags >> 8u)&63u)!=0u))
     return true;
   const uint bFlags = bucket[inst.bucketId].flags;
   if((bFlags & BK_FOLIAGE) != 0u && scene.foliageWind.w > 0.0)
@@ -286,27 +301,160 @@ bool vsmPagedOmniAllowed(const uint casterMask, const bool isAlwaysDyn, const bo
   }
 #endif
 
+#ifdef SHOOTS
+layout(binding = 25, std430) buffer ShootControl { uint shootControl[]; };
+
+// Bin zero holds ordinary voxels and lamp pairs. The largest supported
+// camera list has 2^21 entries, leaving ample room for an 8-bit bin.
+uint voxelBin(float distanceCm) {
+  // 25 bins an octave from 1 m to 1 km.
+  return 1u+uint(clamp(log2(max(distanceCm,100.0)*0.01)*25.0,0.0,254.0));
+  }
+
+#ifdef VSM
+// All sun pages use the same light axis, reversed Z grows towards the sun. Bins are centred on the
+// camera: about 25 cm each around it, wider with distance, so near layers go before the hidden ones.
+uint sunDepthBin(vec3 center) {
+  const vec3 axis = normalize(transpose(mat3(scene.viewProject))[2]);
+  const float depth = dot(axis,push.lodCamera.xyz-center);
+  return uint(clamp(128.5+127.0*depth/(abs(depth)+3200.0),1.0,255.0));
+  }
+#endif
+
+void recordVoxel(uint slot, uint bin, uvec4 item) {
+  if(shootControl.length()<=320)
+    return;
+#ifdef VSM
+  const uint dst = 320u+5u*slot;
+#else
+  const uint dst = 320u+2u*slot;
+#endif
+  const uint rank = atomicAdd(shootControl[32u+bin],1u);
+  shootControl[dst] = (rank<<8u)|bin;
+  shootControl[dst+1u] = item.x;
+#ifdef VSM
+  shootControl[dst+2u] = item.y;
+  shootControl[dst+3u] = item.z;
+  shootControl[dst+4u] = item.w;
+#endif
+  }
+#endif
+
+#if defined(VSM) && defined(VSM_EMIT)
+void enqueueVsmVoxel(PagedInstance inst, uint meshlet, uint bucketId, uint entry, int sunMip, uint bin) {
+  const uint vSlot = atomicAdd(vsmVoxelInd[8], 1u);
+  if(vSlot < vsmVoxelClusters.length()) {
+#ifdef SHOOTS
+    if((meshlet & 0xc0000000u)==0xc0000000u) {
+      atomicAdd(shootControl[8u+(meshlet&3u)],1u);
+      if((meshlet&0x1fcu)!=0u)
+        atomicAdd(shootControl[12],1u);
+      }
+#endif
+    const uvec4 item = uvec4(inst.instanceId, meshlet, bucketId,
+                             (inst.rigPoseRef << 16u) | (entry & 0x1FFFu));
+    vsmVoxelClusters[vSlot] = item;
+#ifdef SHOOTS
+    recordVoxel(vSlot,bin,item);
+#endif
+    const uint n  = vSlot + 1u;
+    const uint mx = max(push.pad2, 1u);
+    const uint tg = n * 4u;
+    const uint gx = min(tg, mx);
+    const uint gy = (tg + gx - 1u) / gx;
+    if((push.flags & 262144u) != 0u)
+      atomicAdd(vsmVoxelInd[10u + vsmPairBand(sunMip)], 1u);
+    atomicMax(vsmVoxelInd[1], n);
+    atomicMax(vsmVoxelInd[4], gx);
+    atomicMax(vsmVoxelInd[5], gy);
+    } else {
+    atomicAdd(vsmVoxelInd[9], 1u);
+    atomicMin(vsmVoxelInd[8], vsmVoxelClusters.length());
+    }
+  }
+#endif
+
+#ifdef SHOOTS
+#include "materials/shoot_select.glsl"
+#endif
+
+#ifdef SHOOT_EXPAND
+void main() {
+#if defined(SHOOT_BUDGET)
+  if(gl_LocalInvocationIndex==0u)
+    admitSunShoots();
+#else
+  const uvec4 job = shootJobs[gl_WorkGroupID.x];
+#ifdef VSM
+  sunShoot(job,gl_LocalInvocationIndex,64u);
+#else
+  cameraShoot(job);
+#endif
+#endif
+  }
+#else
+void pagedTransform(PagedInstance inst, out mat4x3 mat, out float objScale, out float fatnessPad) {
+  const bool isMatLut = (inst.flags & 64u) != 0u;
+  mat = mat4x3(1.0);
+  objScale = 1.0;
+  fatnessPad = 0.0;
+  if(!isMatLut) {
+    const Bucket bx = bucket[inst.bucketId];
+    fatnessPad = max(bx.dispMaxCm, 0.0);
+    if(inst.instanceId != INVALID_INDEX) {
+      Instance obj = pullInstance(inst.instanceId);
+      if((bx.flags & (BK_SKIN | BK_MORPH | BK_STRAND)) == 0u)
+        applyWorldWind(obj.mat, obj.deformPtr, obj.deformCount, scene.worldWind);
+      mat = obj.mat;
+      objScale = clusterLodScale(mat);
+      fatnessPad += abs(obj.fatness) + pagedFoliageWindPadWorld(bx, mat, objScale, (inst.flags & 32u) != 0u);
+      }
+    }
+  }
+
 #if defined(VSM) && defined(VSM_EMIT)
 void emitVsmCutCluster(const VsmCutCluster c) {
   const PagedInstance inst = pagedInstances[c.pagedInstIdx];
   const uint clBucketId = c.reserved0;
-  const bool isVoxel    = (c.reserved1 == 0x80000000u);
-  const uint commandId  = isVoxel ? 0u : c.reserved1;
+  const bool isVoxel    = (c.reserved1 & 0x80000000u) != 0u;
+  const uint commandId  = c.reserved1 & 0xFFFFu;
+  const uint lodMask    = (c.reserved1 >> 16u) & VsmAllLods;
   const uvec2 slice = vsmInstSlice[c.pagedInstIdx];
   const bool useSlice = (slice.x != INVALID_INDEX);
   const uint count = useSlice ? slice.y : vsm.header.pageCount;
   const uint casterMask = (push.flags >> 12u) & 3u;
   const bool isAlwaysDyn = (casterMask != 0u) ? isAlwaysDynamicPagedInst(inst) : false;
-  const bool isWindDyn   = (casterMask != 0u) ? isWindDynamicPagedInst(inst) : false;
-  const bool skipOmni = ((casterMask == 1u) && (isAlwaysDyn || vsm.header.pageOmniCount == 0u)) ||
-                        ((casterMask == 2u) && !isAlwaysDyn && !isWindDyn && vsm.header.uncachedOmniCount == 0u);
+  const bool omniWindDyn = casterMask != 0u && vsm.header.pageOmniCount != 0u && isWindDynamicPagedInst(inst);
+  const bool isWindDyn   = casterMask != 0u && !isRestedForSun(inst.flags) && isWindDynamicPagedInst(inst);
+  const bool omniDynamic = isAlwaysDyn || (inst.flags & VsmSkinnedCrown)!=0u;
+  const bool skipOmni = ((casterMask == 1u) && (omniDynamic || vsm.header.pageOmniCount == 0u)) ||
+                        ((casterMask == 2u) && !omniDynamic && !omniWindDyn && vsm.header.uncachedOmniCount == 0u);
   const bool skipSun  = ((casterMask == 1u) && (isAlwaysDyn || vsm.header.pagePlaced <= vsm.header.pageOmniCount)) ||
                         ((casterMask == 2u) && !isAlwaysDyn && !isWindDyn && vsm.header.uncachedSunCount == 0u);
   vec4 sunAabb = vec4(0.0);
   float sunDepthMax = 0.0;
-  const bool sunOk = !skipSun && vsmProjectSphere(scene.viewProject, c.bounds, sunAabb, sunDepthMax);
+  vec4 sunBounds = c.bounds;
+#ifdef SHOOTS
+  const bool useFields = casterMask!=1u || (inst.flags & VsmSkinnedCrown)!=0u;
+  // Mixed lists cache the original sphere for lamp range and face tests.
+  // Sun-only lists already contain the posed sphere.
+  if(useFields && vsm.header.pageOmniCount!=0u && !skipSun && ((inst.flags >> 8u)&63u)!=0u && inst.instanceId!=INVALID_INDEX) {
+    mat4x3 mat;
+    float objScale, fatnessPad;
+    pagedTransform(inst,mat,objScale,fatnessPad);
+    sunBounds = posedContourBounds(inst,c.pagedMeshletId,c.bounds,mat,fatnessPad);
+    }
+#endif
+  const bool sunOk = !skipSun && vsmProjectSphere(scene.viewProject, sunBounds, sunAabb, sunDepthMax);
   const uint pairCap = push.pairCap;
 
+#ifdef SHOOTS
+  bool leader = false;
+  const uint field = useFields ? fieldOwner(inst,c.pagedMeshletId) : 0u;
+  if(field==1u)
+    return;
+  const uint shoot = (casterMask!=1u || (push.flags & VsmNearCrowns)!=0u) ? nearShoot(inst,c.pagedMeshletId,c.bounds,leader) : 0u;
+#endif
   const Bucket bDisp = bucket[clBucketId];
   bool canDispNear = false;
   if((push.flags & 2048u) != 0u && (bDisp.extraFlags & BK2_DISPLACEMENT) != 0u && bDisp.dispScaleCm > 0.0) {
@@ -325,7 +473,7 @@ void emitVsmCutCluster(const VsmCutCluster c) {
     int  sunMip = 16;
     if(vsmPageIsOmni(data)) {
       const ivec2 sz = unpackVsmPageSize(data);
-      if(skipOmni || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, isAlwaysDyn, isWindDyn, sz.x, entry))
+      if(skipOmni || (lodMask & VsmOmniLod) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, omniDynamic, omniWindDyn, sz.x, entry))
         continue;
       const uvec2       light  = unpackLightId(data);
       const LightSource lx     = lights[light.x];
@@ -335,12 +483,12 @@ void emitVsmCutCluster(const VsmCutCluster c) {
         bin = vsmLampBin(length(lx.pos - scene.camPos));
       } else if(sunOk) {
       const ivec3 page = unpackVsmPageInfo(data);
-      if(!vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
+      if((lodMask & vsmSunLodBit(page.z)) == 0u || !vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
         continue;
       const ivec2 sz = unpackVsmPageSize(data);
       if(sz == ivec2(0))
         continue;
-      hit = vsmEntryOverlap(vsmPageTableBox(sunAabb, uint(page.z), scene.vsmPageOrigin), page, sz);
+      hit = vsmClusterPageOverlap(sunAabb, page, sz, scene.vsmPageOrigin, !isVoxel && (inst.flags & 128u) != 0u);
       if(hit) {
         bin = vsmSunBin(page, sz);
         sunMip = page.z;
@@ -350,23 +498,22 @@ void emitVsmCutCluster(const VsmCutCluster c) {
       continue;
     if((vsm.header.admitBits[bin / 32u] & (1u << (bin % 32u))) == 0u)
       continue;
+#ifdef SHOOTS
+    if(sunMip<=1 && replaceSunShoot(c.pagedInstIdx,shoot,leader,entry,c.pagedMeshletId))
+      continue;
+    if(field!=0u) {
+      emitShadowField(inst,field,clBucketId,entry,sunMip);
+      continue;
+      }
+#endif
     if(isVoxel) {
       if((push.flags & 65536u) != 0u) {
-        const uint vSlot = atomicAdd(vsmVoxelInd[8], 1u);
-        if(vSlot < vsmVoxelClusters.length()) {
-          vsmVoxelClusters[vSlot] = uvec4(inst.instanceId, c.pagedMeshletId, clBucketId,
-                                          (inst.rigPoseRef << 16u) | (entry & 0x1FFFu));
-          const uint n  = vSlot + 1u;
-          const uint mx = max(push.pad2, 1u);
-          const uint tg = n * 4u;
-          const uint gx = min(tg, mx);
-          const uint gy = (tg + gx - 1u) / gx;
-          atomicMax(vsmVoxelInd[1], n);
-          atomicMax(vsmVoxelInd[4], gx);
-          atomicMax(vsmVoxelInd[5], gy);
-          } else {
-          atomicMin(vsmVoxelInd[8], vsmVoxelClusters.length());
-          }
+        uint depthBin = 0u;
+#ifdef SHOOTS
+        if(sunMip<16)
+          depthBin = sunDepthBin(sunBounds.xyz);
+#endif
+        enqueueVsmVoxel(inst,c.pagedMeshletId,clBucketId,entry,sunMip,depthBin);
         }
       continue;
       }
@@ -382,6 +529,8 @@ void emitVsmCutCluster(const VsmCutCluster c) {
     const uint at = atomicAdd(vsm.header.meshletCount, 1u);
     if(at >= pairCap)
       break;
+    if((push.flags & 262144u) != 0u && (inst.flags & 128u) != 0u)
+      atomicAdd(vsmVoxelInd[17u + vsmPairBand(sunMip)], 1u);
     atomicAdd(cmd[commandId].instanceCount, 1u);
     payload[at] = uvec4(inst.instanceId, c.pagedMeshletId, clBucketId, (commandId << 16u) | (entry & 0x1FFFu));
     }
@@ -428,6 +577,12 @@ void evalOneCluster(const uint pagedInstIdx,
   const uint parWord = groupTableWordOffset + lPar * 6u;
   const uint parErrBits = pageWords[parWord + 4u];
   const bool parTerminal = (parErrBits == INFINITY_BITS);
+#if defined(VSM)
+  const bool crownLod = (inst.flags & VsmSkinnedCrown) != 0u;
+  const bool shadowLod = (push.flags & 131072u) != 0u && (inst.flags & 128u) != 0u;
+  uint lodMask = VsmAllLods;
+  uint refineMask = VsmAllLods;
+#endif
   bool parentActive = parTerminal;
   if(!parTerminal && !forceTop) {
     if(forceL0) {
@@ -442,7 +597,16 @@ void evalOneCluster(const uint pagedInstIdx,
         parSphere = vec4(mat * vec4(parSphere.xyz, 1.0), parSphere.w * objScale);
         parErrCm *= objScale;
         }
-      parentActive = pagedClipsFar(parSphere) || (pagedProjectError(parSphere, parErrCm) > push.lodPx);
+      const bool farClip = pagedClipsFar(parSphere);
+      parentActive = farClip || (pagedProjectError(parSphere, parErrCm) > push.lodPx);
+#if defined(VSM)
+      if(crownLod) {
+        lodMask = vsmCrownMask(parErrCm, (push.flags>>VsmCrownTexels)&3u, parentActive && vsm.header.pageOmniCount!=0u);
+        parentActive = lodMask!=0u;
+        } else if(shadowLod && !farClip) {
+        lodMask = vsmRefineMask(parErrCm);
+        }
+#endif
       }
     }
   if(!parentActive)
@@ -469,6 +633,14 @@ void evalOneCluster(const uint pagedInstIdx,
       const bool farClip = pagedClipsFar(refSphere);
       errPx = farClip ? 4096.0 : pagedProjectError(refSphere, refErrCm);
       wantsRefine = farClip || (errPx > push.lodPx);
+#if defined(VSM)
+      if(crownLod) {
+        refineMask = vsmCrownMask(refErrCm, (push.flags>>VsmCrownTexels)&3u, wantsRefine && vsm.header.pageOmniCount!=0u);
+        wantsRefine = refineMask!=0u;
+        } else if(shadowLod && !farClip) {
+        refineMask = vsmRefineMask(refErrCm);
+        }
+#endif
       }
     if(wantsRefine) {
       const uint childLocalPage = groupChildPage[inst.groupOffset + refGlobalGroup];
@@ -500,8 +672,16 @@ void evalOneCluster(const uint pagedInstIdx,
         }
       }
     }
+#if defined(VSM)
+  // Subtract only resident refinements so a missing page keeps its fallback.
+  if(refinedActive)
+    lodMask &= ~refineMask;
+  if(lodMask == 0u)
+    return;
+#else
   if(refinedActive)
     return;
+#endif
 
   // 3. Cluster visibility & emission.
   vec4 bounds = vec4(uintBitsToFloat(pageWords[clWord + 0u]),
@@ -521,6 +701,14 @@ void evalOneCluster(const uint pagedInstIdx,
 
   const uint pagedMeshletId = CLUSTER_PAGE_FLAG_BIT | ((poolSlot & 0x1FFFFFu) << 10u) | (localIdx & 0x3FFu);
 #if defined(VSM)
+  vec4 sunBounds = bounds;
+#ifdef SHOOTS
+  const bool useFields = ((push.flags>>12u)&3u)!=1u || crownLod;
+  if(useFields && hasTransform)
+    sunBounds = posedContourBounds(inst,pagedMeshletId,bounds,mat,fatnessPad);
+  if(vsm.header.pageOmniCount==0u)
+    bounds = sunBounds;
+#endif
 #if defined(VSM_EMIT)
   // Overflow fallback: vsmCutClusters[] exceeded capacity during demand pass, so emit admitted
   // pairs directly from visibleLeaves[] without dropping any admitted shadow caster.
@@ -531,7 +719,7 @@ void evalOneCluster(const uint pagedInstIdx,
   rec.pagedInstIdx   = pagedInstIdx;
   rec.pagedMeshletId = pagedMeshletId;
   rec.reserved0      = clBucketId;
-  rec.reserved1      = isVoxelEv ? 0x80000000u : clCommandId;
+  rec.reserved1      = (isVoxelEv ? 0x80000000u : clCommandId) | (lodMask << 16u);
   rec.bounds         = bounds;
   emitVsmCutCluster(rec);
 #else
@@ -544,14 +732,23 @@ void evalOneCluster(const uint pagedInstIdx,
   const uint count = useSlice ? slice.y : vsm.header.pageCount;
   const uint casterMask = (push.flags >> 12u) & 3u;
   const bool isAlwaysDyn = (casterMask != 0u) ? isAlwaysDynamicPagedInst(inst) : false;
-  const bool isWindDyn   = (casterMask != 0u) ? isWindDynamicPagedInst(inst) : false;
-  const bool skipOmni = ((casterMask == 1u) && (isAlwaysDyn || vsm.header.pageOmniCount == 0u)) ||
-                        ((casterMask == 2u) && !isAlwaysDyn && !isWindDyn && vsm.header.uncachedOmniCount == 0u);
+  const bool omniWindDyn = casterMask != 0u && vsm.header.pageOmniCount != 0u && isWindDynamicPagedInst(inst);
+  const bool isWindDyn   = casterMask != 0u && !isRestedForSun(inst.flags) && isWindDynamicPagedInst(inst);
+  const bool omniDynamic = isAlwaysDyn || (inst.flags & VsmSkinnedCrown)!=0u;
+  const bool skipOmni = ((casterMask == 1u) && (omniDynamic || vsm.header.pageOmniCount == 0u)) ||
+                        ((casterMask == 2u) && !omniDynamic && !omniWindDyn && vsm.header.uncachedOmniCount == 0u);
   const bool skipSun  = ((casterMask == 1u) && (isAlwaysDyn || vsm.header.pagePlaced <= vsm.header.pageOmniCount)) ||
                         ((casterMask == 2u) && !isAlwaysDyn && !isWindDyn && vsm.header.uncachedSunCount == 0u);
   vec4 sunAabb = vec4(0.0);
   float sunDepthMax = 0.0;
-  const bool sunOk = !skipSun && vsmProjectSphere(scene.viewProject, bounds, sunAabb, sunDepthMax);
+  const bool sunOk = !skipSun && vsmProjectSphere(scene.viewProject, sunBounds, sunAabb, sunDepthMax);
+#ifdef SHOOTS
+  bool leader = false;
+  const uint shoot = (casterMask!=1u || (push.flags & VsmNearCrowns)!=0u) ? nearShoot(inst,pagedMeshletId,bounds,leader) : 0u;
+  if(useFields && fieldOwner(inst,pagedMeshletId)==1u)
+    return;
+  uint pending = INVALID_INDEX;
+#endif
   bool anyHit = false;
   for(uint i = 0u; i < count; ++i) {
     const uint entry = useSlice ? vsmInstPages[slice.x + i] : i;
@@ -562,7 +759,7 @@ void evalOneCluster(const uint pagedInstIdx,
     uint bin = 0u;
     if(vsmPageIsOmni(data)) {
       const ivec2 sz = unpackVsmPageSize(data);
-      if(skipOmni || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, isAlwaysDyn, isWindDyn, sz.x, entry))
+      if(skipOmni || (lodMask & VsmOmniLod) == 0u || sz == ivec2(0) || !vsmPagedOmniAllowed(casterMask, omniDynamic, omniWindDyn, sz.x, entry))
         continue;
       const uvec2       light  = unpackLightId(data);
       const LightSource lx     = lights[light.x];
@@ -572,12 +769,18 @@ void evalOneCluster(const uint pagedInstIdx,
         bin = vsmLampBin(length(lx.pos - scene.camPos));
       } else if(sunOk) {
       const ivec3 page = unpackVsmPageInfo(data);
-      if(!vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
+      if((lodMask & vsmSunLodBit(page.z)) == 0u || !vsmPagedSunMipAllowed(casterMask, isAlwaysDyn, isWindDyn, page.z, entry))
         continue;
       const ivec2 sz = unpackVsmPageSize(data);
       if(sz == ivec2(0))
         continue;
-      hit = vsmEntryOverlap(vsmPageTableBox(sunAabb, uint(page.z), scene.vsmPageOrigin), page, sz);
+      hit = vsmClusterPageOverlap(sunAabb, page, sz, scene.vsmPageOrigin, !isVoxelP0 && (inst.flags & 128u) != 0u);
+#ifdef SHOOTS
+      // Count and cache the original contours unconditionally. The queued
+      // detail only contributes a delta until the entire pass fits.
+      if(hit && page.z<=1 && leader)
+        queueSunShoot(uvec4(pagedInstIdx,shoot,entry,pagedMeshletId),pending);
+#endif
       if(hit)
         bin = vsmSunBin(page, sz);
       }
@@ -593,7 +796,7 @@ void evalOneCluster(const uint pagedInstIdx,
       rec.pagedInstIdx   = pagedInstIdx;
       rec.pagedMeshletId = pagedMeshletId;
       rec.reserved0      = clBucketId;
-      rec.reserved1      = isVoxelP0 ? 0x80000000u : clCommandId;
+      rec.reserved1      = (isVoxelP0 ? 0x80000000u : clCommandId) | (lodMask << 16u);
       rec.bounds         = bounds;
       vsmCutClusters[at] = rec;
       const uint groups = min(((at + 1u) + 63u) >> 6u, push.maxGroupsX);
@@ -615,6 +818,25 @@ void evalOneCluster(const uint pagedInstIdx,
   // Small strictly-in-front-of-near clusters route to SW compute raster (bit 7 of push.flags);
   // large / near-clipped clusters route to HW mesh/vertex raster. Overflow falls through cleanly to DrawCommands.
   if((push.flags & 64u) != 0u && (inst.flags & 8u) != 0u) {
+#ifdef SHOOTS
+    const uint field = fieldOwner(inst,pagedMeshletId);
+    if(field==1u)
+      return;
+    bool leader;
+    const uint shoot = nearShoot(inst,pagedMeshletId,bounds,leader);
+    if(shoot!=0u) {
+      if(leader) {
+        const uvec4 job = uvec4(pagedInstIdx,shoot,pagedMeshletId,debugLevel);
+        if(!queueShoot(job))
+          restoreContour(job,true);
+        }
+      return;
+      }
+    if(field!=0u) {
+      cameraField(inst,field,debugLevel);
+      return;
+      }
+#endif
 #if defined(VIS_HIZ_2PASS)
     // Dynamic/movable instances (inst.flags & 16u) skip prev-frame static Hi-Z rejection in Pass 1 so fast-moving
     // props cannot be falsely occluded by prior-frame geometry or delayed to Pass 2.
@@ -639,6 +861,9 @@ void evalOneCluster(const uint pagedInstIdx,
         if((push.flags & 65536u) != 0u) {
           const uint voxIdx = atomicAdd(visDrawIndirect[55], 1u);
           visIndexLists[visCap * 7u + voxIdx] = visSlot;
+#ifdef SHOOTS
+          recordVoxel(voxIdx,voxelBin(length(bounds.xyz-push.lodCamera.xyz)),uvec4(visSlot));
+#endif
           atomicMax(visDrawIndirect[52], min(voxIdx + 1u, push.maxGroupsX));
           }
         return;
@@ -726,30 +951,22 @@ void evalOneCluster(const uint pagedInstIdx,
 #endif
   }
 
-void evalLeafCluster(const uvec4 lf, const uint ci, const bool forceL0, const bool forceTop) {
-  const uint pagedInstIdx = lf.x;
+void evalLeafCluster(const VisibleLeaf lf, const uint ci, const bool forceL0, const bool forceTop) {
+  const uint pagedInstIdx = lf.instanceId;
   const PagedInstance inst = pagedInstances[pagedInstIdx];
   const bool hasTransform = (inst.instanceId != INVALID_INDEX);
-  const bool isMatLut     = (inst.flags & 64u) != 0u;
-  mat4x3 mat = mat4x3(1.0);
-  float objScale = 1.0;
-  float fatnessPad = 0.0;
-  if(!isMatLut) {
-    const Bucket bx = bucket[inst.bucketId];
-    fatnessPad = max(bx.dispMaxCm, 0.0);
-    if(hasTransform) {
-      Instance obj = pullInstance(inst.instanceId);
-      if((bx.flags & (BK_SKIN | BK_MORPH | BK_STRAND)) == 0u)
-        applyWorldWind(obj.mat, obj.deformPtr, obj.deformCount, scene.worldWind);
-      mat = obj.mat;
-      objScale = clusterLodScale(mat);
-      fatnessPad += abs(obj.fatness) + pagedFoliageWindPadWorld(bx, mat, objScale, (inst.flags & 32u) != 0u);
-      }
-    }
-  const uint poolSlot = lf.y >> 10u;
-  const uint clusterStart = lf.y & 0x3FFu;
+  mat4x3 mat;
+  float objScale, fatnessPad;
+  pagedTransform(inst,mat,objScale,fatnessPad);
+  const uint poolSlot = lf.slotAndStart >> 10u;
+  const uint clusterStart = lf.slotAndStart & 0x3FFu;
+#if defined(VSM)
+  const uint globalPage = 0u;
+#else
+  const uint globalPage = lf.globalPage;
+#endif
   evalOneCluster(pagedInstIdx, inst, hasTransform, mat, objScale, fatnessPad,
-                 forceL0, forceTop, poolSlot, lf.w, clusterStart + ci);
+                 forceL0, forceTop, poolSlot, globalPage, clusterStart + ci);
   }
 
 void main() {
@@ -772,8 +989,8 @@ void main() {
     if(gl_GlobalInvocationID.x != 0u)
       return;
     for(uint li = 0u; li < leafCount; ++li) {
-      const uvec4 lf = visibleLeaves[li];
-      for(uint ci = 0u; ci < lf.z; ++ci)
+      const VisibleLeaf lf = visibleLeaves[li];
+      for(uint ci = 0u; ci < lf.count; ++ci)
         evalLeafCluster(lf, ci, forceL0, forceTop);
       }
     return;
@@ -787,8 +1004,9 @@ void main() {
     const uint li = (wg << 3u) + leafLane;
     if(li >= leafCount)
       continue;
-    const uvec4 lf = visibleLeaves[li];
-    for(uint ci = clusterLane; ci < lf.z; ci += 8u)
+    const VisibleLeaf lf = visibleLeaves[li];
+    for(uint ci = clusterLane; ci < lf.count; ci += 8u)
       evalLeafCluster(lf, ci, forceL0, forceTop);
     }
   }
+#endif // SHOOT_EXPAND

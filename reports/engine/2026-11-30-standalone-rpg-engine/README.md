@@ -13,7 +13,9 @@ Related documents: [The Boundary of the Engine and Gothic](../2026-11-10-engine-
 - **play-by-play** (world, NPC, quests, dialogues, battle formulas, magic/signs, UI/HUD, ENT and laws for AI-NPC) is collected and connected as **mode-pack** (`kind = "game"` + conventional addons `kind = "mod"`), including in general **fileless Gothic II**;
 -  *Gothic II: Crow Night* becomes one of the connected game profiles (`base_gothic`) on top of the same framework.
 
-**Consciously out of bounds:** we make **not** universal engine for any genres shooter, (strategy, platformers, isometry). Third-person controller, close/long-range combat, magic, inventory, crafting, NPC routines and AI dialogues remain native high-performance C++/Python engine systems, and mods customize and extend them through data (`JSON`) and sandbox `Luau`.
+> **Scope update (2026-12-24).** The genre restriction below applied to this milestone. The [current architecture](../../../docs/architecture.md) allows other genres and keeps game rules in packages.
+
+**Original scope:** we make **not** universal engine for any genres shooter, (strategy, platformers, isometry). Third-person controller, close/long-range combat, magic, inventory, crafting, NPC routines and AI dialogues remain native high-performance C++/Python engine systems, and mods customize and extend them through data (`JSON`) and sandbox `Luau`.
 
 ---
 

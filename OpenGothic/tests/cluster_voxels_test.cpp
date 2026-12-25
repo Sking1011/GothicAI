@@ -1,6 +1,7 @@
 #include "graphics/mesh/clusterlod.h"
 #include "graphics/mesh/clusterpages.h"
 #include "graphics/mesh/clustervoxels.h"
+#include "graphics/mesh/shootdata.h"
 #include "meshclusterlod.h"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -183,7 +185,7 @@ void testBitHelpers() {
 
 void testToksvigRoughnessIncrease() {
   // Compare two synthetic foliage meshes: one with uniform flat normals vs one with opposed/varied normals.
-  auto runMesh = [](bool variedNormals) -> uint8_t {
+  auto runMesh = [](bool variedNormals) {
     std::vector<ClusterLod::Vertex> verts;
     std::vector<ClusterLod::Triangle> tris;
     for(int i = 0; i < 16; ++i) {
@@ -209,11 +211,190 @@ void testToksvigRoughnessIncrease() {
     const auto res = ClusterVoxels::buildFoliageVoxels(g, opts);
     require(!res.voxelClusters.empty() && !res.voxelClusters.back().bricks.empty(),
             "Toksvig test expected voxel bricks");
-    return res.voxelClusters.back().bricks[0].roughnessToksvig;
+    return res.voxelClusters.back().bricks[0];
     };
-  const uint8_t flatR   = runMesh(false);
-  const uint8_t variedR = runMesh(true);
-  require(variedR > flatR + 20u, "Toksvig normal variance must increase brick roughness on noisy normals");
+  const auto flat   = runMesh(false);
+  const auto varied = runMesh(true);
+  require(varied.occMask == flat.occMask, "shading normals must not change projected coverage");
+  require(varied.roughnessToksvig > flat.roughnessToksvig + 20u, "Toksvig normal variance must increase brick roughness on noisy normals");
+  }
+
+void testClosedFoliageCoverage() {
+  // The tetrahedron fits in one 4 cm voxel. Each axis sees a 2 cm² triangle,
+  // although the sum of absolute face projections is 4 cm².
+  const std::array<ClusterLod::Vertex, 4> vertices = {{
+    {{0, 0, 0}, {0, 1, 0}, {}, 0xFFFFFFFFu},
+    {{2, 0, 0}, {0, 1, 0}, {}, 0xFFFFFFFFu},
+    {{0, 2, 0}, {0, 1, 0}, {}, 0xFFFFFFFFu},
+    {{0, 0, 2}, {0, 1, 0}, {}, 0xFFFFFFFFu},
+    }};
+  const std::array<ClusterLod::Triangle, 4> faces = {{
+    {{0, 2, 1}, 1}, {{0, 1, 3}, 1}, {{0, 3, 2}, 1}, {{1, 2, 3}, 1},
+    }};
+  ClusterLod::BuildStats stats;
+  const auto graph = ClusterLod::buildFoliage(vertices, faces, std::array<uint8_t, 4>{}, stats, false);
+  const std::array<uint8_t, 2> foliage = {0, 1};
+  ClusterVoxels::BuildOptions opts;
+  opts.materialIsFoliage = foliage;
+  opts.baseVoxelSizeCm = 4.f;
+  opts.levelCount = 1;
+  const auto coverage = [&] {
+    const auto vox = ClusterVoxels::buildFoliageVoxels(graph, opts);
+    return vox.voxelClusters.at(0).bricks.at(0).meanCoverage;
+    };
+  require(coverage() == std::lround(255 * (1 - std::exp(-4.0 / 16))), "sheet coverage changed");
+  opts.closedFoliage = true;
+  require(coverage() == std::lround(255 * (1 - std::exp(-2.0 / 16))), "closed canopy counted exit faces twice");
+
+  // Two copies of one bough replace (rather than add to) the source at the origin.
+  std::array<ClusterVoxels::FoliageInstance, 2> instances = {{
+    {vertices, faces, {1,0,0,16, 0,1,0,0, 0,0,1,0}, 3, 192},
+    {vertices, faces, {1,0,0,32, 0,1,0,0, 0,0,1,0}, 3, 192},
+    }};
+  opts.closedFoliage = false;
+  opts.instances = instances;
+  const auto streamed = ClusterVoxels::buildFoliageVoxels(graph, opts);
+  require(streamed.levelMetrics[0].occupiedVoxels == 2 && streamed.levelMetrics[0].brickCount == 2,
+          "voxel source must replace the near mesh and transform each bough");
+  for(const auto& vc : streamed.voxelClusters)
+    for(const auto& brick : vc.bricks) {
+      require(brick.meanCoverage == std::lround(255 * (1 - std::exp(-2.0 / 16))), "bough coverage changed");
+      require(brick.boneId == 3 && brick.baseOpenness == 192, "bough wind or openness lost");
+      }
+
+  auto repeated = graph;
+  auto leaf = *std::find_if(graph.clusters.begin(), graph.clusters.end(), [](auto& c){return c.level==0;});
+  leaf.parentGroup = ClusterLod::NoGroup;
+  repeated.clusters.assign(2, leaf);
+  opts.maxTriClustersPerGroup = 1;
+  opts.instances = std::span(instances).first(1);
+  const auto sparse = ClusterVoxels::buildFoliageVoxels(repeated, opts);
+  require(sparse.graph.clusters[0].parentGroup==sparse.graph.clusters[1].parentGroup,
+          "empty transition should share the neighboring brick");
+  require(sparse.voxelClusters.size()==1 && sparse.voxelClusters.front().bricks.size()==1 &&
+          sparse.voxelClusters.front().bricks.front().boneId==3 && sparse.levelMetrics[0].occupiedVoxels==1,
+          "an empty group must not insert an unreported voxel");
+
+  // Two shoots merge into one root cluster. Their weights and wind limits
+  // must survive the shared brick table, independently of the cell attributes.
+  {
+    auto sources = instances;
+    sources[1].transform[3] = 160.f;
+    const std::array<ClusterPages::TreeBone,4> rig = {{
+      {}, {{},0,{1,0,0},1}, {{},1,{1,0,0},2}, {{},2,{1,0,0},3}
+      }};
+    const std::array<ClusterLod::Skin,2> skin = {{{3,1,220},{3,1,2}}};
+    const std::array<uint32_t,2> ids = {1,2};
+    auto crown = opts;
+    crown.instances = sources;
+    crown.shootIds = ids;
+    crown.crownSkin = skin;
+    crown.rigBones = rig;
+    crown.levelCount = ClusterVoxels::MaxVoxelLevels;
+    crown.adaptiveMotion = true;
+    crown.transitionErrorMult = 0.35f;
+    crown.crownLevelMult = 0.65f;
+    const auto baked = ClusterVoxels::buildFoliageVoxels(repeated,crown);
+    const auto& first = baked.voxelClusters.at(0);
+    require(baked.graph.groups.at(first.refinedGroup).errorCm==0.7f &&
+            baked.graph.groups.at(first.parentGroup).errorCm==2.6f,
+            "triangle and crown level thresholds must be independent");
+    require(baked.levelMetrics.size()==ClusterVoxels::CrownLevels && baked.motionErrors.size()==2 &&
+            baked.motionErrors[0]>baked.motionErrors[1] && baked.motionErrors[0]<ClusterVoxels::KeepBothBones,
+            "missing adaptive crown motion bounds");
+    ClusterPages::BuildOptions pack;
+    pack.rigBones = rig;
+    pack.rigHeightCm = 200.f;
+    pack.voxelClusters = baked.voxelClusters;
+    auto asset = ClusterPages::build(baked.graph,pack);
+    require(ClusterPages::validate(asset),"invalid skinned crown pages");
+    const auto& root = asset.pages.front();
+    auto bytes = std::span(asset.pageBlob).subspan(root.blobOffset,root.byteSize);
+    ClusterVoxels::VoxelCluster vc;
+    uint32_t global = 0;
+    require(ClusterVoxels::decodeVoxelCluster(bytes,0,vc,global) && vc.bricks.size()==2 &&
+            vc.bricks[0].bx!=vc.bricks[1].bx,"expected both crown bricks");
+    const auto& clusters = baked.voxelClusters;
+    const auto match = std::find_if(clusters.begin(),clusters.end(),[&](const auto& v){ return v.level==vc.level; });
+    require(match!=clusters.end() && match->bricks.size()==2,"missing source of root bricks");
+    for(const auto& b : vc.bricks) {
+      const size_t i = b.bx==0 ? 0u : 1u;
+      require(b.boneId==skin[i].first && b.secondBone==skin[i].second && b.weight==skin[i].weight &&
+              b.motionError==baked.motionErrors[i],"crown brick lost its skin");
+      const auto& src = match->bricks;
+      const auto it = std::find_if(src.begin(),src.end(),[&](const auto& v){ return v.bx==b.bx; });
+      require(it!=src.end() && b.surfaces.size()==b.voxelAttrs.size() && !b.surfaces.empty() &&
+              it->surfaces==b.surfaces && it->voxelAttrs==b.voxelAttrs,"crown surface lost during packing");
+      }
+    ClusterPages::InPageHeader page {};
+    ClusterPages::InPageCluster cl {};
+    std::memcpy(&page,bytes.data(),sizeof(page));
+    std::memcpy(&cl,bytes.data()+4*page.clusterTableWordOffset,sizeof(cl));
+    --cl.qUvOrigin[0];
+    std::memcpy(bytes.data()+4*page.clusterTableWordOffset,&cl,sizeof(cl));
+    require(!ClusterPages::validate(asset),"truncated crown surface accepted");
+    ++cl.qUvOrigin[0];
+    std::memcpy(bytes.data()+4*page.clusterTableWordOffset,&cl,sizeof(cl));
+    std::memset(bytes.data()+4*(cl.indexWordOffset()-1),0xff,4); // second bone is now NoBone
+    require(!ClusterPages::validate(asset),"missing second bone accepted");
+    }
+
+  // With a closed sector, the same source list describes the rest of the crown.
+  // Place it well outside the sector so incorrect group bounds or origins are visible.
+  instances[0].transform[3] = -320.f;
+  opts.closedFoliage = true;
+  opts.levelCount = 4;
+  const auto sector = ClusterVoxels::buildFoliageVoxels(graph, opts);
+  require(sector.sectorMetrics.size()==4 && sector.sectorMetrics.front().voxelSizeCm==0.5f &&
+          sector.sectorMetrics.back().voxelSizeCm==sector.levelMetrics.front().voxelSizeCm,
+          "sector must reach the base crown resolution at its coarsest level");
+  for(const auto& level : sector.levelMetrics)
+    require(level.clusterCount==1 && level.occupiedVoxels==1, "sector and remaining crown need separate levels");
+  ClusterPages::BuildOptions packing;
+  packing.fixedPositionStep = true;
+  packing.voxelClusters = sector.voxelClusters;
+  const auto packed = ClusterPages::build(sector.graph, packing);
+  require(ClusterPages::validate(packed), "sector asset failed page validation");
+  ClusterLod::View view {};
+  view.camera = {0.f, 0.f, 300.f};
+  view.viewportHeight = 1440.f;
+  view.verticalProjection = 1.f;
+  const auto near = ClusterPages::selectCutBvh(packed, view, 1.f, {});
+  const auto firstVoxel = sector.graph.clusters.size();
+  require(near.size() == 2 && std::min(near[0], near[1]) < firstVoxel && std::max(near[0], near[1]) >= firstVoxel,
+          "near cut must have sector triangles and the remaining crown");
+  const auto& v0 = sector.voxelClusters.at(std::max(near[0], near[1]) - firstVoxel);
+  require(v0.refinedGroup == ClusterLod::NoGroup && v0.voxelSizeCm == 4.f && v0.originCm[0] == -320.f &&
+          v0.bounds.center[0] + v0.bounds.radius < -290.f, "voxel-only V0 must have independent bounds and no children");
+  std::vector<uint8_t> roots(packed.pages.size(), 0u);
+  std::fill_n(roots.begin(), packed.rootPageCount, uint8_t(1));
+  const auto fallback = ClusterPages::selectCutBvh(packed, view, 1.f, roots);
+  require(fallback.size() == 2 && fallback[0] != fallback[1], "both parts need a resident fallback");
+  std::array<float,2> sizes {};
+  for(size_t i=0; i<sizes.size(); ++i) {
+    require(fallback[i]>=firstVoxel,"coarse cut contains triangles");
+    sizes[i] = sector.voxelClusters.at(fallback[i]-firstVoxel).voxelSizeCm;
+    }
+  std::sort(sizes.begin(),sizes.end());
+  require(sizes==std::array<float,2>{4.f,32.f},"both parts must fall back to their own V3");
+
+  // A contour replaces the voxel-only remainder at close range. The two
+  // independent transitions must not replace each other's triangles.
+  repeated.clusters[1].material = 2;
+  const std::array<uint8_t,3> mixedFoliage = {0,1,1};
+  opts.materialIsFoliage = mixedFoliage;
+  opts.sectorMaterial = 2;
+  const auto mixed = ClusterVoxels::buildFoliageVoxels(repeated, opts);
+  packing.voxelClusters = mixed.voxelClusters;
+  const auto asset = ClusterPages::build(mixed.graph, packing);
+  require(ClusterPages::validate(asset), "mixed foliage asset failed validation");
+  const auto close = ClusterPages::selectCutBvh(asset, view, 1.f, {});
+  require(close.size()==2 && close[0]!=close[1] && close[0]<2 && close[1]<2,
+          "both near surfaces must be triangles");
+  view.camera[2] = 1200.f;
+  const auto mid = ClusterPages::selectCutBvh(asset, view, 1.f, {});
+  require(mid.size()==2 && std::min(mid[0],mid[1])==0 && std::max(mid[0],mid[1])>=2,
+          "only the fine sector should switch to voxels first");
   }
 
 void testSpruceVoxelPipeline() {
@@ -447,11 +628,230 @@ void testSpruceVoxelPipeline() {
             << ", V0 toneDiff=" << vox.levelMetrics[0].linearToneDiffPct << "%)\n";
   }
 
+// Rays meet a crown with the density of its needles: closed bodies whose mean shadow is the covered share of the cell.
+void testCrownTufts() {
+  ClusterVoxels::VoxelCluster vc;
+  vc.voxelSizeCm = 32.f;
+  vc.originCm    = {100.f, 200.f, 300.f};
+  vc.material    = 1u;
+  for(uint32_t i=0; i<3u; ++i) {
+    ClusterVoxels::Brick b;
+    b.bx            = uint8_t(4u*i);
+    b.occMask       = 0xF00F00F00F00F00Full;
+    b.baseAlbedo[0] = 10u;
+    b.baseAlbedo[1] = 200u;
+    b.baseAlbedo[2] = 30u;
+    b.surfaces.assign(size_t(std::popcount(b.occMask)), uint16_t(0x8888u)); // centre of the cell, code 8 of 0..15
+    vc.bricks.push_back(b);
+    }
+  const size_t voxels = 3u*size_t(std::popcount(vc.bricks.front().occMask));
+
+  ClusterLod::Graph graph;
+  const size_t added = ClusterVoxels::appendVoxelTuftsToGraph(vc, graph, 0u);
+  require(added==voxels*8u, "every voxel must become one octahedron");
+
+  double surface = 0.0, volume = 0.0;
+  size_t triangles = 0u;
+  for(const auto& c : graph.clusters) {
+    require(c.vertexCount>0u && c.vertexCount<=ClusterLod::MaxVertices &&
+            c.triangleCount>0u && c.triangleCount<=ClusterLod::MaxTriangles && c.material==vc.material,
+            "tuft cluster exceeds meshlet limits");
+    triangles += c.triangleCount;
+    for(uint32_t t=0; t<c.triangleCount; ++t) {
+      double p[3][3] = {};
+      for(uint32_t k=0; k<3u; ++k) {
+        const auto& v = graph.vertices[graph.vertexIndices[c.vertexOffset + graph.indices[c.indexOffset + t*3u + k]]];
+        require(v.uv[0]==float(10u + 200u*256u + 30u*65536u), "the colour of the brick must survive a float coordinate");
+        double d2 = 0.0;
+        for(size_t a=0; a<3u; ++a) {
+          p[k][a] = double(v.position[a]) - double(vc.originCm[a]);
+          const double d = double(v.position[a]) - double(c.bounds.center[a]);
+          d2 += d*d;
+          }
+        require(std::sqrt(d2)<=double(c.bounds.radius)*1.0001, "tuft vertex outside the bounds of its cluster");
+        }
+      const double u[3] = {p[1][0]-p[0][0], p[1][1]-p[0][1], p[1][2]-p[0][2]};
+      const double w[3] = {p[2][0]-p[0][0], p[2][1]-p[0][1], p[2][2]-p[0][2]};
+      const double n[3] = {u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]};
+      const auto& front = graph.vertices[graph.vertexIndices[c.vertexOffset + graph.indices[c.indexOffset + t*3u]]].normal;
+      require(n[0]*double(front[0]) + n[1]*double(front[1]) + n[2]*double(front[2])<0.0, "a tuft shows rays its back");
+      surface += 0.5*std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+      volume  += (p[0][0]*n[0]+p[0][1]*n[1]+p[0][2]*n[2])/6.0;
+      }
+    }
+  require(triangles==added, "clusters must hold every triangle that was counted");
+  // the engine's front face: the cross product of the edges opposes the normal (frontFaces of mesh_gltf_test.cpp)
+  require(volume<0.0, "tufts must be closed with their fronts outwards: rays from inside leave them");
+  // a convex body of random orientation covers a quarter of its surface
+  const double share = std::pow(9.0/(24.0*0.78), 2.0), cell = 32.0*32.0;
+  require(std::abs(surface/4.0/double(voxels)/cell - share)<0.01, "a tuft must stop the light its needles stop");
+
+  // without surfaces there is nothing to build them from: the caller falls back to boxes, with the same colour
+  for(auto& b : vc.bricks)
+    b.surfaces.clear();
+  ClusterLod::Graph boxes;
+  require(ClusterVoxels::appendVoxelTuftsToGraph(vc, boxes, 0u)==0u && boxes.vertices.empty(), "no surfaces, no tufts");
+  vc.baseColor = 0xFF1EC80Au;
+  require(ClusterVoxels::appendVoxelProxyToGraph(vc, boxes, 0u, 768u, true)>0u, "boxes must stand in for tufts");
+  for(const auto& v : boxes.vertices)
+    require(v.uv[0]==float(10u + 200u*256u + 30u*65536u), "boxes must carry the colour of the cluster");
+  for(const auto& c : boxes.clusters)
+    for(uint32_t t=0; t<c.triangleCount; ++t) {
+      const auto at = [&](uint32_t k) -> const ClusterLod::Vertex& {
+        return boxes.vertices[boxes.vertexIndices[c.vertexOffset + boxes.indices[c.indexOffset + t*3u + k]]];
+        };
+      const auto &a = at(0u).position, &b = at(1u).position, &d = at(2u).position, &n = at(0u).normal;
+      const float x = (b[1]-a[1])*(d[2]-a[2]) - (b[2]-a[2])*(d[1]-a[1]);
+      const float y = (b[2]-a[2])*(d[0]-a[0]) - (b[0]-a[0])*(d[2]-a[2]);
+      const float z = (b[0]-a[0])*(d[1]-a[1]) - (b[1]-a[1])*(d[0]-a[0]);
+      require(x*n[0] + y*n[1] + z*n[2]<0.f, "a box shows rays its back");
+      }
+  }
+
+void testCrownCuts(const std::filesystem::path& path) {
+  // The GLB is not required here. Use its recorded identity and validate the
+  // page payload, shoot payload and their cross-file checksum through the loaders.
+  uint32_t header[6] = {};
+  std::ifstream in(path,std::ios::binary);
+  require(path.extension()==".clod" && bool(in.read(reinterpret_cast<char*>(header),sizeof(header))),
+          "cannot read crown .clod header");
+  const auto file = MeshClusterLod::readPaged(path,header[4],header[5]);
+  require(file && file->version==MeshClusterLod::VoxelVersion,"invalid crown .clod");
+  const auto& asset = file->asset;
+  const auto words = ShootData::load(path,asset.clusterCount,uint32_t(asset.rigBones.size()));
+  require(!words.empty() && words[1]>=ShootData::MaskVersion,"expected paired crown .shoots v7 or v8");
+  if(words[1]==ShootData::ThinnedVersion) {
+    auto bad = words;
+    const size_t index = words[7]-2*words[4];
+    bad[index] &= ~65535u;
+    bad.back() = ShootData::imageCrc(std::span(bad).first(bad.size()-1));
+    bool rejected = false;
+    try {
+      ShootData::validate(bad,asset.clusterCount,uint32_t(asset.rigBones.size()));
+      } catch(const std::runtime_error&) {
+      rejected = true;
+      }
+    require(rejected,"empty first needle range must fail validation");
+    }
+  auto graph = ClusterPages::decodeToGraph(asset);
+
+  // A replacement may contain many clusters. Count the whole replacement
+  // once per shoot, including all contour fragments at the finest level.
+  struct Node {
+    uint32_t parent = ClusterLod::NoGroup;
+    uint32_t level = 0, count = 0, selected = 0;
+    bool hasChildren = false;
+    };
+  const auto firstShoot = uint32_t(graph.groups.size());
+  std::vector<Node> nodes(firstShoot+words[4]);
+  std::vector<uint32_t> owner(asset.clusterCount,ClusterLod::NoGroup);
+  const ClusterLod::View view{{0.f,asset.rigHeightCm*0.5f,4500.f},1440.f,1.428148f};
+  std::set<float> boundaries;
+  for(uint32_t i=0; i<asset.clusterCount; ++i) {
+    const auto& c = graph.clusters[i];
+    const uint32_t shoot = words[ShootData::HeaderWords+i] & ~ShootData::Leader;
+    if(c.material==0 && shoot==0)
+      continue;
+    require(c.material==1 && (shoot!=0)==(c.level==0) && (shoot!=0)==(c.refinedGroup==ClusterLod::NoGroup),
+            "invalid crown contour ownership");
+    if(shoot==0) {
+      require(c.refinedGroup<c.parentGroup,"crown transitions must be topological");
+      const auto& child = graph.groups.at(c.refinedGroup);
+      const auto& parent = graph.groups.at(c.parentGroup);
+      require(std::isfinite(child.errorCm) && child.errorCm>0 && child.errorCm<=parent.errorCm,
+              "non-monotonic crown error");
+      const auto& a = child.bounds.center;
+      const auto& b = parent.bounds.center;
+      require(std::hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])+child.bounds.radius<=parent.bounds.radius+asset.positionStep,
+              "parent does not enclose the child transition");
+      boundaries.insert(ClusterLod::projectError(child,view));
+      }
+    owner[i] = shoot ? firstShoot+shoot-1 : c.refinedGroup;
+    auto& node = nodes.at(owner[i]);
+    require(node.count==0 || (node.parent==c.parentGroup && node.level==c.level),
+            "one replacement split across independent crown transitions");
+    node.parent = c.parentGroup;
+    node.level = c.level;
+    nodes.at(c.parentGroup).hasChildren = true;
+    ++node.count;
+    }
+  std::array<bool,ClusterVoxels::CrownLevels+1> levels {};
+  for(const auto& node : nodes) {
+    if(node.count==0)
+      continue;
+    require(node.level==0 || node.hasChildren,"crown replacement without shoots");
+    const auto& parent = nodes.at(node.parent);
+    require(parent.count==0 ? std::isinf(graph.groups.at(node.parent).errorCm) : parent.level==node.level+1,
+            "crown hierarchy skipped a level");
+    }
+  auto check = [&](float px, std::span<const uint8_t> resident) {
+    const auto cut = ClusterPages::selectCutBvh(asset,view,px,resident);
+    if(cut!=ClusterLod::selectCut(graph,view,px)) {
+      const size_t pages = resident.empty() ? asset.pages.size() : size_t(std::count(resident.begin(),resident.end(),1));
+      std::cerr << "thresholdPx=" << std::hexfloat << px << " residentPages=" << pages << '\n';
+      throw std::runtime_error("crown BVH cut differs from linear cut");
+      }
+    for(auto& n : nodes)
+      n.selected = 0;
+    for(auto id : cut)
+      if(owner.at(id)!=ClusterLod::NoGroup) {
+        auto& node = nodes[owner[id]];
+        ++node.selected;
+        levels.at(node.level) = true;
+        }
+    for(uint32_t s=firstShoot; s<nodes.size(); ++s) {
+      uint32_t owners = 0;
+      for(auto i=s; i!=ClusterLod::NoGroup; i=nodes.at(i).parent) {
+        const auto& n = nodes.at(i);
+        require(n.selected==0 || n.selected==n.count,"incomplete crown replacement");
+        owners += uint32_t(n.selected!=0);
+        }
+      require(owners==1,"missing or duplicated shoot in crown cut");
+      }
+    };
+  for(float px : boundaries) {
+    check(std::nextafter(px,0.f),{});
+    check(px,{});
+    check(std::nextafter(px,std::numeric_limits<float>::infinity()),{});
+    }
+  require(std::ranges::all_of(levels,[](bool active){return active;}),"unreachable crown level");
+  // A missing child page makes its replacement terminal at any positive
+  // threshold. Restore one page at a time and compare every intermediate cut.
+  std::vector<uint8_t> resident(asset.pages.size());
+  std::fill_n(resident.begin(),asset.rootPageCount,uint8_t(1));
+  for(size_t p=asset.rootPageCount; p<=asset.pages.size(); ++p) {
+    for(size_t g=0; g<graph.groups.size(); ++g) {
+      const auto page = asset.groupChildPage[g];
+      graph.groups[g].errorCm = page==ClusterPages::InvalidIndex || page<p ? asset.groups[g].errorCm : 0.f;
+      }
+    check(std::numeric_limits<float>::epsilon(),resident);
+    check(1.f,resident);
+    if(p<resident.size())
+      resident[p] = 1;
+    }
+  std::cout << "crown cuts: OK shoots=" << words[4] << " voxelLevels=" << ClusterVoxels::CrownLevels
+            << " boundaries=" << boundaries.size() << " pages=" << asset.pages.size()
+            << " roots=" << asset.rootPageCount << "\n";
+  }
+
 } // namespace
 
-int main() {
-  testBitHelpers();
-  testToksvigRoughnessIncrease();
-  testSpruceVoxelPipeline();
-  return 0;
+int main(int argc, char** argv) {
+  try {
+    if(argc>1) {
+      require(argc==3 && std::string_view(argv[1])=="--crown","usage: gothic-cluster-voxels-test [--crown file.clod]");
+      testCrownCuts(argv[2]);
+      return 0;
+      }
+    testBitHelpers();
+    testToksvigRoughnessIncrease();
+    testClosedFoliageCoverage();
+    testSpruceVoxelPipeline();
+    testCrownTufts();
+    return 0;
+    }
+  catch(const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+    }
   }

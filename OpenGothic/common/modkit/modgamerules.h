@@ -151,10 +151,7 @@ class ModGameRules final : public GameRules {
     void invokeRefreshAtInsert(Npc& npc) override;
     void invokeWorldTrigger(std::string_view fn) override;
     void useInteractive(const std::shared_ptr<NpcRecord>& npc, std::string_view func) override;
-    bool isDead(const Npc& npc) override;
-    bool isUnconscious(const Npc& npc) override;
-    bool isTalk(const Npc& npc) override;
-    bool isAttack(const Npc& npc) const override;
+    AiStateTraits aiStateTraits(ScriptFn init) const override;
     ScriptFn playerPercAssessMagic() override;
     const PerDist& percRanges() const override;
     PerDist&       percRangesMut() noexcept { return perRanges; }
@@ -280,6 +277,7 @@ class ModGameRules final : public GameRules {
                                     bool preserveProgression) const;
     void initDefaults();
     void syncPatchCaches();
+    void rebuildStateTraits();
     RpgEffectEnv makeEffectEnv(World& wrld) const;
     std::shared_ptr<NpcRecord> makeDefaultNpcRecord(size_t instance) const;
     std::string normalizeSymbol(std::string_view name) const;
@@ -351,11 +349,8 @@ class ModGameRules final : public GameRules {
     std::string                                 activeWorldName;
 
     // Hot-path caches refreshed in initDefaults() and syncPatchCaches().
-    ScriptFn                                    cachedFnZsDead{};
-    ScriptFn                                    cachedFnZsUnconscious{};
     ScriptFn                                    cachedFnZsTalk{};
-    ScriptFn                                    cachedFnZsAttack{};
-    ScriptFn                                    cachedFnZsMmAttack{};
+    std::unordered_map<size_t, AiStateTraits>   stateTraits; // by init function, see rebuildStateTraits()
     size_t                                      cachedGoldItemId               = size_t(-1);
     std::optional<uint32_t>                     cachedPlayerRuntimeId;
     bool                                        cachedHasNpcAtPlayerFallbackId = false;

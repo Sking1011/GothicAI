@@ -1,6 +1,7 @@
 // TAA by the camera (graphics/taa): the jitter sequence, the reprojection of the history and the camera jump
 // rule. CPU only: no device, no game data.
 #include "graphics/taa.h"
+#include "graphics/dynamicscale.h"
 #include "graphics/specularaa.h"
 #include "graphics/tonemapping.h"
 #include "graphics/grading.h"
@@ -26,6 +27,7 @@
 #include "graphics/reflections.h"
 #include "graphics/rendergraph.h"
 #include "graphics/vsmlampshadow.h"
+#include "../lib/Tempest/Engine/gapi/deviceallocator.h"
 
 #include <Tempest/Device>
 #include <Tempest/Matrix4x4>
@@ -364,7 +366,7 @@ void upscaleTaps() {
     }
   // over the sequence every output pixel of an input texel's block gets a sample near its own centre, and each
   // frame's offset stays within half an input pixel
-  for(const auto in : {std::pair<uint32_t,uint32_t>{1728, 959}, std::pair<uint32_t,uint32_t>{2304, 1278}}) {
+  for(const auto& in : {std::pair<uint32_t,uint32_t>{1728, 959}, std::pair<uint32_t,uint32_t>{2304, 1278}}) {
     const uint32_t outW = 3456, outH = 1918;
     const float    sx   = float(outW)/float(in.first), sy = float(outH)/float(in.second);
     const uint32_t n    = Taa::upscalePhases(in.first, in.second, outW, outH);
@@ -977,6 +979,12 @@ void parallaxMath() {
 
 // Volumetric point lights in fog (volumetriclights.h / light_vol.frag / light_vol_apply.frag).
 void volumetricLightsMath() {
+  require(VolumetricLights::gridWidth(true,nullptr)==160 && VolumetricLights::gridWidth(true,"compact")==160,
+          "the default grid must match explicit compact");
+  require(VolumetricLights::gridWidth(false,nullptr)==0 && VolumetricLights::gridWidth(true,"0")==0,
+          "missing grid prerequisites and explicit opt-out must retain the legacy fog path");
+  require(VolumetricLights::gridWidth(true,"quality")==256,"the high resolution grid remains opt-in");
+
   // 1. Atmospheric density across day, night, indoors, and rain.
   const float noonDry   = VolumetricLights::computeDensity(0.85f, 1.0f, 0.0f, 0.0f);
   const float nightDry  = VolumetricLights::computeDensity(-0.25f, 1.0f, 0.0f, 0.0f);
@@ -2216,7 +2224,8 @@ void renderGraphMath() {
     Tempest::TemporalUpscaleDesc ud;
     require(ud.jitterX == 0.f && ud.jitterY == 0.f && ud.motionScaleX == 1.f && ud.motionScaleY == 1.f &&
             ud.nearPlane == 0.f && ud.farPlane == 0.f && ud.fovY == 0.f &&
-            ud.deltaTimeSec == 0.f && ud.preExposure == 1.f && ud.sharpness == 0.f && ud.frameIndex == 0u,
+            ud.deltaTimeSec == 0.f && ud.preExposure == 1.f && ud.sharpness == 0.f && ud.frameIndex == 0u &&
+            ud.maxInputW == 0u && ud.maxInputH == 0u && ud.outputW == 0u && ud.outputH == 0u,
             "TemporalUpscaleDesc defaults match unified upscaler/FrameGen contract");
   }
   }
@@ -2561,6 +2570,171 @@ void forestFieldMath() {
     }
   }
 
+// The scale by the GPU time (dynamicscale.h) against scenes with a constant and a per-pixel part of the time
+struct ScaleRun {
+  DynamicScale::Controller ctl;
+  float    ms      = 0;  // the wall clock
+  uint32_t frame   = 0;
+  float    pending[2] = {}; // the results come two frames late, as with two frames in flight
+
+  // `cost(scale)` is the GPU time of a frame; returns the share of the frames over the target after `skipMs`
+  template<class F>
+  float run(float forMs, float targetMs, float skipMs, F cost) {
+    const float from = ms;
+    uint32_t    over = 0, all = 0;
+    while(ms-from<forMs) {
+      const float gpu   = cost(ctl.scale());
+      const float frame_ = std::max(gpu, 8.33f);
+      ctl.addSample(pending[frame&1u], frame_);
+      pending[frame&1u] = gpu;
+      ++frame;
+      ms += frame_;
+      if(ms-from>skipMs) {
+        ++all;
+        over += gpu>targetMs*DynamicScale::Controller::OverShare ? 1u : 0u;
+        }
+      }
+    return all==0 ? 0.f : float(over)/float(all);
+    }
+  };
+
+// The pages of Device::keepImageMemory under the changes of the dynamic scale: the targets of the new level are made
+// while the old ones wait two frames for the GPU, so the pages hold two sets of the largest one and no more.
+void keptImagePages() {
+  struct Driver {
+    using DeviceMemory = uint32_t;
+    size_t   allocs = 0, frees = 0;
+    uint32_t next   = 0;
+    uint32_t alloc(size_t, uint32_t)          { ++allocs; return ++next; }
+    void     free (uint32_t, size_t, uint32_t) { ++frees; }
+    };
+  using Pages = Tempest::Detail::DeviceAllocator<Driver>;
+
+  // bytes per pixel of the main targets and of the half-size ones, at 2560x1440
+  const size_t full[] = {4,4,4,4,4,4,4,4,4,2,8,8,8,8,8,8,1,1,4,4,4,4,4};
+  const size_t half[] = {1,4,8,8,8,4,4,8,8};
+  const size_t align  = 64*1024;
+  auto make = [&](Pages& pages, float scale) {
+    std::vector<Pages::Allocation> set;
+    const size_t px = size_t(2560.f*scale)*size_t(1440.f*scale);
+    for(size_t b:full)
+      set.push_back(pages.alloc(px*b,align,0,0,false));
+    for(size_t b:half)
+      set.push_back(pages.alloc(px*b/4,align,0,0,false));
+    set.push_back(pages.alloc(px*12,1024*1024,0,0,false)); // a transient heap: its alignment leaves gaps
+    require(set.back().offset%(1024*1024)==0, "a transient heap has its own alignment");
+    for(size_t i=0; i<set.size(); ++i) {
+      require(set[i].page!=nullptr && set[i].offset%align==0, "a target of the new scale has aligned memory");
+      for(size_t r=0; r<i; ++r)
+        require(set[i].page!=set[r].page || set[i].offset>=set[r].offset+set[r].size || set[r].offset>=set[i].offset+set[i].size,
+              "targets of one scale do not overlap");
+      }
+    return set;
+    };
+
+  Driver driver;
+  {
+    Pages pages(driver);
+    pages.setKeepEmpty(true);
+    auto         cur      = make(pages,DynamicScale::Ladder.back());
+    const size_t oneSet   = pages.usage().used;
+    uint32_t     rnd      = 1;
+    for(int change=0; change<400; ++change) {
+      rnd = rnd*1664525u + 1013904223u;
+      auto next = make(pages,DynamicScale::Ladder[(rnd>>16)%DynamicScale::Ladder.size()]);
+      for(auto& a:cur)
+        pages.free(a);
+      cur = std::move(next);
+      }
+    require(driver.frees==0, "a change of the scale gives no memory back to the driver");
+    require(pages.usage().held<=oneSet*2+Pages::DEFAULT_PAGE_SIZE,
+            "the kept pages hold two sets of the largest scale and at most a page more, in any order of the changes");
+    for(auto& a:cur)
+      pages.free(a);
+    require(pages.usage().used==0 && pages.usage().held>0, "empty pages stay");
+    const size_t allocs = driver.allocs;
+    std::vector<Pages::Allocation> whole;
+    for(size_t i=pages.usage().pages; i>0; --i)
+      whole.push_back(pages.alloc(Pages::DEFAULT_PAGE_SIZE,align,0,0,false));
+    require(driver.allocs==allocs, "an empty page is whole again: no gap is lost to alignment");
+    for(auto& a:whole)
+      pages.free(a);
+    pages.setKeepEmpty(false);
+    require(pages.usage().pages==0 && driver.frees==driver.allocs, "switched off, the pages go back");
+  }
+  require(driver.frees==driver.allocs, "no page is lost or freed twice");
+  }
+
+void dynamicScaleMath() {
+  using namespace DynamicScale;
+  const auto scene = [](float fixed, float perPixel) {
+    return [=](float s) { return fixed + perPixel*s*s; };
+    };
+  const auto near = [](float a, float b, float e) { return std::abs(a-b)<=e; };
+  Config cfg;
+
+  // the prediction against the measured run through the forest: 22.86, 17.18, 12.90 ms at 1, 0.75, 0.5
+  require(std::abs(predictMs(22.86f,1.f,0.75f,0.42f)-17.18f)<0.2f, "the time between two scales is a line in the pixels");
+  require(predictMs(22.86f,1.f,0.5f,FixedShareDown)>12.90f, "down expects less relief than measured");
+  require(predictMs(12.90f,0.5f,0.75f,FixedShareUp)>17.18f, "up expects more cost than measured");
+
+  { // a frame that fits stays sharp: up to the ceiling, one level at a time, and no more changes
+    ScaleRun r; r.ctl.configure(cfg);
+    require(near(r.ctl.scale(), 2.f/3.f, 1e-4f), "the start is the accepted share");
+    r.run(20000, cfg.targetMs, 0, scene(2.f,3.f));
+    require(near(r.ctl.scale(), 5.f/6.f, 1e-4f), "a light scene goes up to the ceiling");
+    require(r.ctl.changes()==2, "one level at a time");
+    r.run(60000, cfg.targetMs, 0, scene(2.f,3.f));
+    require(r.ctl.changes()==2, "a light scene stays there");
+    }
+  { // a heavy scene goes under the target at once, by one jump, and stays
+    ScaleRun r; r.ctl.configure(cfg);
+    r.run(4000, cfg.targetMs, 0, scene(2.f,3.f));
+    const float before = r.ms;
+    const float over   = r.run(30000, cfg.targetMs, 600, scene(3.6f,13.f));
+    require(over<0.01f, "under the target 0.6 s after the load has grown");
+    require(r.ms>before && near(r.ctl.scale(), 0.5f, 1e-4f), "the level the scene needs");
+    const uint32_t n = r.ctl.changes();
+    r.run(60000, cfg.targetMs, 0, scene(3.6f,13.f));
+    require(r.ctl.changes()==n, "no way up where the next level does not fit");
+    }
+  { // a scene that does not fit anywhere: the floor, without a flicker of levels
+    ScaleRun r; r.ctl.configure(cfg);
+    r.run(60000, cfg.targetMs, 0, scene(9.6f,13.3f));
+    require(near(r.ctl.scale(), 0.5f, 1e-4f), "the floor");
+    require(r.ctl.changes()==1, "one change to the floor");
+    }
+  { // single spikes (a rebuild of the static shadows on every tenth frame) are not a load
+    ScaleRun r; r.ctl.configure(cfg);
+    uint32_t i = 0;
+    r.run(30000, cfg.targetMs, 0, [&](float s) { return 4.f + 6.f*s*s + ((++i)%10==0 ? 25.f : 0.f); });
+    require(r.ctl.changes()==0, "spikes change nothing");
+    }
+  { // a load that swings across the edge between two levels: the way up waits longer every time
+    ScaleRun r; r.ctl.configure(cfg);
+    r.run(240000, cfg.targetMs, 0, [&](float s) {
+      const bool heavy = (uint32_t(r.ms)/5000u)%2u!=0;
+      return (heavy ? 3.6f : 2.4f) + (heavy ? 10.f : 6.f)*s*s;
+      });
+    require(r.ctl.changes()<=32, "a swinging load changes the scale at most every 7.5 s");
+    }
+  { // the time is the wait for a 60 Hz screen, whatever the scale: back to the sharper level, with longer pauses
+    ScaleRun r; r.ctl.configure(cfg);
+    float sharp = 0, all = 0;
+    r.run(120000, cfg.targetMs, 0, [&](float s) { all += 1; sharp += s>0.6f ? 1.f : 0.f; return 16.6f; });
+    require(sharp/all>0.95f, "no relief: the sharp level is kept");
+    require(r.ctl.changes()<=8, "no relief: few attempts");
+    }
+  { // the limits
+    Config c; c.minScale = 0.6f; c.maxScale = 0.7f;
+    ScaleRun r; r.ctl.configure(c);
+    r.run(30000, c.targetMs, 0, scene(9.6f,13.3f));
+    r.run(30000, c.targetMs, 0, scene(1.f,1.f));
+    require(near(r.ctl.scale(), 2.f/3.f, 1e-4f) && r.ctl.changes()==0, "one level between the limits");
+    require(!r.ctl.addSample(0.f,8.f) && !r.ctl.addSample(NAN,8.f), "a bad sample is no sample");
+    }
+  }
+
 int main() {
   try {
     jitterSequence();
@@ -2568,6 +2742,8 @@ int main() {
     upscaleTaps();
     upscaleShares();
     upscaleDepth();
+    dynamicScaleMath();
+    keptImagePages();
     staticCamera();
     movingCamera();
     cameraJump();

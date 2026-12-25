@@ -40,7 +40,6 @@ import sys
 import time
 from pathlib import Path
 
-import bpy
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -203,10 +202,11 @@ class Bough:
                 if second['length'] > .07 and not second['dry']:
                     self.children(second, (h['sub'][0] * .8, h['sub'][1] * .8), (48, 38), 0., None, 3, .4, (8, 22), start=.2)
 
-    def geometry(self) -> dict:
-        """Twigs as thin tubes and needles as flat spindles: position, colour, triangles."""
+    def geometry(self, *, solid: bool = False) -> dict:
+        """Keep the atlas bake flat. For direct geometry close both the tubes and the needles."""
         h, rng = self.habit, self.rng
         position, colour, index, count = [], [], [], 0
+        stems = []
 
         def push(p, c, tri):
             nonlocal count
@@ -238,6 +238,13 @@ class Bough:
                     a, b = i * 5 + k, i * 5 + (k + 1) % 5
                     tris += [(a, b, b + 5), (a, b + 5, a + 5)]
             tone = (TWIG_DRY if shoot['dry'] else TWIG) * rng.uniform(.8, 1.15)
+            if solid:
+                stems.append((count, n))
+                last = (n - 1) * 5
+                for k in range(1, 4):
+                    tris.extend(((0, k + 1, k), (last, last + k, last + k + 1)))
+                # The ring runs clockwise around the tangent. Reverse the sides and both caps.
+                tris = [(a, c, b) for a, b, c in tris]
             push(tube.reshape(-1, 3), tone, tris)
             if shoot['dry'] and rng.uniform() < .7:
                 continue
@@ -248,7 +255,7 @@ class Bough:
             m = int((total - start) * h['needles'] * (.35 if shoot['dry'] else 1.))
             if m <= 0:
                 continue
-            s = np.sort(rng.uniform(start, total + .003, m))
+            s = np.sort(rng.uniform(start, total if solid else total + .003, m))
             i = np.clip(np.searchsorted(lengths, s) - 1, 0, n - 2)
             w = ((s - lengths[i]) / np.maximum(lengths[i + 1] - lengths[i], 1e-9))[:, None]
             base = points[i] * (1 - w) + points[np.minimum(i + 1, n - 1)] * w
@@ -267,9 +274,13 @@ class Bough:
             rise = np.cross(flat, direction)
             roll = np.radians(rng.uniform(-35, 35, m))
             edge = (flat * np.cos(roll)[:, None] + rise * np.sin(roll)[:, None]) * (wide / 2)[:, None]
-            base = base + radial * radius[i][:, None]
+            if solid:
+                # Follow both rings of a bend so even the last roots stay behind the end cap.
+                next_radial = np.cos(around)[:, None] * up[i + 1] + np.sin(around)[:, None] * across[i + 1]
+                base += .7 * ((1 - w) * radial * radius[i, None] + w * next_radial * radius[i + 1, None])
+            else:
+                base = base + radial * radius[i][:, None]
             mid, tip = base + direction * (long * .45)[:, None], base + direction * long[:, None]
-            quads = np.stack([base, mid - edge, tip, mid + edge], axis=1)
             young = np.clip((age - .6) / .4, 0, 1) * (order >= 1) * rng.uniform(.3, 1., m)
             old = np.clip(1. - age * 2.5, 0, 1) * rng.uniform(.3, 1., m) * (order < 2)
             tone = NEEDLE + (NEEDLE_YOUNG - NEEDLE) * young[:, None]
@@ -277,13 +288,24 @@ class Bough:
             tone = tone * rng.uniform(.86, 1.14, (m, 1)) * (1 + rng.uniform(-.04, .04, (m, 3)))
             if shoot['dry']:
                 tone = NEEDLE_DRY * rng.uniform(.6, 1.1, (m, 1))
-            tris = np.array([(0, 1, 2), (0, 2, 3)])[None] + (np.arange(m) * 4)[:, None, None]
-            push(quads.reshape(-1, 3), np.repeat(tone, 4, axis=0), tris.reshape(-1, 3))
+            if solid:
+                # Diamond section, half as thick as it is wide. Keep the atlas silhouette and RNG stream.
+                depth = np.cross(direction, edge) * .5
+                shape = np.stack([base, mid + edge, mid + depth, mid - edge, mid - depth, tip], axis=1)
+                faces = [(0, 2, 1), (0, 3, 2), (0, 4, 3), (0, 1, 4),
+                         (5, 1, 2), (5, 2, 3), (5, 3, 4), (5, 4, 1)]
+            else:
+                shape = np.stack([base, mid - edge, tip, mid + edge], axis=1)
+                faces = [(0, 1, 2), (0, 2, 3)]
+            size = shape.shape[1]
+            tris = np.array(faces)[None] + (np.arange(m) * size)[:, None, None]
+            push(shape.reshape(-1, 3), np.repeat(tone, size, axis=0), tris.reshape(-1, 3))
         return dict(position=np.concatenate(position), colour=np.concatenate(colour), index=np.concatenate(index),
-                    shoots=len(self.shoots), twig_m=round(float(sum(s['length'] for s in self.shoots)), 2))
+                    stems=stems, shoots=len(self.shoots), twig_m=round(float(sum(s['length'] for s in self.shoots)), 2))
 
 
 def emission(name: str, build) -> bpy.types.Material:
+    import bpy
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -337,6 +359,7 @@ def bake(obj, size: int, width_m: float, height_m: float, out: Path, samples: in
          transparent: bool = True, above: bool = False, skip=()) -> dict:
     """Photograph the object from above: x 0..width_m to the right, y 0..-height_m down the picture. The passes
     named in `skip` are not rendered."""
+    import bpy
     sc = bpy.context.scene
     data = bpy.data.cameras.new('top')
     data.type = 'ORTHO'
@@ -392,6 +415,7 @@ def bake(obj, size: int, width_m: float, height_m: float, out: Path, samples: in
 
 
 def mesh(name: str, position: np.ndarray, colour: np.ndarray, index: np.ndarray):
+    import bpy
     data = bpy.data.meshes.new(name)
     data.vertices.add(len(position))
     data.vertices.foreach_set('co', position.astype(np.float32).reshape(-1))
@@ -410,6 +434,7 @@ def mesh(name: str, position: np.ndarray, colour: np.ndarray, index: np.ndarray)
 
 
 def main() -> None:
+    import bpy
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--config', type=Path, default=HERE / 'fir.json')
     parser.add_argument('--out', type=Path, required=True)

@@ -185,7 +185,7 @@ def layer_entries(spec: list[dict], ground=None, visuals=None) -> list[dict]:
 
     An item with `attach` (the key of an earlier entry) and `offset` (cm in that entry's own axes) stands
     at that point of it: the fire and smoke of a brazier at the height of its basket, its light in the middle of
-    the flame, about 25 cm over the fire's emitter and straight above it. A light's `source_cm` is the size of
+    the flame, about 25 cm over the coals and straight above it. A light's `source_cm` is the size of
     its flame (the softness of its VSM shadow, docs/asset-migration.md): about 50 for a brazier."""
     entries = []
     # a mesh with its own position (a model such as the lamp post has no box to set it on the ground)
@@ -217,11 +217,16 @@ def layer_entries(spec: list[dict], ground=None, visuals=None) -> list[dict]:
             entry['collision'] = item.get('collision', 'mesh')
         elif item['kind'] == 'emitter':
             entry['pfx'] = item['pfx']
+            if 'flicker' in item:
+                entry['flicker'] = item['flicker']
         elif item['kind'] == 'light':
             entry['range'] = float(item['range'])
             entry['color'] = [int(v) for v in item['color']]
             if 'source_cm' in item:
                 entry['source_cm'] = float(item['source_cm'])
+            if 'flicker_from' in item:
+                for field in ('flicker_from', 'jitter_cm', 'sway_hz'):
+                    entry[field] = item[field]
         else:
             raise ValueError(f"{item['key']}: kind {item['kind']!r}")
         entries.append(entry)

@@ -1822,6 +1822,11 @@ void levelCases(const Fixture& fixture) {
               "the impostor must enter below its threshold, keep level four for shadows and return after hysteresis");
       require(mesh.pickLevel(held.stage,48.9f,false)==before,
               "a disabled impostor must return to the last GLB");
+      // Half the resolution under an upscale: the same tree is half the pixels high and keeps its card's distance
+      const float half = MeshLevels::impostorScale(720,1440);
+      require(half==0.5f && MeshLevels::impostorScale(1440,1440)==1.f && MeshLevels::impostorScale(1440,0)==1.f &&
+              mesh.pickLevel(4,24.5f,true,half)==before && mesh.pickLevel(4,24.4f,true,half)==entered,
+              "the impostor's threshold must count the pixels of the frame shown");
       }
     };
   const std::string tail = ","+impostorLevel()+"]";

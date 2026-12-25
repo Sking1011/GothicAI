@@ -22,8 +22,8 @@
 // meshlets of each submesh. The main view and occluders use the cluster's visual range. Trees can choose a separate
 // shadow range. The levels are picked on the processor once a frame by
 // the main view (VisualObjects::preFrameUpdateLevels), with no blend: the switch is hard. An optional impostor
-// follows the last GLB. Only the main view draws its card. The ray scene takes the coarsest GLB at any distance;
-// collision, hit zones and fracture take the mesh itself.
+// follows the last GLB, its px counted on the frame shown (impostorScale). Only the main view draws its card. The ray
+// scene takes the coarsest GLB at any distance; collision, hit zones and fracture take the mesh itself.
 // [INTERNAL] meshLevels=0|1; OPENGOTHIC_MESH_LEVELS=0|1 wins. Off: the levels are not loaded, the mesh is drawn and
 // traced as it was without them. Read once
 namespace MeshLevels {
@@ -136,6 +136,13 @@ inline std::optional<float> shadowProbePx() {
 // (FoliageTree::fadeScale)
 inline float screenHeight(float height, float distance, float projY, int screenH) {
   return height*0.5f*float(std::max(screenH,0))*std::abs(projY)/std::max(distance,1.f);
+  }
+
+// The impostor's threshold is a height on the frame shown, while the levels are picked by the pixels of the view:
+// this times the threshold is the same distance in a view of `viewH` rows upscaled to `outputH`. Without it the card
+// comes in twice as near at half the resolution
+inline float impostorScale(int viewH, int outputH) {
+  return viewH>0 && outputH>viewH ? float(viewH)/float(outputH) : 1.f;
   }
 
 // The level to draw at `height` pixels: 0 the mesh itself, k the k-th of the `count` thresholds `px` (falling). Level

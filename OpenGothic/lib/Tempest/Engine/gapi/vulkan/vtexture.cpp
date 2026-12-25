@@ -16,6 +16,7 @@ VTexture::VTexture(VTexture&& other) {
   std::swap(mipCnt,         other.mipCnt);
   std::swap(alloc,          other.alloc);
   std::swap(page,           other.page);
+  std::swap(keptPage,       other.keptPage);
   std::swap(heapOwner,      other.heapOwner);
   std::swap(isStorageImage, other.isStorageImage);
   std::swap(is3D,           other.is3D);

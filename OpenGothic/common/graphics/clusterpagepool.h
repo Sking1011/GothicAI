@@ -384,7 +384,10 @@ class ClusterPageLru {
 #include <unordered_map>
 
 #include "graphics/sceneglobals.h"
+#include "graphics/clustershoots.h"
 #include "meshclusterlod.h"
+
+class VisualObjects;
 
 struct ClusterPageAsset {
   uint32_t              assetId            = ClusterPages::InvalidIndex;
@@ -401,6 +404,9 @@ struct ClusterPageAsset {
   uint32_t              rigBoneCount       = 0;
   float                 rigHeightCm        = 0.f;
   float                 rigMaxWindTravelCm = 0.f;
+  bool                  skinnedCrown       = false;
+  uint32_t              crownRadiusCm      = 0;
+  uint32_t              shootSlot          = 0;
   std::vector<uint32_t> submeshMaxClusters; // max clusters per submesh material
   ~ClusterPageAsset();
   };
@@ -437,7 +443,7 @@ class ClusterPagePool final {
       uint32_t groupOffset     = 0;
       uint32_t pageCount       = 0;
       uint32_t rootPageCount   = 0;
-      uint32_t flags           = 0; // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=dynamic, bit5=offlineWindBounds
+      uint32_t flags           = 0; // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=dynamic, bit5=offlineWindBounds, bit6=merged, bit7=hasVoxels, bits8..13=shoot slot + 1, bit14=skinned crown, bit15=at rest (GPU only)
       uint32_t rigPoseRef      = 0; // 0=none, else 1 + rigJobIdx
       };
     static_assert(sizeof(GpuInstance) == 48);
@@ -445,14 +451,26 @@ class ClusterPagePool final {
     static bool             enabled();
     static bool             bvhEnabled();
     static bool             treePoseOptEnabled();
+    static uint32_t         crownTexelsLog2();   // OPENGOTHIC_VSM_CROWN_TEXELS=1, 2, 4 or 8
+    static bool             vsmVoxelLodForced(); // OPENGOTHIC_VSM_VOXEL_LOD=1
+    static uint32_t         windTurns();        // frames to refresh the sun's pages under a swaying crown
+    static bool             sunVoxelsSorted();  // sun pages draw the voxels nearest to the light first
+#if defined(__APPLE__)
+    static constexpr bool   ForestPathOn = false; // the fine pyramid and the near crowns have not been run on Metal
+#else
+    static constexpr bool   ForestPathOn = true;
+#endif
+    static bool             nearCrownsCached(); // crowns at rest stay in the sun cache at mips 0 and 1
     static void             setTreePoseOptOverride(std::optional<bool> overrideValue);
     static uint32_t         poolBudgetMb();
     static ClusterPagePool& inst();
     // Decodes ONLY the Root Pages of a .clod v3 metadata into a lightweight proxy ClusterLod::Graph
     // (for RT Proxy BLAS, shadowOnly proxy, and bounding box — zero Streaming Pages decoded).
+    // `boxes`: 1 for a submesh that is nothing but closed bodies of voxels for RtProxyBlas::crownRays()
     static ClusterLod::Graph decodeRootProxyGraph(const MeshClusterLod::PagedMetadata& meta,
                                                   size_t submeshCount,
-                                                  std::vector<uint32_t>& submeshMaxClustersOut);
+                                                  std::vector<uint32_t>& submeshMaxClustersOut,
+                                                  std::vector<uint8_t>* boxes = nullptr);
 
     ClusterPagePool();
     ~ClusterPagePool();
@@ -481,6 +499,7 @@ class ClusterPagePool final {
       const Tempest::StorageBuffer* visDrawIndirectPass2  = nullptr;
       const Tempest::StorageBuffer* visPayload            = nullptr;
       const Tempest::StorageBuffer* visIndexLists         = nullptr;
+      const Tempest::StorageBuffer* shootData             = nullptr;
       const Tempest::StorageBuffer* treePoseInstMap       = nullptr;
       const Tempest::StorageBuffer* treePoseMeta          = nullptr;
       const Tempest::StorageBuffer* treePoses             = nullptr;
@@ -518,6 +537,17 @@ class ClusterPagePool final {
     const Tempest::StorageBuffer& visDrawIndirectPass2Ssbo() const;
     const Tempest::StorageBuffer& visPayloadSsbo() const;
     const Tempest::StorageBuffer& visIndexListsSsbo() const;
+    bool                         hasVoxels() const { return voxelAssets_.load(std::memory_order_relaxed)!=0u; }
+    bool                         hasShoots() const { return shoots_.active(); }
+    bool                         hasShootFields() const { return shoots_.hasFields(); }
+    const Tempest::StorageBuffer& shootDataSsbo() const;
+    // Null unless a sun pass recorded since dropShootBudget() has decided about contours.
+    const Tempest::StorageBuffer* shootBudgetSsbo() const { return shoots_.budget(); }
+    void                         dropShootBudget() { shoots_.dropBudget(); }
+    const Tempest::StorageBuffer& voxelStatsSsbo() const { return shoots_.voxelStats(); }
+    void recordVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId) {
+      shoots_.endVoxelStats(cmd,fId,frameIndex_);
+      }
     const Tempest::StorageBuffer& treePoseInstMapSsbo() const;
     const Tempest::StorageBuffer& treePoseMetaSsbo() const;
     const Tempest::StorageBuffer& treePosesSsbo() const;
@@ -531,6 +561,7 @@ class ClusterPagePool final {
     void                          resetVsmDispQueue(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
     const Tempest::StorageBuffer& vsmVoxelClustersSsbo() const { return vsmVoxelClustersGpu_; }
     const Tempest::StorageBuffer& vsmVoxelIndSsbo() const { return vsmVoxelIndGpu_; }
+    static constexpr uint32_t     VsmVoxelWords = 28u;
     uint32_t                      vsmVoxelCapacity() const { return vsmVoxelCap_; }
     bool                          hasVsmVoxelQueue() const { return !vsmVoxelClustersGpu_.isEmpty() && !vsmVoxelIndGpu_.isEmpty(); }
     void                          resetVsmVoxelQueue(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
@@ -539,7 +570,11 @@ class ClusterPagePool final {
     void prepareFrame(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
     void updateTreePoses(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
                          const SceneGlobals& scene,
-                         const Tempest::StorageBuffer& instanceSsbo);
+                         const Tempest::StorageBuffer& instanceSsbo,
+                         const Tempest::StorageBuffer& instancePrev, bool continuous);
+    void syncCrownShadows(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const SceneGlobals& scene,
+                          const VisualObjects& owner, const Tempest::StorageBuffer& cacheTags,
+                          Tempest::StorageBuffer& history, uint32_t& previousCount, float sunFrom, float sunTo, uint32_t frame);
     void cullView(const void* ownerTag,
                   Tempest::Encoder<Tempest::CommandBuffer>& cmd,
                   const SceneGlobals& scene,
@@ -597,11 +632,18 @@ class ClusterPagePool final {
     void resetDevice();
 
   private:
+    // VisibleLeaf in cluster_bvh_common.glsl. The camera and VSM reuse one scratch buffer.
+    static constexpr uint32_t LeafBudget      = 32u * 1024u * 1024u;
+    static constexpr uint32_t CameraLeafBytes = 4u * sizeof(uint32_t);
+    static constexpr uint32_t VsmLeafBytes    = 3u * sizeof(uint32_t);
+
     friend struct ClusterPageAsset;
     struct AssetRecord {
       bool                                  alive              = false;
+      bool                                  hasVoxels          = false;
       std::filesystem::path                 filePath;
       uint64_t                              pageBlobFileOffset = 0;
+      uint64_t                              residencyFrame     = 0;
       float                                 positionStep       = ClusterPages::MinObjectPositionStep;
       uint32_t                              pageTableOffset    = 0;
       uint32_t                              groupOffset        = 0;
@@ -611,6 +653,7 @@ class ClusterPagePool final {
       uint32_t                              clusterCount       = 0;
       uint32_t                              groupCount         = 0;
       uint32_t                              bvhLeafCount       = 0;
+      uint32_t                              shootSlot = 0;
       std::vector<ClusterPages::PageHeader> pages;
       std::vector<uint32_t>                 pageDeps;
       };
@@ -647,7 +690,7 @@ class ClusterPagePool final {
     struct alignas(16) TreeRigJob {
       uint32_t instanceId         = ClusterPages::InvalidIndex;
       uint32_t boneOffset         = 0;
-      uint32_t boneCountAndActive = 0; // lo16=boneCount, bit16=active
+      uint32_t boneCountAndActive = 0; // lo16=boneCount, bit16=active, hi15=crown radius in cm
       uint32_t heightBits         = 0;
       };
     static_assert(sizeof(TreeRigJob) == 16);
@@ -665,7 +708,7 @@ class ClusterPagePool final {
       };
 
     void unregisterAsset(uint32_t assetId);
-    const AssetRecord* findAssetForGlobal(uint32_t gid, uint32_t& outLocal) const;
+    AssetRecord* findAssetForGlobal(uint32_t gid, uint32_t& outLocal);
     size_t groupActiveInstances(bool withLeafStats);
     bool hasActiveInstancesLocked(const void* ownerTag) const;
     bool hasVisBufferInstancesLocked(const void* ownerTag, uint32_t hiddenTypes) const;
@@ -686,6 +729,7 @@ class ClusterPagePool final {
     uint32_t                     lastTaskCount_     = 0;
 
     std::vector<AssetRecord>     assets_;
+    std::atomic<uint32_t>        voxelAssets_{0u}; // registered assets with voxel clusters
     std::vector<AssetPageRange>  assetPageRanges_;
     std::vector<uint32_t>        pageTableCpu_;
     std::vector<uint32_t>        groupChildPageCpu_;
@@ -717,6 +761,12 @@ class ClusterPagePool final {
 
     std::vector<GpuInstance>     instancesCpu_;
     std::vector<const void*>     instanceOwners_;
+    // Flags and owners of the last upload: what a frame records asks these, the tick already changes the live ones
+    struct RecordedInstance final {
+      uint32_t    flags = 0;
+      const void* owner = nullptr;
+      };
+    std::vector<RecordedInstance> recordedInstances_;
     std::vector<uint32_t>        freeInstances_;
     std::vector<MatLutEntry>     matLutCpu_;
     std::vector<MatLutEntry>     matLutSaved_;
@@ -757,10 +807,15 @@ class ClusterPagePool final {
     Tempest::StorageBuffer       matLutGpu_;
     Tempest::StorageBuffer       pageTasksGpu_;
     Tempest::StorageBuffer       ownerInstIdsGpu_;
+    const void*                  crownJobsOwner_ = nullptr;
+    uint32_t                     crownJobCount_ = 0;
+    Tempest::StorageBuffer       crownJobsGpu_;
+    ClusterShoots                shoots_;
     Tempest::StorageBuffer       rigBonesGpu_;
     Tempest::StorageBuffer       rigJobsGpu_;
     Tempest::StorageBuffer       rigInstMapGpu_;
     Tempest::StorageBuffer       treePoseMetaGpu_;
+    Tempest::StorageBuffer       treePoseTagGpu_;
     Tempest::StorageBuffer       treePosesGpu_;
     Tempest::StorageBuffer       treePoseAllocGpu_;
     Tempest::StorageBuffer       treePoseAllocZeroGpu_;

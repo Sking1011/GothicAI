@@ -39,8 +39,11 @@ static void look(Camera& cam, const rapidjson::Value& v, bool cut) {
   const auto d=gothic(v["target"])-eye;
   constexpr float rad=57.2957795131f;
   const PointF a(-rad*std::atan2(d.y,std::hypot(d.x,d.z)),rad*std::atan2(d.z,d.x));
-  cam.setMarvinMode(Camera::M_Freeze);
   cam.setPosition(eye);
+  // The sun's page grid is centred on the camera's target, which only the free mode moves to the camera. Without this
+  // the target stays at the world's origin, 540 m away, and the trees nearby cast no shadow.
+  cam.setMarvinMode(Camera::M_Free);
+  cam.setMarvinMode(Camera::M_Freeze);
   cam.setSpin(a);
   cam.setAngles(a);
   if(cut) cam.markCut();
@@ -87,7 +90,11 @@ int main(int argc,const char** argv) try {
   if((!trees && std::string_view(argv[1])!="empty") || (!check && std::string_view(argv[2])!="run"))
     throw std::runtime_error("invalid probe");
   const auto dir=fs::current_path(), out=fs::absolute(argv[3]);
-  const auto sceneFile=dir.parent_path()/"Forest59"/"SourceData"/"forest.json";
+  const auto data=dir.parent_path()/"Forest59"/"SourceData";
+  // FOREST_SCENE: another camera path. FOREST_FRAMES=1: every pose of the flight is saved. FOREST_TAA=1: the game's TAA.
+  const char* sceneEnv=std::getenv("FOREST_SCENE");
+  const auto sceneFile=sceneEnv ? fs::path(sceneEnv) : data/"forest.json";
+  const bool everyFrame=std::getenv("FOREST_FRAMES")!=nullptr, taa=std::getenv("FOREST_TAA")!=nullptr;
   std::ifstream in(sceneFile,std::ios::binary);
   std::string bytes((std::istreambuf_iterator<char>(in)),{});
   rapidjson::Document scene;
@@ -104,13 +111,16 @@ int main(int argc,const char** argv) try {
   _putenv_s("OPENGOTHIC_GI","0");
   _putenv_s("OPENGOTHIC_MOTION_BLUR","off");
   _putenv_s("OPENGOTHIC_REFLECTIONS","sky");
-  _putenv_s("OPENGOTHIC_TAA","0");
+  _putenv_s("OPENGOTHIC_TAA",taa ? "1" : "0");
+  _putenv_s("OPENGOTHIC_UPSCALE","off");
   _putenv_s("OPENGOTHIC_MS","1");
   _putenv_s("OPENGOTHIC_VSM","1");
   _putenv_s("OPENGOTHIC_CLUSTER_STREAMING","1");
   _putenv_s("OPENGOTHIC_CLUSTER_BVH","1");
-  _putenv_s("OPENGOTHIC_CLUSTER_POOL_MB","384");
-  _putenv_s("OPENGOTHIC_CLUSTER_LOD_PX","1");
+  if(!std::getenv("OPENGOTHIC_CLUSTER_POOL_MB"))
+    _putenv_s("OPENGOTHIC_CLUSTER_POOL_MB","384");
+  if(!std::getenv("OPENGOTHIC_CLUSTER_LOD_PX"))
+    _putenv_s("OPENGOTHIC_CLUSTER_LOD_PX","1");
   _putenv_s("OPENGOTHIC_TREE_SHOOTS","1");
   _putenv_s("OPENGOTHIC_NANITE_VOXELS","1");
   _putenv_s("OPENGOTHIC_HIZ_HISTORY","1");
@@ -139,7 +149,7 @@ int main(int argc,const char** argv) try {
   cam.setViewport(2560,1440);
   cam.reset();
   if(std::abs(cam.fovY()-scene["vertical_fov"].GetFloat())>0.001f) throw std::runtime_error("FOV mismatch");
-  auto terrain=groundAsset(sceneFile.parent_path()/"Ground.bin");
+  auto terrain=groundAsset(data/"Ground.bin");
   auto floor=world.addStaticView(terrain.get(),true);
   if(!floor.nodesCount()) throw std::runtime_error("missing floor");
   floor.setObjMatrix(Matrix4x4::mkIdentity());
@@ -206,7 +216,7 @@ int main(int argc,const char** argv) try {
       draw(moving?scene["run"][i]:v,false);
       sample.flag(FrameProfile::Flag::SubmitCompleted);
       sample.outcome(FrameProfile::Outcome::Submitted);
-      if(check && moving && (i==0 || i==60)) shot("pass"+std::to_string(i));
+      if(check && moving && (everyFrame || i==0 || i==60)) shot("pass"+std::to_string(i));
     }
     if(check) shot(label);
   }

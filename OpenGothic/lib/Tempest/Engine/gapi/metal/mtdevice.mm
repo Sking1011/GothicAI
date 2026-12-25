@@ -610,6 +610,7 @@ void MtDevice::deductProps(AbstractGraphicsApi::Props& prop, MTL::Device& dev) {
 
   prop.spatialUpscale        = MTLFX::SpatialScalerDescriptor::supportsDevice(&dev);
   prop.temporalUpscale       = MTLFX::TemporalScalerDescriptor::supportsDevice(&dev);
+  prop.temporalUpscaleName   = "metalfx";
   prop.transientHeapAliasing = true;
 
   if(dev.supportsFeatureSet(MTL::FeatureSet_macOS_GPUFamily1_v2))

@@ -22,6 +22,7 @@
 #include "resources.h"
 #include "settings.h"
 #include "utils/ascii.h"
+#include "utils/hotpath.h"
 #include "utils/string_frm.h"
 #include "utils/utf8.h"
 #include "world/aiqueue.h"
@@ -312,6 +313,7 @@ void ModGameRules::initDefaults() {
   // Baseline Action-RPG guild traits, physics values, attitudes, and standalone state machine.
   guildTable.rebuild(nullptr);
   routineTable.rebuild(nullptr, {}, true);
+  rebuildStateTraits();
 
   fNorm  = makeFocus(800.f,  300.f, 350.f, 60.f);
   fMelee = makeFocus(1000.f, 200.f, 250.f, 65.f);
@@ -323,11 +325,7 @@ void ModGameRules::initDefaults() {
     r = 1500;
 
   // Cache static combat FSM state IDs and pre-build reusable runtime callback templates.
-  cachedFnZsDead        = RpgCombatFsmRuntime::findFunction("ZS_DEAD");
-  cachedFnZsUnconscious = RpgCombatFsmRuntime::findFunction("ZS_UNCONSCIOUS");
-  cachedFnZsTalk        = RpgCombatFsmRuntime::findFunction("ZS_TALK");
-  cachedFnZsAttack      = RpgCombatFsmRuntime::findFunction("ZS_ATTACK");
-  cachedFnZsMmAttack    = RpgCombatFsmRuntime::findFunction("ZS_MM_ATTACK");
+  cachedFnZsTalk = RpgCombatFsmRuntime::findFunction("ZS_TALK");
 
   auto randCb = [this](uint32_t max, const Npc* actor) { return rand(max, actor); };
   auto saySvmOverlayCb = [this](Npc& speaker, Npc* listener, std::string_view line, bool overlay) {
@@ -554,7 +552,29 @@ static bool asciiContainsLower(std::string_view haystack, std::string_view needl
   return false;
   }
 
+// The one place where the names of states get their meaning. Runs whenever the tables behind the ids change.
+void ModGameRules::rebuildStateTraits() {
+  stateTraits.clear();
+  const auto add = [this](ScriptFn init, std::string_view name) {
+    if(const auto traits = AiStateTraits::named(name); init.isValid() && traits != AiStateTraits{})
+      stateTraits.insert_or_assign(init.ptr, traits);
+    };
+  routineTable.forEachState(add);
+  const bool story = storyProgramRunner && storyProgramRunner->isLoaded();
+  for(const auto& row : AiStateTraits::stock()) {
+    add(RpgCombatFsmRuntime::findFunction(row.name), row.name);
+    if(const auto id = story ? storyProgramRunner->scriptFunctionId(row.name) : std::nullopt; id && *id != 0)
+      add(ScriptFn(*id), row.name);
+    }
+  }
+
+AiStateTraits ModGameRules::aiStateTraits(ScriptFn init) const {
+  const auto it = stateTraits.find(init.ptr);
+  return it != stateTraits.end() ? it->second : AiStateTraits{};
+  }
+
 void ModGameRules::syncPatchCaches() {
+  rebuildStateTraits();
   patchedUiStringKeys.clear();
   patchedOuStringKeys.clear();
   removedStringKeys.clear();
@@ -828,6 +848,7 @@ std::shared_ptr<NpcRecord> ModGameRules::makeDefaultNpcRecord(size_t instance) c
   }
 
 size_t ModGameRules::findSymbolIndex(std::string_view name) {
+  HotPath::slow("GameRules::findSymbolIndex");
   if(name.empty())
     return size_t(-1);
   if(registry != nullptr) {
@@ -881,6 +902,7 @@ std::optional<size_t> ModGameRules::findItemInstance(std::string_view name) {
   }
 
 std::optional<int32_t> ModGameRules::intConstant(std::string_view name) const {
+  HotPath::slow("GameRules::intConstant");
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
     if(const auto c = storyProgramRunner->intConstant(name))
       return c;
@@ -906,6 +928,7 @@ void ModGameRules::skipImportantInfos(Npc& npc, Npc& player) {
   }
 
 std::string_view ModGameRules::symbolName(size_t id) {
+  HotPath::slow("GameRules::symbolName");
   if(id == size_t(-1))
     return {};
   if(registry != nullptr) {
@@ -940,6 +963,7 @@ std::string_view ModGameRules::symbolName(size_t id) {
   }
 
 ScriptFn ModGameRules::findFunction(std::string_view name) {
+  HotPath::slow("GameRules::findFunction");
   if(ScriptFn fn = routineTable.findPhaseFunction(name); fn.isValid())
     return fn;
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
@@ -954,6 +978,7 @@ ScriptFn ModGameRules::findFunction(std::string_view name) {
   }
 
 int32_t ModGameRules::intSymbol(std::string_view name, int32_t fallback) {
+  HotPath::slow("GameRules::intSymbol");
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
     if(const auto v = storyProgramRunner->globalInt(name))
       return *v;
@@ -968,6 +993,7 @@ int32_t ModGameRules::intSymbol(std::string_view name, int32_t fallback) {
   }
 
 std::string_view ModGameRules::stringSymbol(std::string_view name) {
+  HotPath::slow("GameRules::stringSymbol");
   static constexpr char kEmptyString[] = "";
   const std::string upper = normalizeSymbol(name);
   if(removedStringKeys.contains(upper))
@@ -1318,6 +1344,7 @@ const AiState& ModGameRules::aiState(ScriptFn id) {
   if(storyProgramRunner && storyProgramRunner->isLoaded() && id.isValid()) {
     if(auto it = stockCombatStates.find(id.ptr); it != stockCombatStates.end())
       return it->second;
+    HotPath::Event event; // once per state, the result is kept
     if(const std::string_view sym = storyProgramRunner->symbolName(uint32_t(id.ptr)); !sym.empty()) {
       if(const ScriptFn cfn = RpgCombatFsmRuntime::findFunction(sym); cfn.isValid()) {
         if(const auto* st = RpgCombatFsmRuntime::aiState(cfn)) {
@@ -1339,6 +1366,7 @@ const AiState& ModGameRules::aiState(ScriptFn id) {
 
 void ModGameRules::invokeState(const std::shared_ptr<NpcRecord>& actor, const std::shared_ptr<NpcRecord>& other,
                                const char* name) {
+  HotPath::Event event;
   if(name == nullptr || *name == '\0')
     return;
   const ScriptFn fn = findFunction(name);
@@ -1347,6 +1375,7 @@ void ModGameRules::invokeState(const std::shared_ptr<NpcRecord>& actor, const st
   }
 
 int ModGameRules::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
+  HotPath::Event event;
   if(npc == nullptr || !fn.isValid())
     return 0;
   if(routineTable.hasRoutine(fn)) {
@@ -1437,6 +1466,7 @@ const ActivityEvents::Record* ModGameRules::eventActivity(ScriptFn init) {
   }
 
 void ModGameRules::runActivityGesture(Npc& npc, const ActivityEvents::Record& activity) {
+  HotPath::Event event;
   auto randFn = [this](uint32_t max, const Npc* actor) { return rand(max, actor); };
   RpgRoutineRuntime::GestureCallbacks gcb;
   gcb.onPortal = [this](Npc& actor, const ActivityDefinitions::PointActivity::PortalEvent& pe, int32_t) {
@@ -1475,6 +1505,7 @@ std::optional<gtime> ModGameRules::monsterRoutineWindowEnd(const Npc& npc, Scrip
   }
 
 bool ModGameRules::exchangeNpcRoutine(Npc& npc, std::string_view routineName) {
+  HotPath::Event event;
   if(const ScriptFn rtnId = routineTable.findRoutineId(routineName); rtnId.isValid()) {
     npc.clearRoutine();
     routineTable.applyRoutineToNpc(npc.world(), npc, rtnId);
@@ -1508,6 +1539,7 @@ RpgEffectEnv ModGameRules::makeEffectEnv(World& wrld) const {
   }
 
 void ModGameRules::onUseItem(Npc& npc, Item& item) {
+  HotPath::Event event;
   if(registry == nullptr)
     return;
   const auto* arch = registry->findItemByRuntimeId(uint32_t(item.clsId()));
@@ -1528,6 +1560,7 @@ void ModGameRules::onUseItem(Npc& npc, Item& item) {
   }
 
 void ModGameRules::onEquipItem(Npc& npc, Item& item, bool equip) {
+  HotPath::Event event;
   if(registry == nullptr)
     return;
   const auto* arch = registry->findItemByRuntimeId(uint32_t(item.clsId()));
@@ -1536,6 +1569,7 @@ void ModGameRules::onEquipItem(Npc& npc, Item& item, bool equip) {
   itemRuntime.executeEquipChange(npc, item, *arch, equip, makeEffectEnv(npc.world()));
   }
 int ModGameRules::invokeCond(Npc& npc, std::string_view func) {
+  HotPath::Event event;
   if(mobsiCondFn) {
     if(const auto overridden = mobsiCondFn(npc, func))
       return *overridden;
@@ -1549,6 +1583,7 @@ int ModGameRules::invokeCond(Npc& npc, std::string_view func) {
   return 1;
   }
 void ModGameRules::invokePickLock(Npc& npc, int success, int brokenOpen) {
+  HotPath::Event event;
   const auto& rules = (registry != nullptr) ? registry->rules() : defaultRules;
   const auto& ps    = rules.picklockSounds;
   std::string_view sound = ps.move;
@@ -1576,6 +1611,7 @@ void ModGameRules::invokePickLock(Npc& npc, int success, int brokenOpen) {
     }
   }
 void ModGameRules::invokeRefreshAtInsert(Npc& npc) {
+  HotPath::Event event;
   auto& record = npc.handle();
   if(record.attribute[ATR_HITPOINTS] <= 0)
     return;
@@ -1605,6 +1641,7 @@ void ModGameRules::invokeRefreshAtInsert(Npc& npc) {
     }
   }
 void ModGameRules::invokeWorldTrigger(std::string_view fn) {
+  HotPath::Event event;
   if(worldTriggerHandledFn && worldTriggerHandledFn(fn))
     return;
   if(worldTriggerFn)
@@ -1621,6 +1658,7 @@ void ModGameRules::invokeWorldTrigger(std::string_view fn) {
   }
 
 void ModGameRules::useInteractive(const std::shared_ptr<NpcRecord>& actor, std::string_view func) {
+  HotPath::Event event;
   if(func.empty())
     return;
   Npc* npc = findNpc(actor.get());
@@ -1633,43 +1671,6 @@ void ModGameRules::useInteractive(const std::shared_ptr<NpcRecord>& actor, std::
     }
   }
 
-bool ModGameRules::isDead(const Npc& npc) {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isDeadState(st) || st == cachedFnZsDead)
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid())
-    return storyProgramRunner->symbolName(uint32_t(st.ptr)) == "ZS_DEAD";
-  return false;
-  }
-
-bool ModGameRules::isUnconscious(const Npc& npc) {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isUnconsciousState(st) || st == cachedFnZsUnconscious)
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid())
-    return storyProgramRunner->symbolName(uint32_t(st.ptr)) == "ZS_UNCONSCIOUS";
-  return false;
-  }
-
-bool ModGameRules::isTalk(const Npc& npc) {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isTalkState(st) || st == cachedFnZsTalk)
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid())
-    return storyProgramRunner->symbolName(uint32_t(st.ptr)) == "ZS_TALK";
-  return false;
-  }
-
-bool ModGameRules::isAttack(const Npc& npc) const {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isAttackState(st) || st == cachedFnZsAttack || st == cachedFnZsMmAttack)
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid()) {
-    const std::string_view sym = storyProgramRunner->symbolName(uint32_t(st.ptr));
-    return sym == "ZS_ATTACK" || sym == "ZS_MM_ATTACK";
-    }
-  return false;
-  }
 ScriptFn ModGameRules::playerPercAssessMagic() { return findFunction("B_ASSESSMAGIC"); }
 const PerDist& ModGameRules::percRanges() const { return perRanges; }
 
@@ -1737,6 +1738,7 @@ DamageValue ModGameRules::damageValueWithSpell(Npc& src, Npc& other, const Bulle
   auto randFn = [this](uint32_t max, const Npc* actor) {
     return const_cast<ModGameRules*>(this)->rand(max, actor);
     };
+  HotPath::Event event; // a hit
   const std::string_view srcSym = symbolName(src.instanceSymbol());
   const std::string_view dstSym = symbolName(other.instanceSymbol());
   return RpgDamageCalculator::damageValue(
@@ -1954,9 +1956,9 @@ uint32_t ModGameRules::messageTime(std::string_view id) const {
     return 0;
     }
   {
-    auto s = Resources::loadSoundBuffer(audioCue);
-    if(s.timeLength() > 0)
-      time = uint32_t(s.timeLength());
+    const uint64_t length = Resources::loadSpeech(audioCue, false)->sound.timeLength();
+    if(length > 0)
+      time = uint32_t(length);
     }
   if(time == 0) {
     const std::string_view txt = messageByName(id);

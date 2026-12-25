@@ -261,7 +261,8 @@ vec4 rtTraceReflection(vec3 start, vec3 normalBiasDir, vec3 refl, vec3 sky,
   const float grazing    = inversesqrt(max(abs(dot(refl, nr)), 0.15));
   const float mip        = clamp(log2(max(coneWidth * grazing * texelPerCm, 1.0)) + scene.mipBias, 0.0, 5.5);
 
-  const vec3  diff   = textureLod(sampler2D(textures[nonuniformEXT(id)], smp), uv, mip).rgb;
+  const vec3  diff   = hit.crown ? crownColor(uv0).rgb
+                                 : textureLod(sampler2D(textures[nonuniformEXT(id)], smp), uv, mip).rgb;
   const vec3  albedo = min(textureAlbedo(diff), vec3(0.95));
 
   const vec3 hitPos = origin + refl * rayT;

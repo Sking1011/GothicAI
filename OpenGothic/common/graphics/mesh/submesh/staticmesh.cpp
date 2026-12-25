@@ -7,6 +7,7 @@
 #include <atomic>
 #include <limits>
 
+#include "graphics/crownlight.h"
 #include "graphics/foliagetree.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "graphics/clusterpagepool.h"
@@ -279,6 +280,23 @@ size_t StaticMesh::rtFirstIndex(size_t iboOffset) const {
   return firstMeshlet()*PackedMesh::MaxInd + iboOffset;
   }
 
+bool StaticMesh::isRtBoxes(size_t rtOffset) const {
+  for(auto& i:sub)
+    if(i.rtBoxes && i.rtOffset==rtOffset)
+      return true;
+  return false;
+  }
+
+bool StaticMesh::crownRays() const {
+  bool ret = false;
+  for(auto& i:sub) {
+    if(CrownLight::raysMiss(i.material.foliage,i.rtBoxes))
+      return false;
+    ret |= i.rtBoxes;
+    }
+  return ret;
+  }
+
 Tempest::RtGeometry StaticMesh::rtGeometry(size_t iboOffset, size_t iboLength) const {
   if(pageRange)
     return Tempest::RtGeometry(vboBuffer(),sizeof(Vertex),rtIbo(),Tempest::Detail::IndexClass::i32,
@@ -401,13 +419,13 @@ std::pair<uint32_t,uint32_t> StaticMesh::levelMeshlets(size_t iboOffset, size_t 
   return {uint32_t(slice.first/PackedMesh::MaxInd), uint32_t(slice.second/PackedMesh::MaxInd)};
   }
 
-MeshLevels::Selection StaticMesh::pickLevel(uint8_t previous, float height, bool allowImpostor) const {
+MeshLevels::Selection StaticMesh::pickLevel(uint8_t previous, float height, bool allowImpostor, float impostorScale) const {
   const size_t glbs = std::min(levels.size(), MeshLevels::MaxLevels);
   const bool card = allowImpostor && impostor.px>0.f;
   float px[MeshLevels::MaxLevels+1] = {};
   for(size_t i=0; i<glbs; ++i)
     px[i] = levels[i].px;
-  px[glbs] = impostor.px;
+  px[glbs] = impostor.px*impostorScale;
   const auto stage = MeshLevels::pick(px, glbs+size_t(card), previous, height);
   return {stage, uint8_t(std::min<size_t>(stage, glbs))};
   }

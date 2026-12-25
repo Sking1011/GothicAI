@@ -67,7 +67,6 @@ class SceneGlobals final {
       VF2_RIVER_FLOW        = 0x200,
       VF2_AQUATIC_FLORA     = 0x400,
       VF2_VSM_SUN_EARLY_OUT = 0x800,
-      VF2_GRASS_OPT         = 0x1000,
       };
 
     static bool isShadowView(VisCamera v);
@@ -76,7 +75,7 @@ class SceneGlobals final {
                         float zNear, float zFar,
                         const Tempest::Matrix4x4 *sh);
     void setViewLwc(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& proj, const Tempest::Matrix4x4 *sh);
-    void setViewVsm(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& viewLwc, Tempest::Point pageOrigin = {});
+    void setViewVsm(const Tempest::Matrix4x4& view, const Tempest::Matrix4x4& viewLwc, Tempest::Point pageOrigin = {}, float depthAnchor = 0.5f);
     // TAA: the sub-pixel shift J of the main projection (J*proj), taken by the next setViewProject/setViewLwc;
     // nullptr leaves the projection as it is
     void setJitter(const Tempest::Matrix4x4* jitter);
@@ -140,7 +139,7 @@ class SceneGlobals final {
     void setGrassBendGrid(const Tempest::Vec4& curGrid,  const Tempest::StorageImage* curTex,
                           const Tempest::Vec4& prevGrid, const Tempest::StorageImage* prevTex);
     void setAquaticFlora(bool enabled);
-    void setPhase7OptFlags(bool vsmSunEarlyOut, bool grassOpt);
+    void useFullSunFilterForTest() { uboGlobalCpu.viewFlags2 &= ~VF2_VSM_SUN_EARLY_OUT; }
 
     void setTime(uint64_t time);
     void commitUbo(uint8_t fId);
@@ -148,6 +147,9 @@ class SceneGlobals final {
     Tempest::StorageBuffer treeHistoryReferenceUbo() const;
 
     void setResolution(uint32_t w, uint32_t h);
+    // The rows of the frame shown, after any upscale of the main view: set before preFrameUpdate
+    void setOutputHeight(int h) { outputH = h; }
+    int  outputHeight() const { return outputH; }
     void setHiZ(const Tempest::Texture2d& hiZ);
     void setShadowMap(const Tempest::Texture2d* tex[]);
     void setFog(const Tempest::StorageImage* lut, const Tempest::StorageImage* lutMs);
@@ -180,7 +182,9 @@ class SceneGlobals final {
     void                      setGrassDrawn(bool drawn) { grassDrawn = drawn; }
     bool                      grassContactActive() const { return (uboGlobalCpu.viewFlags & VF_GRASS_CONTACT)!=0; }
     Tempest::Point            screenRes() const { return uboGlobalCpu.screenRes; }
-    float                     vsmDepthTz() const { return uboGlobalCpu.viewVirtualShadow.at(3, 2); }
+    const Tempest::Matrix4x4& vsmView() const { return uboGlobalCpu.viewVirtualShadow; }
+    Tempest::Point            vsmPageOrigin() const { return uboGlobalCpu.vsmPageOrigin; }
+    float                     vsmDepthAnchor() const { return sunDepthAnchor; }
 
     const Tempest::Matrix4x4  viewProjectLwc() const;
     const Tempest::Matrix4x4  viewProjectLwcInv() const;
@@ -195,6 +199,15 @@ class SceneGlobals final {
     Tempest::Matrix4x4                viewLwc;
     Tempest::Vec3                     originLwc;
     float                             znear = 0;
+
+    // Per-frame constants for tree_pose.comp. A paused game clock can still have a moving camera.
+    struct TreePoseView {
+      Tempest::Vec4 eyeFade = {}; // xyz: main camera, w: wind fade scale
+      float focalPx = 0.f;
+      float sunScale = 0.f;       // mip-zero clip units per world cm
+      Tempest::Vec4 sunX = {}, sunY = {};
+      } treeView, treeViewPrev;
+    Tempest::Vec4                     treeFrontKPrev = {};
 
     const Tempest::Texture2d*         sceneColor   = &Resources::fallbackBlack();
     const Tempest::Texture2d*         sceneDepth   = &Resources::fallbackBlack();
@@ -310,7 +323,7 @@ class SceneGlobals final {
       // the houses whose windows fade with their lamps (HouseLights::pack): three vectors a house
       Tempest::Vec4                   house[3*HouseLights::MaxHouses];
       alignas(16) uint32_t            grassGroundParts = 0;
-      uint32_t                        viewFlags2       = 0; // VF2_* of scene.glsl (shares padding slot before vsmPageOrigin)
+      uint32_t                        viewFlags2       = VF2_VSM_SUN_EARLY_OUT; // VF2_* of scene.glsl (shares padding slot before vsmPageOrigin)
       Tempest::Point                  vsmPageOrigin    = {}; // mip-0 world-grid page origin (VsmSunGrid)
       Tempest::Vec4                   pomParams        = {1.f, 0.f, 0.f, 0.f}; // x: POM scale multiplier
       Tempest::Vec4                   cloudParams      = {0.46f, 0.048f, 0.f, 0.f}; // x: coverage, y: sigma_t, z: storm, w: enabled
@@ -344,6 +357,7 @@ class SceneGlobals final {
 
     bool                              zWindEnabled = false;
     bool                              grassDrawn   = false; // setGrassDrawn
+    int                               outputH      = 0;     // setOutputHeight
     bool                              grassBenderValid = false;
     bool                              landscapeMask = false;
     bool                              legacyWind = true;
@@ -355,6 +369,7 @@ class SceneGlobals final {
 
   private:
     UboGlobal                         uboGlobalCpu;
+    float                             sunDepthAnchor = 0.5f; // VsmSunGrid::View::depthAnchor
     std::array<Tempest::Vec4,FoliageActors::MaxActors> stagedFoliageActors = {};
     uint32_t                          stagedFoliageActorCount = 0;
     Tempest::Matrix4x4                jitter;
@@ -363,4 +378,3 @@ class SceneGlobals final {
     UboGlobal                         makeViewUbo(VisCamera v) const;
     Tempest::Matrix4x4                jittered(const Tempest::Matrix4x4& proj) const;
   };
-

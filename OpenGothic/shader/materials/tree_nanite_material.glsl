@@ -97,7 +97,7 @@ void treeWriteMaterial(uint layer, TreeMaterial material, vec2 uv, vec3 normal, 
     hints |= GBufFoliageBit;
     }
   if((flags & BK_CROWN) != 0u && orm.a > 0.5) {
-    orm.a = gbufCrownShadeCode(crownShade(crownOpenness(normal)));
+    orm.a = gbufCrownShadeCode(crownShade(crownOpenness(normal)), false);
     hints |= GBufCrownBit;
     }
 

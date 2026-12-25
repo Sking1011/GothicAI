@@ -672,12 +672,14 @@ void Resources::indexMaterialMaps() {
   materialMapsPresent = !materialMaps.empty();
   }
 
-const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, TextureKind kind) {
+const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, TextureKind kind, bool strandRamp) {
   LoadProbe::Requests::add(2,path);
   LoadProbe::Vobs::Scope probe("texture_request");
   if(path.empty())
     return nullptr;
-  const auto key = (kind==TextureKind::Normal ? "normal:" :
+  // HairAsset binds the ramp directly, without a mesh texture-demand owner.
+  // Keep it independent of a streamed material that happens to use the same DDS.
+  const auto key = (strandRamp ? "strand:" : kind==TextureKind::Normal ? "normal:" :
                     kind==TextureKind::Orm ? "orm:" :
                     kind==TextureKind::WaterVat ? "vat:" : "color:")+path;
   if(auto it = materialTextureCache.find(key); it!=materialTextureCache.end())
@@ -688,7 +690,8 @@ const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, Tex
   const auto probeT = LoadProbe::now();
   try {
     const bool isVat = (kind==TextureKind::WaterVat);
-    TextureData data=decodeBaseTexture(path,false,isVat ? 0u : textureLoadSkip(false));
+    const bool pinned = isVat || strandRamp;
+    TextureData data=decodeBaseTexture(path,false,textureLoadSkip(pinned));
     const auto fmt = data.pixmap.format();
     const bool okFmt = isVat
         ? (fmt==TextureFormat::RGBA16 || fmt==TextureFormat::RGBA8 || fmt==TextureFormat::DXT5)
@@ -699,7 +702,7 @@ const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, Tex
       data.useMipmap = isVat ? false : (data.pixmap.mipCount()>1);
       data.source=path;
       texture=std::make_unique<Texture2d>(device().texture(data.pixmap,data.useMipmap));
-      trackTexture(texture.get(),data,kind,isVat);
+      trackTexture(texture.get(),data,kind,pinned);
       textureRecords.at(texture.get()).sourceKind=TextureSource::Material;
       }
     }
@@ -1746,7 +1749,7 @@ Resources::MaterialMaps Resources::loadMaterialMaps(std::string_view name) {
     return {};
   const auto& files = it->second;
   MaterialMaps ret;
-  ret.albedo = inst->implLoadMaterialTexture(files.albedo,TextureKind::Color);
+  ret.albedo = inst->implLoadMaterialTexture(files.albedo,TextureKind::Color,files.strand);
   ret.normal = inst->implLoadMaterialTexture(files.normal,TextureKind::Normal);
   ret.orm    = inst->implLoadMaterialTexture(files.orm,TextureKind::Orm);
   ret.scale  = files.scale;

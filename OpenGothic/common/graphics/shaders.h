@@ -34,6 +34,8 @@ class Shaders {
       bool     doRayQuery        = false;
       bool     doMeshShading     = false;
       bool     doVirtualShadow   = false;
+      bool     voxelStats        = false;
+      bool     doFogGrid         = false;
       bool     doMaterialMaps    = false;
       };
 
@@ -61,7 +63,8 @@ class Shaders {
     // Deferred rain wetness & puddle G-buffer pass (Stage 3)
     Tempest::RenderPipeline  wetSurface, wetSurfaceRT;
     // Volumetric point lights in fog (Stage 2 / item 1)
-    Tempest::RenderPipeline  lightVol, lightVolVsm, lightVolRt, lightVolApply;
+    Tempest::RenderPipeline  lightVol, lightVolVsm, lightVolRt, lightVolApply, lightGridApply;
+    Tempest::ComputePipeline lightGrid;
 
     Tempest::ComputePipeline copyBuf;
     Tempest::ComputePipeline copyGlobals;
@@ -154,10 +157,12 @@ class Shaders {
     Tempest::ComputePipeline clusterInit, clusterPatch, clusterLodCut;
     Tempest::ComputePipeline clusterPageUpload, clusterPageCull, clusterPageCullHiZ, clusterPageCullHiZ2, clusterPageCullVsm;
     Tempest::ComputePipeline clusterBvhTraverse, clusterBvhTraverseHiZ, clusterBvhTraverseVsm;
+    Tempest::ComputePipeline shootEval, shootEvalHiZ, shootEvalHiZ2, shootEvalVsm, shootEvalVsmEmit;
+    Tempest::ComputePipeline shootCamera, shootSun, shootSunEmit, shootSunBudget, shootOrder;
     Tempest::ComputePipeline clusterBvhEval, clusterBvhEvalHiZ, clusterBvhEvalHiZ2, clusterBvhEvalVsm, clusterBvhEvalVsmEmit;
     Tempest::ComputePipeline treePose;
     // Visibility Buffer (Nanite Phase 2.1-2.3, 5.4, 6.1)
-    Tempest::ComputePipeline visClear, visSwRaster, visSwRaster32Depth, visSwRaster32Id, visHiZRetest;
+    Tempest::ComputePipeline visClear, visSwRaster, visSwRaster32Depth, visSwRaster32Id, visHiZRetest, visPyramid, visPyramidUpper, visVoxelFine, visVoxelFineBricks, visVoxelSlices;
     Tempest::ComputePipeline visSwRasterAt, visSwRasterAt32Depth, visSwRasterAt32Id;
     Tempest::ComputePipeline visVoxelRaster, visVoxelRaster32Depth, visVoxelRaster32Id;
     Tempest::ComputePipeline visDispSplit, visDispSwRaster, visDispSwRaster32Depth, visDispSwRaster32Id;
@@ -215,10 +220,10 @@ class Shaders {
     Tempest::ComputePipeline vsmPackDraw0, vsmPackDraw1;
     Tempest::ComputePipeline vsmCullMeshletsStats, vsmPackDraw0Stats, vsmPackDraw1Stats, vsmCountPrimitives;
     Tempest::ComputePipeline vsmFogPages, vsmFogShadow;
-    Tempest::ComputePipeline vsmCacheReset, vsmCacheSync, vsmOmniCacheSync, vsmPagePrepare, vsmDispSplit;
+    Tempest::ComputePipeline vsmCacheReset, vsmCacheSync, vsmCacheSyncNear, vsmCacheRetry, vsmCacheCrowns, vsmOmniCacheSync, vsmPagePrepare, vsmPageStats, vsmDispSplit;
     Tempest::RenderPipeline  vsmCacheClear, vsmCacheCopy;
     Tempest::RenderPipeline  vsmDispRaster, vsmDispRasterMesh, vsmDispRasterMeshMp4;
-    Tempest::RenderPipeline  vsmVoxelRaster, vsmVoxelRasterMesh;
+    Tempest::RenderPipeline  vsmVoxelRaster, vsmVoxelRasterMesh, shootSunDual;
     Tempest::RenderPipeline  vsmDirectLight;
     Tempest::RenderPipeline  vsmDbg;
 

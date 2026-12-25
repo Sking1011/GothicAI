@@ -26,6 +26,8 @@ layout(binding = 6, std430) buffer Geometry { uvec4 geometry[VSM_GEOMETRY_ROWS];
 layout(binding = 7, std430) readonly buffer Offsets    { uint primitiveOffset[]; };
 layout(binding = 8, std430) readonly buffer Primitives { uint primitiveCount[];  };
 layout(binding = 9, std430) readonly buffer PagePool   { uint pagePoolWords[];   };
+#define SHOOT_BINDING 10
+#include "materials/shoot_data.glsl"
 shared uvec4 geometrySum[VSM_GEOMETRY_ROWS];
 
 void sumGeometry(uint entry, uint pageId, uint bucketId, uint meshletId) {
@@ -33,7 +35,9 @@ void sumGeometry(uint entry, uint pageId, uint bucketId, uint meshletId) {
   const uint light = vsmPageIsOmni(data) ? VSM_PAGE_MIPS : uint(unpackVsmPageInfo(data).z);
   const uint row   = light*VSM_GEOMETRY_CLASSES + bitfieldExtract(entry, 16, 2);
   uint prims = 0u;
-  if((meshletId & 0x80000000u)!=0u) {
+  if(isShootId(meshletId)) {
+    prims = (shootWords[shootGroup(meshletId) + 7u] >> 8u) & 0xFFu;
+    } else if((meshletId & 0x80000000u)!=0u) {
     const uint pageBase = ((meshletId >> 10u) & 0x1FFFFFu) * 16384u;
     const uint clWord   = pageBase + pagePoolWords[pageBase + 3u] + (meshletId & 0x3FFu) * 16u;
     prims = (pagePoolWords[clWord + 7u] >> 24u) & 0xFFu;
@@ -77,11 +81,22 @@ void mainCmd() {
   barrier();
 
   for(uint i=b; i<e; ++i) {
-    uint sx = prefix;
-    prefix += cmd[i].instanceCount;
+    const uint count = cmd[i].instanceCount;
+    cmd[i].writeOffset = prefix;
+    prefix += count;
 
-    cmd[i].instanceCount = 0;
-    cmd[i].writeOffset   = sx;
+    // Mesh indirect reads {instanceCount, firstVertex, firstInstance} as XYZ.
+    // Keep Z=1 as the mesh marker. Only multi-row commands use vertexCount
+    // for the emitted count, since skips and a partial last row leave a tail.
+    if(cmd[i].firstInstance!=0u && count>32768u) {
+      const uint rows = (count + 32767u) / 32768u;
+      cmd[i].instanceCount = (count + rows - 1u) / rows;
+      cmd[i].firstVertex   = rows;
+      cmd[i].vertexCount   = 0u;
+      } else {
+      cmd[i].instanceCount = 0u;
+      cmd[i].firstVertex   = cmd[i].firstInstance; // Restore Y=1 after a large draw, 0 for vertex draws.
+      }
     }
 
 #if defined(PASS0)
@@ -106,12 +121,23 @@ void mainClusters() {
   const uint  bucketId   = cluster.z;
   const uint  commandId  = cluster.w >> 16u;
   const uint  pageId     = cluster.w & 0x1FFFu;
+  // A shared shoot group has a dedicated mesh draw but still touches
+  // both physical pages. Ordinary geometry retains all three stats bits.
+  const bool paired = (meshletId>>30u)==3u && (cluster.w & 0x8000u)!=0u;
 #if defined(GEOMETRY_STATS)
-  sumGeometry((cluster.w & 0xE000u) << 3u, pageId, bucketId, meshletId);
+  sumGeometry(paired ? 0u : (cluster.w & 0xE000u) << 3u, pageId, bucketId, meshletId);
 #endif
+  if(paired) {
+    atomicOr(vsm.header.dynEntryBits[pageId >> 5u], 1u << (pageId & 31u));
+    return;
+    }
 
-  uint writeOffset = cmd[commandId].writeOffset;
-  uint at          = atomicAdd(cmd[commandId].instanceCount, 1);
+  const uint writeOffset = cmd[commandId].writeOffset;
+  uint at;
+  if(cmd[commandId].firstVertex>1u)
+    at = atomicAdd(cmd[commandId].vertexCount, 1u);
+  else
+    at = atomicAdd(cmd[commandId].instanceCount, 1u);
   // a pair past the range pass 0 laid out for its draw lands in the next draw's (vsm stats: spilled)
   const uint end   = commandId+1<cmd.length() ? cmd[commandId+1].writeOffset : min(vsm.header.meshletCount, push.pairCap);
   if(writeOffset + at >= end)

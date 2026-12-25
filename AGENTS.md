@@ -2,6 +2,14 @@
 
 Start with the relevant section of the [project map](docs/README.md). Before working in [server/](server/AGENTS.md), [OpenGothic/ai_bridge/](OpenGothic/ai_bridge/AGENTS.md) or [mods/](mods/AGENTS.md), read its local rules. Codex and Claude Code share [skills](.agents/skills/). Read the applicable `SKILL.md`.
 
+## Engine, Mod Kit and games
+
+Follow the [architecture](docs/architecture.md). The engine supplies reusable subsystems independent of any game. The Mod Kit exposes them. Games and mods own their mechanics and content. Apply the same rules to `base_gothic` and external projects, regardless of genre.
+
+1. Implement gameplay in the package using existing SDK data, components and Luau.
+2. If blocked, identify the missing capability and first consider a reusable Mod Kit extension over existing engine functionality.
+3. Only if that cannot work, explain why in an [engine issue and linked PR](CONTRIBUTING.md#propose-an-sdk-or-engine-change). Expose the new mechanism through the SDK. Keep game-specific decisions in the package.
+
 ## Tests
 
 - After editing, run `python3 scripts/check.py plan` then `python3 scripts/check.py run` from the root. Selection includes working changes since `origin/main`. CI runs the full tier. Trigger `tests.yml` or the e2e regression suite manually only on request.
@@ -45,6 +53,13 @@ On the shared test setup, before using the GPU or `dev-ubuntu`, read `~/.config/
 - For original soundtrack composition and arrangement, use [compose-music](.agents/skills/compose-music/SKILL.md) and the [music workspace](scripts/content/music/README.md).
 - For the non-voice sound atlas, creature calls, ambience and game effects, use [sound-design](.agents/skills/sound-design/SKILL.md) and the [effects workspace](scripts/content/sound-design/README.md).
 - When delivering, replacing, removing or accepting an asset, use [asset-manifest](.agents/skills/asset-manifest/SKILL.md). Record changes to the working installation and the user's decision on the installed version in the manifest as part of the same task.
+
+## Rendering
+
+- Choose one production implementation per rendering task. Scale quality within it. Keep another path only for a named capability gap, content contract or measured quality or frame-time need. Document the selection rule and the check that exercises each retained path.
+- Resolve each choice once in its owning module. Select hardware paths automatically. Keep player controls focused on visible outcomes, performance and comfort. Keep diagnostics in existing developer or bench tools. Avoid parallel CLI, environment and INI controls for the same decision.
+- Give each experiment a baseline, success criteria and an exit condition. When deciding, remove superseded branches, switches and unused shader variants together with their callers. Follow the technical debt rules below for temporary exceptions.
+- Before removing a path, check supported devices, settings, content and bench consumers. Compare affected views in motion and frame timings under matched conditions. Preserve required fallbacks and update the registry and map. See the [render audit and removal plan](reports/render-features/2026-12-24-render-audit/README.md).
 
 ## Documentation
 

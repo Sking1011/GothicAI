@@ -354,7 +354,10 @@ class ClothGpu final {
     bool empty() const;
 
     void tick(uint64_t tickCount);
+    // Takes the slots of the frame and uploads them; the recording after it reads none of them, so a tick may go on
+    void prepare(uint8_t fId);
     void simulate(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
+    bool hasDraws() const { return !activeDraws.empty(); }
     void drawGBuffer(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId, bool historyOwner);
     void drawShadow(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId, uint8_t layer);
 
@@ -425,6 +428,8 @@ class ClothGpu final {
     uint64_t                 lastTick     = 0u;
     float                    pendingDtSec = 0.f;
     double                   simTimeSec   = 0.0;
+    float                    frameDtSec   = 0.f; // of the prepared frame
+    float                    frameTimeSec = 0.f;
 
     bool                     buffersReady = false;
     Tempest::StorageBuffer   stateSsbo;

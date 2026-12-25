@@ -573,7 +573,7 @@ void RpgStoryProgramRunner::registerBuiltinExternals() {
     });
   bindExt("npc_isdead", [this](ActorPtr ref) {
     auto* npc = resolveNpc(ref);
-    return npc == nullptr || rules.isDead(*npc);
+    return npc == nullptr || npc->isDead();
     });
   bindExt("npc_knowsinfo", [this](ActorPtr ref, int infoId) {
     auto* npc = resolveNpc(ref);

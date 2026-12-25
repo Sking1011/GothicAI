@@ -19,9 +19,6 @@ gtime after(gtime now, uint64_t ms) {
   return now;
   }
 
-bool isRestingSleepState(std::string_view state) {
-  return state=="ZS_SLEEP" || state=="ZS_SLEEP_DEEP" || state=="ZS_MM_RTN_SLEEP";
-  }
 }
 
 bool Npc::hasCampfireActivity() const {
@@ -64,12 +61,12 @@ bool Npc::canSuspendCampfireBody() const {
 bool Npc::hasRestingBodyActivity() const {
   if(waitTime>owner.tickCount() || !activityEvents.waitPoints.empty())
     return true;
-  return aiState.hint!=nullptr && aiState.hint[0]=='Z' && isRestingSleepState(aiState.hint);
+  return aiState.traits.has(AiStateTraits::RestingBody);
   }
 
 bool Npc::canSuspendRestingBody() const {
   const auto now = owner.tickCount();
-  const bool sleeping = isRestingSleepState(aiState.hint);
+  const bool sleeping = aiState.traits.has(AiStateTraits::RestingBody);
   const auto& activity = activityEvents;
   const bool waitingForPoint = activity.stage==ActivityEvents::Stage::Wait &&
                                !activity.waitPoints.empty() && !activity.awaitQueue &&
@@ -87,7 +84,7 @@ bool Npc::canSuspendRestingBody() const {
            visual.pose().isStanding() && weaponState()==WeaponState::NoWeapon;
   if(!aiState.started || aiState.eTime<=owner.time() || isAiBusy() || bodyStateMasked()!=BS_LIE)
     return false;
-  if(std::string_view(aiState.hint)=="ZS_MM_RTN_SLEEP")
+  if(aiState.traits.kind==AiStateTraits::Kind::MmSleep)
     return currentInteract==nullptr && visual.pose().isInAnim("S_SLEEP");
   return settledFurniturePose();
   }

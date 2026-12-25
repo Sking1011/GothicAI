@@ -179,6 +179,7 @@ jobs:
             gothic-pose-archery-lazy-contract \
             gothic-pose-animblend-lazy-contract \
             gothic-inventory-lazy-contract \
+            gothic-movealgo-lazy-contract \
             gothic-pose-combat-layers-contract \
             gothic-animation-lookup-contract \
             gothic-skeleton-lookup-contract \
@@ -207,8 +208,10 @@ jobs:
             gothic-world-take-item-contract \
             gothic-world-spaceindex-contract \
             gothic-world-waymatrix-contract \
+            gothic-chunkresidency-contract \
             gothic-worlddata-read-contract \
             gothic-npc-logical-state-contract \
+            gothic-hot-path-contract \
             gothic-modkit-phase1-contract \
             gothic-modkit-phase2-contract \
             gothic-modkit-phase3-contract \
@@ -228,16 +231,19 @@ jobs:
             gothic-meleecharge-contract \
             gothic-motionmatch-contract \
             gothic-motionmatch-cache-contract \
+            gothic-motionmatch-perf-contract \
             gothic-physics-handoff-contract \
             gothic-xsoma-anim-migration-test \
             gothic-xsoma-overlay-lazy-contract \
             gothic-xsoma-pose-slab-contract \
+            gothic-xsoma-pose-perf-contract \
             gothic-stopfoot-contract \
             gothic-animsample-contract \
             gothic-leanaccel-contract \
             gothic-knownroads-perf-contract \
             gothic-elemental-test \
             gothic-elemental-perf-contract \
+            gothic-npccontactgrid-contract \
             -- -k 0
 
           cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
@@ -296,6 +302,7 @@ jobs:
             gothic-pose-archery-lazy-contract
             gothic-pose-animblend-lazy-contract
             gothic-inventory-lazy-contract
+            gothic-movealgo-lazy-contract
             gothic-pose-combat-layers-contract
             gothic-animation-lookup-contract
             gothic-skeleton-lookup-contract
@@ -324,8 +331,10 @@ jobs:
             gothic-world-take-item-contract
             gothic-world-spaceindex-contract
             gothic-world-waymatrix-contract
+            gothic-chunkresidency-contract
             gothic-worlddata-read-contract
             gothic-npc-logical-state-contract
+            gothic-hot-path-contract
             gothic-modkit-phase1-contract
             gothic-modkit-phase2-contract
             gothic-modkit-phase3-contract
@@ -344,15 +353,18 @@ jobs:
             gothic-meleedodge-contract
             gothic-meleecharge-contract
             gothic-motionmatch-cache-contract
+            gothic-motionmatch-perf-contract
             gothic-xsoma-anim-migration-test
             gothic-xsoma-overlay-lazy-contract
             gothic-xsoma-pose-slab-contract
+            gothic-xsoma-pose-perf-contract
             gothic-stopfoot-contract
             gothic-animsample-contract
             gothic-leanaccel-contract
             gothic-knownroads-perf-contract
             gothic-elemental-test
             gothic-elemental-perf-contract
+            gothic-npccontactgrid-contract
           )
           failed=0
           for t in "${tests[@]}"; do

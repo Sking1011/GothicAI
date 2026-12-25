@@ -16,6 +16,7 @@
 #include "storygraph/vocab.h"
 #include "utils/ascii.h"
 #include "utils/codepage.h"
+#include "utils/hotpath.h"
 #include "world/aiqueue.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -885,6 +886,7 @@ std::optional<NativeFunction> RpgStoryProgramRunner::function(std::string_view n
   }
 
 std::optional<uint32_t> RpgStoryProgramRunner::scriptFunctionId(std::string_view name) const {
+  HotPath::slow("RpgStoryProgramRunner::scriptFunctionId");
   const auto key = nativeOperationName(name);
   if(const auto* entry = program(key))
     return entry->id;
@@ -921,6 +923,7 @@ std::string_view RpgStoryProgramRunner::programName(uint32_t id) const {
   }
 
 std::string_view RpgStoryProgramRunner::symbolName(uint32_t id) const {
+  HotPath::slow("RpgStoryProgramRunner::symbolName");
   if(const auto* reg = rules.contentRegistry()) {
     if(id >= ContentRegistry::ModNpcIdBase) {
       if(const auto* arch = reg->findNpcByRuntimeId(id))
@@ -940,6 +943,7 @@ std::string_view RpgStoryProgramRunner::symbolName(uint32_t id) const {
   }
 
 std::optional<int32_t> RpgStoryProgramRunner::symbolIndex(std::string_view name) const {
+  HotPath::slow("RpgStoryProgramRunner::symbolIndex");
   if(const auto id = state.id(name))
     return int32_t(*id);
   if(const auto* constant = NativeBaseCatalog::findConstant(catalog, name))
@@ -1192,7 +1196,7 @@ bool RpgStoryProgramRunner::runProgram(uint32_t id, int32_t& result, bool* faile
     if(const auto* npcRec = dynamic_cast<const NpcRecord*>(selfRecord.get());
        npcRec != nullptr && npcRec->aivar[49] > prevInvChapter) {
       const Npc* npcObj = resolveNpc(selfRecord);
-      if(npcObj == nullptr || (!rules.isDead(*npcObj) && !rules.isUnconscious(*npcObj)))
+      if(npcObj == nullptr || !npcObj->isDown())
         applyModAddedTrades(selfRecord);
       }
     }
@@ -1265,7 +1269,7 @@ NativeInterpreter::Result RpgStoryProgramRunner::callStoryFunction(
   auto res = host.run(name, native);
   if(res.started && res.ok && hasModAddedTrades && self != nullptr &&
      self->handle().aivar[49] > prevInvChapter &&
-     !rules.isDead(*self) && !rules.isUnconscious(*self)) {
+     !self->isDown()) {
     applyModAddedTrades(actorRecord(self));
     }
   return res;
@@ -2304,7 +2308,7 @@ void RpgStoryProgramRunner::settleNpcInventory(Npc& npc, Npc* other, bool death)
     }
   const int32_t prevInvChapter = npc.handle().aivar[49];
   callStoryFunction("B_GIVETRADEINV", &npc, other, {&npc});
-  if(hasModAddedTrades && !death && !rules.isDead(npc) && !rules.isUnconscious(npc) &&
+  if(hasModAddedTrades && !death && !npc.isDown() &&
      npc.handle().aivar[49] > prevInvChapter) {
     applyModAddedTrades(actorRecord(&npc));
     }

@@ -1,4 +1,5 @@
 #include "interactive.h"
+#include "utils/hotpath.h"
 #include "utils/ascii.h"
 #include "loadprobe.h"
 
@@ -1002,6 +1003,7 @@ void Interactive::autoDetachNpc() {
   }
 
 bool Interactive::checkUseConditions(Npc& npc) {
+  HotPath::Event event;
   const bool isPlayer = npc.isPlayer();
 
   auto& sc = world.rules();
@@ -1148,6 +1150,7 @@ void Interactive::prepareInteractionFloor() {
   }
 
 bool Interactive::attach(Npc& npc, Interactive::Pos& to) {
+  HotPath::Event event;
   if(npc.isPlayer())
     useDeed.reset();
   assert(to.user==nullptr);

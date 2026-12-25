@@ -329,7 +329,7 @@ void ClothGpu::tick(uint64_t tickCount) {
   simTimeSec         += double(dtSec);
   }
 
-void ClothGpu::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
+void ClothGpu::prepare(uint8_t fId) {
   const auto t0       = std::chrono::steady_clock::now();
   const auto& shaders = Shaders::inst();
 
@@ -428,6 +428,24 @@ void ClothGpu::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   reserveUpload(activeUpload[fId], activeBytes);
   instUpload[fId].update(cpuInstances.data(), 0, instBytes);
   activeUpload[fId].update(cpuActiveIds.data(), 0, activeBytes);
+  frameDtSec   = dtSec;
+  frameTimeSec = timeSec;
+
+  const uint64_t elapsedUs = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - t0).count());
+  {
+    std::lock_guard<std::mutex> guard(sync);
+    lastStats.activeCloths = uint32_t(cpuActiveIds.size());
+    lastStats.activeVerts  = totVerts;
+    lastStats.activeTris   = totTris;
+    lastStats.simUs        = elapsedUs;
+  }
+  }
+
+void ClothGpu::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
+  if(activeDraws.empty())
+    return;
+  const auto& shaders = Shaders::inst();
 
   struct SimPush final {
     float    dt;
@@ -435,7 +453,7 @@ void ClothGpu::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
     uint32_t activeCount;
     uint32_t maxVerts;
     };
-  const SimPush push = {dtSec, timeSec, uint32_t(cpuActiveIds.size()), ClothGpuCfg::MaxVerts};
+  const SimPush push = {frameDtSec, frameTimeSec, uint32_t(cpuActiveIds.size()), ClothGpuCfg::MaxVerts};
 
   cmd.setDebugMarker("ClothGpuSim");
   cmd.setFramebuffer({});
@@ -450,16 +468,6 @@ void ClothGpu::simulate(Encoder<CommandBuffer>& cmd, uint8_t fId) {
     cmd.setBinding(4, Resources::fallbackBlack(), Sampler::bilinear(ClampMode::ClampToEdge));
   cmd.setPushData(push);
   cmd.dispatch(cpuActiveIds.size(), 1u, 1u);
-
-  const uint64_t elapsedUs = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
-      std::chrono::steady_clock::now() - t0).count());
-  {
-    std::lock_guard<std::mutex> guard(sync);
-    lastStats.activeCloths = uint32_t(cpuActiveIds.size());
-    lastStats.activeVerts  = totVerts;
-    lastStats.activeTris   = totTris;
-    lastStats.simUs        = elapsedUs;
-  }
   }
 
 void ClothGpu::drawGBuffer(Encoder<CommandBuffer>& cmd, uint8_t fId, bool historyOwner) {

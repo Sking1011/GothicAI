@@ -323,6 +323,7 @@ class WorldObjects final {
     StatusEffectSystem&       statuses()        { return statusEffects; }
     const StatusEffectSystem& statuses()  const { return statusEffects; }
     void                      syncModBindings();
+    void                      refreshAiStateStatus();
     void                      syncModBindingsIfNeeded();
 
   private:

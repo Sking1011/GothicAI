@@ -200,8 +200,10 @@ void XsomaPose::clearOverlays(bool immediate, uint64_t tickCount) {
       for(auto& s : overlayState->slots)
         s.resetSlot();
       }
-    if(isBound())
+    if(isBound()) {
       std::copy_n(bones.base, numBones, bones.composedLocal);
+      preIkBuilt = false;
+      }
     return;
     }
   evaluateOverlays(nullptr, 0, tickCount);
@@ -254,7 +256,10 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
       } else {
       evalFk(*skel, numBones, pos, bones.composedLocal, bones.tr);
       skeletonDirty = false;
-      preIkBuilt    = true;
+      preIkPos      = pos;
+      preIkTick     = lastTick;
+      preIkHasClamp = false;
+      preIkBuilt    = !(lean.hasOffset() || pelvisClampActive || clipRootCancelActive);
       }
     return;
     }
@@ -384,7 +389,10 @@ void XsomaPose::evaluateOverlays(const OverlayInput* overlays, size_t count, uin
     } else {
     evalFk(*skel, numBones, pos, bones.composedLocal, bones.tr);
     skeletonDirty = false;
-    preIkBuilt    = true;
+    preIkPos      = pos;
+    preIkTick     = lastTick;
+    preIkHasClamp = false;
+    preIkBuilt    = !(lean.hasOffset() || pelvisClampActive || clipRootCancelActive);
     }
   }
 

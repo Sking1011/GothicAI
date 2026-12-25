@@ -122,3 +122,53 @@ Plan: [docs/graphics-plan.md](../../../docs/graphics-plan.md) (Phase 2 / Recoil 
 - `gothic-taa-test`: **12 809 check-ups passed** (macOS Metal and Linux Vulkan).
 - `scripts/island.sh`: **passed** (`passed: true`, 835  1 488 tracks under `strace`, 0 prohibited tracks).
 - `scripts/debt.py check --base origin/main` and `scripts/engine_layers.py check --base origin/main`: **0 breach**.
+
+## Shared fog grid
+
+### How it works now
+
+The fallback quarter-resolution lamp pass limits normalization when the 3×3 kernel has little depth support. Sky and solid samples never substitute for each other. An isolated foreground pixel can lose valid haze in front of it when all nine anchors lie behind it. The grid path instead samples the cumulative light at each full-resolution pixel's own depth.
+
+With `OPENGOTHIC_FOG_GRID` unset or empty, the renderer uses compact (160×90×128) when VSM and radial fog are enabled and the GPU supports RGBA16F storage and sampling plus 16 KiB of shared memory. Otherwise it keeps the previous fog and lamp passes. Metal defaults to VSM off. Changing VSM or radial fog reevaluates the automatic selection and resets history when the layout changes.
+
+Set `OPENGOTHIC_FOG_GRID=0` before launch to keep the previous path. Explicit `compact` or `quality` (256×144×128) requires the grid prerequisites. An invalid mode or an unsupported forced grid raises an error. The volumetric light switch still controls lamp scattering. The reference is [Epic's description of volumetric fog](https://dev.epicgames.com/documentation/unreal-engine/volumetric-fog-in-unreal-engine). Only the lamp volume uses temporal history.
+
+`Renderer::resetSkyFog` allocates aligned volumes for direct sunlight, multiple scattering with transmittance and lamp radiance. Each slice ends at the square of its normalized index. The atmosphere integrates first. The grid uses 64 solar intervals along the visible ray in two stacked R32U planes. The fallback path keeps 32 intervals in one plane. Each grid sample stays within its interval. The composite reads cumulative scattering at the far boundary of each run, including the final interval. Translucent surfaces use both planes for their average sky visibility. Materials, particles and waterfalls use the same depth mapping.
+
+The grid can fill a lit mask directly when the cleared shadow map and both endpoint depths guarantee a lit segment. For uniform masks the composite reads the end of the cumulative volume once, unless clouds can modulate the two halves differently. Mixed visibility keeps all transitions. The epipolar pass packs each 32-bit mask separately and groups four independent depth reads without dropping samples.
+
+After exposure metering, `light_grid.comp` intersects each column with lamp spheres in world centimetres and samples overlapping cells with omni shadows and cookies. It uses atmospheric transmittance along the view ray and local extinction on the lamp segment. The lamp volume replaces the old march and composites once. The existing surface-lighting and transparency order remains unchanged. Each 8×8 tile filters the published light spheres against four side planes, the depth range, fog weight and allocated shadow faces. A shared list stores up to 256 indices and conservative masks for eight depth blocks. On overflow the tile examines the full list. Empty tiles clear their output, empty blocks carry the integral forward. Each column still tests the exact ray interval.
+
+At a stationary unjittered camera, short intervals away from a source can share a scattering evaluation. Both shadow taps must be lit, and masked lights always keep individual samples. Successive frames alternate the sample and blend 45% of the previous cumulative light only where the channels agree within 16% of the current result. The previous RGBA16F volume costs 14.06 MiB in compact mode and 36 MiB in quality mode. Camera movement, cuts, a skipped pass or a density change restart full sampling. This is a fixed-view optimization. A moving view still benefits from tile and block culling.
+
+Compact reduces the column count by 61% and retains depth resolution. The first compact version took 5.08–7.53 ms for all fog passes on an RTX 3080 at 1440p. Lamp integration dominated.
+
+In grid mode, fog_view_lut.comp adds low-altitude Mie scattering when the sun is low. The morning maximum extinction is 0.00165 per metre, the evening maximum 0.00085 before weather scaling. Altitude is relative to world zero, with a 32 m half-height above 32 m. This approximates a ground layer without terrain data. It tapers off at 120–320 m along the view ray. The added extinction uses physical metres despite the 50x atmospheric distance scale. Direct and multiple scattering share transmittance. There is no separate map for local humidity or terrain height.
+
+At night the shared grid applies atmospheric transmittance to the sky. The moon uses the same fixed direction as the cloud pass. Its diffuse contribution scales with lost transmittance, cloud cover during storms and available sky visibility. This calculation runs after converting from solar units to preserve dim light. It approximates a uniform incident field, without a separate lunar shadow map. The material and waterfall passes use their own depth.
+
+The night layer has a 9 m half-height above 2 m and tapers from 18 to 100 m along the view ray. Three warped waves move about 0.19 m/s in world space with the material clock. Low ground receives more mist below 1 m world elevation. This assumes a coastal plain and does not follow hills. The existing WaterShore map adds mist within 1.9 m of the water surface and fades out towards the edge of its window. When the map is inactive only the elevation approximation remains. Lamps use the same variations for scattering and attenuation along the source segment, with a gentler falloff at night.
+
+The moon tint is close to neutral at nearly unchanged luminance. With volumetric clouds enabled, stars lose contrast as the grid transmittance drops below 0.70, vanishing below 0.12. This additional fade only affects the separate star layer. The default grid night layer is light. For a dense test use `volfog on 6`. Values above one add 0.0115 per metre per unit at full night as well as increasing lamp scattering. Use `volfog default` to restore normal density. Set `OPENGOTHIC_FOG_GRID=0` before launch to disable the grid.
+
+### Plan and log
+
+The Mac audit used the older harbour layer with both lamps 59 cm above their emitters. The [corrected placements](../../../data/content/world/NEWWORLD/vobs.d/harbour-motion.json) from d074b3961 align XZ, raise each lamp 25 cm and set source_cm to 50. Only those two light records changed in the working installation. Keep the existing acceptance of the smoke effects. The corrected lamps await visual review.
+
+Compare the original, corrected, quality and compact variants on the same GPU in 1440p. Keep the corrected content fixed after the baseline. Use the same camera motion and weather at the harbour, tavern, forest, window and grille. Check narrow silhouettes, smoke, the horizon, sudden exposure changes and moving occluders. Use a separate capture-free run after warmup. Compare median and p95 of per-frame summed fog and lamp GPU times, whole-frame time and peak memory. Keep async compute settings identical and verify timer coverage. The historical two-pass lamp timing excludes atmospheric work.
+
+
+The atmosphere comparison uses the same compact grid before and after the change. Inspect low sun through foliage, haze over the slope and gaps in cloud cover at fixed times. Check that the view stays readable near the camera. Measure the fog passes in a separate capture-free run and verify the standalone island. The quarter-resolution renderer remains the control.
+
+
+Night harbour comparison: repeat the same dry 23:00 cameras and lamp settings at 1, 3 and 6 where available, including the distant shot after extinguishing the carried torch. Inspect the flame, its halo, the crane and roof silhouettes and the sky above them. Check for loss of contrast in the near wall and visible repetition in the fog. The dense setting is a test override.
+
+
+Silver mist pass. Compare the same 36 harbour frames against the previous moonlight pass. Check the RGB spread and brightness in distant fog away from the braziers, the torch outline and the lit stone. Hold the pier camera still to inspect the drift and compare the waterfront at two times. Keep all extra shots after the paired sequence.
+
+
+Tile and temporal comparison. Reuse the two passes through eight scenes from the 1440p RTX 3080 benchmark, including dense fog as a separate case. Compare GPU time for all fog markers, local lights, whole frames and frame intervals. The working goal is 1.5 ms for fog. Check the original night harbour cameras, moving mist, camera changes and extinction of the carried torch against the previous grid. Run the standalone island separately.
+
+Fog spikes and strand color. Inspect the distribution of individual passes and both route directions separately, including the fraction over 1.5 ms. Retain all scheduled GPU delays in the reported times. Repeat the same torch, mist and sunlight shots. Compare the head against both the earlier correct color and the white-hair capture. The hair ramp is a direct shader input outside the mesh streaming demand system. Exercise it with zero texture budget in `gothic-material-texture-test`.
+
+Compact default. Verify a launch with the grid variable absent and check the 160×90×128 log entry and lamp pass. Run `gothic-taa-test` for the default, fallback and override selection and the standalone island for platform compatibility.

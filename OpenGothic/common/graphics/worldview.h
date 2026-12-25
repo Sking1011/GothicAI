@@ -3,6 +3,7 @@
 #include <Tempest/Device>
 #include <Tempest/Shader>
 
+#include "graphics/vsmgrid.h"
 #include "asset/worldtypes.h"
 
 #include "graphics/mesh/landscape.h"
@@ -148,6 +149,8 @@ class WorldView {
                          const Tempest::Texture2d& hiZ, float depthRoundoff = 0.f);
     void prepareGrassCpu(uint8_t frameId);
     void prepareHair    (uint8_t frameId);
+    void prepareClothGpu    (uint8_t frameId);
+    void prepareGpuParticles(uint8_t frameId);
     void simulateHair   (Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId);
     void simulateClothGpu(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId);
     ClothGpu*           clothGpuRenderer() const { return clothGpu.get(); }
@@ -247,6 +250,7 @@ class WorldView {
   private:
     std::pair<Tempest::Vec3, Tempest::Vec3> aabb;
     SceneGlobals  sGlobal;
+    VsmSunGrid::Anchor vsmSunAnchor;
     Sky           gSky;
     LightGroup    gLights;
     HouseLamps    houses;
