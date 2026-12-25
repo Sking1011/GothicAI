@@ -667,6 +667,10 @@ void exportNpcs(const fs::path& out, StockContext& ctx) {
       addStr(obj, "id", cid, a);
       obj.AddMember("runtime_id", symId, a);
       addStr(obj, "name", displayName, a);
+      if(symName == "DMT_1299_OBERDEMENTOR_DI")
+        addStr(obj, "combat_profile", "high_seeker", a);
+      if(symName == "RAVEN")
+        addStr(obj, "combat_profile", "deathball_target", a);
       if(!skeleton.empty())
         addStr(obj, "skeleton", skeleton, a);
       if(hasVisual) {

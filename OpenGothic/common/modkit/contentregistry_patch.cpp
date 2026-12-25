@@ -744,6 +744,7 @@ bool applyNpcPath(NpcArchetypeDef& npc, const std::vector<PathSeg>& segs, std::s
     if(k == "model" || k == "glb") return expectString(val, npc.model, fullPath, error);
     if(k == "skeleton")     return expectString(val, npc.skeleton, fullPath, error);
     if(k == "faction")      return expectString(val, npc.faction, fullPath, error);
+    if(k == "combat_profile") return expectString(val, npc.combatProfile, fullPath, error);
     if(k == "ai_persona")   return expectString(val, npc.aiPersona, fullPath, error);
     if(k == "guild")        return expectUint32(val, npc.guild, fullPath, error);
     if(k == "level")        return expectInt32(val, npc.level, fullPath, error);

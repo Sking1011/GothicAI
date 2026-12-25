@@ -963,6 +963,14 @@ void testPartA3StandaloneSessionRoutines(const fs::path& repoRoot, const fs::pat
         ],
         "spells": [
           {
+            "id": "m7d_mod:mirror_sleep",
+            "name": "Stock Sleep",
+            "cost_mana": 10,
+            "effect_kind": "status",
+            "pre_cast_mode": "sleep_prepay_state",
+            "victim_status": "base_gothic:magic_sleep"
+          },
+          {
             "id": "m7d_mod:targeted_fear",
             "name": "Targeted Fear",
             "cost_mana": 5,
@@ -1041,22 +1049,22 @@ void testPartA3StandaloneSessionRoutines(const fs::path& repoRoot, const fs::pat
         const auto* sleepDef = fxReg.findSpell("m7d_mod:custom_sleep_spl");
         CHECK(sleepDef != nullptr);
         if(sleepDef != nullptr) {
+          target->handle().guild = 7;
           Item scroll = makeScrollItem(sleepDef->runtimeId);
           spellRt.executeCast(*watchman, target, scroll, env);
           CHECK(world->statuses().hasStatus(target, "m7d_mod:custom_sleep"));
           }
 
-        // 4. Stock base_gothic sleep_prepay_state respects manaAlreadyPaid (GameScript prepay)
-        //    so rejected/already-handled targets do not receive an extra declarative status.
-        const auto* stockSleepDef = fxReg.findSpell("base_gothic:spl_sleep");
-        CHECK(stockSleepDef != nullptr);
-        if(stockSleepDef != nullptr) {
-          target->handle().guild = 1; // GIL_PAL (immune)
-          Item scroll = makeScrollItem(stockSleepDef->runtimeId);
-          modkit::RpgEffectEnv paidEnv = env;
-          paidEnv.manaAlreadyPaid = true;
-          spellRt.executeCast(*watchman, target, scroll, paidEnv);
+        // The prepayment marker belongs to the cast, independent of the spell owner.
+        for(const auto id : {"base_gothic:spl_sleep", "m7d_mod:mirror_sleep"}) {
+          Item scroll = makeScrollItem(fxReg.findSpell(id)->runtimeId);
+          auto paid = env;
+          paid.manaAlreadyPaid = true;
+          spellRt.executeCast(*watchman, target, scroll, paid);
           CHECK(!world->statuses().hasStatus(target, "base_gothic:magic_sleep"));
+          spellRt.executeCast(*watchman, target, scroll, env);
+          CHECK(world->statuses().hasStatus(target, "base_gothic:magic_sleep"));
+          world->statuses().remove(target, "base_gothic:magic_sleep", world->tickCount());
           }
         }
       }
