@@ -31,60 +31,69 @@ float angleDiffDeg(float a, float b) {
 
 } // namespace
 
+MoveAlgo::TraversalState& MoveAlgo::ensureTraversal() {
+  if(!traversal)
+    traversal = std::make_unique<TraversalState>();
+  return *traversal;
+  }
+
 void MoveAlgo::bufferTraversalJump() {
   if(!Settings::physicsFlags().traversal || !npc.isPlayer())
     return;
-  traversal.jumpBuffer.press(npc.world().tickCount());
+  ensureTraversal().jumpBuffer.press(npc.world().tickCount());
   }
 
 bool MoveAlgo::hasBufferedTraversalJump() const {
-  if(!Settings::physicsFlags().traversal || !npc.isPlayer())
+  if(!traversal || !Settings::physicsFlags().traversal || !npc.isPlayer())
     return false;
-  return traversal.jumpBuffer.active(npc.world().tickCount());
+  return traversal->jumpBuffer.active(npc.world().tickCount());
   }
 
 void MoveAlgo::bufferTraversalRoll() {
   if(!Settings::physicsFlags().traversal || !npc.isPlayer())
     return;
-  traversal.rollBuffer.press(npc.world().tickCount());
+  ensureTraversal().rollBuffer.press(npc.world().tickCount());
   }
 
 bool MoveAlgo::hasBufferedTraversalRoll() const {
-  if(!Settings::physicsFlags().traversal || !npc.isPlayer())
+  if(!traversal || !Settings::physicsFlags().traversal || !npc.isPlayer())
     return false;
-  return traversal.rollBuffer.active(npc.world().tickCount());
+  return traversal->rollBuffer.active(npc.world().tickCount());
   }
 
 float MoveAlgo::traversalPhase() const {
-  if(!traversal.active)
+  if(!traversal || !traversal->active)
     return 0.f;
-  const float durMs = std::max(traversal.plan.durationSec * 1000.f, 150.f);
-  return std::clamp(float(traversal.elapsedMs) / durMs, 0.f, 1.f);
+  const float durMs = std::max(traversal->plan.durationSec * 1000.f, 150.f);
+  return std::clamp(float(traversal->elapsedMs) / durMs, 0.f, 1.f);
   }
 
 void MoveAlgo::cancelTraversal() {
-  const bool wasActive = traversal.active;
-  traversal.active      = false;
-  traversal.hangStarted = false;
-  traversal.elapsedMs   = 0;
-  traversal.plan        = {};
-  traversal.hands       = {};
-  traversal.jumpBuffer.consume();
-  traversal.rollBuffer.consume();
+  if(!traversal)
+    return;
+  const bool wasActive   = traversal->active;
+  traversal->active      = false;
+  traversal->hangStarted = false;
+  traversal->elapsedMs   = 0;
+  traversal->plan        = {};
+  traversal->hands       = {};
+  traversal->jumpBuffer.consume();
+  traversal->rollBuffer.consume();
   if(wasActive)
     npc.stopTraversalXsomaClip(false);
   }
 
 TraversalSignal::HandTargets MoveAlgo::traversalHandTargets() const {
-  if(!traversal.active)
+  if(!traversal || !traversal->active)
     return {};
-  return traversal.hands;
+  return traversal->hands;
   }
 
 bool MoveAlgo::tryStartTraversal(bool running) {
-  if(!Settings::physicsFlags().traversal || !npc.isPlayer() || !npc.isHuman())
+  if(!traversal || !Settings::physicsFlags().traversal || !npc.isPlayer() || !npc.isHuman())
     return false;
-  if(traversal.active || npc.isDown() || npc.isLiveRagdollFall() ||
+  auto& tr = *traversal;
+  if(tr.active || npc.isDown() || npc.isLiveRagdollFall() ||
      npc.interactive() != nullptr || npc.usesSimplifiedMovement() ||
      !npc.physic.isEnabled())
     return false;
@@ -93,7 +102,7 @@ bool MoveAlgo::tryStartTraversal(bool running) {
     return false;
 
   const uint64_t now = npc.world().tickCount();
-  if(!traversal.jumpBuffer.active(now))
+  if(!tr.jumpBuffer.active(now))
     return false;
 
   auto& w = npc.world();
@@ -123,7 +132,7 @@ bool MoveAlgo::tryStartTraversal(bool running) {
 
   const float speedCmS = std::max({
       Vec3(virtualGroundVelocity.x, 0.f, virtualGroundVelocity.z).length(),
-      reach.avgSpeed,
+      bumpReach ? bumpReach->reach.avgSpeed : 0.f,
       running ? TraversalSignal::VaultMinSpeedCmS : 0.f
       });
 
@@ -146,7 +155,7 @@ bool MoveAlgo::tryStartTraversal(bool running) {
       break;
     }
   if(!hit.hasCol || (hit.n.quadLength() >= 1.e-4f && std::abs(hit.n.y) > 0.65f)) {
-    traversal.lastRays = rays;
+    tr.lastRays = rays;
     return false;
     }
 
@@ -172,7 +181,7 @@ bool MoveAlgo::tryStartTraversal(bool running) {
   const auto ledgeRay = phys->landRay(Vec3(ledgeXZ.x, topStartY, ledgeXZ.z), downDist);
   ++rays;
   if(!ledgeRay.hasCol) {
-    traversal.lastRays = rays;
+    tr.lastRays = rays;
     return false;
     }
 
@@ -182,7 +191,7 @@ bool MoveAlgo::tryStartTraversal(bool running) {
 
   const float dY = ledgeRay.v.y - pos0.y;
   if(dY <= limits.stepHeight || dY > maxH) {
-    traversal.lastRays = rays;
+    tr.lastRays = rays;
     return false;
     }
 
@@ -255,7 +264,7 @@ bool MoveAlgo::tryStartTraversal(bool running) {
     pr.frontLedgeClear = hasTopFloor && moveTopOk && noSlide;
     }
 
-  traversal.lastRays = rays;
+  tr.lastRays = rays;
 
   TraversalSignal::Input in;
   in.origin       = pos0;
@@ -274,12 +283,12 @@ bool MoveAlgo::tryStartTraversal(bool running) {
     return false;
 
   // Consume jump buffer and begin smooth Motion Warping traversal!
-  traversal.jumpBuffer.consume();
-  traversal.plan        = plan;
-  traversal.hands       = {};
-  traversal.active      = true;
-  traversal.hangStarted = false;
-  traversal.elapsedMs   = 0;
+  tr.jumpBuffer.consume();
+  tr.plan        = plan;
+  tr.hands       = {};
+  tr.active      = true;
+  tr.hangStarted = false;
+  tr.elapsedMs   = 0;
 
   if(virtualBodyOwned) {
     npc.physic.resetVirtual();
@@ -332,9 +341,10 @@ bool MoveAlgo::tryStartTraversal(bool running) {
   }
 
 bool MoveAlgo::tryStartTraversalRoll(bool running) {
-  if(!Settings::physicsFlags().traversal || !npc.isPlayer() || !npc.isHuman())
+  if(!traversal || !Settings::physicsFlags().traversal || !npc.isPlayer() || !npc.isHuman())
     return false;
-  if(traversal.active || npc.isDown() || npc.isLiveRagdollFall() ||
+  auto& tr = *traversal;
+  if(tr.active || npc.isDown() || npc.isLiveRagdollFall() ||
      npc.weaponState() != WeaponState::NoWeapon ||
      npc.interactive() != nullptr || npc.usesSimplifiedMovement() ||
      !npc.physic.isEnabled())
@@ -344,7 +354,7 @@ bool MoveAlgo::tryStartTraversalRoll(bool running) {
     return false;
 
   const uint64_t now = npc.world().tickCount();
-  if(!traversal.rollBuffer.active(now))
+  if(!tr.rollBuffer.active(now))
     return false;
 
   const Vec3  pos0 = npc.physic.position();
@@ -354,12 +364,12 @@ bool MoveAlgo::tryStartTraversalRoll(bool running) {
   if(!plan.active())
     return false;
 
-  traversal.rollBuffer.consume();
-  traversal.plan        = plan;
-  traversal.hands       = {};
-  traversal.active      = true;
-  traversal.hangStarted = false;
-  traversal.elapsedMs   = 0;
+  tr.rollBuffer.consume();
+  tr.plan        = plan;
+  tr.hands       = {};
+  tr.active      = true;
+  tr.hangStarted = false;
+  tr.elapsedMs   = 0;
 
   if(virtualBodyOwned) {
     npc.physic.resetVirtual();
@@ -401,7 +411,7 @@ bool MoveAlgo::tryStartTraversalRoll(bool running) {
   }
 
 void MoveAlgo::tickTraversal(uint64_t dt) {
-  if(!traversal.active)
+  if(!traversal || !traversal->active)
     return;
   if(!Settings::physicsFlags().traversal || npc.isDown() || npc.isLiveRagdollFall() ||
      npc.interactive() != nullptr) {
@@ -410,15 +420,16 @@ void MoveAlgo::tickTraversal(uint64_t dt) {
     return;
     }
 
-  const auto& plan = traversal.plan;
+  auto& tr = *traversal;
+  const auto& plan = tr.plan;
   const float durMs = std::max(plan.durationSec * 1000.f, 150.f);
-  const float prevU = std::clamp(float(traversal.elapsedMs) / durMs, 0.f, 1.f);
-  traversal.elapsedMs += dt;
-  const float u     = std::clamp(float(traversal.elapsedMs) / durMs, 0.f, 1.f);
+  const float prevU = std::clamp(float(tr.elapsedMs) / durMs, 0.f, 1.f);
+  tr.elapsedMs += dt;
+  const float u     = std::clamp(float(tr.elapsedMs) / durMs, 0.f, 1.f);
 
   // ClimbHigh switches from JumpUp into JumpHang (T_HANG_2_STAND) once hands reach the ledge.
-  if(plan.needsJumpUp && !traversal.hangStarted && u >= 0.28f) {
-    traversal.hangStarted = true;
+  if(plan.needsJumpUp && !tr.hangStarted && u >= 0.28f) {
+    tr.hangStarted = true;
     npc.setAnim(Npc::Anim::JumpHang);
     }
 
@@ -458,7 +469,7 @@ void MoveAlgo::tickTraversal(uint64_t dt) {
           npc.setPosition(Vec3(cur.x, floor.v.y, cur.z));
         }
       }
-    traversal.hands = {};
+    tr.hands = {};
     } else {
     // Smooth C1 Motion Warping of root position (zero final teleport!).
     const Vec3 warped = TraversalSignal::warpPosition(plan, u);
@@ -467,7 +478,7 @@ void MoveAlgo::tickTraversal(uint64_t dt) {
     // Update external FrontLedge hand support targets for Reach v2.
     const float yaw = npc.rotationRad();
     const Vec3  rightDir(-std::sin(yaw), 0.f, std::cos(yaw));
-    traversal.hands = TraversalSignal::handTargets(plan, u, rightDir, 17.f);
+    tr.hands = TraversalSignal::handTargets(plan, u, rightDir, 17.f);
     }
 
   if(u >= 1.f) {
