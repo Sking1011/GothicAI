@@ -156,6 +156,8 @@ WorldObjects::~WorldObjects() {
   activeRagdollsOrderDirty = false;
   ragdollPreparePolicyStamp = ~uint32_t(0);
   lastRagdollPrepareVisitedCount = 0;
+  npcValidSet.clear();
+  interactiveValidSet.clear();
   worldItemRefNpcs.clear();
   deferredAnimations.clear();
   deferredAnimChanges.clear();
@@ -223,6 +225,7 @@ void WorldObjects::load(Serialize &fin) {
   activeRagdollsOrderDirty = false;
   ragdollPreparePolicyStamp = ~uint32_t(0);
   lastRagdollPrepareVisitedCount = 0;
+  npcValidSet.clear();
   worldItemRefNpcs.clear();
   lastItemRemovedVisitedCount = 0;
   deferredAnimations.clear();
@@ -239,6 +242,7 @@ void WorldObjects::load(Serialize &fin) {
   for(size_t i=0; i<npcArr.size(); ++i) {
     npcArr[i]->load(fin,i,"/npc/");
     }
+  npcValidSet.invalidate();
 
   sz = fin.directorySize("worlds/",fin.worldName(),"/npc_invalid/");
   npcInvalid.resize(sz);
@@ -2323,6 +2327,7 @@ void WorldObjects::addInteractive(Interactive* obj) {
         }
     }
   interactiveObj.push_back(obj);
+  interactiveValidSet.invalidate();
   interactions.invalidate();
   registerInteractiveEntity(*obj);
   noteInteractiveWake(*obj);
@@ -2401,16 +2406,32 @@ void WorldObjects::invalidateVobIndex() {
   }
 
 Interactive* WorldObjects::validateInteractive(Interactive *def) {
-  return def && std::find(interactiveObj.begin(),interactiveObj.end(),def)!=interactiveObj.end() ? def : nullptr;
+  if(def==nullptr)
+    return nullptr;
+  if(interactiveObj.size()<=PtrValidSet<Interactive>::SmallThreshold) {
+    if(interactiveValidSet.dirty && !interactiveValidSet.slots.empty())
+      interactiveValidSet.clear();
+    return std::find(interactiveObj.begin(),interactiveObj.end(),def)!=interactiveObj.end() ? def : nullptr;
+    }
+  if(interactiveValidSet.dirty)
+    interactiveValidSet.rebuild(interactiveObj.size(),[&](size_t i){ return interactiveObj[i]; });
+  return interactiveValidSet.contains(def) ? def : nullptr;
   }
 
 Npc *WorldObjects::validateNpc(Npc *def) {
   if(def==nullptr)
     return nullptr;
-  for(auto& i:npcArr)
-    if(i.get()==def)
-      return def;
-  return nullptr;
+  if(npcArr.size()<=PtrValidSet<Npc>::SmallThreshold) {
+    if(npcValidSet.dirty && !npcValidSet.slots.empty())
+      npcValidSet.clear();
+    for(auto& i:npcArr)
+      if(i.get()==def)
+        return def;
+    return nullptr;
+    }
+  if(npcValidSet.dirty)
+    npcValidSet.rebuild(npcArr.size(),[&](size_t i){ return npcArr[i].get(); });
+  return npcValidSet.contains(def) ? def : nullptr;
   }
 
 Item *WorldObjects::validateItem(Item *def) {
@@ -2813,6 +2834,7 @@ void WorldObjects::resetPositionToTA() {
       npc.suspendLogicalBodyState();
       }
     }
+  npcValidSet.invalidate();
   LoadProbe::Startup::Detail::Scope mobs("placement_mobs");
   for(auto& i:routines) {
     auto s = i.stateByTime(owner.time());
