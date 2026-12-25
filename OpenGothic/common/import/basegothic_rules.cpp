@@ -325,6 +325,44 @@ void exportRules(const ExportContext& ctx) {
       addStr(rb, "sanctum_waypoint", "NW_MONASTERY_SANCTUM_01", a);
       addStr(rb, "sanctum_item", "HOLY_HAMMER_MIS", a);
       addStr(rb, "sanctum_freepoint", "FP_HAMMER", a);
+      Json props(rapidjson::kObjectType);
+      addStr(props, "ZS_PLAY_LUTE", "ITMI_LUTE", a);
+      addStr(props, "ZS_RAKE_FP", "ITMI_RAKE", a);
+      addStr(props, "ZS_SMOKE_JOINT", "ITMI_JOINT", a);
+      addStr(props, "ZS_SPIT_FIRE", "ITLSTORCHFIRESPIT", a);
+      addStr(props, "ZS_STAND_DRINKING", "ITFO_BOOZE", a);
+      addStr(props, "ZS_STAND_SWEEPING", "ITMI_BROOM", a);
+      addStr(props, "ZS_SWEEP_FP", "ITMI_BRUSH", a);
+      addStr(props, "ZS_PRACTICE_SWORD", "ITMW_1H_BAU_MACE", a);
+      rb.AddMember("props", std::move(props), a);
+      Json foods(rapidjson::kArrayType);
+      auto food = [&](const char* item, const char* gesture, const char* enter = nullptr) {
+        Json entry(rapidjson::kObjectType);
+        addStr(entry, "item", item, a);
+        addStr(entry, "gesture", gesture, a);
+        if(enter)
+          addStr(entry, "enter_gesture", enter, a);
+        foods.PushBack(std::move(entry), a);
+        };
+      food("ITFO_APPLE", "T_FOOD_RANDOM_1", "T_FOOD_RANDOM_2");
+      food("ITFO_CHEESE", "T_FOODHUGE_RANDOM_1");
+      food("ITFO_BACON", "T_MEAT_RANDOM_1");
+      food("ITFOMUTTON", "T_MEAT_RANDOM_1");
+      rb.AddMember("foods", std::move(foods), a);
+      addStr(rb, "food_end_gesture", "T_POTION_RANDOM_2", a);
+      Json gestures(rapidjson::kArrayType);
+      auto practice = [&](int maxRoll, const char* name) {
+        Json entry(rapidjson::kObjectType);
+        entry.AddMember("max_roll", maxRoll, a);
+        addStr(entry, "gesture", name, a);
+        gestures.PushBack(std::move(entry), a);
+        };
+      practice(25, "T_PRACTICEMAGIC");
+      practice(50, "T_PRACTICEMAGIC2");
+      practice(70, "T_PRACTICEMAGIC3");
+      practice(90, "T_PRACTICEMAGIC4");
+      practice(99, "R_SCRATCHHEAD");
+      rb.AddMember("practice_gestures", std::move(gestures), a);
       rules.AddMember("routine_behavior", std::move(rb), a);
     }
 
