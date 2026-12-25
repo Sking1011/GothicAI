@@ -189,11 +189,16 @@ void Gothic::setupGlobalScripts() {
   }
 
 bool Gothic::isInGame() const {
-  return game!=nullptr && !game->isMenuBackdrop();
+  return game!=nullptr;
   }
 
 bool Gothic::isMenuBackdrop() const {
-  return MenuBackdrop::isLoadingThread() || (game!=nullptr && game->isMenuBackdrop());
+  return MenuBackdrop::isLoadingThread() || (game==nullptr && backdrop.scene()!=nullptr);
+  }
+
+World* Gothic::viewWorld() const {
+  auto* s = viewSession();
+  return s!=nullptr ? s->world() : nullptr;
   }
 
 bool Gothic::isInGameAndAlive() const {
@@ -222,9 +227,8 @@ void Gothic::setGame(std::unique_ptr<GameSession> &&w) {
   }
 
 void Gothic::dropMenuBackdrop() {
+  Resources::waitRecord(); // the frame before may still be recorded
   backdrop.cancel();
-  if(game!=nullptr && game->isMenuBackdrop())
-    setGame(nullptr);
   }
 
 std::unique_ptr<GameSession> Gothic::clearGame() {
@@ -244,13 +248,13 @@ GameSession* Gothic::gameSession() {
   }
 
 WorldView *Gothic::worldView() const {
-  if(game)
-    return game->view();
+  if(auto* s = viewSession())
+    return s->view();
   return nullptr;
   }
 
 const BloodDecalSource* Gothic::bloodDecalSource() const {
-  return world();
+  return viewWorld();
   }
 
 Npc *Gothic::player() {
@@ -260,22 +264,23 @@ Npc *Gothic::player() {
   }
 
 const CameraTarget* Gothic::cameraTarget() {
-  return player();
+  auto* s = viewSession();
+  return s!=nullptr ? s->player() : nullptr;
   }
 
 Camera* Gothic::camera() {
-  if(game)
-    return &game->camera();
+  if(auto* s = viewSession())
+    return &s->camera();
   return nullptr;
   }
 
 void Gothic::cameraProjection(Tempest::Matrix4x4& proj) {
-  if(auto w = world())
+  if(auto w = viewWorld())
     w->globalFx()->morph(proj);
   }
 
 bool Gothic::cameraShake(Tempest::Vec3& shake) {
-  if(auto w = world()) {
+  if(auto w = viewWorld()) {
     w->globalFx()->shake(shake);
     return true;
     }
@@ -964,15 +969,20 @@ void Gothic::implStartLoadSave(std::string_view banner,
 
   onStartLoading();
   auto g = clearGame().release();
+  auto s = backdrop.hide().release();
   try{
-    auto l = std::thread([this,f,g,one]() noexcept {
+    auto l = std::thread([this,f,g,s,one]() noexcept {
       Workers::setThreadName("Loading thread");
       std::unique_ptr<GameSession> game(g);
+      std::unique_ptr<GameSession> scene(s);
       std::unique_ptr<GameSession> next;
       auto curState = one;
       auto err = (curState==LoadState::Loading) ? LoadState::FailedLoad : LoadState::FailedSave;
       try {
-        backdrop.cancel(); // two worlds are never loaded at once
+        // two worlds are never loaded at once: the menu's one goes first, on the screen or half loaded
+        if(scene && scene->world()) scene->world()->adoptComponentThread();
+        scene.reset();
+        backdrop.cancel();
         if(game && game->world()) game->world()->adoptComponentThread();
         next        = f(std::move(game));
         pendingGame = std::move(next);
@@ -1045,8 +1055,14 @@ bool Gothic::tick(uint64_t dt) {
   }
 
 void Gothic::updateAnimation(uint64_t dt) {
-  if(game)
+  if(game) {
     game->updateAnimation(dt);
+    return;
+    }
+  if(auto* s = backdrop.scene()) {
+    s->updateAnimation(dt);
+    s->world()->catchUpAnimation();
+    }
   }
 
 void Gothic::quickSave() {
@@ -1588,21 +1604,21 @@ const Def::SoundEffect& Gothic::soundEffect(std::string_view name) const {
   }
 
 int64_t Gothic::worldTime() const {
-  const auto* w = world();
+  const auto* w = viewWorld();
   return (w!=nullptr ? w->time() : gtime(8,0)).toInt();
   }
 
 uint64_t Gothic::worldTickCount() const {
-  const auto* w = world();
+  const auto* w = viewWorld();
   return w!=nullptr ? w->tickCount() : uint64_t();
   }
 
 float Gothic::worldRainIntensity() const {
-  const auto* w = world();
+  const auto* w = viewWorld();
   return w!=nullptr ? w->rainIntensity() : 0.f;
   }
 
 DynamicWorld* Gothic::physicsWorld() const {
-  const auto* w = world();
+  const auto* w = viewWorld();
   return w!=nullptr ? w->physic() : nullptr;
   }

@@ -29,25 +29,22 @@ void MenuHero::place(World& world, const MenuScenes::Scene& scene) {
   hero->closeWeapon(true);
   }
 
-void MenuHero::aim(GameSession& game) {
-  const auto* scene = game.menuScene();
+void MenuHero::aim(GameSession& game, const MenuScenes::Scene& scene) {
   const auto* hero  = game.player();
-  if(scene==nullptr || hero==nullptr)
+  if(hero==nullptr)
     return;
-  const auto eye = MenuScenes::eye(hero->position()+Vec3(0,BodyMiddle,0),scene->look);
+  const auto eye = MenuScenes::eye(hero->position()+Vec3(0,BodyMiddle,0),scene.look);
   game.camera().lookFrom(eye.pos,eye.dir);
   }
 
-void MenuHero::pose(GameSession& game, const Vec3& was) {
-  const auto* scene = game.menuScene();
-  auto*       hero  = game.player();
-  if(scene==nullptr || hero==nullptr)
+void MenuHero::pose(GameSession& game, const MenuScenes::Scene& scene, const Vec3& was) {
+  auto* hero = game.player();
+  if(hero==nullptr)
     return;
-  game.setTime(time(*scene));
   const auto playing = hero->animNames();
-  if(!hero->isInAir() && playing.find(MenuScenes::holds(scene->pose))==std::string::npos &&
-     playing.find(MenuScenes::takes(scene->pose))==std::string::npos)
-    hero->playAnimByName(MenuScenes::takes(scene->pose),BS_NONE);
+  if(!hero->isInAir() && playing.find(MenuScenes::holds(scene.pose))==std::string::npos &&
+     playing.find(MenuScenes::takes(scene.pose))==std::string::npos)
+    hero->playAnimByName(MenuScenes::takes(scene.pose),BS_NONE);
   if((hero->position()-was).quadLength()>0.f)
-    aim(game);
+    aim(game,scene);
   }

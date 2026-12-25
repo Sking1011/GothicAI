@@ -1132,20 +1132,19 @@ std::optional<uint64_t> MainWindow::tick() {
 // The world behind the main menu lives although the menu holds the game's pause.
 bool MainWindow::tickMenuBackdrop(uint64_t& dt) {
   auto& gothic = Gothic::inst();
-  if(auto next = gothic.menuBackdrop().take()) {
-    setGameImpl(std::move(next));
+  if(gothic.menuBackdrop().show()) {
+    waitRecord();
     resetRenderer();
     update();
     dt = 0;
     return true;
     }
-  auto* game = gothic.gameSession();
-  if(game==nullptr || !game->isMenuBackdrop())
+  if(gothic.gameSession()!=nullptr || gothic.menuBackdrop().scene()==nullptr)
     return false;
   if(MenuBackdrop::darkness()>0.f)
     rootMenu.redraw();
   dt = std::min<uint64_t>(dt,50);
-  if(!MenuBackdrop::tick(*game,dt))
+  if(!gothic.menuBackdrop().tick(dt))
     dt = 0;
   return true;
   }
@@ -1153,7 +1152,7 @@ bool MainWindow::tickMenuBackdrop(uint64_t& dt) {
 void MainWindow::tickCamera(uint64_t dt) {
   auto pcamera = Gothic::inst().camera();
   auto pl      = Gothic::inst().player();
-  if(pcamera==nullptr || (pl && pl->inTransit()))
+  if(pcamera==nullptr || !Gothic::inst().isInGame() || (pl && pl->inTransit())) // the scene behind the menu has its own
     return;
 
   auto&      camera       = *pcamera;
@@ -1645,10 +1644,10 @@ void MainWindow::render(){
     { FrameProfile::Scope timing(FrameProfile::Zone::RecordJoin); joinRecord(); }
     if(Bench::takeRenderReset())
       renderer.resetTemporal();
-    if(auto world = Gothic::inst().world()) {
-      auto hero = Gothic::inst().player();
+    if(auto world = Gothic::inst().viewWorld()) {
+      const bool target = Gothic::inst().player()!=nullptr || !Gothic::inst().isInGame();
       auto camera = Gothic::inst().camera();
-      if(hero!=nullptr && camera!=nullptr) {
+      if(target && camera!=nullptr) {
         { FrameProfile::Scope timing(FrameProfile::Zone::LandscapeUpdate); world->updateLandscape(*camera); }
         Bench::sampleStreaming(*world);
         }

@@ -15,8 +15,8 @@ namespace MenuHero {
 gtime time (const MenuScenes::Scene& scene);
 void  place(World& world, const MenuScenes::Scene& scene);
 // Puts the camera before him, from where he really stands.
-void  aim  (GameSession& game);
-// After a step of the world, which has stepped him too: his hour, his pose, and the camera if he moved from `was`.
-void  pose (GameSession& game, const Tempest::Vec3& was);
+void  aim  (GameSession& game, const MenuScenes::Scene& scene);
+// After a step of the world, which has stepped him too: his pose, and the camera if he moved from `was`.
+void  pose (GameSession& game, const MenuScenes::Scene& scene, const Tempest::Vec3& was);
 
 }

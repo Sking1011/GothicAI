@@ -106,8 +106,11 @@ class Gothic final : public GameServices, public GameHost {
     void         setGame(std::unique_ptr<GameSession> &&w);
     auto         clearGame() -> std::unique_ptr<GameSession>;
 
-    // the world behind the main menu: loading on the calling thread, or on the screen
+    // The world behind the main menu: loading on the calling thread, or on the screen. It is not a game: world(),
+    // player() and gameSession() know nothing of it. Only the picture does: worldView(), camera(), viewWorld() and
+    // the clock and rain the renderer asks for.
     bool         isMenuBackdrop() const;
+    World*       viewWorld() const;
     MenuBackdrop& menuBackdrop() { return backdrop; }
 
     auto         gameSession() const -> const GameSession*;
@@ -374,6 +377,7 @@ class Gothic final : public GameServices, public GameHost {
 
     void                                    setupSettings();
     void                                    dropMenuBackdrop();
+    GameSession*                            viewSession() const { return game!=nullptr ? game.get() : backdrop.scene(); }
 
     auto                                    getDocument(int id) -> std::unique_ptr<DocumentMenu::Show>&;
 

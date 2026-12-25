@@ -31,7 +31,6 @@
 #include "settings.h"
 #include "resources.h"
 #include "loadprobe.h"
-#include "ui/menuhero.h"
 
 using namespace Tempest;
 
@@ -208,19 +207,19 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
   : GameSession(std::move(file), std::move(customRules), nullptr) {
   }
 
-GameSession::GameSession(std::string file, const MenuScenes::Scene& scene)
+GameSession::GameSession(std::string file, const Scenery& scene)
   : GameSession(std::move(file), nullptr, &scene) {
   }
 
-GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRules, const MenuScenes::Scene* scene)
-  : backdrop(scene) {
-  if(!Resources::isHeadless() && !backdrop)
+GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRules, const Scenery* scene)
+  : scenery(scene!=nullptr), modRuntime(modkit::ModHostConfig{.scripts=scene==nullptr}) {
+  if(!Resources::isHeadless() && !scenery)
     sound = std::make_unique<Tempest::SoundDevice>();
   cam.reset(new Camera());
 
   Gothic::inst().setLoadingProgress(0);
   setupSettings();
-  setTime(scene!=nullptr ? MenuHero::time(*scene) : gtime(8,0));
+  setTime(scene!=nullptr ? scene->time : gtime(8,0));
 
   if(LoadProbe::enabled())
     LoadProbe::mark("session_begin");
@@ -231,7 +230,7 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
   else
     activeRules = makeGothicModRules();
   initMods();
-  if(!Gothic::inst().isStandaloneGame()) {
+  if(!Gothic::inst().isStandaloneGame() && !scenery) {
     if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get()))
       initGothicStoryPrograms(*mr);
     }
@@ -250,6 +249,8 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
   const bool testMode=false;
 
   std::string_view hero = testMode ? "PC_ROCKEFELLER" : Gothic::inst().defaultPlayer();
+  if(scene!=nullptr)
+    hero = scene->character;
   //std::string_view hero = "PC_ROCKEFELLER";
   //std::string_view hero = "PC_HERO";
   //std::string_view hero = "FireGolem";
@@ -268,30 +269,30 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
   //std::string_view hero = "Gobbo_Skeleton";
   //std::string_view hero = "Swampshark";
   probeT = LoadProbe::now();
-  if(!Gothic::inst().isBenchmarkMode())
+  if(!Gothic::inst().isBenchmarkMode() && !hero.empty())
     wrld->createPlayer(hero);
   wrld->postInit();
   if(LoadProbe::enabled())
     LoadProbe::mark("player_postinit",LoadProbe::msSince(probeT));
 
   probeT = LoadProbe::now();
-  if(!testMode && scene==nullptr) // the menu's world has no inhabitants
+  if(!testMode && !scenery)
     initScripts(true);
   if(LoadProbe::enabled())
     LoadProbe::mark("scripts_startup",LoadProbe::msSince(probeT),
                     "npcs="+std::to_string(wrld->npcCount()));
   probeT = LoadProbe::now();
-  wrld->triggerOnStart(true);
-  if(const char* district=std::getenv("OPENGOTHIC_SOCIETY_DISTRICT"); district && *district)
-    wrld->addResidentDistrict(district,clockRate());
-  wrld->startSocietyProjection(clockRate());
+  if(!scenery) {
+    wrld->triggerOnStart(true);
+    if(const char* district=std::getenv("OPENGOTHIC_SOCIETY_DISTRICT"); district && *district)
+      wrld->addResidentDistrict(district,clockRate());
+    wrld->startSocietyProjection(clockRate());
+    }
   if(LoadProbe::enabled())
     LoadProbe::mark("trigger_start",LoadProbe::msSince(probeT));
-  if(scene!=nullptr)
-    MenuHero::place(*wrld,*scene);
   cam->reset(wrld->player());
-  if(scene!=nullptr)
-    MenuHero::aim(*this);
+  if(scene!=nullptr && scene->arrange)
+    scene->arrange(*this);
   wrld->updateLandscape(*cam);
   wrld->updateNpcSimTiers();
   Gothic::inst().setLoadingProgress(96);
@@ -324,7 +325,7 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
       modRuntime.populateWorldSpawns(adapter);
     modRuntime.dispatchWorldLoaded(adapter);
     }
-  if(auto& fn = Gothic::inst().sessionStartFn; fn && !backdrop)
+  if(auto& fn = Gothic::inst().sessionStartFn; fn && !scenery)
     fn(nullptr);
   }
 
@@ -919,14 +920,29 @@ void GameSession::setTime(gtime t) {
   wrldTime = t;
   }
 
-bool GameSession::tick(uint64_t dt) {
-  // A missed terrain deadline pauses the whole step, including fractional
-  // time and script deadlines. Retry on the next frame without catching up.
-  uint64_t installed=0;
+// A missed terrain deadline pauses the whole step, including fractional
+// time and script deadlines. Retry on the next frame without catching up.
+bool GameSession::preparePhysicsStep(uint64_t dt, uint64_t& installed) {
   if(!wrld->preparePhysicsStep(dt,installed))
     return false;
   if(wrld->physic()->demand().enabled() && wrld->player()!=nullptr)
     wrld->physic()->demand().observe(wrld->player()->position());
+  return true;
+  }
+
+bool GameSession::tickScenery(uint64_t dt) {
+  uint64_t installed=0;
+  if(!preparePhysicsStep(dt,installed))
+    return false;
+  ticks+=dt;
+  wrld->tick(dt,installed);
+  return true;
+  }
+
+bool GameSession::tick(uint64_t dt) {
+  uint64_t installed=0;
+  if(!preparePhysicsStep(dt,installed))
+    return false;
   wrld->scaleTime(dt);
 
   // apply ztime multiplyer

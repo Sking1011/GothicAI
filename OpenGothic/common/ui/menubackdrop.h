@@ -11,8 +11,8 @@ class GameSession;
 namespace MenuScenes { struct Scene; }
 
 // The live world behind the main menu. It is loaded on a thread of its own while the menu already works, and the
-// menu keeps its picture until then. The session is not a game: Gothic::isInGame() is false for it, it has no sound,
-// no story events and its hero is away (World::sendHeroAway).
+// menu keeps its picture until then. The world is a scenery (GameSession::Scenery), not a game, and never leaves this
+// class for the game's slot: Gothic shows the renderer its view and camera, nobody else sees it.
 //
 // OPENGOTHIC_MENU_WORLD=0 turns it off, OPENGOTHIC_MENU_SCENE=<name> picks the place (ui/menuscenes.cpp).
 class MenuBackdrop final {
@@ -29,8 +29,12 @@ class MenuBackdrop final {
 
     void start();
     bool isLoading() const { return state.load()==State::Loading; }
-    // the loaded session, once; null while it loads or if it failed
-    auto take() -> std::unique_ptr<GameSession>;
+    // main thread: puts the loaded world on the screen; true once, at that moment
+    bool show();
+    // the world on the screen, or null
+    auto scene() const -> GameSession* { return shown.load(); }
+    // main thread: takes it off the screen; the caller drops it, on any thread
+    auto hide() -> std::unique_ptr<GameSession>;
     // waits until the load is over, the session stays to be taken
     void wait();
     // stops the load and drops the session; any thread, also several at once: `sync` gives the thread one owner.
@@ -41,10 +45,10 @@ class MenuBackdrop final {
     static float darkness();
 
     // one step of the world on the screen; false: the step waits for the terrain
-    static bool tick(GameSession& game, uint64_t dt);
+    bool tick(uint64_t dt);
 
   private:
-    enum class State : uint8_t { Idle, Loading, Ready, Failed };
+    enum class State : uint8_t { Idle, Loading, Ready, Shown, Failed };
 
     void load(const MenuScenes::Scene& scene) noexcept;
 
@@ -53,5 +57,7 @@ class MenuBackdrop final {
     std::atomic<State>           state{State::Idle};
     std::atomic_bool             stop{false};
     std::unique_ptr<GameSession> session;
+    std::atomic<GameSession*>    shown{nullptr};
+    const MenuScenes::Scene*     place = nullptr;
     uint64_t                     startedAt = 0;
   };
