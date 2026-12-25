@@ -1,10 +1,10 @@
 // Headless asset-free contract test, footprint audit, global operator new zero-alloc
 // invariants, save/load transient reset checks, live empty_game/MEADOW.ZEN Npc integration,
-// and paired A/B/B/A microbenchmarks for:
-//   - Lazy MoveAlgo::TraversalState (player-only, saves 200 B/NPC & eliminates 2x/tick
-//     176 B dirty stores in cancelTraversal() on Simplified NPCs)
+// and isolated MoveAlgo hot-path timing telemetry for:
+//   - Lazy MoveAlgo::TraversalState (player-only, removes 208 B inline -> 8 B pointer;
+//     eliminates unconditional 2x/tick inline zeroing in cancelTraversal() on Simplified NPCs)
 //   - Unified MoveAlgo::BumpReachState (folds ReachSignal::State + WallReach into existing
-//     bump pointer, saving 72 B/NPC, plus wallStopping packing saving 8 B/NPC -> -280 B/NPC)
+//     bump pointer, plus wallStopping packing into jmp tail padding)
 // (zero Gothic II assets, zero GPU/window).
 
 #include "commandline.h"
@@ -231,57 +231,20 @@ struct MoveAlgoLazyContractAccess final {
   static void setMulSpeed(MoveAlgo& mv, float s) noexcept { mv.mulSpeed = s; }
   static float mulSpeed(const MoveAlgo& mv) noexcept { return mv.mulSpeed; }
 
-  // Exact pre-optimization inline field layout oracle (adds back the inline fields removed from MoveAlgo).
-  struct BaselineInlineFields final {
-    ReachSignal::State reachSignal;
-    MoveAlgo::WallReach reach;
-    bool               wallStopping = false;
-    uint64_t           climbStartPad = 0; // models the 7 B padding before climbStart
-    TraversalState     traversal;
-    };
-
   static constexpr size_t expectedInlineSavingsBytes() noexcept {
-    // Removed inline: ReachSignal::State (16 B) + WallReach (56 B) + wallStopping+pad (8 B)
-    // + TraversalState (208 B) - unique_ptr<TraversalState> (8 B) = 280 B on 64-bit.
+    // Structural estimate of inline fields extracted from MoveAlgo:
+    // ReachSignal::State (16 B) + WallReach (56 B) + TraversalState (208 B)
+    // - unique_ptr<TraversalState> (8 B) = 272 B (+8 B wallStopping packing on LP64).
     return sizeof(ReachSignal::State) + sizeof(MoveAlgo::WallReach) +
            sizeof(TraversalState) - sizeof(std::unique_ptr<TraversalState>);
     }
-
-  // Verbatim pre-optimization baseline MoveAlgo::cancelTraversal() (unconditional inline zeroing).
-  struct BaselineCancelOracle final {
-    TraversalState      traversal;
-    ReachSignal::State  reachSignal;
-    MoveAlgo::WallReach reach;
-    bool                wallStopping = false;
-
-    void cancelTraversal() noexcept {
-      traversal.active      = false;
-      traversal.hangStarted = false;
-      traversal.elapsedMs   = 0;
-      traversal.plan        = {};
-      traversal.hands       = {};
-      traversal.jumpBuffer.consume();
-      traversal.rollBuffer.consume();
-      }
-
-    MoveAlgo::WallReach wallReach(uint64_t now) const noexcept {
-      if(now < reach.tick || now - reach.tick > 200)
-        return MoveAlgo::WallReach();
-      return reach;
-      }
-
-    Tempest::Vec3 wallStopNonPlayer(const Tempest::Vec3& disp) const noexcept {
-      if(!wallStopping)
-        return disp;
-      return disp;
-      }
-    };
   };
 
 namespace {
 
 struct TempDirGuard final {
   fs::path path;
+  explicit TempDirGuard(fs::path p) : path(std::move(p)) {}
   static TempDirGuard create() {
 #if defined(_WIN32)
     const unsigned long pid = static_cast<unsigned long>(_getpid());
@@ -292,7 +255,7 @@ struct TempDirGuard final {
     fs::path p = fs::temp_directory_path() /
                  ("gothic_movealgo_lazy_" + std::to_string(pid) + "_" + std::to_string(stamp));
     fs::create_directories(p);
-    return TempDirGuard{std::move(p)};
+    return TempDirGuard(std::move(p));
     }
   ~TempDirGuard() {
     std::error_code ec;
@@ -630,64 +593,48 @@ inline void mixSink(uint64_t v) noexcept {
   g_sink = g_sink ^ v;
   }
 
-template <class FnA, class FnB>
-void runPairedABBA(const char* label, int rounds, FnA&& runBase, FnB&& runFast) {
-  mixSink(runBase());
-  mixSink(runFast());
+template <class Fn>
+void runTimingTelemetry(const char* label, int rounds, Fn&& runOpt) {
+  mixSink(runOpt());
 
-  std::vector<double> baseUs, fastUs;
-  baseUs.reserve(static_cast<size_t>(rounds) * 2u);
-  fastUs.reserve(static_cast<size_t>(rounds) * 2u);
+  std::vector<double> optUs;
+  optUs.reserve(static_cast<size_t>(rounds));
 
   for(int r = 0; r < rounds; ++r) {
-    auto measure = [](auto&& fn) {
-      const auto t0 = Clock::now();
-      const uint64_t acc = fn();
-      const auto t1 = Clock::now();
-      mixSink(acc);
-      return std::chrono::duration<double, std::micro>(t1 - t0).count();
-      };
-    baseUs.push_back(measure(runBase));
-    fastUs.push_back(measure(runFast));
-    fastUs.push_back(measure(runFast));
-    baseUs.push_back(measure(runBase));
+    const auto t0 = Clock::now();
+    const uint64_t acc = runOpt();
+    const auto t1 = Clock::now();
+    mixSink(acc);
+    optUs.push_back(std::chrono::duration<double, std::micro>(t1 - t0).count());
     }
 
-  const auto bs = summarize(std::move(baseUs));
-  const auto fs = summarize(std::move(fastUs));
-  const double ratio = (fs.p50 > 0.0) ? (bs.p50 / fs.p50) : 0.0;
-  std::printf("BENCH %-34s base p50=%8.1f us (p95=%8.1f) | opt p50=%8.1f us (p95=%8.1f) | speedup=%5.2fx\n",
-              label, bs.p50, bs.p95, fs.p50, fs.p95, ratio);
+  const auto fs = summarize(std::move(optUs));
+  std::printf("TIMING %-34s opt p50=%8.1f us (p95=%8.1f us)\n",
+              label, fs.p50, fs.p95);
   }
 
 void runBenchmarks(Npc& nonPlayerNpc) {
-  const size_t optSize   = sizeof(MoveAlgo);
-  const size_t savedByte = MoveAlgoLazyContractAccess::expectedInlineSavingsBytes() + 8u; // +8 B wallStopping pad
-  const size_t baseSize  = optSize + savedByte;
-  std::puts("=== Synthetic footprint & paired A/B/B/A microbenchmarks (isolated MoveAlgo, not full-frame) ===");
-  std::printf("FOOTPRINT sizeof(MoveAlgo)=%zu B (baseline~=%zu B, saved=%zu B/NPC, %.1f MiB @ 1M NPCs) | "
-              "sizeof(TraversalState)=%zu B | sizeof(BumpReachState)=%zu B\n",
-              optSize, baseSize, savedByte, double(savedByte) * 1000000.0 / (1024.0 * 1024.0),
+  const size_t optSize    = sizeof(MoveAlgo);
+  const size_t estRemoved = MoveAlgoLazyContractAccess::expectedInlineSavingsBytes();
+  std::puts("=== Footprint audit & isolated MoveAlgo timing telemetry (not full-frame; inline savings are structural estimates) ===");
+  std::printf("FOOTPRINT sizeof(MoveAlgo)=%zu B | sizeof(TraversalState)=%zu B | sizeof(BumpReachState)=%zu B | "
+              "sizeof(WallReach)=%zu B | sizeof(ReachSignal::State)=%zu B | est_inline_removed>=%zu B/NPC\n",
+              optSize,
               sizeof(MoveAlgoLazyContractAccess::TraversalState),
-              sizeof(MoveAlgoLazyContractAccess::BumpReachState));
+              sizeof(MoveAlgoLazyContractAccess::BumpReachState),
+              sizeof(MoveAlgo::WallReach),
+              sizeof(ReachSignal::State),
+              estRemoved);
 
   constexpr size_t kN = 10000u;
-  std::vector<MoveAlgoLazyContractAccess::BaselineCancelOracle> baseArr(kN);
   std::vector<MoveAlgoSlot> optStorage(kN);
   std::vector<MoveAlgo*> optArr;
   optArr.reserve(kN);
   for(size_t i = 0; i < kN; ++i)
     optArr.push_back(new (optStorage[i].raw) MoveAlgo(nonPlayerNpc));
 
-  // Bench 1: 2x/tick cancelTraversal() across 10,000 Simplified NPCs (eliminates 352 B/NPC/tick dirty stores).
-  runPairedABBA("simplified_cancelTraversal_2x_10k", 8,
-    [&]() -> uint64_t {
-      for(size_t i = 0; i < kN; ++i) {
-        baseArr[i].cancelTraversal();
-        baseArr[i].cancelTraversal();
-        }
-      return uint64_t(baseArr[kN - 1u].traversal.elapsedMs);
-      },
+  // Telemetry 1: 2x/tick cancelTraversal() across 10,000 non-player MoveAlgo instances.
+  runTimingTelemetry("opt_cancelTraversal_2x_10k", 16,
     [&]() -> uint64_t {
       for(size_t i = 0; i < kN; ++i) {
         optArr[i]->cancelTraversal();
@@ -696,19 +643,10 @@ void runBenchmarks(Npc& nonPlayerNpc) {
       return uint64_t(MoveAlgoLazyContractAccess::hasTraversal(*optArr[kN - 1u]));
       });
 
-  // Bench 2: wallReach(now) + wallStop(disp) across 10,000 non-player NPCs.
+  // Telemetry 2: wallReach(now) + wallStop(disp) across 10,000 non-player MoveAlgo instances.
   const uint64_t now = nonPlayerNpc.world().tickCount() + 500u;
   const Tempest::Vec3 disp{10.f, 0.f, 5.f};
-  runPairedABBA("nonplayer_wallReach_wallStop_10k", 8,
-    [&]() -> uint64_t {
-      uint64_t acc = 0;
-      for(size_t i = 0; i < kN; ++i) {
-        const auto wr = baseArr[i].wallReach(now);
-        const auto ws = baseArr[i].wallStopNonPlayer(disp);
-        acc += uint64_t(wr.hands) + uint64_t(ws.x > 0.f);
-        }
-      return acc;
-      },
+  runTimingTelemetry("opt_wallReach_wallStop_10k", 16,
     [&]() -> uint64_t {
       uint64_t acc = 0;
       for(size_t i = 0; i < kN; ++i) {
