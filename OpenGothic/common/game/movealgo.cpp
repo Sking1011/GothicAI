@@ -93,9 +93,9 @@ MoveAlgo::MoveAlgo(Npc& unit)
 
 void MoveAlgo::load(Serialize &fin) {
   resetCharacterVirtual();
-  bumpSignal.reset();
-  reachSignal = {};
-  reach = {};
+  bumpReach.reset();
+  wallStopping = false;
+  traversal.reset();
   npcVirtualInRange = false;
   npcVirtualMobTransition = false;
   fin.read(reinterpret_cast<uint32_t&>(flags));
@@ -201,7 +201,7 @@ void MoveAlgo::tickJumpup(uint64_t dt) {
   }
 
 void MoveAlgo::tickClimb(uint64_t dt) {
-  if(traversal.active) {
+  if(isTraversalActive()) {
     tickTraversal(dt);
     return;
     }

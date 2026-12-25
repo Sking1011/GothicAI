@@ -1581,6 +1581,17 @@ add_custom_target(check-inventory-lazy
   COMMAND $<TARGET_FILE:gothic-inventory-lazy-contract>
   DEPENDS gothic-inventory-lazy-contract USES_TERMINAL)
 
+# Lazy MoveAlgo::TraversalState & unified BumpReachState footprint, zero-alloc, save/load & paired A/B/B/A benchmark contract (zero Gothic II files).
+add_executable(gothic-movealgo-lazy-contract EXCLUDE_FROM_ALL tests/movealgo_lazy_contract.cpp)
+target_link_libraries(gothic-movealgo-lazy-contract PRIVATE OpenGothic AiBridge)
+target_compile_definitions(gothic-movealgo-lazy-contract PRIVATE MODKIT_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(NOT MSVC)
+  target_compile_options(gothic-movealgo-lazy-contract PRIVATE -Wall -Wconversion -Werror)
+endif()
+add_custom_target(check-movealgo-lazy
+  COMMAND $<TARGET_FILE:gothic-movealgo-lazy-contract>
+  DEPENDS gothic-movealgo-lazy-contract USES_TERMINAL)
+
 # WayMatrix & WayPath indexing, query parity, single-alloc path reconstruction & 1k/5k/10k paired CI benchmarks (zero Gothic II files).
 add_executable(gothic-world-waymatrix-contract EXCLUDE_FROM_ALL tests/world_waymatrix_contract.cpp)
 target_link_libraries(gothic-world-waymatrix-contract PRIVATE OpenGothic AiBridge)
