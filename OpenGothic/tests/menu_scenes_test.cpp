@@ -47,7 +47,8 @@ constexpr const char* Screen = R"({
       {"id": "gate", "at": [1, 2.5, -3], "look": 90, "hour": 21.5, "character": "demo:hero",
        "pose": {"enter": "T_A", "hold": "S_A"}, "camera": {"back": 300, "pitch": 5}},
       {"id": "empty-road", "at": [0, 0, 0]}
-    ]},
+    ],
+    "root": [{"id": "start", "kind": "text", "text": "Start"}]},
     {"id": "demo:options"}
   ]})";
 
@@ -78,6 +79,17 @@ void description() {
   require(reg.applyUiPatchesJson("demo",R"({"patches":[
     {"domain":"ui_screens","target":"demo:main_menu","op":"set","field":"theme_id","value":"demo:night"}]})",warnings,err),err);
   require(reg.findUiScreen("demo:main_menu")->layoutOutgame.empty(),"a new theme drops the layout");
+  // so must its picture and the change of the theme itself; a text leaves the layout alone
+  auto keeps = [&](const std::string& patch) {
+    require(reg.applyUiPatchesJson("demo",R"({"patches":[
+      {"domain":"ui_screens","target":"demo:main_menu","op":"set","field":"layout_outgame","value":"column"},)"+patch+"]}",
+      warnings,err),err);
+    return reg.findUiScreen("demo:main_menu")->layoutOutgame=="column";
+    };
+  require(!keeps(R"({"domain":"ui_screens","target":"demo:main_menu","op":"set","field":"back_tex","value":"MY.TGA"})"),"a back picture");
+  require(!keeps(R"({"domain":"ui_screens","target":"demo:main_menu","op":"set","field":"root[0].texture","value":"MY.TGA"})"),"a logo");
+  require(!keeps(R"({"domain":"ui_themes","target":"demo:night","op":"set","field":"text_color","value":"#ff0000"})"),"the colours of its theme");
+  require(keeps(R"({"domain":"ui_screens","target":"demo:main_menu","op":"set","field":"root[0].text","value":"Go"})"),"a text");
   require(reg.applyUiPatchesJson("demo",R"({"patches":[
     {"domain":"ui_screens","target":"demo:main_menu","op":"set","field":"layout_outgame","value":"window"},
     {"domain":"ui_screens","target":"demo:main_menu","op":"set","field":"back_scenes","value":[]}]})",warnings,err),err);

@@ -1419,6 +1419,15 @@ bool ContentRegistry::loadUiDataStringsJson(const std::string& modId, std::strin
   return true;
   }
 
+// The layouts of ui/frontmenu.h show no pictures: a screen whose pictures a mod changes leaves its layout.
+static std::vector<std::string> pictures(const UiScreenDef& s) {
+  std::vector<std::string> ret = {s.backTex};
+  for(const auto& n:s.root)
+    if(!n.texture.empty())
+      ret.push_back(n.texture);
+  return ret;
+  }
+
 bool ContentRegistry::tryApplyUiPatchEntry(const std::string& modId, std::string_view domainHint,
                                            std::string_view target, std::string_view op,
                                            const void* patchObjPtr, bool uiScopeOnly,
@@ -1482,8 +1491,23 @@ bool ContentRegistry::tryApplyUiPatchEntry(const std::string& modId, std::string
     std::vector<PatchSeg> segs;
     if(!parsePatchPath(fieldPath, segs, error))
       return false;
-    if(resolvedDomain == "ui_screens") return applyUiScreenPath(screenIt->second, segs, op, val, fieldPath, error);
-    if(resolvedDomain == "ui_themes")  return applyUiThemePath(themeIt->second, segs, op, val, fieldPath, error);
+    if(resolvedDomain == "ui_screens") {
+      auto&      screen = screenIt->second;
+      const auto before = pictures(screen);
+      if(!applyUiScreenPath(screen, segs, op, val, fieldPath, error))
+        return false;
+      if(pictures(screen) != before)
+        screen.layoutOutgame.clear();
+      return true;
+      }
+    if(resolvedDomain == "ui_themes") {
+      if(!applyUiThemePath(themeIt->second, segs, op, val, fieldPath, error))
+        return false;
+      for(auto& [id, screen] : uiScreensById) // a layout has colours and a font of its own: the change must be seen
+        if(screen.themeId == themeIt->first)
+          screen.layoutOutgame.clear();
+      return true;
+      }
     if(resolvedDomain == "strings")    return applyStringPathUi(stringIt->second, segs, op, val, fieldPath, error);
     return false;
     };

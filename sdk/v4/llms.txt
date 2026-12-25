@@ -292,7 +292,7 @@ A menu screen shown out of a game can name a layout and a living world behind it
   ]
 }
 ```
-`layout_outgame` is `"column"` (title and rows on the left), `"window"` (options, saves, questions) or `""` (the theme). `at` is in centimetres, `look` in degrees from +Z to +X, `hour` stands still. `character`, `pose` and `camera` are optional. One scene comes up at random. The world runs no scripts and sends no events. A patch that sets `theme_id` clears `layout_outgame`, so your theme is seen; set the layout after it to keep both.
+`layout_outgame` is `"column"` (title and rows on the left), `"window"` (options, saves, questions) or `""` (the theme). `at` is in centimetres, `look` in degrees from +Z to +X, `hour` stands still. `character`, `pose` and `camera` are optional. One scene comes up at random. The world runs no scripts and sends no events. A layout has colours and a font of its own and no pictures, so a patch of `theme_id`, of the theme, of `back_tex` or of the `texture` of a node clears `layout_outgame`; set the layout after it to keep both. A screen with a text or a value the layout has no place for is painted in its theme.
 
 And for localized strings (`data/strings.json`, `sdk/v4/schemas/data/strings.schema.json`):
 ```json

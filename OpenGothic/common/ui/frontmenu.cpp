@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <utility>
+#include <iterator>
 
 #include "game/gamehost.h"
 #include "settings.h"
@@ -15,6 +15,7 @@ using modkit::UiSelectActionKind;
 namespace {
 
 constexpr std::string_view Column = "column";
+constexpr float            TitleSize = 28, TitleSpacing = 0.08f; // of a window
 
 std::string_view layout(const SystemScreens::State& st) {
   const auto* scr = SystemScreens::findScreen(st.screenId);
@@ -23,7 +24,10 @@ std::string_view layout(const SystemScreens::State& st) {
 
 // the fields of a save beside the list (FrontMenu::details)
 bool isSaveField(const SystemScreens::Item& it) {
-  return it.name.starts_with("MENUITEM_LOADSAVE_");
+  constexpr std::string_view Prefix = "MENUITEM_LOADSAVE_";
+  constexpr std::string_view Fields[] = {"THUMBPIC","LEVELNAME","LEVELNAME_VALUE","DATETIME","DATETIME_VALUE",
+                                         "GAMETIME","GAMETIME_VALUE","PLAYTIME_VALUE"};
+  return it.name.starts_with(Prefix) && std::ranges::find(Fields,std::string_view(it.name).substr(Prefix.size()))!=std::end(Fields);
   }
 
 bool has(const modkit::UiNode& n, uint32_t flag) {
@@ -35,10 +39,13 @@ bool isShown(const SystemScreens::Item& it) {
          SystemScreens::isVisibleNow(it.node);
   }
 
-// a text of the screen itself, neither a row nor a field of a save
-bool isText(const SystemScreens::Item& it) {
-  return it.node.kind==UiNodeKind::Text && isShown(it) && !has(it.node,modkit::UiNodeFlag::Selectable) && !isSaveField(it) &&
-         !(it.hasTextOverride ? it.textOverride : it.node.text).empty();
+bool isLabel(const SystemScreens::Item& it) {
+  return it.node.kind==UiNodeKind::Text || it.node.kind==UiNodeKind::Button;
+  }
+
+// A label without a text is a picture: the registry takes a screen out of its layout when a mod changes one.
+bool isBlank(const SystemScreens::Item& it) {
+  return isLabel(it) && (it.hasTextOverride ? it.textOverride : it.node.text).empty();
   }
 
 const modkit::UiSelectAction* action(const modkit::UiNode& n, UiSelectActionKind kind) {
@@ -83,10 +90,14 @@ Range rangeOf(const modkit::UiNode& n) {
 
 }
 
-bool FrontMenu::supports(const State& st) {
+bool FrontMenu::supports(State& st) {
   if(GameHost::inst().isInGame() || st.diary || st.items.empty() || layout(st).empty() || FrontFont::get()==nullptr)
     return false;
-  if(!placesTexts(st,layout(st)))
+  const auto page = read(st,layout(st));
+  if(!page.whole)
+    return false;
+  if(page.heading!=nullptr &&
+     FrontFont::get()->width({TitleSize,TitleSize*TitleSpacing},SystemScreens::displayText(st,*page.heading))>windowWidth(page)-80)
     return false;
   return std::ranges::all_of(st.items,[](const Item& it) {
     switch(it.node.kind) {
@@ -103,28 +114,18 @@ bool FrontMenu::supports(const State& st) {
     });
   }
 
-bool FrontMenu::placesTexts(const State& st, std::string_view layout) {
-  bool place = layout!=Column;
-  for(const auto& it:st.items) {
-    if(isText(it) && !std::exchange(place,false))
-      return false;
-    if(isShown(it) && has(it.node,modkit::UiNodeFlag::Selectable))
-      place = false;
-    }
-  return true;
+bool FrontMenu::placesAll(const State& st, std::string_view layout) {
+  return read(st,layout).whole;
   }
 
-FrontMenu::Page FrontMenu::read(State& st) {
-  Page ret;
+FrontMenu::Page FrontMenu::read(const State& st, std::string_view layout) {
+  Page   ret;
+  size_t first = st.items.size(); // the first row
   for(size_t i=0; i<st.items.size(); ++i) {
     const auto& it = st.items[i];
-    if(!isShown(it))
+    if(!isShown(it) || !has(it.node,modkit::UiNodeFlag::Selectable))
       continue;
-    if(!has(it.node,modkit::UiNodeFlag::Selectable)) {
-      if(isText(it))
-        ret.title = SystemScreens::displayText(st,it); // the only one: placesTexts
-      continue;
-      }
+    first = std::min(first,i);
     Row row;
     row.item = i;
     if(has(it.node,modkit::UiNodeFlag::Effects) && i+1<st.items.size()) {
@@ -138,16 +139,35 @@ FrontMenu::Page FrontMenu::read(State& st) {
           row.value = &to;
     ret.values |= row.value!=nullptr;
     ret.saves  |= loadsGame(it.node);
-    const bool back = layout(st)!=Column && action(it.node,UiSelectActionKind::Back)!=nullptr;
+    ret.whole  &= row.value!=nullptr ? layout!=Column && !isLabel(*row.value) : isLabel(it) || loadsGame(it.node);
+    const bool back = layout!=Column && action(it.node,UiSelectActionKind::Back)!=nullptr;
     (back ? ret.buttons : ret.rows).push_back(row);
     }
   if(ret.rows.size()==1 && ret.buttons.size()==1 && !ret.values && !ret.saves) { // a question: yes and no
     ret.buttons.insert(ret.buttons.begin(),ret.rows.front());
     ret.rows.clear();
     }
-  if(ret.title.empty())
-    ret.title = opener(st);
+  for(size_t i=0; i<st.items.size(); ++i) {
+    const auto& it = st.items[i];
+    if(!isShown(it) || has(it.node,modkit::UiNodeFlag::Selectable) || isBlank(it) || (ret.saves && isSaveField(it)) ||
+       std::ranges::any_of(ret.rows,[&](const Row& r) { return r.value==&it; }))
+      continue;
+    if(layout!=Column && ret.heading==nullptr && it.node.kind==UiNodeKind::Text && i<first)
+      ret.heading = &it; else
+      ret.whole   = false;
+    }
   return ret;
+  }
+
+int FrontMenu::windowWidth(const Page& page) {
+  if(page.rows.empty() || (!page.values && !page.saves))
+    return 420;
+  return page.saves ? 1000 : 820;
+  }
+
+std::string FrontMenu::title(State& st, const Page& page) {
+  auto ret = page.heading!=nullptr ? SystemScreens::displayText(st,*page.heading) : std::string();
+  return ret.empty() ? opener(st) : ret;
   }
 
 // The text of the row that opens this screen.
@@ -178,13 +198,13 @@ void FrontMenu::paint(State& st, Painter& p, int w, int h) {
     draw.fill(p,0,0,w,h,Color(FrontDraw::Dark.r(),FrontDraw::Dark.g(),FrontDraw::Dark.b(),dark));
   draw.shade(p,w,h);
 
-  const auto page = read(st);
+  const auto page = read(st,layout(st));
   if(layout(st)==Column)
-    column(st,page,p); else
+    column(st,page,p,h); else
     window(st,page,p,w,h);
   }
 
-void FrontMenu::column(State& st, const Page& page, Painter& p) {
+void FrontMenu::column(State& st, const Page& page, Painter& p, int h) {
   const int x = draw.px(150), width = draw.px(420);
   text(p,style(84,0.06f),x,draw.px(240),draw.px(84),SystemScreens::localized(SystemScreens::findScreen(st.screenId)->title),FrontDraw::Text);
 
@@ -192,9 +212,9 @@ void FrontMenu::column(State& st, const Page& page, Painter& p) {
   draw.leaf(p,x,draw.px(356));
   draw.fade(p,x+leaf+draw.px(10),draw.px(356)+leaf/2,width-leaf-draw.px(10),true);
 
-  const auto fnt  = style(28,0.06f);
-  const int  line = draw.px(62);
   int        y    = draw.px(430);
+  const int  line = std::min(draw.px(62),(h-y-draw.px(30))/std::max(1,int(page.rows.size())));
+  const auto fnt  = style(std::min(28.f,float(line)/draw.scale()*0.46f),0.06f);
   for(const auto& row:page.rows) {
     const auto& it     = st.items[row.item];
     const bool  on     = SystemScreens::isEnabled(it.node);
@@ -215,7 +235,7 @@ void FrontMenu::window(State& st, const Page& page, Painter& p, int w, int h) {
   const int  rows     = int(page.rows.size());
   const bool question = rows==0;
   const bool plainRows= !page.values && !page.saves;
-  const int  width    = draw.px(question || plainRows ? 420 : page.saves ? 1000 : 820);
+  const int  width    = draw.px(float(windowWidth(page)));
   const int  head     = draw.px(87), foot = draw.px(question ? 80 : 114);
   const int  room     = std::max(1,h-draw.px(110)-head-foot);
   const int  line     = std::min(draw.px(plainRows ? 54 : page.saves ? 34 : 56),room/std::max(1,rows));
@@ -226,9 +246,9 @@ void FrontMenu::window(State& st, const Page& page, Painter& p, int w, int h) {
   win.y = (h-win.h)/2;
   draw.window(p,win);
 
-  const auto big   = style(28,0.08f);
-  const auto title = FrontFont::get()->elide(big,page.title,win.w-draw.px(80));
-  text(p,big,win.x+(win.w-FrontFont::get()->width(big,title))/2,win.y+draw.px(16),draw.px(39),title,FrontDraw::Text);
+  const auto big  = style(TitleSize,TitleSpacing);
+  const auto name = FrontFont::get()->elide(big,title(st,page),win.w-draw.px(80));
+  text(p,big,win.x+(win.w-FrontFont::get()->width(big,name))/2,win.y+draw.px(16),draw.px(39),name,FrontDraw::Text);
   draw.divider(p,win,win.y+draw.px(61));
 
   const int margin = draw.px(page.saves ? 40 : 56);

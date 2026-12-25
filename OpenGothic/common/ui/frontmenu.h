@@ -29,9 +29,10 @@ class FrontMenu final {
       };
 
     // not in a game, the screen names a layout, there is a font, and the layout has a place for every row and text
-    static bool supports(const SystemScreens::State& st);
-    // A text of the screen has one place: the title of a window, over the rows. A column shows the title of the screen.
-    static bool placesTexts(const SystemScreens::State& st, std::string_view layout);
+    static bool supports(SystemScreens::State& st);
+    // Everything the items show has a place. A window: one text over the rows (its title), rows with a value, the fields
+    // of a save. A column: rows without values, its title is the title of the screen.
+    static bool placesAll(const SystemScreens::State& st, std::string_view layout);
 
     void        paint(SystemScreens::State& st, Tempest::Painter& p, int w, int h);
     const Hit*  at(const Tempest::Point& pos) const;
@@ -47,18 +48,21 @@ class FrontMenu final {
       const Item* value = nullptr;
       };
     struct Page {
-      std::string      title;
+      const Item*      heading = nullptr; // the text over the rows
       std::vector<Row> rows, buttons;
       bool             saves = false, values = false;
+      bool             whole = true; // nothing is left without a place
       };
 
     FrontDraw        draw;
     std::vector<Hit> hits;
 
-    static Page read(State& st);
+    static Page read(const State& st, std::string_view layout);
+    static int  windowWidth(const Page& page); // rem
+    static std::string title(State& st, const Page& page);
     static std::string opener(const State& st);
 
-    void column (State& st, const Page& page, Tempest::Painter& p);
+    void column (State& st, const Page& page, Tempest::Painter& p, int h);
     void window (State& st, const Page& page, Tempest::Painter& p, int w, int h);
     void value  (State& st, const Row& row, Tempest::Painter& p, const Tempest::Rect& r, float size);
     void save   (State& st, const Row& row, Tempest::Painter& p, const Tempest::Rect& r, float size);

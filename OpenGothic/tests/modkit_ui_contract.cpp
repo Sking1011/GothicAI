@@ -870,7 +870,7 @@ void verifyRestyledUiRegistry(const modkit::ContentRegistry& reg, const fs::path
     row.visibleWhen = "only_outgame";
     CHECK(SystemScreens::isVisibleNow(row) && SystemScreens::isSelectable(row));
 
-    // The layouts of the main menu never lose a text of a mod: a screen they have no place for keeps its theme.
+    // The layouts of the main menu never lose anything of a mod: a screen they have no place for keeps its theme.
     auto screen = [](std::initializer_list<const char*> texts) { // "" is a row, the rest are texts of the screen
       SystemScreens::State ret;
       for(const std::string_view text:texts) {
@@ -884,15 +884,39 @@ void verifyRestyledUiRegistry(const modkit::ContentRegistry& reg, const fs::path
         }
       return ret;
       };
-    CHECK(FrontMenu::placesTexts(screen({"",""}),"column"));
-    CHECK(!FrontMenu::placesTexts(screen({"","","after the rows"}),"column"));
-    CHECK(!FrontMenu::placesTexts(screen({"over the rows","",""}),"column"));
-    CHECK(FrontMenu::placesTexts(screen({"title","",""}),"window"));
-    CHECK(!FrontMenu::placesTexts(screen({"","","after the rows"}),"window"));
-    CHECK(!FrontMenu::placesTexts(screen({"title","second","",""}),"window"));
+    CHECK(FrontMenu::placesAll(screen({"",""}),"column"));
+    CHECK(!FrontMenu::placesAll(screen({"","","after the rows"}),"column"));
+    CHECK(!FrontMenu::placesAll(screen({"over the rows","",""}),"column"));
+    CHECK(FrontMenu::placesAll(screen({"title","",""}),"window"));
+    CHECK(!FrontMenu::placesAll(screen({"","","after the rows"}),"window"));
+    CHECK(!FrontMenu::placesAll(screen({"title","second","",""}),"window"));
     auto hidden = screen({"","","after the rows"});
     hidden.items.back().node.visibleWhen = "only_ingame";
-    CHECK(FrontMenu::placesTexts(hidden,"column"));
+    CHECK(FrontMenu::placesAll(hidden,"column"));
+
+    // a value belongs to the row before it, and only a window shows values
+    auto valued = screen({"",""});
+    SystemScreens::Item value;
+    value.name = value.node.id = "value";
+    value.node.kind = modkit::UiNodeKind::ChoiceBox;
+    valued.items.insert(valued.items.begin()+1,value);
+    CHECK(!FrontMenu::placesAll(valued,"window")); // nobody's value
+    valued.items[0].node.flags |= modkit::UiNodeFlag::Effects;
+    CHECK(FrontMenu::placesAll(valued,"window"));
+    CHECK(!FrontMenu::placesAll(valued,"column"));
+    auto alone = screen({"",""});
+    alone.items[1].node.kind = modkit::UiNodeKind::Slider; // chosen by itself, without a label
+    CHECK(!FrontMenu::placesAll(alone,"window"));
+    // the fields of a save have a place beside a list of saves only, and only the known ones
+    auto field = screen({"","","12:00"});
+    field.items[2].name = "MENUITEM_LOADSAVE_DATETIME_VALUE";
+    CHECK(!FrontMenu::placesAll(field,"window"));
+    modkit::UiSelectAction load;
+    load.kind = modkit::UiSelectActionKind::SaveGameLoad;
+    field.items[0].node.onSelectActions = {load};
+    CHECK(FrontMenu::placesAll(field,"window"));
+    field.items[2].name = "MENUITEM_LOADSAVE_HINT";
+    CHECK(!FrontMenu::placesAll(field,"window"));
 
     KeyCodec    kc;
     Tempest::Widget dummyOwner;
