@@ -62,6 +62,12 @@ std::string lowerAsciiStr(std::string_view s) {
   return out;
   }
 
+std::string itemKey(std::string_view game, std::string_view idOrSymbol) {
+  if(idOrSymbol.find(':') != std::string_view::npos)
+    return lowerAsciiStr(idOrSymbol);
+  return std::string(game) + ":" + lowerAsciiStr(idOrSymbol);
+  }
+
 std::string strField(const rapidjson::Value& obj, const char* key, std::string_view fallback = {}) {
   if(auto it = obj.FindMember(key); it != obj.MemberEnd() && it->value.IsString())
     return std::string(it->value.GetString(), it->value.GetStringLength());
@@ -1685,6 +1691,22 @@ bool ContentRegistry::loadDataJson(const std::string& modId, std::string_view js
 bool ContentRegistry::freeze(std::string& error) {
   if(frozen)
     return true;
+  // Resolve after all data files and patches, before publishing the registry.
+  auto resolveRuleItem = [&](std::string& id, const char* field) {
+    if(id.empty())
+      return true;
+    const auto* item = findItemBySymbolOrId(id);
+    if(item == nullptr || item->disabled) {
+      error = std::string(field) + " references unknown or disabled item '" + id + "'";
+      return false;
+      }
+    id = item->id;
+    return true;
+    };
+  if(!resolveRuleItem(activeRulesDef.trade.currencyItem, "trade.currency_item") ||
+     !resolveRuleItem(activeRulesDef.transfer.defaultLockpickItem, "transfer.default_lockpick_item"))
+    return false;
+
   for(const auto& [id, rec] : recipesById) {
     if(rec.disabled)
       continue;
@@ -1838,6 +1860,7 @@ void ContentRegistry::clear() {
   clearDomains();
   clearStory();
   clearUi();
+  activeGameIdStr.clear();
   nextModItemId = ModItemIdBase;
   itemsById.clear();
   itemByRuntime.clear();
@@ -1942,10 +1965,7 @@ const ItemArchetype* ContentRegistry::findItemBySymbolOrId(std::string_view idOr
     return nullptr;
   if(const auto* direct = findItem(idOrSymbol))
     return direct;
-  const std::string lower = lowerAsciiStr(idOrSymbol);
-  if(lower.find(':') != std::string::npos)
-    return findItem(lower);
-  return findItem("base_gothic:" + lower);
+  return findItem(itemKey(activeGameNamespace(), idOrSymbol));
   }
 
 std::vector<const ItemArchetype*> ContentRegistry::hotkeyItems(std::string_view group) const {
@@ -1992,11 +2012,7 @@ bool ContentRegistry::isItemDisabled(uint32_t runtimeId) const {
 bool ContentRegistry::isItemDisabled(std::string_view idOrSymbol) const {
   if(idOrSymbol.empty())
     return false;
-  std::string lower;
-  lower.reserve(idOrSymbol.size());
-  for(char c : idOrSymbol)
-    lower.push_back(char(std::tolower(static_cast<unsigned char>(c))));
-  const std::string key = (lower.find(':') != std::string::npos) ? lower : ("base_gothic:" + lower);
+  const auto key = itemKey(activeGameNamespace(), idOrSymbol);
   if(const auto* arch = findItem(key))
     return arch->disabled;
   if(!removedItemIds.empty()) {

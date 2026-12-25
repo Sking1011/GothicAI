@@ -617,7 +617,7 @@ struct ProgressionRulesDef final {
 struct TradeRulesDef final {
   float       buyMultiplier  = 1.0f;
   float       sellMultiplier = 0.3f;
-  std::string currencyItem   = "base_gothic:itmi_gold";
+  std::string currencyItem;
   };
 
 struct CrimePerceptionDistancesDef final {
@@ -677,7 +677,7 @@ struct TransferRulesDef final {
   int32_t                            itemTakenY = 42;
   int32_t                            goldGivenY = 34;
   int32_t                            goldTakenY = 36;
-  std::string                        defaultLockpickItem = "base_gothic:itke_lockpick";
+  std::string                        defaultLockpickItem;
   std::map<std::string, std::string> noticeKeys;
   };
 
