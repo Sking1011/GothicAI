@@ -30,6 +30,8 @@ class FrontMenu final {
 
     // not in a game, the screen names a layout, there is a font, and the layout has a place for every row and text
     static bool supports(const SystemScreens::State& st);
+    // A text of the screen has one place: the title of a window, over the rows. A column shows the title of the screen.
+    static bool placesTexts(const SystemScreens::State& st, std::string_view layout);
 
     void        paint(SystemScreens::State& st, Tempest::Painter& p, int w, int h);
     const Hit*  at(const Tempest::Point& pos) const;

@@ -36,6 +36,7 @@
 #include "ui/chapterscreen.h"
 #include "ui/dialogmenu.h"
 #include "ui/documentmenu.h"
+#include "ui/frontmenu.h"
 #include "ui/gamemenu.h"
 #include "ui/inventorymenu.h"
 #include "ui/menuroot.h"
@@ -68,6 +69,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -867,6 +869,30 @@ void verifyRestyledUiRegistry(const modkit::ContentRegistry& reg, const fs::path
     CHECK(!SystemScreens::isVisibleNow(row) && !SystemScreens::isSelectable(row));
     row.visibleWhen = "only_outgame";
     CHECK(SystemScreens::isVisibleNow(row) && SystemScreens::isSelectable(row));
+
+    // The layouts of the main menu never lose a text of a mod: a screen they have no place for keeps its theme.
+    auto screen = [](std::initializer_list<const char*> texts) { // "" is a row, the rest are texts of the screen
+      SystemScreens::State ret;
+      for(const std::string_view text:texts) {
+        SystemScreens::Item it;
+        it.name       = "item";
+        it.node.id    = it.name;
+        it.node.kind  = modkit::UiNodeKind::Text;
+        it.node.text  = text.empty() ? "row" : std::string(text);
+        it.node.flags = text.empty() ? modkit::UiNodeFlag::Selectable : 0;
+        ret.items.push_back(std::move(it));
+        }
+      return ret;
+      };
+    CHECK(FrontMenu::placesTexts(screen({"",""}),"column"));
+    CHECK(!FrontMenu::placesTexts(screen({"","","after the rows"}),"column"));
+    CHECK(!FrontMenu::placesTexts(screen({"over the rows","",""}),"column"));
+    CHECK(FrontMenu::placesTexts(screen({"title","",""}),"window"));
+    CHECK(!FrontMenu::placesTexts(screen({"","","after the rows"}),"window"));
+    CHECK(!FrontMenu::placesTexts(screen({"title","second","",""}),"window"));
+    auto hidden = screen({"","","after the rows"});
+    hidden.items.back().node.visibleWhen = "only_ingame";
+    CHECK(FrontMenu::placesTexts(hidden,"column"));
 
     KeyCodec    kc;
     Tempest::Widget dummyOwner;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "game/gamehost.h"
 #include "settings.h"
@@ -32,6 +33,12 @@ bool has(const modkit::UiNode& n, uint32_t flag) {
 bool isShown(const SystemScreens::Item& it) {
   return it.visible && !it.isNestedChild && !it.parentHidden && !it.name.empty() && !SystemScreens::isHidden(it.node) &&
          SystemScreens::isVisibleNow(it.node);
+  }
+
+// a text of the screen itself, neither a row nor a field of a save
+bool isText(const SystemScreens::Item& it) {
+  return it.node.kind==UiNodeKind::Text && isShown(it) && !has(it.node,modkit::UiNodeFlag::Selectable) && !isSaveField(it) &&
+         !(it.hasTextOverride ? it.textOverride : it.node.text).empty();
   }
 
 const modkit::UiSelectAction* action(const modkit::UiNode& n, UiSelectActionKind kind) {
@@ -79,11 +86,7 @@ Range rangeOf(const modkit::UiNode& n) {
 bool FrontMenu::supports(const State& st) {
   if(GameHost::inst().isInGame() || st.diary || st.items.empty() || layout(st).empty() || FrontFont::get()==nullptr)
     return false;
-  size_t texts = 0; // one is the title, more have no place
-  for(const auto& i:st.items)
-    if(i.node.kind==UiNodeKind::Text && isShown(i) && !has(i.node,modkit::UiNodeFlag::Selectable) && !isSaveField(i))
-      texts += (i.hasTextOverride ? i.textOverride : i.node.text).empty() ? 0 : 1;
-  if(texts>1)
+  if(!placesTexts(st,layout(st)))
     return false;
   return std::ranges::all_of(st.items,[](const Item& it) {
     switch(it.node.kind) {
@@ -100,16 +103,26 @@ bool FrontMenu::supports(const State& st) {
     });
   }
 
+bool FrontMenu::placesTexts(const State& st, std::string_view layout) {
+  bool place = layout!=Column;
+  for(const auto& it:st.items) {
+    if(isText(it) && !std::exchange(place,false))
+      return false;
+    if(isShown(it) && has(it.node,modkit::UiNodeFlag::Selectable))
+      place = false;
+    }
+  return true;
+  }
+
 FrontMenu::Page FrontMenu::read(State& st) {
-  Page        ret;
-  std::string headline;
+  Page ret;
   for(size_t i=0; i<st.items.size(); ++i) {
     const auto& it = st.items[i];
     if(!isShown(it))
       continue;
     if(!has(it.node,modkit::UiNodeFlag::Selectable)) {
-      if(headline.empty() && it.node.kind==UiNodeKind::Text && ret.rows.empty())
-        headline = SystemScreens::displayText(st,it);
+      if(isText(it))
+        ret.title = SystemScreens::displayText(st,it); // the only one: placesTexts
       continue;
       }
     Row row;
@@ -131,12 +144,9 @@ FrontMenu::Page FrontMenu::read(State& st) {
   if(ret.rows.size()==1 && ret.buttons.size()==1 && !ret.values && !ret.saves) { // a question: yes and no
     ret.buttons.insert(ret.buttons.begin(),ret.rows.front());
     ret.rows.clear();
-    ret.title = headline;
     }
   if(ret.title.empty())
     ret.title = opener(st);
-  if(ret.title.empty())
-    ret.title = headline;
   return ret;
   }
 
