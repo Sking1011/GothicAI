@@ -497,7 +497,7 @@ end)
   std::vector<std::string> reloadWarnings;
   std::string reloadReport;
   bool requiresFull = false;
-  CHECK(host.reloadData(registry, gameDir, modsDir, false, reloadWarnings, reloadReport, {}, &requiresFull));
+  CHECK(host.reloadData(registry, modsDir, reloadWarnings, reloadReport, &requiresFull));
   CHECK(!requiresFull);
   const auto* bladeAfter = registry.findItem("m6e_game:iron_blade");
   CHECK(bladeAfter != nullptr);

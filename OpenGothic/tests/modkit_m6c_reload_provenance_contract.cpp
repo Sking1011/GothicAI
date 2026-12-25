@@ -325,6 +325,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
     "worlds": [{ "id": "reload_game:valley", "zen": "valley.zen", "name": "Valley", "start_point": [0, 0, 0] }]
   })");
   writeFile(gameDir / "data/npcs.json", R"({
+    "factions": [{ "id": "reload_game:guards", "name": "Guards" }],
     "npcs": [{ "id": "reload_game:hero", "name": "Hero", "level": 1 }]
   })");
   writeFile(gameDir / "data/items.json", R"({
@@ -377,6 +378,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   std::string err;
   CHECK(host.loadStandaloneGame(gameDir, modsDir, reg, warnings, err));
 
+  CHECK(reg.factions().size() == 1 && reg.findFaction("reload_game:guards") != nullptr);
   const auto* bladeBefore = reg.findItem("reload_game:blade");
   const auto* potionBefore = reg.findItem("reload_game:potion");
   const auto* heroBefore = reg.findNpc("reload_game:hero");
@@ -441,7 +443,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
     reloadCalled = true;
     std::vector<std::string> w;
     bool reqFull = false;
-    const bool ok = host.reloadData(reg, gameDir, modsDir, true, w, rep, {}, &reqFull);
+    const bool ok = host.reloadData(reg, modsDir, w, rep, &reqFull);
     reloadReport = rep;
     return ok;
     });
@@ -451,6 +453,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   CHECK(reloadReport.find("ai/*.json") != std::string::npos);
 
   // Verify runtimeIds preserved, new item got a non-colliding ID, and live values updated!
+  CHECK(reg.factions().size() == 1 && reg.findFaction("reload_game:guards") != nullptr);
   const auto* bladeAfter = reg.findItem("reload_game:blade");
   const auto* potionAfter = reg.findItem("reload_game:potion");
   const auto* ringAfter = reg.findItem("reload_game:ring");
@@ -487,7 +490,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   std::string structReport;
   bool requiresFull = false;
   warnings.clear();
-  CHECK(!host.reloadData(reg, gameDir, modsDir, true, warnings, structReport, {}, &requiresFull));
+  CHECK(!host.reloadData(reg, modsDir, warnings, structReport, &requiresFull));
   CHECK(requiresFull);
   CHECK(structReport.find("mod reload --full") != std::string::npos);
   CHECK(reg.worlds().size() == 1u);
@@ -503,7 +506,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   })");
   structReport.clear();
   requiresFull = false;
-  CHECK(!host.reloadData(reg, gameDir, modsDir, true, warnings, structReport, {}, &requiresFull));
+  CHECK(!host.reloadData(reg, modsDir, warnings, structReport, &requiresFull));
   CHECK(requiresFull);
   CHECK(structReport.find("mod reload --full") != std::string::npos);
   // Live registry remained completely intact!
@@ -530,11 +533,13 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   )");
   structReport.clear();
   requiresFull = false;
-  CHECK(!host.reloadData(reg, gameDir, modsDir, true, warnings, structReport, {}, &requiresFull));
+  CHECK(!host.reloadData(reg, modsDir, warnings, structReport, &requiresFull));
   CHECK(structReport.find("rolled back") != std::string::npos);
   // Live registry, live scripts, AND ModState must all remain completely unchanged!
   CHECK(reg.findItem("reload_game:blade")->record.damage[2] == 88);
   CHECK(host.evaluateTradeQuote(world, heroEnt, traderEnt, ItemUid{1}, 100, true) == 300);
+  CHECK(reg.factions().size() == 1 && reg.findFaction("reload_game:guards") != nullptr);
+  CHECK(reg.findItem("reload_game:blade")->runtimeId == bladeRid);
   const auto rolledBackVal = host.stateStore().get("addon_a", "progress");
   CHECK(rolledBackVal.has_value() && std::holds_alternative<int64_t>(*rolledBackVal) &&
         std::get<int64_t>(*rolledBackVal) == 42);
@@ -555,7 +560,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
   })");
   structReport.clear();
   requiresFull = false;
-  CHECK(!host.reloadData(reg, gameDir, modsDir, true, warnings, structReport, {}, &requiresFull));
+  CHECK(!host.reloadData(reg, modsDir, warnings, structReport, &requiresFull));
   CHECK(requiresFull);
   CHECK(structReport.find("state_schema") != std::string::npos);
   CHECK(host.stateStore().schemaOf("addon_a") == 1u);
@@ -589,7 +594,7 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
     std::vector<std::string> equipWarn;
     std::string equipReport;
     bool equipReqFull = false;
-    const bool equipOk = host.reloadData(reg, gameDir, modsDir, true, equipWarn, equipReport, {}, &equipReqFull);
+    const bool equipOk = host.reloadData(reg, modsDir, equipWarn, equipReport, &equipReqFull);
     CHECK(!equipOk);
     CHECK(equipReqFull);
     CHECK(equipReport.find("equip/unequip effects") != std::string::npos);
@@ -607,6 +612,17 @@ void testReloadDataPreservingRuntimeIdsAndStructuralReject(const fs::path& tmpRo
     CHECK(world.hasStatus(heroEnt, "reload_game:temp_buff")); // active instance preserved!
     CHECK(world.applyStatus(traderEnt, "reload_game:temp_buff") == 5u); // UnknownDef for new applications!
     }
+
+  // A mod directory without a game still supplies the legacy faction aliases.
+  const auto catalog = tmpRoot / "catalog";
+  writeFile(catalog / "addon/mod.json", R"({"id":"addon","version":"1.0.0","sdk_api":"^4.0"})");
+  ContentRegistry catalogReg;
+  ModHost catalogHost;
+  CHECK(catalogHost.loadFromDirectory(catalog, catalogReg, warnings, err));
+  CHECK(catalogReg.findFaction("gothic:citizens") != nullptr);
+  CHECK(catalogHost.reloadData(catalogReg, catalog, warnings, reloadReport));
+  CHECK(catalogReg.findFaction("gothic:citizens") != nullptr);
+  CHECK(catalogReg.findFaction("gothic:citizens") == catalogReg.findFaction("base_gothic:citizens"));
 
   std::cout << "PASS: ModHost::reloadData preserves runtimeIds/ModState/ModHub, rolls back script errors & rejects schema/structural edits\n";
   }

@@ -1154,12 +1154,9 @@ bool ModHost::reloadScripts(std::string& report) {
   }
 
 bool ModHost::reloadData(ContentRegistry& registry,
-                         const std::filesystem::path& gameDir,
                          const std::filesystem::path& modsRoot,
-                         bool registerGothicStockBaseFallback,
                          std::vector<std::string>& warnings,
                          std::string& report,
-                         std::function<void(ContentRegistry&)> stockRegistrar,
                          bool* requiresFullReload) {
   if(requiresFullReload != nullptr)
     *requiresFullReload = false;
@@ -1172,10 +1169,10 @@ bool ModHost::reloadData(ContentRegistry& registry,
   std::string nextAiPackRel;
 
   const auto disabledIds = disabledModIdsFromEnv();
-  if(!gameDir.empty()) {
+  if(!activeGamePath.empty()) {
     ModManifest gameManifest;
     std::filesystem::path resolvedGameDir;
-    if(!resolveStandaloneGame(gameDir.string(), {}, gameManifest, resolvedGameDir, err)) {
+    if(!resolveStandaloneGame(activeGamePath.string(), {}, gameManifest, resolvedGameDir, err)) {
       report = "Reload data failed: " + err;
       return false;
       }
@@ -1200,17 +1197,15 @@ bool ModHost::reloadData(ContentRegistry& registry,
     }
 
   ContentRegistry staged;
-  if(stockRegistrar)
-    stockRegistrar(staged);
 
   if(!nextManifests.empty()) {
     if(!populateRegistryFromManifests(nextManifests, nextDirs, staged,
-                                      registerGothicStockBaseFallback, warnings, err)) {
+                                      activeGamePath.empty(), warnings, err)) {
       report = "Reload data failed: " + err;
       return false;
       }
     } else {
-    if(registerGothicStockBaseFallback)
+    if(activeGamePath.empty())
       staged.registerStockBase();
     if(!staged.freeze(err)) {
       report = "Reload data failed: " + err;

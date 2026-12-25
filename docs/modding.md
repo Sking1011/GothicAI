@@ -27,6 +27,7 @@ with the current build to check cancellation, retry and one-time flags.
   - Engine: `--mods <dir>` or `OPENGOTHIC_MODS=<dir>` (inactive without path); `OPENGOTHIC_MODS_DISABLED=id1,id2` disables selected mods; `--game <dir_or_id>` (`OPENGOTHIC_GAME`) + `--engine-core <dir>` runs standalone RPG (`kind: "game"`) without Gothic II / `OPENGOTHIC_BASE`.
   - Launcher: `mods.enabled` (`--no-mods` when disabled), `mods.dir`, `mods.disabled`, `mods.catalog_url` (default `github:kaifaty/GothicAI`); `ModsPanel.svelte` shows pre-launch `patchProvenance` conflicts.
   - In-game: `F11` / `Alt+M` opens 4-tab Mod Hub (`Panels`, `Settings & Keys`, `Mods`, `Patches & Conflicts` with `"Reload Data & Scripts"`); Marvin console: `mod list`, `mod reload` (alias for `--data`), `mod reload --data`, `mod reload --full`, `mod disable <id>`, `mod enable <id>`, `mod craft <id>`, `mod panel <id>`, `mod hub`.
+- **Faction isolation.** A game package supplies its own factions on startup and on `mod reload --data`. Only a mod directory loaded without a root game gets the built-in Gothic factions. A failed reload keeps the previous registry, runtime IDs and mod state.
 - **Component placements.** [SDK 4](../sdk/v4/schemas/data/placements.schema.json) identifies an entity by world, package and a durable local key. [Ashvale](../mods/examples/ashvale_demo/data/placements.json) supplies its forge crate through the package registry. [SceneComponents](../OpenGothic/common/world/scenecomponents.cpp) creates the collision even when graphics are absent.
 - **Save checks.** [GameSession](../OpenGothic/common/game/gamesession.cpp) records requirements in `mods/requirements`. [MainWindow](../OpenGothic/common/mainwindow.cpp) validates them before releasing the live session. The constructor also checks direct loads before initializing scripts. Restore the required versions or start a new game. No override or migration is available. The [slot contract](../OpenGothic/common/world/entityslot.cpp) checks major and state schema versions, effective collisions, gameplay inputs, scripts, patch files and geometry across worlds. A version-only compatible upgrade and texture overlays are safe. Changes to script or data bytes, including whitespace, can reject a slot.
 - **Object behavior.** In standalone component scenes, [`components.define`](../sdk/v4/api.md#componentsdefineid-schema) binds event handlers to placement keys. Omit the package and corresponding scene bindings to run the base mechanisms. The [world data contract](../OpenGothic/tests/worlddata_contract.cpp) checks delayed delivery and rollback. RPG story triggers use a canonical `id` to select one target or a bare `handler` to select its group in registration order. A hook can cancel each target separately.
@@ -296,6 +297,8 @@ Any author or community can keep their page in a separate repository: compile a 
 ---
 
 ## Plan and log
+
+2026-12-25 — [#2486](https://github.com/kaifaty/GothicAI/issues/2486). GameSession now reloads the package selected at startup. The M6c and world mob state contracts check faction isolation and the directory-only fallback.
 
 2026-12-22 — [Stage 12](../reports/engine/2026-12-20-world-components/implementation.md#12-доказать-что-vob-остался-только-в-импортёре) moved world edits and saved interactions to placement keys.
 

@@ -395,12 +395,9 @@ class ModHost final {
     bool setModEnabled(std::string_view modId, bool enabled);
     bool reloadScripts(std::string& report);
     bool reloadData(ContentRegistry& registry,
-                    const std::filesystem::path& gameDir,
                     const std::filesystem::path& modsRoot,
-                    bool registerGothicStockBaseFallback,
                     std::vector<std::string>& warnings,
                     std::string& report,
-                    std::function<void(ContentRegistry&)> stockRegistrar = {},
                     bool* requiresFullReload = nullptr);
     void setOnScriptsReloaded(std::function<void()> cb) { scriptsReloadedCb = std::move(cb); }
 
