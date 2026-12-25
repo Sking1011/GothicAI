@@ -654,6 +654,8 @@ add_shader(wet_surface_rt.frag       lighting/wet_surface.frag -DRAY_QUERY --tar
 add_shader(light_vol.frag            lighting/light_vol.frag)
 add_shader(light_vol_vsm.frag        lighting/light_vol.frag -DVIRTUAL_SHADOW)
 add_shader(light_vol_rt.frag         lighting/light_vol.frag -DRAY_QUERY --target-env spirv1.4)
+add_shader(light_grid.comp           lighting/light_grid.comp -DVIRTUAL_SHADOW)
+add_shader(light_grid_apply.frag     lighting/light_vol_apply.frag -DFROXEL)
 add_shader(light_vol_apply.frag      lighting/light_vol_apply.frag)
 add_shader(tonemapping_up.frag       lighting/tonemapping.frag -DUPSCALE)
 # temporal upscale (graphics plan 1г): camera motion vectors, tonemapping with the bloom at the output resolution

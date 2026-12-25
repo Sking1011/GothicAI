@@ -116,6 +116,7 @@ float sunShadow(const vec3 pos, const vec3 normal) {
 #endif
 
 #if defined(MAT_FOG)
+#include "sky/night_fog.glsl"
 // Translucent surfaces don't write depth, so the fog pass, drawn before them, fogs what lies behind.
 // Here they take the fog of their own depth: in-scattered light (rgb) and transmittance (a).
 vec4 fogOwnDepth() {
@@ -129,26 +130,34 @@ vec4 fogOwnDepth() {
   const float d  = (dZ-d0)/(d1-d0);
 
   // as fog.frag: the scattering and the transmittance fade in from the camera over half the LUT's first slice
-  const float near = min(d*float(textureSize(fogLut,0).z)*2.0, 1.0);
-  vec4 val = textureLod(fogLut, vec3(uv,d), 0);
+  const float near = fogFade(d, textureSize(fogLut,0).z);
+  vec4 val = textureLod(fogLut, vec3(uv,fogCoord(d, textureSize(fogLut,0).z)), 0);
   if(scene.fogQuality==2) {
     // as fog.frag (VOLUMETRIC), without the shadow occlusion of single scattering.
     // Under GI the multiple scattering as fog.frag (FOG_SKY_VIS) lets it: by mix(the sun's bit, 1, the sky over the
-    // camera) along the ray. The bits are those of the fog pass for this pixel (32 steps to the opaque surface behind);
+    // camera) along the ray. The bits are those of the fog pass for this pixel (32 or 64 steps to the opaque surface behind);
     // their lit share stands in for the lit share of the scattering up to this surface (step-2-shade.md, «Дымка
     // прозрачного»). Exactly 1 without GI: the bits are not read
-    const vec4 ms = textureLod(fogLutMs, vec3(uv,d), 0);
+    const vec4 ms = textureLod(fogLutMs, vec3(uv,fogCoord(d, textureSize(fogLutMs,0).z)), 0);
     float k = 1.0;
     if(scene.fogSkyVis<1.0) {
-      const ivec2 occSize  = imageSize(fogOcclusion);
+      const int words = textureSize(fogLut,0).z==128 ? 2 : 1;
+      const ivec2 occSize  = imageSize(fogOcclusion)/ivec2(1,words);
       const ivec2 occRatio = (scene.screenRes + occSize - 1)/occSize;
-      const uint  bits     = imageLoad(fogOcclusion, min(ivec2(gl_FragCoord.xy)/occRatio, occSize-1)).r;
-      const float lit      = float(bitCount(bits))/32.0;
+      const ivec2 coord    = min(ivec2(gl_FragCoord.xy)/occRatio, occSize-1);
+      int count = bitCount(imageLoad(fogOcclusion, coord).r);
+      if(words==2)
+        count += bitCount(imageLoad(fogOcclusion, coord+ivec2(0,occSize.y)).r);
+      const float lit = float(count)/float(32*words);
       k = scene.fogSkyVis + (1.0-scene.fogSkyVis)*lit;
       }
     val = vec4(val.rgb + ms.rgb*k, ms.a);
     }
-  return vec4(val.rgb*near*scene.GSunIntensity*scene.exposure, mix(1.0, val.a, near));
+  float trans = mix(1.0,val.a,near);
+  vec3 lum = val.rgb*near*scene.GSunIntensity;
+  if(textureSize(fogLut,0).z==128)
+    lum += moonMist(uv,scene.viewProjectLwcInv,scene.isNight,scene.fogSkyVis,scene.cloudParams.z*scene.cloudParams.w,trans);
+  return vec4(lum*scene.exposure,trans);
   }
 #endif
 

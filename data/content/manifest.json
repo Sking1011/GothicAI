@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "date": "2026-12-23",
+  "date": "2026-12-24",
   "scope": "Installed GothicAI content overlay on the project Mac, including in-progress files. Excludes the bakeoff directory, game binaries, original payloads, HD upscales, user mods and AI services. Model coverage refers to registered geometry, not observations from a playthrough.",
   "staging_set": "working-47",
   "staging_manifest_sha256": "afebb0be5af1d695289c5de6973a169e782629bda6db419279b97865a660fd4d",
@@ -13,11 +13,11 @@
       "bytes"
     ],
     "files": 1063,
-    "bytes": 1295731997,
+    "bytes": 1295734526,
     "unique_objects": 1027,
     "matches_feed": false,
     "working_set_audit": {
-      "unchanged_hashed_payloads": 571,
+      "unchanged_hashed_payloads": 570,
       "unchanged_index_entries": {
         "materials": 114,
         "meshes": 241
@@ -43,6 +43,7 @@
         "materials": 14
       },
       "removed_hashed_payloads": 42,
+      "modified_hashed_payloads": 1,
       "modified_index_entries": {
         "materials": 1
       }
@@ -1220,9 +1221,11 @@
       ]
     },
     "motion-7": {
-      "decision": "accepted",
+      "decision": "installed_under_review",
       "evidence": [
-        "docs/remaster-pipeline.md:390"
+        "docs/remaster-pipeline.md:390",
+        "reports/render-features/2026-12-01-volumetric-lights/README.md",
+        "reports/content/remaster/harbour-motion/README.md"
       ],
       "files": {
         "particles.d/harbour-smoke.json": [
@@ -1230,14 +1233,15 @@
           1260
         ],
         "worlds/NEWWORLD/vobs.d/harbour-motion.json": [
-          "dd0b918f08d04321e95b7e8714e0576cf46559f42f669fec96f360271c376418",
-          1779
+          "9b7448259f167d20e294a5211b0812cb9b6e3c25552c013fddf22a91b5ec76be",
+          4308
         ]
       },
       "entries": [
         "worlds/NEWWORLD/vobs.d/harbour-motion.json",
         "particles.d/harbour-smoke.json"
-      ]
+      ],
+      "note": "Motion 7 hut smoke unchanged. Two harbour braziers use the brazier-6 fire, smoke, sparks and haze. The lights keep their offsets and 50 cm source size and follow the central flames. Installation approved, visual acceptance pending."
     },
     "meadow-road-part-1": {
       "decision": "accepted",

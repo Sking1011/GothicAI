@@ -161,7 +161,7 @@ Tilt bladeTilt(vec2 fwd, float lean0, float height, float tuft, float own, float
     r.b += across*(sw*FoliageSwingAcross*(FoliageSwing1Share*cos(a1) - FoliageSwing2Share*cos(a2)));
     }
   // the flutter: small and quick, each blade in its own step
-  if(((scene.viewFlags2 & VF2_GRASS_OPT) == 0u) || still > 0.0) {
+  if(still > 0.0) {
     const float amp = 2.0*still*push.wind*(FoliageFlutterCalm + FoliageFlutterWind*min(loc.z,FoliageFlutterMaxQ));
     r.b += dir   *(amp*0.8*sin(6.2831853*(phase.z + tuft) + own*6.0));
     r.b += across*(amp*0.6*sin(6.2831853*(phase.w + fract(tuft*1.618034)) + own*7.8 + 1.7));
@@ -191,7 +191,7 @@ vec3 bladePoint(Tilt tilt, int k, int n, float height) {
     return vec3(0.0);
   // Phase 7.1b: 3-point Gauss-Legendre quadrature on [0, k/n] for deep macro/ultra strips (k >= 5):
   // exact up to degree 5 (< 0.02 cm error on 30 cm blades), cutting atan/sin/cos iterations 2x-4x.
-  if((scene.viewFlags2 & VF2_GRASS_OPT) != 0u && k >= 5) {
+  if(k >= 5) {
     const float tEnd  = float(k) / float(n);
     const float halfT = 0.5 * tEnd;
     const float off   = halfT * 0.7745966692; // sqrt(3/5)
@@ -594,9 +594,8 @@ void main() {
   const vec4 clip = scene.viewProject*vec4(pos,1.0);
   gl_Position = clip;
   if(scene.motionVectors!=0u) {
-    const bool grassOpt = (scene.viewFlags2 & VF2_GRASS_OPT) != 0u;
     outPrevStatic = (scene.reprojectClip*clip).xyw;
-    if(grassOpt && k == 0) {
+    if(k == 0) {
       // Phase 7.1b: Root vertices (k == 0) have stem == stemPrev == 0 and offPrev == off bit-exactly.
       outPrevDelta = vec3(0.0);
       } else {
@@ -610,7 +609,7 @@ void main() {
                                scene.foliagePhase == scene.foliagePhasePrev &&
                                scene.foliageSwing == scene.foliageSwingPrev &&
                                scene.foliageFront.xy == scene.foliageFront.zw);
-      if(grassOpt && sameBend && sameWind) {
+      if(sameBend && sameWind) {
         outPrevDelta = vec3(0.0);
         } else {
         const vec3 locP  = foliageFrontAt(root.z, scene.foliageFront.zw, scene.foliageFrontK, scene.foliageWindPrev,
@@ -651,7 +650,7 @@ void main() {
           offPrev = sideVP * (side * across) + foldNP * (foldSign * vDepth);
           }
         vec3 stemDelta;
-        if(grassOpt && k >= 3) {
+        if(k >= 3) {
           // 2-point difference quadrature on [0, t]: exact 0 when stationary, < 0.005 px error in wind.
           const vec3 d0 = bladeDir(tiltP, 0.25 * t) * heightPrev - bladeDir(tilt, 0.25 * t) * height;
           const vec3 d1 = bladeDir(tiltP, 0.75 * t) * heightPrev - bladeDir(tilt, 0.75 * t) * height;

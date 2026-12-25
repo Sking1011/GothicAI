@@ -166,6 +166,7 @@ class Renderer final {
     Tempest::Size internalResolution(Tempest::Size src) const;
     float         internalResolutionScale() const;
     Tempest::Size effectResolution() const;
+    Tempest::Size fogMaskResolution() const;
 
     void updateCamera(const WorldView& wview, const Camera &camera);
     void prepareTaa(WorldView& wview, const Camera& camera);
@@ -348,19 +349,6 @@ class Renderer final {
       float          upscaleMipBias     = 0;
       // our own temporal upscale in the same place (taau_resolve.frag), any backend
       bool           taau               = false; // [INTERNAL] temporalUpscale, OPENGOTHIC_UPSCALE=taau|off
-      float          taauAlpha          = 0.2f;  // OPENGOTHIC_TAAU_ALPHA: a full history's share of a sample at the centre
-      float          taauKernel         = 6.f;   // OPENGOTHIC_TAAU_KERNEL: exp(-k*d^2), d in output pixels
-      float          taauClipTrust      = 4.f;   // OPENGOTHIC_TAAU_CLIP_TRUST: weight lost by a clipped history
-      float          taauGamma          = 1.f;   // OPENGOTHIC_TAAU_GAMMA: the variance box in sigmas
-      float          taauBoxStatic      = 3.f;   // OPENGOTHIC_TAAU_BOX_STATIC: the colour box of a still point, times
-      float          taauBoxMotion      = 20.f;  // OPENGOTHIC_TAAU_BOX_MOTION: output px a frame of the box's own size
-      float          taauHistSharp      = 0.75f; // OPENGOTHIC_TAAU_HIST_SHARP: the history's cubic in motion from 2x (Keys' -a)
-      float          taauMoveShare      = 0.2f;  // OPENGOTHIC_TAAU_MOVE_SHARE: the enlarged frame's share in motion; 0: off
-      float          taauMoveSpeed      = 1.f;   // OPENGOTHIC_TAAU_MOVE_SPEED: output px a frame of the full motion
-      float          taauMoveWeight     = 1.f;   // OPENGOTHIC_TAAU_MOVE_WEIGHT: the most weight a history keeps in motion
-      float          taauDepthTol       = 0.01f; // OPENGOTHIC_TAAU_DEPTH_TOL: a history nearer by this share of the depth hid the point; 0: no test
-      float          taauDepthClip      = 1.f;   // OPENGOTHIC_TAAU_DEPTH_CLIP: the weight a hidden point's history loses
-      float          taauEdgeBox        = 1.f;   // OPENGOTHIC_TAAU_EDGE_BOX: 1: no wider box at another surface's edge
       float          taauAntiFlicker    = 1.f;   // [INTERNAL] taauAntiFlicker / OPENGOTHIC_TAAU_ANTI_FLICKER: phase-scaled edge stability boost (0: off)
       bool           bloomEnabled       = true;
       bool           hdr16f             = true;  // [INTERNAL] hdr16f=0|1, OPENGOTHIC_HDR16F wins: RGBA16F vs R11G11B10UF linear HDR
@@ -422,13 +410,7 @@ class Renderer final {
       bool           vsmStatsFrames     = false; // OPENGOTHIC_VSM_STATS=frames: the bins of pairs of every frame
       uint32_t       vsmLampMode        = 0;     // OPENGOTHIC_VSM_LAMP: 0 pcss, 1 hard, 2 flat (lamp filter study)
       float          vsmLampNarrow      = -1;    // OPENGOTHIC_VSM_LAMP_NARROW: four-tap penumbra, texels; <0 the shader's
-      // under TAA (light.frag, the frame-turned pattern): taps of the first and second blocker search, of a narrow
-      // and of a wide penumbra; the defaults are the shader's OmniTaa* (OPENGOTHIC_VSM_LAMP_TAPS)
-      uint32_t       vsmLampTaps[4]     = {2, 2, 4, 6};
-      uint32_t       vsmLampFlags       = 0;     // 1 OPENGOTHIC_VSM_LAMP_FLOOR, 2 OPENGOTHIC_VSM_LAMP_CENTRE (under TAA)
-      uint32_t       vsmLampExp         = 0;     // OPENGOTHIC_VSM_LAMP_EXP: experiments (light.frag, probeExp)
-      bool           vsmLampTaa         = false; // OPENGOTHIC_VSM_LAMP_TAA=1: the frame-turned lamp taps under TAA (study)
-      bool           vsmLampStudy       = false; // any OPENGOTHIC_VSM_LAMP*: the study shader light_vsm_probe
+      bool           vsmLampStudy       = false; // lamp filter study or VSM statistics
       float          vsmLampNearCm      = 30;    // [INTERNAL] vsmLampNearCm: a lamp's fixture this close casts no shadow
       float          lampNearKnee       = 30;    // OPENGOTHIC_LAMP_KNEE: the light near a lamp never passes this, 0 off
       // [INTERNAL] vsmLampSoft (0 hard, 1 soft PCSS, 2 stochastic MegaLights; 2 on Metal, 1 elsewhere),
@@ -513,7 +495,9 @@ class Renderer final {
       bool                   cloudsActiveThisFrame = false;
       float                  lastCloudCoverage     = -1.f;
       float                  lastCloudStorm        = -1.f;
-      Tempest::StorageImage  cloudsLut, fogLut3D, fogLut3DMs;
+      Tempest::StorageImage  cloudsLut, fogLut3D, fogLut3DMs, fogLamps, fogHistory;
+      uint32_t               fogFrame = 0;
+      float                  fogScale = 0.f;
       Tempest::StorageImage  occlusionLut, irradianceLut;
       } sky;
 

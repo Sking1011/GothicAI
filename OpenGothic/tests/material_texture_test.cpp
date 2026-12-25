@@ -1181,6 +1181,7 @@ void foliageWindMaths() {
 
 void textureResidency(Tempest::Device& device, const Fixture& fixture) {
   std::string materials=R"({"STREAM.TGA":{"albedo":"solid.dds","normal":"alpha.dds","orm":"alpha.dds"})";
+  materials+=R"(,"STRANDS.TGA":{"albedo":"solid.dds","hair":true,"strand":true})";
   for(size_t i=0;i<17;++i) {
     const auto name="lru-"+std::to_string(i)+".dds";
     ddsFile(fixture.root/"materials"/name,false);
@@ -1216,6 +1217,7 @@ void textureResidency(Tempest::Device& device, const Fixture& fixture) {
           material.frames.back()!=nullptr,"streaming fixture must load every material texture kind");
   require(material.normal!=material.orm,"normal and ORM must retain distinct identities for a shared file");
   const auto* pinned=Resources::loadTexture("PINNED.TGA");
+  const auto* ramp=Resources::loadMaterialMaps("STRANDS.TGA").albedo;
   const auto initial=Resources::textureStats();
   const auto generation=Resources::textureGeneration();
   // Albedo/normal/ORM each have one block; the original animation frame has three mips.
@@ -1299,6 +1301,7 @@ void textureResidency(Tempest::Device& device, const Fixture& fixture) {
   require(Resources::textureGeneration()>generation && material==copy && bucket->mat==copy &&
           mesh.sub[0].material==copy,"eviction must preserve material, mesh, frame and bucket identities");
   require(pinned!=nullptr && pinned->w()==4,"UI texture loads must remain pinned above budget");
+  require(ramp!=nullptr && ramp->w()==4,"strand color must survive eviction of the same DDS on a mesh");
   const auto pixel=[&](const Tempest::Texture2d* texture) {
     require(texture->w()==1 && texture->h()==1,"eviction must publish a one-pixel placeholder");
     const auto image=device.readPixels(*texture);

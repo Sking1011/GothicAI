@@ -12,7 +12,6 @@
 #include "graphics/foliageauto.h"
 #include "graphics/grass/grassflora.h"
 #include "graphics/hearthfire.h"
-#include "graphics/phase7opt.h"
 #include "graphics/windowauto.h"
 
 using namespace Tempest;
@@ -39,7 +38,7 @@ void Renderer::prepareTaa(WorldView& wview, const Camera& camera) {
   if(!camHistory.continuous)
     taa.valid = false;
 
-  const bool lampTaa = settings.vsmLampTaa || settings.vsmLampSoft==VsmLampShadow::Mode::Stochastic;
+  const bool lampTaa = settings.vsmLampSoft==VsmLampShadow::Mode::Stochastic;
   wview.setTaaFrame(true, lampTaa, taa.frame);
   const Vec2 px = temporal.active ? Taa::jitterPx(taa.frame++, temporal.phases) : Taa::jitterPx(taa.frame++);
   const auto j  = Taa::jitterMatrix(px, uint32_t(zbuffer.w()), uint32_t(zbuffer.h()));
@@ -116,7 +115,6 @@ void Renderer::prepareLandscapeBlend(WorldView& wview) {
   wview.sceneGlobals().setWindowAuto(allow && WindowAuto::enabled());
   wview.sceneGlobals().setHearthFire(allow && HearthFire::enabled());
   wview.sceneGlobals().setAquaticFlora(allow && AquaticFlora::enabled());
-  wview.sceneGlobals().setPhase7OptFlags(Phase7Opt::vsmSunEarlyOutEnabled(), Phase7Opt::grassOptEnabled());
   }
 
 void Renderer::prepareMotionBlur(uint64_t tickCount) {
@@ -839,7 +837,6 @@ void Renderer::drawMotionBlur(Tempest::Encoder<Tempest::CommandBuffer>& cmd, con
     gp.rcasSharpness = std::max(rcasSharpness, 0.f);
     gp.maxRadiusPx   = maxRad;
     gp.tilePx        = int32_t(tilePx);
-    gp.flags         = Phase7Opt::motionBlurAdaptiveEnabled() ? 1 : 0;
     cmd.setDebugMarker("MotionBlur-gather");
     cmd.setFramebuffer({{motionBlur.output.attachment(), Tempest::Discard, Tempest::Preserve}});
     cmd.setBinding(0, wview.sceneGlobals().uboGlobal[SceneGlobals::V_Main]);
@@ -1050,9 +1047,7 @@ void Renderer::drawTaa(Tempest::Encoder<Tempest::CommandBuffer>& cmd, bool fused
   push.reactiveMax = settings.taaReactiveMax;
   push.reactive    = settings.taaReactive ? 1 : 0;
   push.wBoost      = Taa::upscaleAntiFlickerBoost(push.wMax, Taa::Phases, settings.taauAntiFlicker);
-  push.clipTrust   = settings.taauClipTrust;
   push.moveWeight  = NativeWMax;
-  push.moveSpeed   = settings.taauMoveSpeed;
   push.staticClip  = Taa::temporalStaticClip(settings.taauAntiFlicker);
   push.staticDecay = Taa::temporalStaticDecay(settings.taauAntiFlicker);
 
@@ -1115,13 +1110,12 @@ void Renderer::drawTaau(Tempest::Encoder<Tempest::CommandBuffer>& cmd) {
     float     pad2      = 0;
     } prep;
   prep.reproject = taa.valid ? taa.reproject : Matrix4x4::mkIdentity();
-  prep.gamma     = settings.taauGamma;
   prep.depthOff  = Taa::upscaleDepthOffset(camHistory.cur.proj);
   // The depths and the boxes of the last frame are of the input's size: after a change of the scale there are none
   // for one frame, while the history itself, of the output's size, goes on.
   const bool prevInput = taa.valid && !temporal.rescaled;
   temporal.rescaled = false;
-  prep.depthTol  = prevInput ? settings.taauDepthTol : 0.f;
+  prep.depthTol  = prevInput ? 0.01f : 0.f;
   prep.boxDecay  = prevInput ? Taa::temporalBoxDecay(settings.taauAntiFlicker) : 0.f;
   prep.boxMotion = Taa::AntiFlickerStillSpeed*float(sceneLinear.w())/float(std::max(temporal.outSize.w, 1));
   // this frame's colour box, depth and motion; the previous frame's are the other one, as the history
@@ -1150,14 +1144,14 @@ void Renderer::drawTaau(Tempest::Encoder<Tempest::CommandBuffer>& cmd) {
   // drawTonemappingTaa sharpens it on the way out
   struct Push {
     Vec2      jitter;             // this frame's offset, input pixels (Taa::jitterPx)
-    float     wMax        = 4;
+    float     wMax        = 4; // 20% current sample at full history
     uint32_t  reset       = 0;
     float     reactiveMax = 0.9f;
     uint32_t  reactive    = 0;
     float     kernel      = 6;
     float     clipTrust   = 4;
-    float     boxStatic   = 1;
-    float     boxMotion   = 1;
+    float     boxStatic   = 3;
+    float     boxMotion   = 20;
     float     histSharp   = 0.5f;
     float     moveConf    = 1;
     float     moveSpeed   = 1;
@@ -1171,21 +1165,11 @@ void Renderer::drawTaau(Tempest::Encoder<Tempest::CommandBuffer>& cmd) {
     float     staticDecay   = 0;
     } push;
   push.jitter      = taa.jitter;
-  push.wMax        = 1.f/settings.taauAlpha - 1.f;
   push.reset       = taa.valid ? 0 : 1;
   push.reactiveMax = settings.taaReactiveMax;
   push.reactive    = settings.taaReactive ? 1 : 0;
-  push.kernel      = settings.taauKernel;
-  push.clipTrust   = settings.taauClipTrust;
-  push.boxStatic   = settings.taauBoxStatic;
-  push.boxMotion   = settings.taauBoxMotion;
-  push.histSharp   = Taa::upscaleHistSharp(settings.taauHistSharp, uint32_t(sceneLinear.w()), uint32_t(temporal.outSize.w));
-  // the enlarged frame's weight in motion from its share against a full history; no share: no motion at any speed
-  push.moveWeight  = std::min(settings.taauMoveWeight, push.wMax);
-  push.moveConf    = Taa::upscaleMoveConf(settings.taauMoveShare, push.moveWeight);
-  push.moveSpeed   = settings.taauMoveShare>0.f ? settings.taauMoveSpeed : 1e9f;
-  push.depthClip   = settings.taauDepthClip;
-  push.edgeBox     = settings.taauEdgeBox;
+  push.histSharp   = Taa::upscaleHistSharp(0.75f, uint32_t(sceneLinear.w()), uint32_t(temporal.outSize.w));
+  push.moveConf    = Taa::upscaleMoveConf(0.2f, push.moveWeight);
   push.wBoost      = Taa::upscaleAntiFlickerBoost(push.wMax, temporal.phases, settings.taauAntiFlicker);
   push.staticClip  = Taa::temporalStaticClip(settings.taauAntiFlicker);
   push.staticDecay = Taa::temporalStaticDecay(settings.taauAntiFlicker);

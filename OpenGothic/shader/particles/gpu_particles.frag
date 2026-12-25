@@ -44,8 +44,8 @@ vec4 gpuFogOwnDepth() {
   const float d0 = linearDepth(dFogMin,        scene.clipInfo);
   const float d1 = linearDepth(dFogMax,        scene.clipInfo);
   const float d  = clamp((dZ - d0) / max(d1 - d0, 1e-4), 0.0, 1.0);
-  const float near = min(d * float(textureSize(fogLut, 0).z) * 2.0, 1.0);
-  vec4 val = textureLod(fogLut, vec3(uv, d), 0.0);
+  const float near = fogFade(d, textureSize(fogLut,0).z);
+  vec4 val = textureLod(fogLut, vec3(uv,fogCoord(d, textureSize(fogLut,0).z)), 0.0);
   val.rgb *= near;
   val.a    = mix(1.0, val.a, near);
   return val;

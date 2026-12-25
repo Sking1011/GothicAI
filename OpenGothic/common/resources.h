@@ -525,7 +525,7 @@ class Resources final {
     void                  indexMeshOverrides();
     void                  indexCharacterHeads();
     enum class TextureKind : uint8_t { Color, Normal, Orm, WaterVat };
-    const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind);
+    const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind, bool strandRamp = false);
     Tempest::Texture2d*   implLoadTexture(std::string_view cname, bool forceMips, bool pinned);
     Tempest::Texture2d    implLoadTextureUncached(std::string_view name, bool forceMips);
     TextureData          implDecodeTexture(std::string_view name, bool forceMips, uint32_t skipMips = 0);

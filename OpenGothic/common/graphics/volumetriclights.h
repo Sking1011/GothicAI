@@ -6,13 +6,14 @@
 #include <cmath>
 #include <cstdint>
 #include <string_view>
+#include <cstdlib>
+#include <stdexcept>
 
 namespace VolumetricLights {
 
 // Point lights in volumetric fog (Stage 2 / order-of-impact item 1;
 // reports/render-features/2026-12-01-volumetric-lights/README.md).
-// Half-res instanced light volumes with Kulla-Fajardo equi-angular sampling,
-// per-step RT/VSM shadow visibility (zero wall leaks) and full-res depth-bilateral upsample.
+// Shared compact grid with VSM and radial fog, otherwise instanced light volumes.
 
 constexpr float DefaultDensity      = 0.0115f; // base night scattering sigma_s (1/m)
 constexpr float DefaultMieG         = 0.74f;   // crisp forward Mie aureole around flames (0..0.85)
@@ -20,6 +21,20 @@ constexpr float DefaultKnee         = 0.32f;   // soft HDR luminance knee (rich 
 constexpr float DefaultMaxLum       = 0.75f;   // asymptotic HDR volumetric ceiling
 constexpr float RefRadiusCm         = 600.f;   // physical 1/d^2 reference radius (prevents R^2 blowup on huge lights)
 constexpr float MinActiveDensity    = 0.0005f;
+
+// Only automatic selection can fall back when a prerequisite is missing.
+inline unsigned gridWidth(bool available, const char* mode = std::getenv("OPENGOTHIC_FOG_GRID")) {
+  const std::string_view value = mode ? mode : "";
+  if(value.empty())
+    return available ? 160u : 0u;
+  if(value=="0")
+    return 0u;
+  if(value!="compact" && value!="quality")
+    throw std::invalid_argument("OPENGOTHIC_FOG_GRID expects 0, quality or compact");
+  if(!available)
+    throw std::runtime_error("The fog grid requires VSM, radial fog, RGBA16F storage and 16 KiB shared memory");
+  return value=="quality" ? 256u : 160u;
+  }
 
 struct MarchPush {
   Tempest::Vec3 originLwc = {};   // offset 0: matches light.vert Pbo.origin

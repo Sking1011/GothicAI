@@ -7,6 +7,39 @@
 
 namespace Grass {
 
+void FloraMeshIndices::build(const FloraMeshLibrary& lib) {
+  vertices.clear();
+  for(size_t lod=0; lod<ranges.size(); ++lod) {
+    const uint32_t stride = lod==0 ? lib.lod0Stride : lib.lod1Stride;
+    const uint32_t start = lod==0 ? FloraMeshHeaderUints : lib.indices[2];
+    for(uint32_t mesh=0; mesh<FloraMeshSpeciesCount; ++mesh) {
+      const auto first = uint32_t(vertices.size());
+      for(uint32_t i=0; i<stride; ++i) {
+        const auto vertex = lib.indices[start+mesh*stride+i];
+        if(vertex!=UINT32_MAX) // loader validates whole padding triangles
+          vertices.push_back(vertex);
+        }
+      ranges[lod][mesh] = {first,uint32_t(vertices.size())-first};
+      }
+    }
+  }
+
+FloraMeshIndices::Range FloraMeshIndices::range(uint8_t mesh, uint8_t links, uint32_t pack) const {
+  const auto r = ranges[links==FloraMeshLod1Link ? 1 : 0][mesh];
+  return {r.first*pack,r.count*pack};
+  }
+
+std::vector<uint32_t> FloraMeshIndices::packed(uint32_t pack) const {
+  std::vector<uint32_t> index;
+  index.reserve(vertices.size()*pack);
+  for(const auto& lod:ranges)
+    for(const auto& r:lod)
+      for(uint32_t copy=0; copy<pack; ++copy)
+        for(uint32_t i=0; i<r.count; ++i)
+          index.push_back((copy<<FloraVertexBits) | vertices[r.first+i]);
+  return index;
+  }
+
 namespace {
 
 constexpr float Pi  = 3.14159265358979323846f;

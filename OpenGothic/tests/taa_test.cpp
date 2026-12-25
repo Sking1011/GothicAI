@@ -979,6 +979,12 @@ void parallaxMath() {
 
 // Volumetric point lights in fog (volumetriclights.h / light_vol.frag / light_vol_apply.frag).
 void volumetricLightsMath() {
+  require(VolumetricLights::gridWidth(true,nullptr)==160 && VolumetricLights::gridWidth(true,"compact")==160,
+          "the default grid must match explicit compact");
+  require(VolumetricLights::gridWidth(false,nullptr)==0 && VolumetricLights::gridWidth(true,"0")==0,
+          "missing grid prerequisites and explicit opt-out must retain the legacy fog path");
+  require(VolumetricLights::gridWidth(true,"quality")==256,"the high resolution grid remains opt-in");
+
   // 1. Atmospheric density across day, night, indoors, and rain.
   const float noonDry   = VolumetricLights::computeDensity(0.85f, 1.0f, 0.0f, 0.0f);
   const float nightDry  = VolumetricLights::computeDensity(-0.25f, 1.0f, 0.0f, 0.0f);

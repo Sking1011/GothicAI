@@ -35,6 +35,7 @@ class Shaders {
       bool     doMeshShading     = false;
       bool     doVirtualShadow   = false;
       bool     voxelStats        = false;
+      bool     doFogGrid         = false;
       bool     doMaterialMaps    = false;
       };
 
@@ -62,7 +63,8 @@ class Shaders {
     // Deferred rain wetness & puddle G-buffer pass (Stage 3)
     Tempest::RenderPipeline  wetSurface, wetSurfaceRT;
     // Volumetric point lights in fog (Stage 2 / item 1)
-    Tempest::RenderPipeline  lightVol, lightVolVsm, lightVolRt, lightVolApply;
+    Tempest::RenderPipeline  lightVol, lightVolVsm, lightVolRt, lightVolApply, lightGridApply;
+    Tempest::ComputePipeline lightGrid;
 
     Tempest::ComputePipeline copyBuf;
     Tempest::ComputePipeline copyGlobals;

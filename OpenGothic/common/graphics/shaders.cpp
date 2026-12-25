@@ -1,4 +1,5 @@
 #include "shaders.h"
+#include "volumetriclights.h"
 #include "utils/workers.h"
 
 #include <Tempest/Application>
@@ -116,6 +117,10 @@ void Shaders::setupOptions() {
     if(!opts.voxelStats)
       Log::e("OPENGOTHIC_VOXEL_STATS requires Vulkan with 64-bit buffer and graphics pipeline atomics");
     }
+  // Compile on capable devices even if the player enables VSM later.
+  opts.doFogGrid = VolumetricLights::gridWidth(isVsmSupported() && gpu.compute.maxSharedMemory>=16*1024 &&
+                                              gpu.hasStorageFormat(TextureFormat::RGBA16F) &&
+                                              gpu.hasSamplerFormat(TextureFormat::RGBA16F))!=0;
   }
 
 void Shaders::compileKeyShaders() {
@@ -437,6 +442,12 @@ void Shaders::compileShaders() noexcept {
     astate.setZTestMode    (RenderState::ZTestMode::Always);
     astate.setZWriteEnabled(false);
     auto vsh      = GothicShader::get("triangle.vert.sprv");
+    if(opts.doFogGrid) {
+      lightGrid = computeShader("light_grid.comp.sprv");
+      auto grid = GothicShader::get("light_grid_apply.frag.sprv");
+      lightGridApply = device.pipeline(Triangles, astate, device.shader(vsh.data, vsh.len),
+                                       device.shader(grid.data, grid.len));
+      }
     auto fsh      = GothicShader::get("light_vol_apply.frag.sprv");
     lightVolApply = device.pipeline(Triangles, astate,
                                     device.shader(vsh.data, vsh.len),

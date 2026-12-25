@@ -101,9 +101,8 @@ GrassField::GrassField(SceneGlobals& scene, std::vector<ChunkId> ids, const std:
         }
       auto& dev = Resources::device();
       floraMeshVertsGpu  = dev.ssbo(lib.vertices.data(), lib.vertices.size()*sizeof(Grass::FloraMeshVertex));
-      floraMeshIdxGpu    = dev.ssbo(lib.indices.data(),  lib.indices.size()*sizeof(uint32_t));
-      floraMeshLod0Verts = lib.lod0Stride;
-      floraMeshLod1Verts = lib.lod1Stride;
+      floraIndices.build(lib);
+      floraHasLod1 = lib.lod0Stride!=lib.lod1Stride;
       floraMeshTextured  = lib.textured;
       }
     }

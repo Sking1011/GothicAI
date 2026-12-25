@@ -19,11 +19,13 @@ layout(binding = 2, std140) uniform UboScene { SceneDesc scene; };
 layout(binding = 3, std430) readonly buffer Ep0 { Epipole epipole[]; };
 layout(binding = 4)         uniform texture2D  depth;
 
+layout(push_constant) uniform Mask { int words; } mask;
+
 uint  NumSamples   = textureSize(rayData,0).x;
 uint  NumSlices    = textureSize(rayData,0).y;
 ivec2 fragCoord    = ivec2(gl_GlobalInvocationID.xy);
 ivec2 viewportSize = textureSize(depth, 0);
-ivec2 lutSize      = imageSize(result);
+ivec2 lutSize      = imageSize(result)/ivec2(1,mask.words);
 
 float interleavedGradientNoise() {
   return interleavedGradientNoise(fragCoord.xy);
@@ -45,7 +47,7 @@ vec3 wrldToShadow(vec3 pos) {
   }
 
 void trace(const vec2 inPos, const float z, ivec2 pix, const uint sliceId) {
-  const int   steps  = 32;
+  const int   steps  = 32*mask.words;
   const float noise  = interleavedGradientNoise()/steps;
 
   const vec3 shPos0 = screenToShadow(vec3(inPos.xy,0));
@@ -56,27 +58,30 @@ void trace(const vec2 inPos, const float z, ivec2 pix, const uint sliceId) {
   if(hasRay)
     e = epipole[sliceId];
 
-  uint occlusion = 0;
-  [[dont_unroll]]
-  for(uint i=0; i<steps; ++i) {
-    float t      = (i+0.3)/float(steps);
-    vec3  shPos  = mix(shPos0, shPos1, t+noise);
-    //vec3  shPos  = shPos1;
-    float sh = 0.0;
-    if(hasRay) {
-      const float shV     = dot(shPos.xy - e.rayOrig, e.rayDir) / (e.tMax-e.tMin);
-      const float sampleX = shV*NumSamples;
-      // Coordinates in (-1, 0) truncate to the first texel.
-      if(sampleX > -1.0 && sampleX < float(NumSamples))
-        sh = texelFetch(rayData, ivec2(int(sampleX), int(sliceId)), 0).x;
+  // Accumulate one scalar mask at a time. Issue four independent ray
+  // reads per iteration without changing the jitter or sample positions.
+  for(int w=0; w<mask.words; ++w) {
+    uint bits = 0u;
+    [[dont_unroll]]
+    for(int base=0; base<32; base+=4) {
+      [[unroll]]
+      for(int j=0; j<4; ++j) {
+        int i = 32*w + base + j;
+        float t = (i+(mask.words==2 ? 0.0 : 0.3))/float(steps);
+        vec3 shPos = mix(shPos0, shPos1, t+noise);
+        float sh = 0.0;
+        if(hasRay) {
+          const float shV = dot(shPos.xy - e.rayOrig, e.rayDir) / (e.tMax-e.tMin);
+          const float sampleX = shV*NumSamples;
+          // Coordinates in (-1, 0) truncate to the first texel.
+          if(sampleX > -1.0 && sampleX < float(NumSamples))
+            sh = texelFetch(rayData, ivec2(int(sampleX), int(sliceId)), 0).x;
+          }
+        bits |= uint(sh < shPos.z) << (base+j);
+        }
       }
-    bool  shadow = (sh < shPos.z);
-
-    occlusion = occlusion | ((shadow ? 1u : 0u) << uint(i));
+    imageStore(result, pix + ivec2(0,w*lutSize.y), uvec4(bits));
     }
-
-  //imageStore(result, pix, vec4(bitCount(occlusion)/float(steps)));
-  imageStore(result, pix, uvec4(occlusion));
   }
 
 void dbgEpipole(const vec2 inPos, float z) {
