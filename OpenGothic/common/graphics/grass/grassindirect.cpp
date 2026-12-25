@@ -23,9 +23,9 @@ const StorageBuffer* GrassField::uploadIndirect(const std::vector<Draw>& draws, 
   for(const auto& draw:draws) {
     DrawIndexedIndirectCommand record;
     if(Grass::isFloraMeshLink(draw.links)) {
-      const uint32_t vertsPer = (draw.links == Grass::FloraMeshLod1Link) ? floraMeshLod1Verts : floraMeshLod0Verts;
-      record.indexCount = vertsPer * pack;
-      record.firstIndex = 0u;
+      const auto range = floraIndices.range(draw.mesh,draw.links,pack);
+      record.indexCount = range.count;
+      record.firstIndex = range.first;
       } else {
       record.indexCount = uint32_t(Grass::packIndexCount(draw.links, pack));
       record.firstIndex = uint32_t(Grass::packIndexOffset(draw.links, pack));

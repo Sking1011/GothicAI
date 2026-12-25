@@ -156,6 +156,21 @@ const vec3 debugColors[] = {
 const float dFogMin = 0;
 const float dFogMax = 0.9999;
 
+// The shared 128-layer volume stores integrals at quadratic slice ends.
+// Legacy 32/64-layer LUTs keep their existing linear sampling convention.
+float fogBoundary(float u, int layers) {
+  return layers==128 ? u*u : u;
+  }
+
+float fogCoord(float d, int layers) {
+  return layers==128 ? sqrt(clamp(d,0.0,1.0))-0.5/float(layers) : d;
+  }
+
+float fogFade(float d, int layers) {
+  float scale = layers==128 ? float(layers*layers) : 2.0*float(layers);
+  return clamp(d*scale,0.0,1.0);
+  }
+
 float linearDepth(float d, vec3 clipInfo) {
   // z_n * z_f,  z_n - z_f, z_f
   return (clipInfo[0] / (clipInfo[1] * d + clipInfo[2]));

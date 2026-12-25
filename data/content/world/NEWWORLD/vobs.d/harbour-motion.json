@@ -36,26 +36,99 @@
    "collision": "mesh"
   },
   {
-   "key": "brazier-1-fire",
+   "key": "brazier-1-flame",
    "kind": "emitter",
    "position": [
-    -3296.9,
-    78.8,
-    -4604.3
+    -3299.9,
+    109.8,
+    -4598.3
    ],
    "yaw_deg": 0.0,
-   "pfx": "FIRE_MEDIUM"
+   "pfx": "OWN_BRAZIER_FLAME",
+   "flicker": {
+    "pulse_hz": 2.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 20
+   }
+  },
+  {
+   "key": "brazier-1-flame-a",
+   "kind": "emitter",
+   "position": [
+    -3293.3,
+    100.3,
+    -4604.4
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 21
+   }
+  },
+  {
+   "key": "brazier-1-flame-b",
+   "kind": "emitter",
+   "position": [
+    -3309.3,
+    98.3,
+    -4594.9
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 22
+   }
+  },
+  {
+   "key": "brazier-1-licks",
+   "kind": "emitter",
+   "position": [
+    -3299.9,
+    84.8,
+    -4598.3
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_LICKS"
+  },
+  {
+   "key": "brazier-1-sparks",
+   "kind": "emitter",
+   "position": [
+    -3299.9,
+    103.8,
+    -4598.3
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_SPARKS"
   },
   {
    "key": "brazier-1-smoke",
    "kind": "emitter",
    "position": [
-    -3293.9,
-    104.8,
-    -4607.3
+    -3299.9,
+    120.8,
+    -4598.3
    ],
    "yaw_deg": 0.0,
-   "pfx": "FIRE_SMOKE"
+   "pfx": "OWN_BRAZIER_SMOKE"
+  },
+  {
+   "key": "brazier-1-haze",
+   "kind": "emitter",
+   "position": [
+    -3299.9,
+    114.8,
+    -4598.3
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_HAZE"
   },
   {
    "key": "brazier-1-light",
@@ -72,7 +145,10 @@
     125,
     56
    ],
-   "source_cm": 50.0
+   "source_cm": 50.0,
+   "flicker_from": "brazier-1-flame",
+   "jitter_cm": 1.2,
+   "sway_hz": 1.3
   },
   {
    "key": "brazier-2",
@@ -87,26 +163,99 @@
    "collision": "mesh"
   },
   {
-   "key": "brazier-2-fire",
+   "key": "brazier-2-flame",
    "kind": "emitter",
    "position": [
-    -5565.6,
-    102.0,
-    -5018.6
+    -5570.0,
+    133.0,
+    -5013.6
    ],
    "yaw_deg": 0.0,
-   "pfx": "FIRE_MEDIUM"
+   "pfx": "OWN_BRAZIER_FLAME",
+   "flicker": {
+    "pulse_hz": 2.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 23
+   }
+  },
+  {
+   "key": "brazier-2-flame-a",
+   "kind": "emitter",
+   "position": [
+    -5573.1,
+    123.5,
+    -5005.1
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 24
+   }
+  },
+  {
+   "key": "brazier-2-flame-b",
+   "kind": "emitter",
+   "position": [
+    -5563.2,
+    121.5,
+    -5020.9
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 25
+   }
+  },
+  {
+   "key": "brazier-2-licks",
+   "kind": "emitter",
+   "position": [
+    -5570.0,
+    108.0,
+    -5013.6
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_LICKS"
+  },
+  {
+   "key": "brazier-2-sparks",
+   "kind": "emitter",
+   "position": [
+    -5570.0,
+    127.0,
+    -5013.6
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_SPARKS"
   },
   {
    "key": "brazier-2-smoke",
    "kind": "emitter",
    "position": [
-    -5561.9,
-    128.0,
-    -5020.8
+    -5570.0,
+    144.0,
+    -5013.6
    ],
    "yaw_deg": 0.0,
-   "pfx": "FIRE_SMOKE"
+   "pfx": "OWN_BRAZIER_SMOKE"
+  },
+  {
+   "key": "brazier-2-haze",
+   "kind": "emitter",
+   "position": [
+    -5570.0,
+    138.0,
+    -5013.6
+   ],
+   "yaw_deg": 0.0,
+   "pfx": "OWN_BRAZIER_HAZE"
   },
   {
    "key": "brazier-2-light",
@@ -123,7 +272,10 @@
     125,
     56
    ],
-   "source_cm": 50.0
+   "source_cm": 50.0,
+   "flicker_from": "brazier-2-flame",
+   "jitter_cm": 1.2,
+   "sway_hz": 1.3
   }
  ]
 }

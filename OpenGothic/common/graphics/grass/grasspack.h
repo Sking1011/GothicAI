@@ -251,15 +251,6 @@ inline std::vector<uint16_t> packIndices(uint32_t pack) {
   return index;
   }
 
-// Sequential 32-bit index buffer for vertex-pulled 3D PBR flora meshes (LOD0/LOD1 can reach 6k+ tris per plant).
-inline std::vector<uint32_t> floraMeshIboIndices(uint32_t maxVertsPerPlant, uint32_t pack) {
-  const size_t total = size_t(maxVertsPerPlant) * size_t(pack);
-  std::vector<uint32_t> index(total);
-  for(size_t i = 0; i < total; ++i)
-    index[i] = uint32_t(i);
-  return index;
-  }
-
 // One draw has at most 16 spans (grass.vert). Merge adjacent ranges before rounding each span to a pack.
 class PackSpans final {
   public:

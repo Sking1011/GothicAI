@@ -84,6 +84,7 @@ struct Batch final {
   uint8_t  square= 0;          // x*CellSquares+z of the square its roots are in; of the margin's the nearest one
   uint32_t first = 0;
   uint32_t count = 0;
+  uint8_t  mesh  = 0; // one topology per indexed plant draw
   };
 
 struct SquareBounds final {

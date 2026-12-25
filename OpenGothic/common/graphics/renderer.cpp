@@ -13,7 +13,6 @@
 #include <Tempest/StorageImage>
 #include <cassert>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -105,49 +104,7 @@ Renderer::Renderer() {
     settings.vsmLampNarrow = std::max(0.f, float(std::atof(narrow)));
     Log::i("vsm: lamp filter study narrow penumbra = ", settings.vsmLampNarrow, " texels");
     }
-  // OPENGOTHIC_VSM_LAMP_TAA=1: under TAA the lamp taps turn from frame to frame, fewer of them. Only for the study: the
-  // pattern lets light into contact shadows and its grain outlives TAA (reports/render-features/2026-11-04-lamp-pcss/
-  // step-2d-why.md). The switches below imply it: OPENGOTHIC_VSM_LAMP_TAPS=<search 1>,<search 2>,<narrow>,<wide>;
-  // OPENGOTHIC_VSM_LAMP_FLOOR=1 the search stops after its first tap when that one puts a shadow's edge at the
-  // penumbra's floor; OPENGOTHIC_VSM_LAMP_CENTRE=1 the narrow penumbra's threshold in texels of the face's centre, not
-  // where they are smallest
-  if(const char* e = std::getenv("OPENGOTHIC_VSM_LAMP_TAA"); e!=nullptr && std::string_view(e)=="1")
-    settings.vsmLampTaa = true;
-  if(const char* taps = std::getenv("OPENGOTHIC_VSM_LAMP_TAPS")) {
-    unsigned t[4] = {};
-    if(std::sscanf(taps, "%u,%u,%u,%u", &t[0], &t[1], &t[2], &t[3])==4 && t[0]>=1 && t[2]>=1 && t[3]>=1) {
-      for(int i=0; i<4; ++i)
-        settings.vsmLampTaps[i] = std::min(t[i], 16u);
-      settings.vsmLampStudy = true;
-      Log::i("vsm: lamp filter study taps under taa = ", t[0], ",", t[1], ",", t[2], ",", t[3]);
-      } else {
-      Log::e("vsm: OPENGOTHIC_VSM_LAMP_TAPS wants <search 1>,<search 2>,<narrow>,<wide>, got ", taps);
-      }
-    }
-  if(const char* e = std::getenv("OPENGOTHIC_VSM_LAMP_FLOOR"); e!=nullptr && std::string_view(e)=="1") {
-    settings.vsmLampFlags |= 1;
-    settings.vsmLampStudy  = true;
-    Log::i("vsm: lamp filter study: the search stops at the penumbra's floor");
-    }
-  if(const char* e = std::getenv("OPENGOTHIC_VSM_LAMP_CENTRE"); e!=nullptr && std::string_view(e)=="1") {
-    settings.vsmLampFlags |= 2;
-    settings.vsmLampStudy  = true;
-    Log::i("vsm: lamp filter study: the narrow penumbra in texels of the face's centre");
-    }
-  // OPENGOTHIC_VSM_LAMP_EXP=still,inner,litall,radial,expect,paths: the experiments of step-2d-why.md (light.frag, probeExp)
-  if(const char* e = std::getenv("OPENGOTHIC_VSM_LAMP_EXP")) {
-    const std::string_view s = e;
-    const char* names[] = {"still", "inner", "litall", "radial", "expect", "paths"};
-    for(uint32_t i=0; i<6; ++i)
-      if(s.find(names[i])!=std::string_view::npos)
-        settings.vsmLampExp |= 1u << i;
-    settings.vsmLampStudy = true;
-    Log::i("vsm: lamp filter study experiments = ", e, " (", settings.vsmLampExp, ")");
-    }
-  settings.vsmLampTaa   |= settings.vsmLampStudy;
-  if(settings.vsmLampTaa)
-    Log::i("vsm: lamp filter study: taps turned per frame under taa");
-  settings.vsmLampStudy |= settings.vsmLampMode!=0 || settings.vsmStats || settings.vsmLampNarrow>=0;
+  settings.vsmLampStudy = settings.vsmLampMode!=0 || settings.vsmStats || settings.vsmLampNarrow>=0;
 
   sky.sampler = Tempest::Sampler::bilinear();
   sky.sampler.vClamp = ClampMode::ClampToEdge;
@@ -171,6 +128,7 @@ Renderer::~Renderer() {
 
 void Renderer::onWorldChanged() {
   sky.lutIsInitialized = false;
+  sky.fogScale         = 0.f;
   taa.valid            = false;
   ssao.valid           = false;
   camHistory.hasCur    = false;
@@ -211,6 +169,7 @@ void Renderer::resetViewHistory() {
   surfaceRefl.frame = 0;
   sky.cloudValid    = false;
   sky.cloudFrame    = 0;
+  sky.fogScale      = 0.f;
   sky.cloudCur      = 0;
   camHistory.hasCur = false;
   treeHistory.valid = false;
@@ -475,6 +434,7 @@ void Renderer::prepareScene(Attachment& result, Encoder<CommandBuffer>& cmd, uin
   waterRefl.valid   = false;
   surfaceRefl.valid = false; // a video or no world: the next world frame starts over
     sky.cloudValid    = false;
+    sky.fogScale      = 0.f;
     boughHiZDiag.valid = false;
     }
   }
@@ -1155,7 +1115,9 @@ void Renderer::recordFrame(Tempest::Attachment& result, Encoder<CommandBuffer>& 
   // the eye's meter after the opaque surfaces and the fog, before the translucent ones, particles and water: no fire or
   // effect in the measure (renderer_eye.cpp, step-2-shade.md «Замер по правилам индустрии»)
   drawEyeMeter(cmd, fId, wview);
-  if(!prepInWater) {
+  if(prepInWater) {
+    sky.fogScale = 0.f;
+    } else {
     FrameProfile::Scope volTiming(FrameProfile::Zone::EncodePost);
     drawLightFog(cmd, wview);
     frameGraph.recordPass("LightFog", ResSceneLinear | ResDepth, ResLightFog | ResSceneLinear);

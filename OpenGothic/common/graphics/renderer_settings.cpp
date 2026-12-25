@@ -18,7 +18,6 @@
 #include "graphics/pfx/firehaze.h"
 #include "graphics/pfx/gpuparticles.h"
 #include "graphics/clusterpagepool.h"
-#include "graphics/phase7opt.h"
 #include "graphics/visbuffer.h"
 
 using namespace Tempest;
@@ -275,9 +274,7 @@ void Renderer::setupSettings() {
   // [INTERNAL] dlss puts NVIDIA DLSS in its place where the build and the card have it; otherwise ours draws.
   // Test benches: OPENGOTHIC_UPSCALE=taau turns it on, =dlss is [INTERNAL] dlss, =temporal takes the backend's own
   // upscale whatever it is (MetalFX Temporal on Metal), any other value (=off) leaves TAA and the spatial upscale; OPENGOTHIC_RENDER_SCALE=0.5..1 draws the scene at that share of
-  // the frame over vidResIndex; OPENGOTHIC_UPSCALE_MIP_BIAS overrides the mip bias, log2(in/out) - 1;
-  // OPENGOTHIC_TAAU_ALPHA, _KERNEL, _CLIP_TRUST, _GAMMA, _BOX_STATIC, _BOX_MOTION, _MOVE_SHARE, _MOVE_SPEED and
-  // _HIST_SHARP are our resolve's knobs (taau_resolve.frag)
+  // the frame over vidResIndex; OPENGOTHIC_UPSCALE_MIP_BIAS overrides the mip bias, log2(in/out) - 1.
   {
     settings.renderScale = 0;
     if(const char* e = std::getenv("OPENGOTHIC_RENDER_SCALE"))
@@ -325,48 +322,9 @@ void Renderer::setupSettings() {
     // A change of the scale makes some 45 images anew: their memory comes from pages kept for it, not from the driver.
     const char* keepEnv = std::getenv("OPENGOTHIC_DYNAMIC_SCALE_KEEP_MEMORY");
     Resources::device().keepImageMemory(dynamicScale && (keepEnv==nullptr || std::string_view(keepEnv)!="0"));
-    settings.taauAlpha     = 0.2f;
-    settings.taauKernel    = 6.f;
-    settings.taauClipTrust = 4.f;
-    settings.taauGamma   = 1.f;
-    settings.taauBoxStatic = 3.f;
-    settings.taauBoxMotion = 20.f;
-    settings.taauHistSharp = 0.75f;
-    settings.taauMoveShare = 0.2f;
-    settings.taauMoveSpeed = 1.f;
-    settings.taauDepthTol  = 0.01f;
-    settings.taauMoveWeight = 1.f;
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_MOVE_WEIGHT"))
-      settings.taauMoveWeight = std::clamp(std::strtof(e, nullptr), 0.05f, 100.f);
-    settings.taauDepthClip   = 1.f;
-    settings.taauEdgeBox     = 1.f;
     settings.taauAntiFlicker = std::clamp(::Settings::getF("INTERNAL","taauAntiFlicker"), 0.f, 4.f);
     if(const char* e = std::getenv("OPENGOTHIC_TAAU_ANTI_FLICKER"))
       settings.taauAntiFlicker = std::clamp(std::strtof(e, nullptr), 0.f, 4.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_DEPTH_TOL"))
-      settings.taauDepthTol = std::clamp(std::strtof(e, nullptr), 0.f, 1.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_DEPTH_CLIP"))
-      settings.taauDepthClip = std::clamp(std::strtof(e, nullptr), 0.f, 1.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_EDGE_BOX"))
-      settings.taauEdgeBox = std::clamp(std::strtof(e, nullptr), 0.f, 1.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_MOVE_SPEED"))
-      settings.taauMoveSpeed = std::clamp(std::strtof(e, nullptr), 0.01f, 64.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_HIST_SHARP"))
-      settings.taauHistSharp = std::clamp(std::strtof(e, nullptr), 0.f, 2.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_MOVE_SHARE"))
-      settings.taauMoveShare = std::clamp(std::strtof(e, nullptr), 0.f, 1.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_BOX_STATIC"))
-      settings.taauBoxStatic = std::clamp(std::strtof(e, nullptr), 1.f, 1000.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_BOX_MOTION"))
-      settings.taauBoxMotion = std::clamp(std::strtof(e, nullptr), 0.01f, 64.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_ALPHA"))
-      settings.taauAlpha = std::clamp(std::strtof(e, nullptr), 0.01f, 1.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_KERNEL"))
-      settings.taauKernel = std::clamp(std::strtof(e, nullptr), 0.f, 16.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_CLIP_TRUST"))
-      settings.taauClipTrust = std::clamp(std::strtof(e, nullptr), 0.f, 64.f);
-    if(const char* e = std::getenv("OPENGOTHIC_TAAU_GAMMA"))
-      settings.taauGamma = std::clamp(std::strtof(e, nullptr), 0.25f, 4.f);
     settings.upscaleMipBiasSet = false;
     if(const char* e = std::getenv("OPENGOTHIC_UPSCALE_MIP_BIAS")) {
       settings.upscaleMipBiasSet = true;
@@ -380,13 +338,7 @@ void Renderer::setupSettings() {
              settings.renderScale, settings.upscaleMipBiasSet ? ", mip bias set = " : "",
              settings.upscaleMipBiasSet ? std::to_string(settings.upscaleMipBias) : std::string());
       if(settings.taau)
-        Log::i("render: taau alpha = ", settings.taauAlpha, ", kernel = ", settings.taauKernel,
-               ", clip trust = ", settings.taauClipTrust, ", gamma = ", settings.taauGamma,
-               ", box static = ", settings.taauBoxStatic, ", box motion = ", settings.taauBoxMotion,
-               ", move share = ", settings.taauMoveShare, ", move speed = ", settings.taauMoveSpeed,
-               ", hist sharp = ", settings.taauHistSharp, ", move weight = ", settings.taauMoveWeight, ", depth tol = ", settings.taauDepthTol,
-               ", depth clip = ", settings.taauDepthClip, ", edge box = ", settings.taauEdgeBox,
-               ", anti flicker = ", settings.taauAntiFlicker);
+        Log::i("render: taau anti flicker = ", settings.taauAntiFlicker);
       }
   }
   // CMAA2 runs at internal resolution, so it needs a same-size target: native or the upscaler input
@@ -774,7 +726,6 @@ void Renderer::setupSettings() {
     Log::i("render: nanite voxels = ", voxOn ? "on" : "off",
            (envVox!=nullptr && *envVox!='\0') ? " by OPENGOTHIC_NANITE_VOXELS" : " by [INTERNAL] naniteVoxels");
   }
-  Phase7Opt::logSettings();
 
   // volumetric point lights in fog (graphics/volumetriclights.h): [INTERNAL] volumetricLights=1, OPENGOTHIC_VOLUMETRIC_LIGHTS wins
   settings.volumetricLightsEnabled = true;

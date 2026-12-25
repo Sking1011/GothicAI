@@ -151,7 +151,14 @@ void main() {
     const vec3 viewDir = normalize(inverse(vec3(inPos, 1.0)));
     const vec3 skyCol  = sky(uv, sunDir);
     const vec4 cld     = sampleValidCloud(uv);
-    const vec3 stars   = sampleNightStars(viewDir);
+    vec3 stars = sampleNightStars(viewDir);
+#if defined(SEPARABLE)
+    // Point stars lose contrast in mist before the extended cloud layer does.
+    if(textureSize(fogLutMs,0).z==128 && scene.isNight>0.0) {
+      float trans = textureLod(fogLutMs,vec3(uv,1.0),0).a;
+      stars *= smoothstep(0.12,0.70,trans);
+      }
+#endif
     // Subtract maxFog only from background sky (fog.frag scales sky fog by cld.a),
     // preventing per-channel clamping in R11G11B10UF on dark cumulus bellies and storm clouds.
     const vec3 skyBase = max(skyCol - maxFog, vec3(0.0));

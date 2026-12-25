@@ -1,0 +1,245 @@
+#version 460
+#extension GL_GOOGLE_include_directive : enable
+#include "scene.glsl"
+#include "common.glsl"
+#include "sky/night_fog.glsl"
+
+#include "virtual_shadow/vsm_common.glsl"
+
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=0, std140) uniform UboScene { SceneDesc scene; };
+layout(binding=1) uniform sampler3D atmosphere;
+layout(binding=2, rgba16f) uniform writeonly image3D lamps;
+layout(binding=3) uniform sampler3D history;
+layout(binding=4, std430) readonly buffer Lighting { LightSource lights[]; };
+layout(binding=5, std430) readonly buffer Omni { uint pageTblOmni[]; };
+layout(binding=6) uniform sampler2D pageData;
+layout(binding=7) uniform sampler2D shoreMap;
+layout(binding=13) uniform sampler2D cookie1;
+layout(binding=14) uniform sampler2D cookie2;
+layout(binding=15) uniform sampler2D cookie3;
+layout(binding=16) uniform sampler2D cookie4;
+
+// MarchPush with the published light count in the last word.
+layout(push_constant, std140) uniform GridPush {
+  vec3 origin;
+  float baseScale;
+  float mieG;
+  float nightMix;
+  float wetAir;
+  uint count;
+  vec4 shore; // xyz: map transform, w: 0 reset, 1/2 alternating samples
+  } push;
+
+#include "lighting/light_vol_common.glsl"
+
+// Each tile walks the published list once. A dense tile can fall back to the
+// complete list without dropping lights. Separate channels keep shared data
+// below 16 KiB even on backends padding vec3 to four floats.
+const int N = 128;
+const int Block = 16;
+const uint Capacity = 256u;
+shared uint count;
+shared uint ids[Capacity];
+shared uint blocks[Capacity];
+shared float red[Block][64], green[Block][64], blue[Block][64];
+
+vec3 unproject(vec2 ndc, float z) {
+  vec4 p = scene.viewProjectLwcInv * vec4(ndc,z,1.0);
+  return p.xyz/p.w;
+  }
+
+bool hasShadow(uint id) {
+  uint faces = 0u;
+  for(uint f=0u;f<6u;++f)
+    faces |= pageTblOmni[id*6u+f]&15u;
+  return faces!=0u;
+  }
+
+// Sphere against the four inward tile planes in world centimetres.
+// Perspective clip.w is forward depth. Include touching slabs conservatively.
+void gather(ivec2 size, float sigma) {
+  uint lane = gl_LocalInvocationIndex;
+  if(lane==0u)
+    count = 0u;
+  barrier();
+  vec2 stepXY = 2.0*vec2(gl_WorkGroupSize.xy)/vec2(size);
+  vec2 lo = vec2(gl_WorkGroupID.xy)*stepXY-1.0;
+  vec2 hi = lo+stepXY;
+  mat4 m = transpose(scene.viewProject);
+  vec4 nx = m[0]-lo.x*m[3], px = hi.x*m[3]-m[0];
+  vec4 ny = m[1]-lo.y*m[3], py = hi.y*m[3]-m[1];
+  vec4 lengths = vec4(length(nx.xyz),length(px.xyz),length(ny.xyz),length(py.xyz));
+  float nearZ = linearDepth(dFogMin,scene.clipInfo);
+  float farZ = linearDepth(dFogMax,scene.clipInfo);
+  for(uint id=lane;id<push.count;id+=64u) {
+    LightSource l = lights[id];
+    if(l.range<=1.0 || sigma*l.volScale<=0.0005)
+      continue;
+    vec3 centre = l.pos+vec3(0,l.volOffsetY,0);
+    if(distance(centre,scene.camPos)>=9500.0)
+      continue;
+    vec4 clip = scene.viewProject*vec4(centre,1.0);
+    // Include rounding at the quadratic slice boundaries when unprojecting dFogMax.
+    float radius = l.range+1.0+abs(clip.w)*0.002;
+    vec4 sides = vec4(clip.x-lo.x*clip.w,hi.x*clip.w-clip.x,clip.y-lo.y*clip.w,hi.y*clip.w-clip.y);
+    if(any(lessThan(sides,-radius*lengths)) || clip.w+radius<nearZ || clip.w-radius>farZ || !hasShadow(id))
+      continue;
+    vec2 ends = (clip.w+vec2(-radius,radius)-nearZ)/(farZ-nearZ);
+    uvec2 slabs = min(uvec2(sqrt(clamp(ends,0.0,1.0))*float(N/Block)),uvec2(N/Block-1));
+    uint index = atomicAdd(count,1u);
+    if(index<Capacity) {
+      ids[index] = id;
+      blocks[index] = (2u<<slabs.y)-(1u<<slabs.x);
+      }
+    }
+  barrier();
+  }
+
+float visibility(uint id, LightSource l, vec3 p, float d, float cut, vec2 atlasInv, float indoor) {
+  return d<=cut ? 1.0 : vsmOmniVis(id,p-l.pos,l.shadowRange>0.0 ? l.shadowRange : l.range,atlasInv,indoor);
+  }
+
+void main() {
+  ivec2 xy = ivec2(gl_GlobalInvocationID.xy);
+  ivec2 size = imageSize(lamps).xy;
+  float indoor = 1.0-smoothstep(0.10,0.58,scene.fogSkyVis);
+  float wet = push.wetAir*(1.0-0.85*indoor);
+  float sigma = clamp(push.baseScale*max(0.04,max(push.nightMix,indoor*0.72))*(1.0+1.65*wet),0.0,0.12);
+  gather(size,sigma);
+  // All lanes must reach both barriers, including the last partial tile.
+  if(any(greaterThanEqual(xy,size)))
+    return;
+  if(count==0u) {
+    for(int z=0;z<N;++z)
+      imageStore(lamps,ivec3(xy,z),vec4(0));
+    return;
+    }
+  uint lane = gl_LocalInvocationIndex;
+  vec2 ndc = (vec2(xy)+0.5)/vec2(size)*2.0-1.0;
+  vec3 start = unproject(ndc,dFogMin);
+  vec3 ray = unproject(ndc,dFogMax)-start;
+  float span = length(ray);
+  vec3 dir = ray/span;
+  start += push.origin;
+  vec2 atlasInv = 1.0/vec2(textureSize(pageData,0));
+  bool overflow = count>Capacity;
+  uint total = overflow ? push.count : count;
+  vec3 sum = vec3(0);
+  int pairedFrom = N;
+  for(int base=0;base<N;base+=Block) {
+    bool activeBlock = false;
+    for(uint i=0u;i<total;++i) {
+      if(!overflow && (blocks[i] & (1u<<(base/Block)))==0u)
+        continue;
+      uint id = overflow ? i : ids[i];
+      LightSource l = lights[id];
+      float r = l.range;
+      if(overflow && (r<=1.0 || sigma*l.volScale<=0.0005 || !hasShadow(id)))
+        continue;
+      vec3 centre = l.pos+vec3(0,l.volOffsetY,0);
+      vec3 delta = centre-start;
+      float along = dot(delta,dir);
+      vec3 perp = delta-dir*along;
+      float disc = r*r-dot(perp,perp);
+      if(disc<=0.0)
+        continue;
+      float a = max(0.0,along-sqrt(disc));
+      float b = min(span,along+sqrt(disc));
+      float fade = 1.0-smoothstep(5500.0,9500.0,length(centre-scene.camPos));
+      if(b<=a || fade<=0.001)
+        continue;
+      int first = max(base,int(sqrt(a/span)*N));
+      int end = min(base+Block,int(ceil(sqrt(b/span)*N)));
+      if(first>=end)
+        continue;
+      if(!activeBlock) {
+        for(int j=0;j<Block;++j)
+          red[j][lane] = green[j][lane] = blue[j][lane] = 0.0;
+        activeBlock = true;
+        }
+
+      float core = max(30.0,l.sourceSize*2.4);
+      float cut = min(max(36.0,l.sourceSize*1.4),r*0.28);
+      if(l.volOffsetY>15.0)
+        cut = max(cut,65.0);
+      float ref = min(r,600.0);
+      float limit = l.nearLimit>0.0 ? l.nearLimit : scene.lampNearKnee;
+      limit = limit>0.0 ? min(limit,20.0) : 20.0;
+      float lum = dot(l.color,vec3(0.2126,0.7152,0.0722));
+      vec3 color = max(mix(vec3(lum),l.color,1.18),vec3(0));
+      color *= sigma*l.volScale*fade*max(1.0,scene.exposure)*0.25;
+      for(int z=first;z<end;++z) {
+        float lo = max(a,span*fogBoundary(float(z)/N,N));
+        float hi = min(b,span*fogBoundary(float(z+1)/N,N));
+        if(hi<=lo)
+          continue;
+        vec3 p = start+dir*((lo+hi)*0.5);
+        float d = distance(p,centre);
+        float vis = visibility(id,l,p,d,cut,atlasInv,indoor);
+        if(vis<=0.0)
+          continue;
+        // Only pair short, fully lit intervals away from the core. Keep both
+        // shadow tests and both lengths. Alternate the sampled midpoint.
+        float next = 0.0;
+        if(push.shore.w>0.0 && z+1<end && l.cookie<=0.0 && d>max(2.0*core,0.35*r)) {
+          float top = min(b,span*fogBoundary(float(z+2)/N,N));
+          vec3 q = start+dir*((hi+top)*0.5);
+          float dq = distance(q,centre);
+          if(top>hi && top-lo<min(55.0,0.25*min(d,dq)) && visibility(id,l,q,dq,cut,atlasInv,indoor)>0.0) {
+            next = top-hi;
+            pairedFrom = min(pairedFrom,z);
+            if(push.shore.w>1.0) {
+              p = q;
+              d = dq;
+              }
+            }
+          }
+        vec3 incident = (p-centre)/max(d,0.001);
+        if(l.cookie>0.0)
+          vis *= cookieMask(incident,l.cookie);
+        float edge = max(0.0,1.0-d/r);
+        float scatter = max(wet*0.70,scene.isNight*0.78);
+        float att = ref*ref/(d*d+core*core)*edge*edge*mix(edge,1.0,scatter);
+        if(att>0.4*limit)
+          att = limit*(1.0-0.6*exp(-(att-0.4*limit)/(0.6*limit)));
+        float phase = dualPhase(dot(incident,-dir),push.mieG);
+        float height = mix(1.10,0.88,smoothstep(-100.0,2200.0,p.y));
+        float density = 1.0;
+        if(scene.isNight>0.0)
+          density = mix(1.0,nightMist(p*0.01,scene.tickCount32,shoreMap,push.shore.xyz),scene.isNight);
+        vec3 value = color*(att*phase*vis*height*density*exp(-sigma*density*1.15*d*0.01)*0.01);
+        int j = z-base;
+        red[j][lane]   += value.r*(hi-lo);
+        green[j][lane] += value.g*(hi-lo);
+        blue[j][lane]  += value.b*(hi-lo);
+        if(next>0.0) {
+          red[j+1][lane]   += value.r*next;
+          green[j+1][lane] += value.g*next;
+          blue[j+1][lane]  += value.b*next;
+          ++z;
+          }
+        }
+      }
+
+    float prev = 1.0;
+    if(activeBlock && base>0)
+      prev = texelFetch(atmosphere,ivec3(xy,base-1),0).a;
+    for(int j=0;j<Block;++j) {
+      ivec3 cell = ivec3(xy,base+j);
+      if(activeBlock) {
+        float trans = texelFetch(atmosphere,cell,0).a;
+        vec3 light = vec3(red[j][lane],green[j][lane],blue[j][lane]);
+        sum += light*sqrt(max(prev*trans,0.0));
+        prev = trans;
+        }
+      vec3 result = sum;
+      if(base+j>=pairedFrom) {
+        vec3 old = texelFetch(history,cell,0).rgb;
+        if(all(lessThanEqual(abs(old-sum),0.16*sum)))
+          result = mix(sum,old,0.45);
+        }
+      imageStore(lamps,cell,vec4(result,0.0));
+      }
+    }
+  }
