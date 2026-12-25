@@ -1,5 +1,6 @@
 #include "npc.h"
 
+#include "asset/activitydefinitions.h"
 #include "npc_transformback.h"
 #include "npc_melee_shadow.h"
 #include "npc_ranged_internal.h"
