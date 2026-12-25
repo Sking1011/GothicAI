@@ -87,6 +87,9 @@ class Device {
 
     const Props&          properties() const;
 
+    // Create only new mesh buffers and their BLAS here. Publish them after return.
+    void uploadMesh(const std::function<void()>& record) { dev->uploadMesh(record); }
+
     template<class T>
     VertexBuffer<T>       vbo(const T* arr, size_t arrSize) {
       return vbo(BufferHeap::Device,arr,arrSize);

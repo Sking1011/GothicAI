@@ -27,6 +27,7 @@ Material::Material(const asset::Material& m, bool enableAlphaTest, bool requireA
   loadFrames(m);
 
   Resources::MaterialMaps maps;
+  bool mapsChecked=false;
   const bool waterV2       = WaterMaterial::enabled();
   const bool hasWaterEntry = waterV2 && Resources::hasWaterMaterial(m.texture);
   // Water reads its maps too: our pot water has an albedo and a turbidity of its own; with waterV2, entries with
@@ -37,10 +38,11 @@ Material::Material(const asset::Material& m, bool enableAlphaTest, bool requireA
       (m.texture_anim_map_mode==asset::AnimationMapping::NONE ||
        (m.texture_anim_map_dir.x==0.f && m.texture_anim_map_dir.y==0.f)))) {
     maps = Resources::loadMaterialMaps(m.texture);
+    mapsChecked=true;
     // Our colour also determines alpha classification; consulting the original
     // texture format here would open an asset that this record replaces.
     if(maps.hasAlbedo) {
-      tex = Resources::loadMaterialAlbedo(m.texture);
+      tex = Resources::loadMaterialAlbedo(m.texture,maps);
       }
     }
   if(tex==nullptr)
@@ -110,7 +112,7 @@ Material::Material(const asset::Material& m, bool enableAlphaTest, bool requireA
 
   if(isSolid() && m.group!=asset::MaterialGroup::WATER &&
      !hasFrameAnimation() && !hasUvAnimation() && m.wave_mode==asset::WaveMode::NONE) {
-    if(!maps.present)
+    if(!mapsChecked)
       maps = Resources::loadMaterialMaps(m.texture);
     // Projection by world position is for opaque surfaces: a texture with alpha (anything but DXT1) rejects the record
     // whole, whatever the zen material using it, and the material takes the original texture as if there were none

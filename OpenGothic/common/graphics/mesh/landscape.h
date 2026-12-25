@@ -28,10 +28,6 @@ class Landscape final {
               const LandscapeSeamField::RawChunk* rawSeams = nullptr, bool immediateSeamCommit = true);
     using Item = VisualObjects::Item;
 
-    struct Block {
-      Item mesh;
-      };
-
     // The ray scene: the solid (0) and the alpha-tested (1) submeshes as a BLAS each, a geometry per submesh, built
     // with the Landscape (a chunk: at its publication) and recycled with it; water keeps a BLAS of its submesh
     struct RtPart {
@@ -42,7 +38,7 @@ class Landscape final {
     VisualObjects&         visual;
     StaticMesh             mesh;
     Tempest::StorageBuffer meshletDesc;
-    std::vector<Block>     blocks;
+    std::vector<Item>      blocks;
     size_t                 levelRecords = 0;
     RtPart                 rt[2];
   };

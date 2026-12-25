@@ -472,6 +472,62 @@ bool Resources::meshReplacementLoaded(std::string_view name, MeshReplacementSour
   return true;
   }
 
+std::unique_ptr<PackedMesh> Resources::prepareStaticMesh(std::string_view name,asset::StaticMeshSource& source,
+                                                         const char* phase,const std::atomic_bool* cancelled) {
+  using Clock=std::chrono::steady_clock;
+  const bool profile=LoadProbe::enabled();
+  const auto start=profile ? Clock::now() : Clock::time_point{};
+  std::unique_ptr<PackedMesh> packed;
+  PackedMesh::CacheTiming timing;
+  // The selected base and its manifest are immutable. Never apply the base pack to a replacement.
+  if(source.mesh.sub_meshes.empty() && inst->packedMeshCache &&
+     (FileExt::hasExt(name,"MRM") || FileExt::hasExt(name,"3DS"))) {
+    auto key=std::string(name.substr(0,name.size()-4));
+    for(auto& c:key) c=char(std::toupper(uint8_t(c)));
+    std::string file,digest;
+    {
+    std::lock_guard guard(inst->sync);
+    const auto it=inst->baseMeshes.files.find(key);
+    if(inst->baseMeshes.enabled && it!=inst->baseMeshes.files.end() && !inst->meshOverrides.contains(key)) {
+      if(auto hash=inst->packedAssetDigests.find(it->second);hash!=inst->packedAssetDigests.end()) {
+        file=it->second;
+        digest=hash->second;
+        }
+      }
+    }
+    if(!file.empty()) {
+      try {
+        packed=PackedMesh::readCache(*inst->packedMeshCache,file,digest,profile ? &timing : nullptr);
+        }
+      catch(const std::exception& e) {
+        Log::e("PackedMesh: ",file,": ",e.what(),", using source");
+        }
+      if(packed) {
+        std::lock_guard guard(inst->sync);
+        if(inst->census) inst->census->replaced(key+".MRM","base/meshes/"+file);
+        }
+      }
+    }
+  if(!packed && source.mesh.sub_meshes.empty())
+    source.mesh=loadVisualMesh(name,&source.replaced);
+  if(cancelled && *cancelled) return {};
+  const auto decoded=profile ? Clock::now() : Clock::time_point{};
+  const bool hit=bool(packed);
+  if(!packed) {
+    if(source.mesh.sub_meshes.empty())
+      throw std::runtime_error("missing static mesh "+std::string(name));
+    packed=std::make_unique<PackedMesh>(source.mesh,PackedMesh::PK_Visual,source.replaced);
+    }
+  if(profile) {
+    auto ns=[](auto d){return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();};
+    Log::i("[static-pack] phase=",phase," hit=",int(hit)," read_ns=",ns(decoded-start),
+           " pack_ns=",ns(Clock::now()-decoded)," name=",name);
+    if(hit)
+      Log::i("[static-io] open_ns=",timing.openNs," read_ns=",timing.readNs," decode_ns=",timing.decodeNs," name=",name);
+    }
+  return packed;
+  }
+
 asset::StaticMesh Resources::loadVisualMesh(std::string_view name, bool* replaced) {
   LoadProbe::Vobs::Scope probe("mesh_read");
   std::lock_guard<std::recursive_mutex> guard(inst->sync);
@@ -781,17 +837,25 @@ bool Resources::replaceModelMesh(asset::ModelMesh& model, std::unique_ptr<Skelet
     }
   }
 
-std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool collision) {
+std::unique_ptr<ProtoMesh> Resources::implLoadMeshMain(std::string name, bool collision,
+                                                        const asset::StaticMeshSource* prepared, PackedMesh* ready) {
   if(FileExt::hasExt(name,"3DS")) {
     FileExt::exchangeExt(name,"3DS","MRM");
 
-    bool replaced = false;
-    auto zmsh = loadVisualMesh(name,&replaced);
-
-    if(zmsh.sub_meshes.empty())
+    asset::StaticMeshSource local;
+    if(!prepared) {
+      local.mesh=loadVisualMesh(name,&local.replaced);
+      prepared=&local;
+      }
+    const auto& zmsh=prepared->mesh;
+    const bool replaced=prepared->replaced;
+    // A native static visual can arrive already packed, without the imported triangles.
+    if((!ready || replaced) && zmsh.sub_meshes.empty())
       return nullptr;
 
-    PackedMesh packed(zmsh,PackedMesh::PK_Visual,replaced);
+    std::optional<PackedMesh> own;
+    if(!ready) ready=&own.emplace(zmsh,PackedMesh::PK_Visual,replaced);
+    auto& packed=*ready;
     std::optional<PackedMesh> visual;
     std::shared_ptr<ClusterPageAsset> pagedAsset;
     const MeshOverride* source = nullptr;
@@ -1135,7 +1199,17 @@ const ProtoMesh* Resources::loadMesh(std::string_view name) {
   return inst->implLoadMesh(name);
   }
 
-const ProtoMesh* Resources::loadStaticVisual(std::string_view name) {
+std::shared_ptr<ProtoMesh> Resources::publishStaticVisual(std::string_view name, const asset::StaticMeshSource& source,
+                                                           PackedMesh& packed) {
+  std::lock_guard<std::recursive_mutex> g(inst->sync);
+  std::string file(name);
+  FileExt::exchangeExt(file,"MRM","3DS");
+  if(!FileExt::hasExt(file,"3DS"))
+    throw std::runtime_error("unsupported static visual: "+file);
+  return inst->implLoadMeshMain(file,false,&source,&packed);
+  }
+
+const ProtoMesh* Resources::loadStaticVisual(std::string_view name, const asset::StaticMeshSource* prepared) {
   std::lock_guard<std::recursive_mutex> g(inst->sync);
   std::string file(name);
   FileExt::exchangeExt(file,"MRM","3DS");
@@ -1143,7 +1217,7 @@ const ProtoMesh* Resources::loadStaticVisual(std::string_view name) {
     throw std::runtime_error("unsupported static visual: "+file);
   auto& visual=inst->staticVisuals[file];
   if(!visual)
-    visual=inst->implLoadMeshMain(file,false);
+    visual=inst->implLoadMeshMain(file,false,prepared);
   return visual.get();
   }
 

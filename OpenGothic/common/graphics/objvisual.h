@@ -9,7 +9,7 @@
 
 class Npc;
 class AttachmentGroup;
-namespace WorldEntities { struct Model; struct Key; }
+namespace WorldEntities { class ComponentStream; struct Model; struct Key; }
 class World;
 class ClothVisual;
 class WorldView;
@@ -34,7 +34,7 @@ class ObjVisual : public StreamedVisual {
     void setVisual(const WorldEntities::SceneEntry& visual, World& world, bool staticDraw, bool enablePhysics = true,
                    std::string_view placement = {});
     void setComponent(WorldView& view, const WorldEntities::Key& key, const WorldEntities::Model& model,
-                      const Tempest::Matrix4x4& transform);
+                      const Tempest::Matrix4x4& transform, WorldEntities::ComponentStream* stream=nullptr);
     void setObjMatrix(const Tempest::Matrix4x4& obj);
     void setRenderMatrix(const Tempest::Matrix4x4& obj);
     void setCollisionMatrix(const Tempest::Matrix4x4& obj);
@@ -92,6 +92,8 @@ class ObjVisual : public StreamedVisual {
       float windStrength = 0;
       bool published = false;
       bool worldItem = false;
+      WorldEntities::ComponentStream* stream = nullptr;
+      const WorldEntities::Model* component = nullptr; // stable StaticObjects registration
       };
 
     union {
@@ -109,8 +111,8 @@ class ObjVisual : public StreamedVisual {
 
     void cleanup();
     void setType(Type t);
-    void createView() override;
-    void releaseView() override;
+    bool createView(bool required) override;
+    void releaseView(bool keepModel) override;
     bool isViewPublished() const override;
     bool isViewMissing() const override;
     size_t viewNodesCount() const override;

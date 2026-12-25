@@ -73,19 +73,18 @@ void Landscape::init(const PackedMesh& packed, bool wholeWorld, const Vec3* text
 
     const auto levels = hierarchy ? std::span(packed.clusterLevels).subspan(id,sub.iboLength/PackedMesh::MaxInd) :
                                     std::span<const PackedMesh::ClusterLevel>();
-    Block b;
-    b.mesh = visual.get(mesh,material,sub.iboOffset,sub.iboLength,&packed.meshletBounds[id],DrawCommands::Landscape,texturePosition,
-                        &sub.texel,levels,sub.pagedMaterial);
-    b.mesh.setObjMatrix(Matrix4x4::mkIdentity());
-    if(!b.mesh.isEmpty())
+    auto block = visual.get(mesh,material,sub.iboOffset,sub.iboLength,&packed.meshletBounds[id],DrawCommands::Landscape,texturePosition,
+                            &sub.texel,levels,sub.pagedMaterial,!wholeWorld);
+    block.setObjMatrix(Matrix4x4::mkIdentity());
+    if(!block.isEmpty())
       levelRecords += levels.size();
-    if(seams!=nullptr && lsCls!=LandscapeBlend::Class::None && lsMatKey!=0u && !b.mesh.isEmpty())
-      seamSubs[i] = {b.mesh.bucketId(), lsMatKey, lsCls};
+    if(seams!=nullptr && lsCls!=LandscapeBlend::Class::None && lsMatKey!=0u && !block.isEmpty())
+      seamSubs[i] = {block.bucketId(), lsMatKey, lsCls};
 
     const bool useProxy = hierarchy && RtProxyBlas::enabled() && sub.rtProxyLength>0;
     const auto rtOffset = useProxy ? sub.rtProxyOffset : sub.iboOffset;
     const auto rtLength = useProxy ? sub.rtProxyLength : (hierarchy ? sub.clusterL0Length : sub.iboLength);
-    if(inRays && !b.mesh.isEmpty() && rtLength>0) {
+    if(inRays && !block.isEmpty() && rtLength>0) {
       if(RtScene::isMergedLandscape(material,RtScene::Landscape)) {
         const size_t k = material.alpha==Material::Solid ? 0 : 1;
         rtBuild[k].push_back(mesh.rtGeometry(rtOffset,rtLength));
@@ -98,8 +97,10 @@ void Landscape::init(const PackedMesh& packed, bool wholeWorld, const Vec3* text
         mesh.sub[i].blas = device.blas({mesh.rtGeometry(rtOffset,rtLength)});
         }
       }
-    blocks.emplace_back(std::move(b));
+    blocks.emplace_back(std::move(block));
     }
+  if(!wholeWorld)
+    visual.landscapeDemand(blocks,true);
 
   if(seams!=nullptr) {
     if(chunkId!=nullptr) {
@@ -121,6 +122,7 @@ void Landscape::init(const PackedMesh& packed, bool wholeWorld, const Vec3* text
   }
 
 Landscape::~Landscape() {
+  visual.landscapeDemand(blocks,false);
   blocks.clear();
   for(auto& part:rt) {
     if(part.id!=size_t(-1))
@@ -140,7 +142,7 @@ Landscape::~Landscape() {
 
 void Landscape::setVisible(bool visible) {
   for(auto& block:blocks)
-    block.mesh.setVisible(visible);
+    block.setVisible(visible);
   for(auto& part:rt)
     if(part.id!=size_t(-1))
       visual.setRtLandscapeVisible(part.id, visible);

@@ -420,6 +420,8 @@ class VDevice : public AbstractGraphicsApi::Device {
       }
 
     using DataMgr = UploadEngine<VDevice,VCommandBuffer,VBuffer>;
+    void                    uploadMesh(const std::function<void()>& record) override;
+    DataMgr::Commands*      meshCommands();
     DataMgr&                dataMgr() const { return *data; }
 
     VBuffer&                dummySsbo();

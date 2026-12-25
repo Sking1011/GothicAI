@@ -80,6 +80,20 @@ struct Batch {
   std::unique_ptr<Surface> surface;
   uint64_t bytes=0;
 
+  std::pair<ChunkId,ChunkId> objectRange(const TerrainDemand& target) const {
+    const auto lower=[](int32_t cell,int32_t limit) {
+      return std::max<int64_t>(int64_t(cell)*TerrainObjects::Subdivisions,limit);
+      };
+    const auto upper=[](int32_t cell,int32_t limit) {
+      return std::min<int64_t>((int64_t(cell)+1)*TerrainObjects::Subdivisions-1,limit);
+      };
+    const auto x0=lower(lo.x,target.objectsLo.x),z0=lower(lo.z,target.objectsLo.z);
+    const auto x1=upper(hi.x,target.objectsHi.x),z1=upper(hi.z,target.objectsHi.z);
+    if(x0>x1 || z0>z1)
+      throw std::invalid_argument("placements outside terrain window");
+    return {{int32_t(x0),int32_t(z0)},{int32_t(x1),int32_t(z1)}};
+    }
+
   bool matches(const TerrainDemand& target) const {
     return demand.samePages(target) && contains(lo,hi,target.requiredLo,target.requiredHi);
     }
@@ -225,6 +239,31 @@ struct TerrainWindow::Impl {
   std::string failure;
   std::shared_ptr<Batch> active,pending;
   ChunkId objectsLo{},objectsHi{};
+  struct Shapes {
+    ChunkId lo,hi;
+    std::vector<TerrainObjects::Preparation> jobs;
+    size_t next=0,finished=0;
+    };
+  std::shared_ptr<Shapes> shapes;
+  bool shapesReady() const { return !shapes || shapes->finished==shapes->jobs.size(); }
+
+  void prepareShapes(ChunkId lo,ChunkId hi) {
+    if(shapes && shapes->lo==lo && shapes->hi==hi) return;
+    shapes.reset();
+    if(active && objectsLo==lo && objectsHi==hi) return;
+    auto jobs=owner.objects()->prepare(lo,hi);
+    shapes=std::make_shared<Shapes>();
+    shapes->lo=lo;
+    shapes->hi=hi;
+    shapes->jobs=std::move(jobs);
+    // Keep already loaded geometry pinned during preparation without
+    // stalling an ordinary walking step to dispatch an empty job.
+    auto& entries=shapes->jobs;
+    const auto first=std::partition(entries.begin(),entries.end(),[](const auto& job){return bool(job.ready);});
+    shapes->finished=shapes->next=size_t(first-entries.begin());
+    if(!shapesReady()) changed.notify_all();
+    }
+
   std::vector<std::unique_ptr<Surface>> retired;
   std::thread workers[2];
 
@@ -248,6 +287,7 @@ struct TerrainWindow::Impl {
     {
     std::lock_guard lock(mutex);
     stopping=true;
+    shapes.reset();
     pending.reset();
     }
     changed.notify_all();
@@ -258,6 +298,7 @@ struct TerrainWindow::Impl {
 
   void cancel() {
     failure.clear();
+    shapes.reset();
     if(!pending)
       return;
     if(pending->surface)
@@ -340,6 +381,21 @@ struct TerrainWindow::Impl {
           old.reset();
           lock.lock();
           }
+        continue;
+        }
+      if(shapes && failure.empty() && shapes->next<shapes->jobs.size()) {
+        auto batch=shapes;
+        auto& job=batch->jobs[batch->next++];
+        std::string error;
+        lock.unlock();
+        try { job.build(); }
+        catch(const std::exception& e) { error=e.what(); }
+        lock.lock();
+        if(batch==shapes) {
+          if(!error.empty()) failure=error;
+          ++batch->finished;
+          }
+        changed.notify_all();
         continue;
         }
       if(pending && failure.empty() && !pending->surface) {
@@ -437,8 +493,12 @@ void TerrainWindow::prepare(const TerrainDemand& target) {
   validate(target);
   auto& s=*impl;
   std::lock_guard lock(s.mutex);
-  if(!s.pending || !s.pending->matches(target))
+  if(!s.failure.empty() || (s.pending ? !s.pending->matches(target) : !s.active || !s.active->matches(target)))
     s.request(target);
+  if(s.failure.empty()) {
+    const auto [lo,hi]=(s.pending ? s.pending : s.active)->objectRange(target);
+    s.prepareShapes(lo,hi);
+    }
   }
 
 void TerrainWindow::cancelPreparation() {
@@ -464,20 +524,15 @@ TerrainWindow::State TerrainWindow::update(const TerrainDemand& target,bool walk
   // A walk can advance its placements on the old surface while the next
   // one loads. Teleports must keep the departure untouched until commit.
   const bool replace=s.pending && s.pending->surface;
-  if(s.pending && !replace && (!walking || !covers(target.requiredLo,target.requiredHi)))
+  if(s.pending && !replace && (!walking || !covers(target.requiredLo,target.requiredHi))) {
+    const auto [lo,hi]=s.pending->objectRange(target);
+    s.prepareShapes(lo,hi);
     return State::Loading;
+    }
   const auto& batch=replace ? *s.pending : *s.active;
-  const auto lower=[](int32_t cell,int32_t limit) {
-    return std::max<int64_t>(int64_t(cell)*TerrainObjects::Subdivisions,limit);
-    };
-  const auto upper=[](int32_t cell,int32_t limit) {
-    return std::min<int64_t>((int64_t(cell)+1)*TerrainObjects::Subdivisions-1,limit);
-    };
-  const auto x0=lower(batch.lo.x,target.objectsLo.x),z0=lower(batch.lo.z,target.objectsLo.z);
-  const auto x1=upper(batch.hi.x,target.objectsHi.x),z1=upper(batch.hi.z,target.objectsHi.z);
-  if(x0>x1 || z0>z1)
-    throw std::invalid_argument("placements outside terrain window");
-  const ChunkId lo{int32_t(x0),int32_t(z0)},hi{int32_t(x1),int32_t(z1)};
+  const auto [lo,hi]=batch.objectRange(target);
+  s.prepareShapes(lo,hi);
+  if(!s.shapesReady()) return State::Loading;
   const bool moveObjects=!s.active || lo!=s.objectsLo || hi!=s.objectsHi;
   if(!replace && !moveObjects)
     return State::Ready;
@@ -494,6 +549,10 @@ TerrainWindow::State TerrainWindow::update(const TerrainDemand& target,bool walk
       s.owner.replaceSurfaces(next.shape,&next.mesh,next.waterShape,&next.water,&next.cloth);
       meshMs=LoadProbe::msSince(meshStart);
       };
+    if(s.shapes) {
+      for(auto& job:s.shapes->jobs) job.install();
+      s.shapes.reset();
+      }
     if(moveObjects)
       s.owner.publishObjects(lo,hi,swapSurface);
     else
@@ -550,7 +609,8 @@ void TerrainWindow::prime(const TerrainDemand& target) {
   prepare(target);
   {
     std::unique_lock lock(s.mutex);
-    s.changed.wait(lock,[&] { return s.stopping || !s.pending || s.pending->surface || !s.failure.empty(); });
+    s.changed.wait(lock,[&] { return s.stopping || !s.failure.empty() ||
+                                     ((!s.pending || s.pending->surface) && s.shapesReady()); });
   }
   if(update(target)!=State::Ready)
     throw std::runtime_error("cannot install initial physics window: "+error());
@@ -620,7 +680,7 @@ void TerrainWindow::reset() {
 TerrainWindow::Stats TerrainWindow::stats() const {
   std::lock_guard lock(impl->mutex);
   auto result=impl->counters;
-  result.prepared=impl->pending && impl->pending->surface;
+  result.prepared=impl->pending && impl->pending->surface && impl->shapesReady();
   return result;
   }
 

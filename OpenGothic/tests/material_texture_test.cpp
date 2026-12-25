@@ -1371,6 +1371,30 @@ void textureResidency(Tempest::Device& device, const Fixture& fixture) {
   SceneGlobals scene;
   VisualObjects visuals(scene,{{0,0,0},{1,1,0}});
   visuals.setTextureResidency(&residency);
+  // Cross two activation boundaries and one object page, then reuse a hole before trimming the tail.
+  std::vector<VisualObjects::Item> group;
+  const auto calls=Resources::textureStats().demandCalls;
+  {
+  VisualObjects::StaticBatch batch(visuals,258);
+  for(int n=0;n<258;++n) {
+    auto at=Tempest::Matrix4x4::mkIdentity();
+    at.translate(float(n),0,0);
+    group.push_back(visuals.get(mesh,n%3==0 ? material : mesh.sub[0].material,0,mesh.sub[0].iboLength,true,0,&at));
+    }
+  batch.activate();
+  }
+  require(Resources::textureStats().demandCalls==calls+3,"identical static requests must share one registration per flush");
+  residency.update({1000000,0,1000000},{1000000,0,1000000},1000);
+  require(Resources::textureStats().demandCalls==calls+6,"leaving a cell must release all 258 owners in three groups");
+  residency.update({0,0,0},{0,0,0},1000);
+  require(Resources::textureStats().demandCalls==calls+9,"returning to a cell must restore the three owner groups");
+  group[1]=VisualObjects::Item();
+  group[1]=visuals.get(mesh,material,0,mesh.sub[0].iboLength,true);
+  require(group.back().position()[3][0]==257.f,"reusing an earlier slot moved a draw on the next page");
+  group.erase(group.begin()+1,group.end());
+  Resources::updateTextures(&residency);
+  require(isFull(),"one surviving batch member must retain all material maps");
+  group.clear();
   auto stationary=visuals.get(mesh,material,0,mesh.sub[0].iboLength,true);
   auto movable=visuals.get(mesh,material,0,mesh.sub[0].iboLength,false);
   residency.update({1000000,0,1000000},{1000000,0,1000000},1000);

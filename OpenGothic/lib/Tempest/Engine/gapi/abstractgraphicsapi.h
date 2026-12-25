@@ -6,6 +6,7 @@
 #include <Tempest/Vec>
 
 #include <memory>
+#include <functional>
 #include <atomic>
 #include <optional>
 #include <vector>
@@ -548,6 +549,7 @@ namespace Tempest {
 
       struct Device:NoCopy {
         virtual ~Device()=default;
+        virtual void uploadMesh(const std::function<void()>& record) { record(); }
         virtual void        waitIdle() = 0;
         // Writes the on-disk pipeline cache now (no-op when the backend has none or it is off).
         virtual void        savePipelineCache() {}

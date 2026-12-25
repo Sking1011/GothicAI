@@ -1,4 +1,6 @@
 #include "resources.h"
+#include "graphics/mesh/submesh/packedmesh.h"
+#include "loadprobe.h"
 #include "physics/worldcollisionbundle.h"
 #include "physics/worldcollisionmesh.h"
 #include "resources_internal.h"
@@ -314,6 +316,19 @@ void Resources::indexBaseContent() {
   baseAudio = AudioData::readIndex(content/"audio");
   baseMusic = MusicData::readIndex(content/"music");
   baseWorlds.clear();
+  packedMeshCache.reset();
+  packedAssetDigests.clear();
+  if(const auto* path=std::getenv("OPENGOTHIC_PACKED_MESHES"); path && *path) {
+    try {
+      const auto start=std::chrono::steady_clock::now();
+      packedMeshCache=PackedMesh::openCache(FileUtil::pathFromUtf8(path));
+      if(LoadProbe::enabled())
+        Log::i("[static-cache] init_ns=",std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count());
+      }
+    catch(const std::exception& e) {
+      Log::e("PackedMesh: ",e.what(),", using source");
+      }
+    }
   std::ifstream manifestFile(root/"base-files.json",std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(manifestFile),std::istreambuf_iterator<char>()};
   rapidjson::Document manifest;
@@ -322,6 +337,10 @@ void Resources::indexBaseContent() {
     throw std::runtime_error("invalid base file manifest");
   for(const auto& entry:manifest["files"].GetArray()) {
     const std::filesystem::path file(entry["path"].GetString());
+    if(packedMeshCache && entry.HasMember("sha256") && entry["sha256"].IsString() &&
+       ((file.parent_path()=="content/meshes" && file.extension()==".glb") ||
+        (file.parent_path()=="content/textures" && file.extension()==".dds")))
+      packedAssetDigests.emplace(file.filename().string(),entry["sha256"].GetString());
     const auto parentParent = file.parent_path().parent_path();
     if((parentParent=="content/worlds" || parentParent=="worlds") && file.filename()=="world.json")
       baseWorlds.emplace(file.parent_path().filename().string());

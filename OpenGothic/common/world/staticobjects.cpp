@@ -5,6 +5,7 @@
 #include "physics/physicmeshshape.h"
 #include "resources.h"
 #include "world/voblayer.h"
+#include "world/componentstream.h"
 
 #include <Tempest/Log>
 #include <stdexcept>
@@ -42,7 +43,20 @@ StaticObjects::StaticObjects(const Catalogue& catalogue,bool graphics,bool strea
     }
   }
 
-StaticObjects::~StaticObjects()=default;
+StaticObjects::~StaticObjects() {
+  if(evicted) Tempest::Log::i("[component-stream] collision_evictions=",evicted);
+  }
+
+size_t StaticObjects::releaseIdleShapes() {
+  size_t released=0;
+  for(auto& [name,asset]:shapes) {
+    if(asset.resident.use_count()!=1) continue;
+    asset.resident.reset();
+    ++released;
+    }
+  evicted+=released;
+  return released;
+  }
 
 std::optional<Component> StaticObjects::takeScene(const Key& key) {
   auto record=scene.extract(key);
@@ -96,22 +110,24 @@ const StaticObjects::Registration* StaticObjects::resolve(const WorldEntities::S
   }
 
 DynamicWorld::Item StaticObjects::place(const Registration& entry, DynamicWorld& physics,
-                                        const Tempest::Matrix4x4& transform) {
+                                        const Tempest::Matrix4x4& transform, ComponentStream* runtime) {
   const auto& name=entry.second.collision.asset;
   if(name.empty()) return {};
   auto found=shapes.find(name);
   if(found==shapes.end()) {
-    bool replaced=false;
-    const auto source=Resources::loadVisualMesh(name,&replaced);
-    if(source.sub_meshes.empty())
-      throw std::runtime_error(entry.first.path+": missing collision asset "+name);
-    // Match the source triangles, material masks and friction, never a visual LOD.
-    PackedMesh packed(source,PackedMesh::PK_Visual,replaced);
-    std::unique_ptr<PhysicMeshShape> shape(PhysicMeshShape::load(std::move(packed)));
+    asset::StaticMeshSource source;
+    auto packed=Resources::prepareStaticMesh(name,source,"collision");
+    StaticShape shape;
+    const bool shared=runtime && !entry.second.model.decal && entry.second.model.asset==name;
+    shape.resident.reset(shared ? PhysicMeshShape::load(*packed) : PhysicMeshShape::load(std::move(*packed)));
+    shape.collides=bool(shape.resident);
     found=shapes.emplace(name,std::move(shape)).first;
+    if(shared)
+      runtime->retainMesh(name,std::move(source),std::move(packed));
     }
-  if(!found->second) return {}; // all faces explicitly excluded by their materials
-  auto body=physics.addStaticObj(found->second.get(),transform,name);
+  auto& shape=found->second;
+  if(!shape.collides) return {}; // all faces explicitly excluded by their materials
+  auto body=physics.addStaticObj(&shape.get(name),transform,name,physics.movingTerrain() ? &shape : nullptr);
   if(body.isEmpty()) throw std::runtime_error(entry.first.path+": failed to register collision "+name);
   ++placements;
   return body;

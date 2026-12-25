@@ -25,6 +25,7 @@ class Item;
 class Npc;
 class Interactive;
 class PhysicVbo;
+class PhysicMeshShape;
 class Skeleton;
 class HitZones;
 class Ragdoll;
@@ -145,6 +146,7 @@ class CollisionWorld final {
         float               waterRestTime = 0, waterY = 0;
         uint64_t            nextSplashStep = 0;
         JPH::Vec3           scale = JPH::Vec3::sOne();
+        std::shared_ptr<const PhysicMeshShape> meshOwner;
         const PhysicVbo*    mesh = nullptr;
         int                 categoryId = 0;
         int                 pointerType = 0;

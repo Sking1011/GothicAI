@@ -14,6 +14,7 @@
 #include <numeric>
 #include <stdexcept>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 
 #include "graphics/mesh/submesh/packedmesh.h"
@@ -41,6 +42,7 @@ using namespace Tempest;
 struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
   using Queue=WorldEntities::ComponentQueue;
   Queue* runtime=nullptr;
+  LoadProbe::Publication publication;
   struct Chunk {
     Queue::Ticket ticket=0;
     // A component cell queues immutable keys. Resolve the current instance
@@ -51,7 +53,7 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     ChunkResidency::State state = ChunkResidency::State::Outside;
     size_t cursor = 0;
     size_t unpublished = 0, missing = 0;
-    bool queued = false;
+    bool queued = false, keepModels = false;
     };
   struct Key {
     int32_t first, second;
@@ -62,8 +64,9 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     return {id.x,id.z,!visual.entityKey.empty()};
     }
   ChunkResidency& residency;
+  VisualObjects& visuals;
   std::map<Key,Chunk> chunks;
-  std::map<std::string_view,StreamedVisual*> entities;
+  std::unordered_map<std::string_view,StreamedVisual*> entities;
   StreamedVisual& resolve(const Chunk& chunk,size_t i) const {
     return chunk.components.empty() ? *chunk.visuals[i] : *entities.at(chunk.components[i]);
     }
@@ -73,7 +76,7 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
   bool preparingArrival=false;
   ChunkResidency::Clock::time_point firstUpdateTime, previousUpdate;
 
-  explicit VobStreaming(ChunkResidency& residency):residency(residency) {
+  VobStreaming(ChunkResidency& residency,VisualObjects& visuals):residency(residency),visuals(visuals) {
     const auto* flag=std::getenv("OPENGOTHIC_VOB_STREAMING");
     enabled=flag==nullptr || std::strcmp(flag,"0")!=0;
     subscription=residency.subscribe([this](ChunkId id, ChunkResidency::State, ChunkResidency::State) {
@@ -104,17 +107,28 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
       for(auto& [id,chunk]:chunks) {
         if(!id.component) continue;
         const auto next=desired(id,chunk.state);
-        if(next!=chunk.state) transition(id,chunk,next);
+        // Camera demand can stay Outside while the hero walks away.
+        if(next!=chunk.state || (chunk.keepModels && !keepModels(id,next)))
+          transition(id,chunk,next);
         }
       });
     }
 
-  void publish(Chunk& chunk, StreamedVisual& visual) {
+  bool keepModels(Key id,ChunkResidency::State next) const {
+    // Use the existing Near window, including its exit margin. Never load a
+    // model for the hero alone or keep a draw in a cell outside the view.
+    using State=ChunkResidency::State;
+    return runtime && id.component && next==State::Outside &&
+           residency.desired({id.first,id.second},State::Outside)==State::Near;
+    }
+
+  bool publish(Chunk& chunk, StreamedVisual& visual,bool required=true) {
     if(visual.isViewPublished())
-      return;
+      return true;
+    LoadProbe::Publication::Bind bind(publication);
     const bool wasMissing=visual.isViewMissing();
     const auto before=ChunkResidency::Clock::now();
-    visual.createView();
+    if(!visual.createView(required)) return false;
     chunk.unpublished-=visual.isViewPublished();
     chunk.missing-=wasMissing && !visual.isViewMissing();
     auto& stats=residency.vobStats();
@@ -123,25 +137,47 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     stats.vobDrawInstances+=visual.viewNodesCount();
     stats.vobPublicationMs+=ms;
     stats.vobCreateMs+=ms;
+    return true;
     }
 
-  void release(Chunk& chunk, StreamedVisual& visual) {
-    if(!visual.isViewPublished())
+  void release(Chunk& chunk, StreamedVisual& visual,bool keepModel=false) {
+    if(!visual.isViewPublished()) {
+      if(!keepModel && !visual.entityKey.empty()) visual.releaseView(false);
       return;
+      }
     const bool wasMissing=visual.isViewMissing();
-    visual.releaseView();
+    visual.releaseView(keepModel);
     chunk.missing+=!wasMissing && visual.isViewMissing();
     ++chunk.unpublished;
     ++residency.vobStats().vobReleased;
     }
 
   bool publishCell(Chunk& chunk,Queue::Time deadline) {
+    // Ordinary slices keep their per-object deadline. Group required
+    // placements only, and include activation in the publication timer.
+    if(deadline==Queue::Time::max() && chunk.state!=ChunkResidency::State::Outside &&
+       !chunk.components.empty() && chunk.size()-chunk.cursor>=2) {
+      VisualObjects::StaticBatch batch(visuals,chunk.size()-chunk.cursor);
+      const bool done=advanceCell(chunk,deadline);
+      const auto before=ChunkResidency::Clock::now();
+      LoadProbe::Publication::Bind bind(publication);
+      batch.activate();
+      const double ms=std::chrono::duration<double,std::milli>(ChunkResidency::Clock::now()-before).count();
+      residency.vobStats().vobPublicationMs+=ms;
+      residency.vobStats().vobCreateMs+=ms;
+      return done;
+      }
+    return advanceCell(chunk,deadline);
+    }
+
+  bool advanceCell(Chunk& chunk,Queue::Time deadline) {
     while(chunk.cursor<chunk.size() && Queue::Clock::now()<deadline) {
-      auto& visual=resolve(chunk,chunk.cursor++);
+      auto& visual=resolve(chunk,chunk.cursor);
       if(chunk.state==ChunkResidency::State::Outside)
-        release(chunk,visual);
-      else
-        publish(chunk,visual);
+        release(chunk,visual,chunk.keepModels);
+      else if(!publish(chunk,visual,deadline==Queue::Time::max()))
+        return false;
+      ++chunk.cursor;
       }
     if(chunk.cursor<chunk.size()) return false;
     chunk.ticket=0;
@@ -175,6 +211,7 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     if(!enabled)
       return;
     if(runtime) {
+      chunk.keepModels=keepModels(id,next);
       if(chunk.ticket) runtime->cancel(chunk.ticket);
       chunk.ticket=0;
       chunk.queued=false;
@@ -286,6 +323,7 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
       if(chunk.state==ChunkResidency::State::Near)
         stats.vobNearMissing+=chunk.missing;
       }
+    if(LoadProbe::enabled()) publication.flush(stats.vobPublicationMs);
     stats.vobNearMissingSeconds+=double(stats.vobNearMissing)*std::chrono::duration<double>(now-previousUpdate).count();
     previousUpdate=now;
     if(stats.vobPending==0 && stats.vobReadyMs<0)
@@ -1464,7 +1502,17 @@ void WorldView::startLandscapeStreaming(asset::WorldMesh&& mesh, ChunkResidency&
   }
 
 void WorldView::startVobStreaming(ChunkResidency& residency) {
-  vobStreaming=std::make_shared<VobStreaming>(residency);
+  vobStreaming=std::make_shared<VobStreaming>(residency,visuals);
+  }
+
+void WorldView::retireStatic(std::shared_ptr<ProtoMesh> model) {
+  for(const auto& mesh:model->attach) {
+    visuals.invalidate(mesh);
+    if(Shaders::options().doRtScene) sGlobal.rtScene.forget(mesh);
+    }
+  // Recording has joined. GPU work from previous frames may still own the
+  // vertex buffers, BLAS, impostor textures and tree pages.
+  Resources::recycle(std::move(model));
   }
 
 void WorldView::setComponentQueue(WorldEntities::ComponentQueue* queue) {
@@ -1493,6 +1541,8 @@ void WorldView::addVob(StreamedVisual& visual, ChunkId id) {
       streaming.transition(key,chunk,next);
     else if((next!=ChunkResidency::State::Outside)!=visual.isViewPublished())
       streaming.queue(key,chunk);
+    else if(key.component && next==ChunkResidency::State::Outside && !chunk.keepModels)
+      visual.releaseView(false);
     return;
     }
   chunk.state=next;
@@ -2105,9 +2155,9 @@ MeshObjects::Mesh WorldView::addAtachView(const ProtoMesh::Attach& visual, const
   return MeshObjects::Mesh(objGroup,visual,version,false);
   }
 
-MeshObjects::Mesh WorldView::addStaticView(const ProtoMesh* mesh, bool staticDraw) {
+MeshObjects::Mesh WorldView::addStaticView(const ProtoMesh* mesh, bool staticDraw, const Matrix4x4* placement) {
   if(mesh!=nullptr)
-    return MeshObjects::Mesh(objGroup,*mesh,0,0,0,staticDraw);
+    return MeshObjects::Mesh(objGroup,*mesh,0,0,0,staticDraw,placement);
   return MeshObjects::Mesh();
   }
 

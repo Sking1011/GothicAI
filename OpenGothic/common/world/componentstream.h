@@ -1,5 +1,6 @@
 #pragma once
 
+#include "asset/staticmesh.h"
 #include "componentqueue.h"
 #include "entitysimulation.h"
 
@@ -7,6 +8,8 @@
 #include <chrono>
 #include <functional>
 
+class ProtoMesh;
+class PackedMesh;
 class ChunkResidency;
 class TerrainWindow;
 struct TerrainDemand;
@@ -58,6 +61,8 @@ class ComponentStream final : public ComponentQueue {
       std::array<Metrics,std::variant_size_v<Component>> kinds{};
       size_t consumers=0, pending=0, peakConsumers=0;
       uint64_t bytes=0, peakBytes=0, deferred=0, stalls=0;
+      uint64_t meshBytes=0, meshReused=0, meshDiscarded=0, packsReused=0;
+      uint64_t modelsPrepared=0, modelsReleased=0, modelsCancelled=0;
       bool reading=false;
       };
     using Read=std::function<std::vector<Entry>(const Catalogue&,const Block&,const std::atomic_bool&)>;
@@ -72,6 +77,18 @@ class ComponentStream final : public ComponentQueue {
     Ticket schedule(Kind kind,Reason reason,int priority,Work work) override;
     void commitCollision(std::function<void()> commit) override;
     void cancel(Ticket ticket) override;
+    // A one-way handoff from collision registration to the first visual.
+    // Catalogue reads may reclaim this space before publication.
+    struct PreparedMesh {
+      asset::StaticMeshSource source;
+      std::unique_ptr<PackedMesh> packed;
+      };
+    void retainMesh(std::string_view name,asset::StaticMeshSource&& source,std::unique_ptr<PackedMesh> packed={});
+    std::unique_ptr<PreparedMesh> takeMesh(std::string_view name);
+    // A null result keeps the cell queued. Required publication waits for
+    // CPU preparation, but only the owner can publish or retire a GPU mesh.
+    const ProtoMesh* acquireModel(std::string_view name,bool required);
+    std::shared_ptr<ProtoMesh> releaseModel(std::string_view name);
     void adoptOwnerThread();
     Status status(Ticket ticket) const;
     std::string error(Ticket ticket) const;

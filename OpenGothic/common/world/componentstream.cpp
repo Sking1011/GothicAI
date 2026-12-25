@@ -1,7 +1,12 @@
 #include "componentstream.h"
 
 #include "chunkresidency.h"
+#include "graphics/mesh/protomesh.h"
+#include "graphics/mesh/submesh/packedmesh.h"
+#include "loadprobe.h"
 #include "physics/terrainwindow.h"
+
+#include <Tempest/Log>
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +30,31 @@ unsigned tier(Reason reason) {
     case Reason::Prefetch:  return 4;
     default:                return 3;
     }
+  }
+
+uint64_t meshBytes(const ComponentStream::PreparedMesh& data) {
+  const auto& mesh=data.source.mesh;
+  auto storage=[](const auto& items) { return items.capacity()*sizeof(items.front()); };
+  auto strings=[](const asset::Material& m) {
+    return m.name.capacity()+m.texture.capacity()+m.detail_object.capacity()+3;
+    };
+  auto boxes=[&](const auto& self,const asset::Obb& box)->uint64_t {
+    uint64_t size=storage(box.children);
+    for(const auto& child:box.children) size+=self(self,child);
+    return size;
+    };
+  uint64_t size=sizeof(data)+storage(mesh.positions)+storage(mesh.normals)+
+                storage(mesh.materials)+storage(mesh.sub_meshes)+boxes(boxes,mesh.obbox);
+  for(const auto& mat:mesh.materials) size+=strings(mat);
+  for(const auto& sub:mesh.sub_meshes)
+    size+=storage(sub.triangles)+storage(sub.wedges)+strings(sub.mat);
+  if(data.packed) {
+    // Collision registration only hands off static, single-level visual packs.
+    const auto& p=*data.packed;
+    size+=sizeof(p)+storage(p.vertices)+storage(p.indices)+storage(p.indices8)+storage(p.subMeshes)+storage(p.meshletBounds);
+    for(const auto& sub:p.subMeshes) size+=strings(sub.material);
+    }
+  return size;
   }
 
 struct Position {
@@ -107,6 +137,28 @@ struct ComponentStream::Impl {
   std::shared_ptr<Simulation::Changes> feed;
   std::shared_ptr<const Catalogue> catalogue;
   std::shared_ptr<std::atomic_uint64_t> bytes=std::make_shared<std::atomic_uint64_t>(0);
+  struct RetainedMesh {
+    std::unique_ptr<PreparedMesh> mesh;
+    uint64_t charge;
+    };
+  std::map<std::string,RetainedMesh,std::less<>> meshes;
+  struct ModelJob {
+    Ticket ticket=0;
+    std::string name;
+    std::unique_ptr<PreparedMesh> mesh;
+    std::exception_ptr error;
+    std::atomic_bool cancelled=false;
+    bool done=false; // protected by mutex
+    };
+  struct Visual {
+    std::shared_ptr<ProtoMesh> model;
+    size_t users=0;
+    };
+  std::map<std::string,Visual,std::less<>> visuals;
+  // One CPU pack at a time, independent of the catalogue's in-flight block.
+  // Never send a view, a placement pointer or a graphics device to the worker.
+  std::shared_ptr<ModelJob> modelJob,submittedModel;
+  Ticket dispatching=0;
   std::map<Target,Slot> slots;
   std::map<EntityId,std::vector<EntityId>> soundChains;
   std::map<Ticket,Target> clients;
@@ -153,8 +205,23 @@ struct ComponentStream::Impl {
   void work() {
     for(;;) {
       std::unique_lock lock(mutex);
-      changed.wait(lock,[&]{ return stopping || submitted; });
+      changed.wait(lock,[&]{ return stopping || submitted || submittedModel; });
       if(stopping) return;
+      if(!submitted) {
+        auto job=std::move(submittedModel);
+        lock.unlock();
+        try {
+          if(!job->cancelled) {
+            if(!job->mesh) job->mesh=std::make_unique<PreparedMesh>();
+            job->mesh->packed=Resources::prepareStaticMesh(job->name,job->mesh->source,"visual",&job->cancelled);
+            }
+          }
+        catch(...) { job->error=std::current_exception(); }
+        lock.lock();
+        job->done=true;
+        changed.notify_all();
+        continue;
+        }
       auto job=std::move(submitted);
       lock.unlock();
       const auto begin=Clock::now();
@@ -225,7 +292,17 @@ struct ComponentStream::Impl {
     slots.erase(it);
     }
 
+  void cancelModel(Ticket ticket) {
+    if(!modelJob || modelJob->ticket!=ticket) return;
+    modelJob->cancelled=true;
+    modelJob.reset();
+    ++counters.modelsCancelled;
+    }
+
   void clear(bool sameWorld) {
+    if(modelJob) cancelModel(modelJob->ticket);
+    meshes.clear();
+    counters.meshBytes=0;
     while(!prepared.empty()) cancelWork(prepared.begin());
     while(!slots.empty()) {
       const auto target=slots.begin()->first;
@@ -318,6 +395,7 @@ struct ComponentStream::Impl {
   void cancelWork(std::map<Ticket,Prepared>::iterator it) {
     auto entry=pending.find(it->second.order);
     ++metrics(entry->second.second).cancelled;
+    cancelModel(it->first);
     pending.erase(entry);
     prepared.erase(it);
     }
@@ -329,14 +407,19 @@ struct ComponentStream::Impl {
     auto& m=metrics(entry->second.second);
     const auto begin=Clock::now();
     m.queueTime+=begin-task.queued;
+    const auto previous=std::exchange(dispatching,ticket);
     try {
       const bool done=task.work(until);
+      dispatching=previous;
       task.queued=Clock::now();
       m.publishTime+=task.queued-begin;
       if(!done) return;
+      cancelModel(ticket);
       ++m.published;
       }
     catch(...) {
+      dispatching=previous;
+      cancelModel(ticket);
       ++m.failed;
       pending.erase(entry);
       prepared.erase(it);
@@ -433,6 +516,16 @@ struct ComponentStream::Impl {
     if(charge>limits.bytes) { fail(target,slot,"component block exceeds memory limit"); return; }
     if(flight || budget.readBytes<slot.block->size) return;
     const auto cap=rank<=2 ? limits.bytes : limits.bytes-limits.requiredReserve;
+    // A cached source is reproducible. Make room for a file request first.
+    while(!meshes.empty() && charge+bytes->load()+counters.meshBytes>cap) {
+      if(Clock::now()>=budget.until) return;
+      auto largest=std::max_element(meshes.begin(),meshes.end(),[](const auto& a,const auto& b) {
+        return a.second.charge<b.second.charge;
+        });
+      counters.meshBytes-=largest->second.charge;
+      meshes.erase(largest);
+      ++counters.meshDiscarded;
+      }
     // Evict unused look-ahead data before rejecting real demand.
     while(rank<4 && charge+bytes->load()>cap && !pending.empty() && std::get<0>(pending.rbegin()->first)==4) {
       if(Clock::now()>=budget.until) return;
@@ -442,7 +535,7 @@ struct ComponentStream::Impl {
     budget.readBytes-=slot.block->size;
     flight=std::make_shared<Job>(catalogue,slot.block,bytes);
     jobs.emplace(slot.block,flight);
-    counters.peakBytes=std::max(counters.peakBytes,bytes->load());
+    counters.peakBytes=std::max(counters.peakBytes,bytes->load()+counters.meshBytes);
     for(const auto& key:waiting.at(slot.block)) {
       auto& other=slots.at(key);
       flight->users.emplace(key,other.generation);
@@ -522,10 +615,114 @@ struct ComponentStream::Impl {
 
 ComponentStream::ComponentStream(Simulation& game,Limits limits,Owner owner,Read read)
   :impl(std::make_unique<Impl>(game,limits,std::move(owner),std::move(read))) {}
-ComponentStream::~ComponentStream()=default;
+ComponentStream::~ComponentStream() {
+  const auto& stats=impl->counters;
+  if(LoadProbe::enabled() && (stats.meshReused || stats.meshDiscarded || stats.meshBytes))
+    Tempest::Log::i("[component-stream] peak_bytes=",stats.peakBytes," mesh_bytes=",stats.meshBytes,
+                    " mesh_reused=",stats.meshReused," mesh_discarded=",stats.meshDiscarded,
+                    " packs_reused=",stats.packsReused);
+  if(LoadProbe::enabled() && stats.modelsPrepared)
+    Tempest::Log::i("[component-stream] models_prepared=",stats.modelsPrepared," models_released=",stats.modelsReleased,
+                    " models_cancelled=",stats.modelsCancelled," models_live=",impl->visuals.size());
+  }
+
+void ComponentStream::retainMesh(std::string_view name,asset::StaticMeshSource&& source,std::unique_ptr<PackedMesh> packed) {
+  impl->sync();
+  auto& stats=impl->counters;
+  auto mesh=std::make_unique<PreparedMesh>();
+  // Only replacements need source triangles for optional levels and cluster sidecars.
+  if(!packed || source.replaced) mesh->source=std::move(source);
+  mesh->packed=std::move(packed);
+  const auto used=impl->bytes->load()+stats.meshBytes;
+  const auto cap=impl->limits.bytes-impl->limits.requiredReserve;
+  auto charge=meshBytes(*mesh)+name.size()+1;
+  if(used+charge>cap && mesh->packed) {
+    // A heavily padded pack may not fit. Try just the decoded source and let
+    // the worker rebuild it on demand, still leaving the required reserve.
+    mesh->packed.reset();
+    if(!mesh->source.replaced) mesh->source=std::move(source);
+    charge=meshBytes(*mesh)+name.size()+1;
+    }
+  if(used+charge>cap) {
+    ++stats.meshDiscarded;
+    return;
+    }
+  if(!impl->meshes.try_emplace(std::string(name),std::move(mesh),charge).second)
+    throw std::logic_error("duplicate pending collision mesh");
+  stats.meshBytes+=charge;
+  stats.peakBytes=std::max(stats.peakBytes,used+charge);
+  }
+
+std::unique_ptr<ComponentStream::PreparedMesh> ComponentStream::takeMesh(std::string_view name) {
+  impl->checkThread();
+  auto it=impl->meshes.find(name);
+  if(it==impl->meshes.end()) return {};
+  auto entry=impl->meshes.extract(it);
+  impl->counters.meshBytes-=entry.mapped().charge;
+  ++impl->counters.meshReused;
+  return std::move(entry.mapped().mesh);
+  }
 
 ComponentStream::Ticket ComponentStream::request(EntityId id,Kind kind,Demand d) {
   return impl->request({id,kind},d);
+  }
+
+const ProtoMesh* ComponentStream::acquireModel(std::string_view name,bool required) {
+  impl->checkThread();
+  if(!impl->dispatching) throw std::logic_error("model requested outside component publication");
+  if(auto found=impl->visuals.find(name);found!=impl->visuals.end()) {
+    ++found->second.users;
+    return found->second.model.get();
+    }
+  auto& job=impl->modelJob;
+  if(job && job->name!=name) {
+    // Urgent arrivals can replace a far request. Its cell keeps its cursor.
+    if(!required && job->ticket!=impl->dispatching) return nullptr;
+    impl->cancelModel(job->ticket);
+    }
+  auto ready=job ? nullptr : takeMesh(name);
+  if(ready && ready->packed) {
+    ++impl->counters.packsReused;
+    } else {
+    if(!job) {
+      if(!impl->worker.joinable()) impl->worker=std::thread([p=impl.get()]{ p->work(); });
+      job=std::make_shared<Impl::ModelJob>();
+      job->name=name;
+      job->ticket=impl->dispatching;
+      job->mesh=std::move(ready);
+      {
+      std::lock_guard lock(impl->mutex);
+      impl->submittedModel=job;
+      }
+      impl->changed.notify_one();
+      if(!required) return nullptr;
+      }
+    {
+    std::unique_lock lock(impl->mutex);
+    if(!required && !job->done) return nullptr;
+    LoadProbe::Publication::Scope wait(&LoadProbe::Publication::wait);
+    impl->changed.wait(lock,[&]{ return job->done; });
+    }
+    auto finished=std::move(job);
+    if(finished->error) std::rethrow_exception(finished->error);
+    ready=std::move(finished->mesh);
+    }
+  Resources::TextureLoadScope tail(true);
+  LoadProbe::Publication::Scope publish(&LoadProbe::Publication::model);
+  auto model=Resources::publishStaticVisual(name,ready->source,*ready->packed);
+  if(!model) throw std::runtime_error("cannot publish static model "+std::string(name));
+  ++impl->counters.modelsPrepared;
+  auto it=impl->visuals.emplace(std::string(name),Impl::Visual{std::move(model),1}).first;
+  return it->second.model.get();
+  }
+
+std::shared_ptr<ProtoMesh> ComponentStream::releaseModel(std::string_view name) {
+  impl->checkThread();
+  auto it=impl->visuals.find(name);
+  if(it==impl->visuals.end()) throw std::logic_error("unknown static model "+std::string(name));
+  if(--it->second.users) return {};
+  ++impl->counters.modelsReleased;
+  return std::move(impl->visuals.extract(it).mapped().model);
   }
 
 void ComponentStream::adoptOwnerThread() { impl->thread=std::this_thread::get_id(); }
@@ -564,7 +761,7 @@ void ComponentStream::pump(Frame budget) { impl->pump(budget); }
 ComponentStream::Stats ComponentStream::stats() const {
   impl->sync();
   auto result=impl->counters;
-  result.bytes=impl->bytes->load();
+  result.bytes=impl->bytes->load()+result.meshBytes;
   result.consumers=impl->consumers();
   result.pending=impl->pending.size();
   result.reading=bool(impl->flight);

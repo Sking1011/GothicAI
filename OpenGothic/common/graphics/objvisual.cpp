@@ -3,6 +3,7 @@
 #include <Tempest/Log>
 
 #include "world/world.h"
+#include "world/componentstream.h"
 #include "world/objects/attachmentgroup.h"
 #include "worldentities.h"
 #include "world/records/itemrecord.h"
@@ -530,13 +531,11 @@ void ObjVisual::setRenderMatrix(const Tempest::Matrix4x4& obj) {
   }
 
 void ObjVisual::setComponent(WorldView& view, const WorldEntities::Key& key, const WorldEntities::Model& model,
-                             const Tempest::Matrix4x4& transform) {
+                             const Tempest::Matrix4x4& transform, WorldEntities::ComponentStream* stream) {
   cleanup();
   setType(M_Mesh);
   renderMatrix=transform;
   entityKey=key.path;
-  // Prepare shared geometry on the world loader. A camera transition only
-  // publishes draw instances and texture demand within the frame budget.
   if(model.decal) {
     asset::VisualDecal decal;
     decal.name=model.asset;
@@ -549,25 +548,30 @@ void ObjVisual::setComponent(WorldView& view, const WorldEntities::Key& key, con
     decal.ignore_daylight=model.ignoreDaylight;
     mesh.proto=Resources::decalMesh(decal);
     }
+  else if(stream) {
+    mesh.stream=stream;
+    mesh.component=&model;
+    }
   else mesh.proto=Resources::loadStaticVisual(model.asset);
-  if(!mesh.proto)
+  if(!mesh.proto && !mesh.component)
     throw std::runtime_error(std::string(entityKey)+": missing model "+model.asset);
   mesh.windMode=asset::AnimationType(model.wind);
   mesh.windStrength=model.strength;
   view.addVob(*this,ChunkId::fromPosition(transform[3][0],transform[3][2]));
   if(!streamView) {
+    if(mesh.component) throw std::logic_error("static model requires a streaming view");
     mesh.view=view.addStaticView(mesh.proto,true);
     mesh.view.setObjMatrix(transform);
     }
   }
 
-void ObjVisual::createView() {
+bool ObjVisual::createView(bool required) {
   if(type==M_Mdl) {
     auto body=mdl.staticBody ? streamView->addStaticView(mdl.proto,true) : streamView->addView(mdl.proto);
     body.setTextureCategory(Resources::TextureCategory::Static);
     mdl.view->setVisualBody(*streamView,std::move(body));
     mdl.published=!isViewMissing();
-    return;
+    return true;
     }
   const Tempest::Vec3 position(renderMatrix[3][0],renderMatrix[3][1],renderMatrix[3][2]);
   if(mesh.worldItem && mesh.item) {
@@ -576,16 +580,32 @@ void ObjVisual::createView() {
     mesh.item->restore(*streamView);
     mesh.item->setTextureOwner(position,true);
     mesh.published=!isViewMissing();
-    return;
+    return true;
     }
-  mesh.view=streamView->addStaticView(mesh.proto,true);
-  mesh.view.setWind(mesh.windMode,mesh.windStrength);
-  mesh.view.setObjMatrix(fracture && fracture->broken ? hiddenFractureMatrix() : renderMatrix);
-  mesh.view.setTexturePosition(position);
-  mesh.published=!isViewMissing();
+  if(mesh.component && !mesh.proto) {
+    mesh.proto=mesh.stream->acquireModel(mesh.component->asset,required);
+    if(!mesh.proto) return false;
+    }
+  try {
+    const auto* placement=mesh.component && !fracture ? &renderMatrix : nullptr;
+    mesh.view=streamView->addStaticView(mesh.proto,true,placement);
+    mesh.view.setWind(mesh.windMode,mesh.windStrength);
+    if(!placement) {
+      mesh.view.setObjMatrix(fracture && fracture->broken ? hiddenFractureMatrix() : renderMatrix);
+      mesh.view.setTexturePosition(position);
+      }
+    mesh.published=!isViewMissing();
+    if(mesh.component && !mesh.published)
+      throw std::runtime_error(std::string(entityKey)+": unable to publish "+mesh.component->asset);
+    }
+  catch(...) {
+    releaseView(false);
+    throw;
+    }
+  return true;
   }
 
-void ObjVisual::releaseView() {
+void ObjVisual::releaseView(bool keepModel) {
   if(type==M_Mdl) {
     mdl.view->clearVisualBody();
     mdl.published=false;
@@ -593,6 +613,11 @@ void ObjVisual::releaseView() {
   else {
     // a lying item's effect goes with its mesh, no particles without it
     mesh.view={};
+    if(mesh.component && mesh.proto && !keepModel) {
+      mesh.proto=nullptr;
+      if(auto retired=mesh.stream->releaseModel(mesh.component->asset))
+        streamView->retireStatic(std::move(retired));
+      }
     if(mesh.item)
       mesh.item->release();
     mesh.published=false;
@@ -604,6 +629,7 @@ bool ObjVisual::isViewPublished() const {
   }
 
 bool ObjVisual::isViewMissing() const {
+  if(type==M_Mesh && mesh.component && !mesh.proto) return true;
   const auto* proto=protoMesh();
   return (!proto->submeshId.empty() || proto->skinedNodesCount()!=0) && viewNodesCount()==0;
   }

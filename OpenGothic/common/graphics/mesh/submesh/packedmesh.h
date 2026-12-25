@@ -108,6 +108,20 @@ class PackedMesh {
     // gives without packing; compiled world meshes store a zero bbox.
     static std::pair<Tempest::Vec3,Tempest::Vec3> landscapeBbox(const asset::WorldMesh& mesh);
 
+    // Native static PK_Visual only. Overrides, skinning and authored LODs keep their own preparation.
+    struct CacheTiming {
+      int64_t openNs=0, readNs=0, decodeNs=0;
+      };
+    static std::shared_ptr<PackedMeshCache> openCache(const std::filesystem::path& path);
+    static std::unique_ptr<PackedMesh> readCache(PackedMeshCache& cache,const std::filesystem::path& file,
+                                                 std::string_view digest,CacheTiming* timing);
+    struct TextureTail {
+      Tempest::Pixmap pixels;
+      uint32_t width=0, height=0, levels=0;
+      };
+    static TextureTail readTextureTail(PackedMeshCache& cache,std::string_view digest,uint32_t skip);
+    static void cookCache(const std::filesystem::path& meshes,const std::filesystem::path& output,bool compress);
+
     void debug(std::ostream &out) const;
 
     std::pair<Tempest::Vec3,Tempest::Vec3> bbox() const;
@@ -119,6 +133,8 @@ class PackedMesh {
     void dropLevels();
 
   private:
+    static std::unique_ptr<PackedMesh> decodeCache(std::span<const uint8_t> bytes,std::string_view digest);
+    PackedMesh() = default;
     Tempest::Vec3 mBbox[2];
     // where the mesh's own vertices, indices, 8-bit indices and meshlet bounds end once levels follow them
     size_t        mainEnd[4] = {};

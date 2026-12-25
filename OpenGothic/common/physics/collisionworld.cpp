@@ -3,6 +3,7 @@
 #include "collisionworld_internal.h"
 #include "terrainqueries.h"
 #include "physicvbo.h"
+#include "physicmeshshape.h"
 #include "dynamicworld.h"
 #include "ragdoll.h"
 #include "cloth.h"
@@ -205,7 +206,9 @@ namespace {
 JPH::TransformedShape TerrainObjects::Entry::transformed(const Tempest::Matrix4x4& matrix) const {
   const auto transform=toTransform(matrix);
   JPH::TransformedShape result;
-  result.mShape=shape;
+  // Includes cold placements during navigation export and reindexing.
+  result.mShape=source ? source->get(label).mesh.shape(source->split) : shape;
+  if(!result.mShape) throw std::runtime_error("missing collision shape "+label);
   result.SetWorldTransform(transform.position,transform.rotation,transform.scale);
   return result;
   }

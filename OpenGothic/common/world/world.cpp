@@ -478,6 +478,7 @@ bool World::landscapeReady() const {
   }
 
 void World::pumpComponents() {
+  if(staticParts && wdynamic->movingTerrain()) staticParts->releaseIdleShapes();
   for(auto* group:attachments) group->tick();
   auto* audio=SimHooks::arenaFrozenWorld() ? nullptr : wsound.streamSources();
   if(audio) audio->request(*componentStream);
