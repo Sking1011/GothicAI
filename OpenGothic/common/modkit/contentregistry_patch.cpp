@@ -181,12 +181,10 @@ bool parseTradeBatchObj(const rapidjson::Value& obj, TradeBatchDef& batch,
     batch.id.assign(it->value.GetString(), it->value.GetStringLength());
   if(auto it = obj.FindMember("minimum_chapter"); it != obj.MemberEnd() && it->value.IsInt())
     batch.minimumChapter = it->value.GetInt();
-  if(auto it = obj.FindMember("requires_old_world"); it != obj.MemberEnd() && it->value.IsBool())
-    batch.requiresOldWorld = it->value.GetBool();
+  if(!detail::parseTradeConditions(obj, batch, error))
+    return false;
   if(auto it = obj.FindMember("once"); it != obj.MemberEnd() && !expectBool(it->value, batch.once, field, error))
     return false;
-  if(auto it = obj.FindMember("bonus_condition"); it != obj.MemberEnd() && it->value.IsString())
-    batch.bonusCondition.assign(it->value.GetString(), it->value.GetStringLength());
   if(auto it = obj.FindMember("grants"); it != obj.MemberEnd()) {
     if(!parseTradeGrantArray(it->value, batch.grants, field, error))
       return false;
@@ -1638,9 +1636,15 @@ bool applyTradeBatchPath(TradeBatchDef& batch, const std::vector<PathSeg>& segs,
   const std::string& fk = segs[idx].key;
   if(idx + 1 == segs.size()) {
     if(fk == "id")                 return expectString(val, batch.id, fullPath, error);
-    if(fk == "requires_old_world") return expectBool(val, batch.requiresOldWorld, fullPath, error);
+    if(fk == "condition" || fk == "requires_old_world" || fk == "bonus_condition") {
+      auto& condition = fk == "bonus_condition" ? batch.bonusCondition : batch.condition;
+      if(val.IsNull() && fk != "requires_old_world") {
+        condition = {};
+        return true;
+        }
+      return detail::parseTradeCondition(val, condition, fk, error);
+      }
     if(fk == "once")               return expectBool(val, batch.once, fullPath, error);
-    if(fk == "bonus_condition")    return expectString(val, batch.bonusCondition, fullPath, error);
     if(fk == "minimum_chapter") {
       if(val.IsNull()) { batch.minimumChapter.reset(); return true; }
       int32_t ch = 0;

@@ -1549,6 +1549,55 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
       }
     if(auto it = rVal.FindMember("routine_behavior"); it != rVal.MemberEnd() && it->value.IsObject()) {
       const auto& rb = it->value;
+      auto& behavior = def.routineBehavior;
+      if(auto props = rb.FindMember("props"); props != rb.MemberEnd()) {
+        if(!props->value.IsObject()) {
+          error = "routine_behavior.props must map states to items";
+          return false;
+          }
+        for(const auto& prop : props->value.GetObject()) {
+          if(!prop.name.GetStringLength() || !prop.value.IsString() || !prop.value.GetStringLength()) {
+            error = "routine_behavior.props requires non-empty states and items";
+            return false;
+            }
+          behavior.props.emplace(prop.name.GetString(), prop.value.GetString());
+          }
+        }
+      if(auto foods = rb.FindMember("foods"); foods != rb.MemberEnd()) {
+        if(!foods->value.IsArray()) {
+          error = "routine_behavior.foods must be an array";
+          return false;
+          }
+        for(const auto& food : foods->value.GetArray()) {
+          if(!food.IsObject() || strOf(food, "item").empty() || strOf(food, "gesture").empty() ||
+             (food.HasMember("enter_gesture") && !food["enter_gesture"].IsString())) {
+            error = "routine_behavior.foods requires item and gesture strings";
+            return false;
+            }
+          behavior.foods.push_back({strOf(food, "item"), strOf(food, "gesture"), strOf(food, "enter_gesture")});
+          }
+        }
+      if(rb.HasMember("food_end_gesture") && !rb["food_end_gesture"].IsString()) {
+        error = "routine_behavior.food_end_gesture must be a string";
+        return false;
+        }
+      behavior.foodEndGesture = strOf(rb, "food_end_gesture");
+      if(auto gestures = rb.FindMember("practice_gestures"); gestures != rb.MemberEnd()) {
+        if(!gestures->value.IsArray()) {
+          error = "routine_behavior.practice_gestures must be an array";
+          return false;
+          }
+        int32_t last = -1;
+        for(const auto& g : gestures->value.GetArray()) {
+          if(!g.IsObject() || strOf(g, "gesture").empty() || !g.HasMember("max_roll") ||
+             !g["max_roll"].IsInt() || g["max_roll"].GetInt() <= last || g["max_roll"].GetInt() > 99) {
+            error = "routine_behavior.practice_gestures requires a gesture and increasing max_roll in [0,99]";
+            return false;
+            }
+          last = g["max_roll"].GetInt();
+          behavior.practiceGestures.emplace_back(last, strOf(g, "gesture"));
+          }
+        }
       if(auto x = rb.FindMember("bed_scheme");       x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.bedScheme.assign(x->value.GetString(), x->value.GetStringLength());
       if(auto x = rb.FindMember("flee_overlay");     x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.fleeOverlay.assign(x->value.GetString(), x->value.GetStringLength());
       if(auto x = rb.FindMember("sanctum_waypoint"); x != rb.MemberEnd() && x->value.IsString()) def.routineBehavior.sanctumWaypoint.assign(x->value.GetString(), x->value.GetStringLength());

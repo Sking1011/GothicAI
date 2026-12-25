@@ -753,6 +753,15 @@ struct GuildEcologyDef final {
   };
 
 struct RoutineBehaviorRulesDef final {
+  struct Food final {
+    std::string item;
+    std::string gesture;
+    std::string enterGesture;
+    };
+  std::map<std::string, std::string, std::less<>> props;
+  std::vector<Food> foods;
+  std::string foodEndGesture;
+  std::vector<std::pair<int32_t, std::string>> practiceGestures;
   std::string bedScheme = "BEDHIGH";
   std::string fleeOverlay = "HUMANS_FLEE.MDS";
   std::string sanctumWaypoint;
