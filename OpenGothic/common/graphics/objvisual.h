@@ -80,7 +80,6 @@ class ObjVisual : public StreamedVisual {
       std::unique_ptr<MdlVisual> view;
       const ProtoMesh*           proto = nullptr;
       bool staticBody = false;
-      bool published = false;
       };
 
     struct Mesh {
@@ -88,10 +87,6 @@ class ObjVisual : public StreamedVisual {
       MeshObjects::Mesh         view;
       const ProtoMesh*          proto = nullptr;
       std::unique_ptr<ItemView> item;  // worldItem: the item's view in place of view
-      asset::AnimationType      windMode = asset::AnimationType::NONE;
-      float windStrength = 0;
-      bool published = false;
-      bool worldItem = false;
       WorldEntities::ComponentStream* stream = nullptr;
       const WorldEntities::Model* component = nullptr; // stable StaticObjects registration
       };
@@ -102,7 +97,12 @@ class ObjVisual : public StreamedVisual {
       std::unique_ptr<PfxEmitter> pfx;
       std::unique_ptr<AttachmentGroup> group;
       };
+    // Pack view state alongside the tag so streamed models don't grow every Item.
     Type type = M_None;
+    asset::AnimationType windMode = asset::AnimationType::NONE;
+    bool worldItem = false;
+    bool published = false;
+    float windStrength = 0;
 
     struct FractureView;
     std::shared_ptr<FractureView> fracture;

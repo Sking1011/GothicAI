@@ -111,12 +111,12 @@ struct MeshGltfTest {
                      bool worldItem = false, int32_t material = 0) {
     visual.setType(ObjVisual::M_Mesh);
     visual.mesh.proto=proto;
-    visual.mesh.worldItem=worldItem;
+    visual.worldItem=worldItem;
     if(worldItem)
       visual.mesh.item=std::unique_ptr<ItemView>(new ItemView(proto,material,MeshObjects::Mesh()));
     if(!worldItem) {
-      visual.mesh.windMode=asset::AnimationType::WIND;
-      visual.mesh.windStrength=.5f;
+      visual.windMode=asset::AnimationType::WIND;
+      visual.windStrength=.5f;
       }
     auto matrix=Tempest::Matrix4x4::mkIdentity();
     matrix.translate(position);
@@ -125,7 +125,7 @@ struct MeshGltfTest {
     }
 
   static const MeshObjects::Mesh& meshView(const ObjVisual& visual) {
-    return (visual.mesh.worldItem && visual.mesh.item) ? visual.mesh.item->view() : visual.mesh.view;
+    return (visual.worldItem && visual.mesh.item) ? visual.mesh.item->view() : visual.mesh.view;
     }
   static bool drawable(const ObjVisual& visual) { return !meshView(visual).isEmpty(); }
   static void attachCollision(ObjVisual& visual, DynamicWorld& scene) {
