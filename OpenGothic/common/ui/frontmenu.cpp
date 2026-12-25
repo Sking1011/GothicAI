@@ -213,7 +213,7 @@ void FrontMenu::column(State& st, const Page& page, Painter& p, int h) {
   draw.fade(p,x+leaf+draw.px(10),draw.px(356)+leaf/2,width-leaf-draw.px(10),true);
 
   int        y    = draw.px(430);
-  const int  line = std::min(draw.px(62),(h-y-draw.px(30))/std::max(1,int(page.rows.size())));
+  const int  line = std::max(1,std::min(draw.px(62),(h-y-draw.px(30))/std::max(1,int(page.rows.size()))));
   const auto fnt  = style(std::min(28.f,float(line)/draw.scale()*0.46f),0.06f);
   for(const auto& row:page.rows) {
     const auto& it     = st.items[row.item];
