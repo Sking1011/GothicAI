@@ -29,10 +29,16 @@ struct Cancelled : std::runtime_error {
 // the stop flag of the load this thread runs
 thread_local const std::atomic_bool* loadStop = nullptr;
 
-// the fade in, ms
-constexpr float FadeDelay = 200, FadeTime = 1200;
-std::atomic_bool awaited{false};   // the world has not been shown yet
-uint64_t         shownAt = 0;      // its first step
+// The fade in, ms of the world and not of the clock: the first frame of a cold launch may take seconds, and the hero
+// would still be falling to the ground after it. The screen stays dark until he stands, but not longer than SettleLimit.
+constexpr uint64_t    FadeDelay = 200, FadeTime = 1200, FadeEnd = FadeDelay+FadeTime, SettleLimit = 3000;
+std::atomic_bool      awaited{false};      // the world has not been shown yet
+std::atomic<uint64_t> faded{FadeEnd};      // since the fade began
+
+void endFade() {
+  awaited.store(false);
+  faded.store(FadeEnd);
+  }
 }
 
 MenuBackdrop::MenuBackdrop() = default;
@@ -66,6 +72,7 @@ void MenuBackdrop::start(const modkit::UiScreenDef& screen) {
   world     = screen.backWorld;
   startedAt = Application::tickCount();
   awaited.store(true);
+  settling = 0;
   state.store(State::Loading);
   try {
     th = std::thread([this]() noexcept { load(); });
@@ -110,9 +117,7 @@ void MenuBackdrop::load() noexcept {
 float MenuBackdrop::darkness() {
   if(awaited.load())
     return 1.f;
-  if(shownAt==0)
-    return 0.f;
-  const float t = std::clamp((float(Application::tickCount()-shownAt)-FadeDelay)/FadeTime,0.f,1.f);
+  const float t = std::clamp((float(faded.load())-float(FadeDelay))/float(FadeTime),0.f,1.f);
   return 1.f-t*t*(3.f-2.f*t);
   }
 
@@ -136,6 +141,7 @@ std::unique_ptr<GameSession> MenuBackdrop::hide() {
   if(shown.exchange(nullptr)==nullptr)
     return nullptr;
   state.store(State::Idle);
+  endFade();
   return std::move(session);
   }
 
@@ -152,7 +158,7 @@ void MenuBackdrop::cancel() {
     session.reset();
     }
   state.store(State::Idle);
-  awaited.store(false);
+  endFade();
   }
 
 bool MenuBackdrop::tick(uint64_t dt) {
@@ -166,9 +172,14 @@ bool MenuBackdrop::tick(uint64_t dt) {
   const auto* hero = game->player();
   const auto  was  = hero!=nullptr ? hero->position() : Vec3();
   if(game->tickScenery(dt)) { // the hero is stepped here, once, like every NPC
-    MenuHero::pose(*game,place,was);
-    if(awaited.exchange(false))
-      shownAt = Application::tickCount();
+    const bool posed = MenuHero::pose(*game,place,was);
+    if(!awaited.load()) {
+      faded.fetch_add(dt);
+      }
+    else if((settling+=dt)>=SettleLimit || posed) {
+      faded.store(0);
+      awaited.store(false);
+      }
     return true;
     }
   BodyObservations::beginStep(previous);

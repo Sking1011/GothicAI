@@ -2,7 +2,7 @@
 
 ## How it works now
 
-**What it does.** The main menu shows a place of the world its package names, in Gothic a place of NEWWORLD with the hero in it instead of `STARTSCREEN.TGA`. The place is one of ten, random at every launch. The menu opens at once on a dark screen. The world loads on a thread of its own and fades in when it is ready. If it cannot be loaded, the menu shows `STARTSCREEN.TGA` and the log says why (`menu world: ...`).
+**What it does.** The main menu shows a place of the world its package names, in Gothic a place of NEWWORLD with the hero in it instead of `STARTSCREEN.TGA`. The place is one of ten, random at every launch. The menu opens at once on a dark screen. The world loads on a thread of its own and fades in when it is ready and the hero stands in his pose. The fade counts the time of that world, not the clock, so a long first frame does not eat it. If it cannot be loaded, the menu shows `STARTSCREEN.TGA` and the log says why (`menu world: ...`).
 
 A place sets the hero's point, the direction behind him, the hour and his pose. The hour stands still while the menu is open. The weather, the light and the picture settings are the engine's own. The sun of this engine goes down at 21:33, so the sunsets are set to 21:30. In the original game, where the places were chosen, the same light is at 18:25. In this engine it rises at 4:45, the dawns are set between 5:06 and 5:18. Four places are at sunset, three at dawn, three at night (23:00), and the name says which.
 
@@ -53,3 +53,4 @@ For `base_gothic` the converter writes them: [`common/import/basegothic_menuscen
 - 2026-12-24. Kurale added. The harbour, the monastery and the lake moved from sunset to dawn, chosen by pictures of all seven sunsets at 4:51 and 5:18 and of these three at 5:07 and 5:36. To give a sunset back, set its hour to 21.5 and rename the place to `-sunset`.
 - 2026-12-25. After the review: the world left the slot of the game and lost its scripts and events, the places, the title and the choice of a layout moved from C++ to the package, one lock got the loading thread.
 - 2026-12-25. Measured on Windows 11, RTX 4070, 1920x1080, from the click on a new game to `modkit:world_loaded` (2-3 runs each): 3.0 s with `OPENGOTHIC_MENU_WORLD=0`, 3.1 s while the world behind the menu is still loading, 2.7 s when it is ready. Highest private memory seen: 2.60, 2.68 and 2.65 GB; video memory 1.54, 1.55 and 1.57 GB. The world is ready 1.6 s after its start with warm caches. A mod that counts got nothing in the menu and one `modkit:world_loaded` after the click.
+- 2026-12-25. At the first launch after a conversion the fade ended before the hero had come down to the ground. Now the screen is dark until he stands in his pose, 3 s at most.

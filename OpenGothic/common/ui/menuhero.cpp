@@ -39,15 +39,18 @@ void MenuHero::aim(GameSession& game, const modkit::UiSceneDef& scene) {
   game.camera().lookFrom(eye.pos,eye.dir);
   }
 
-void MenuHero::pose(GameSession& game, const modkit::UiSceneDef& scene, const Vec3& was) {
+bool MenuHero::pose(GameSession& game, const modkit::UiSceneDef& scene, const Vec3& was) {
   auto* hero = game.player();
   if(hero==nullptr)
-    return;
-  if(!scene.poseEnter.empty() && !hero->isInAir()) {
+    return true;
+  bool posed = !hero->isInAir();
+  if(!scene.poseEnter.empty() && posed) {
     const auto playing = hero->animNames();
-    if(playing.find(scene.poseHold)==std::string::npos && playing.find(scene.poseEnter)==std::string::npos)
+    posed = playing.find(scene.poseHold)!=std::string::npos || playing.find(scene.poseEnter)!=std::string::npos;
+    if(!posed)
       hero->playAnimByName(scene.poseEnter,BS_NONE);
     }
   if((hero->position()-was).quadLength()>0.f)
     aim(game,scene);
+  return posed;
   }

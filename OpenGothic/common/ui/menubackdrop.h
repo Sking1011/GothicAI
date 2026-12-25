@@ -41,7 +41,7 @@ class MenuBackdrop final {
     // Returns when nothing is left
     void cancel();
 
-    // how dark the menu keeps the screen: 1 until the world is shown, then it fades to 0
+    // how dark the menu keeps the screen: 1 until the world is shown and its character stands, then it fades to 0
     static float darkness();
 
     // one step of the world on the screen; false: the step waits for the terrain
@@ -61,4 +61,5 @@ class MenuBackdrop final {
     std::string                  world;   // what the thread loads; unchanged until it is joined
     modkit::UiSceneDef           place;
     uint64_t                     startedAt = 0;
+    uint64_t                     settling  = 0; // ms of the world in the dark
   };
