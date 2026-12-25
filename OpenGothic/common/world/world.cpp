@@ -73,7 +73,8 @@
 #include <vector>
 
 World::World(GameSession& game, GameRules& rules, std::string_view file, bool startup, std::function<void(int)> loadProgress)
-  :wname(std::move(file)), game(game), tickCountPtr(GameHost::inst().sessionTickCountPtr(game)), gameRules(&rules), guildKinds(rules.guildTraits()),
+  :wname(std::move(file)), game(game), tickCountPtr(GameHost::inst().sessionTickCountPtr(game)),
+   scenery(GameHost::inst().isScenery(game)), gameRules(&rules), guildKinds(rules.guildTraits()),
    wsound(game,*this), wobj(*this) {
   const auto loadStarted = std::chrono::steady_clock::now();
   const auto& physicsFlags = Settings::physicsFlags(); // one set for the whole load, the options may be open meanwhile

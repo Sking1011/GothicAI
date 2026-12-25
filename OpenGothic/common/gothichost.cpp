@@ -68,6 +68,10 @@ const uint64_t* Gothic::sessionTickCountPtr(GameSession& session) const {
   return session.tickCountPtr();
   }
 
+bool Gothic::isScenery(const GameSession& session) const {
+  return session.isScenery();
+  }
+
 gtime Gothic::sessionTime(GameSession& session) const {
   return session.time();
   }
