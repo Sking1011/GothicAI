@@ -85,6 +85,9 @@
 #include "daedalus/script.h"
 #include "definitionjson.h"
 #include "basemesh.h"
+#if CONTENT_CONVERT_PACKED_MESH
+#include "graphics/mesh/submesh/packedmesh.h"
+#endif
 #include "fontdata.h"
 #include "programdata.h"
 #include "outputunits.h"
@@ -1592,6 +1595,16 @@ int main(int argc, char** argv) {
       }
     if(args.size()==3 && (args[0]=="zen" || args[0]=="verify-zen"))
       return BaseImport::convertZen(path(1),path(2),args[0]=="verify-zen");
+    if(!args.empty() && args[0]=="pack-meshes") {
+#if CONTENT_CONVERT_PACKED_MESH
+      if(args.size()!=4 || (args[3]!="raw" && args[3]!="meshopt"))
+        throw std::runtime_error("usage: content-convert pack-meshes <base meshes dir> <cache dir or .gpa file> raw|meshopt");
+      PackedMesh::cookCache(path(1),path(2),args[3]=="meshopt");
+      return 0;
+#else
+      throw std::runtime_error("pack-meshes requires the engine build of content-convert");
+#endif
+      }
     if(args.size()==3 && (args[0]=="meshes" || args[0]=="verify-meshes"))
       return BaseImport::convertMeshes(path(1),path(2),args[0]=="verify-meshes");
     if(args.size()==3 && (args[0]=="models" || args[0]=="verify-models"))

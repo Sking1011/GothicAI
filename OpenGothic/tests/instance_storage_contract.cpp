@@ -705,7 +705,19 @@ namespace {
     auto whole = storage.alloc(4096*64);
     require(InstanceStorageContractAccess::cpu(storage).size()==churnCap,
             "full checkerboard free must coalesce completely without growing backing storage");
-    (void)whole;
+    const auto first=begin(whole);
+    whole={};
+    const auto count=storage.allocBlocks(std::span(ids).first(32));
+    require(count==32,"a free range must serve a complete batch");
+    for(size_t i=0;i<count;++i)
+      require(begin(ids[i])==first+i*64 && ids[i].size()==64,"batch descriptors must have distinct offsets");
+    ids[3]={};
+    require(storage.allocBlocks(std::span(ids).subspan(32,16))==1 && begin(ids[32])==first+3*64,
+            "a fragmented batch must reuse the isolated hole before splitting a larger range");
+    ids.clear();
+    whole=storage.alloc(4096*64);
+    require(begin(whole)==first && InstanceStorageContractAccess::cpu(storage).size()==churnCap,
+            "released batch slots must coalesce into the original range");
     }
 
 int main() {

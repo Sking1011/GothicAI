@@ -32,6 +32,7 @@ class PhysicVbo final {
       };
 
     PhysicVbo(PackedMesh&& packed);
+    PhysicVbo(const PackedMesh& packed, std::vector<uint32_t>&& indices);
     PhysicVbo(const std::vector<JPH::Vec3>* v);
 
     PhysicVbo(const PhysicVbo&)=delete;

@@ -3,6 +3,7 @@
 #include <Tempest/Log>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <limits>
 
@@ -260,8 +261,10 @@ MeshObjects::Mesh::Mesh(MeshObjects& owner, const StaticMesh& mesh,
   }
 
 MeshObjects::Mesh::Mesh(MeshObjects& owner, const ProtoMesh& mesh,
-                        int32_t texVar, int32_t teethTex, int32_t bodyColor, bool staticDraw)
+                        int32_t texVar, int32_t teethTex, int32_t bodyColor, bool staticDraw,
+                        const Tempest::Matrix4x4* placement)
   :proto(&mesh) {
+  assert(!placement || (staticDraw && texVar==0 && teethTex==0 && bodyColor==0 && mesh.skined.empty()));
   cpuOnly = owner.parent==nullptr;
   if(cpuOnly) {
     for(auto& m:mesh.submeshId) {
@@ -287,6 +290,8 @@ MeshObjects::Mesh::Mesh(MeshObjects& owner, const ProtoMesh& mesh,
         cpuSub.push_back(std::move(n));
         }
     updateBounds();
+    if(placement)
+      setObjMatrix(*placement);
     return;
     }
   const size_t skinnedCount = mesh.skinedNodesCount();
@@ -296,7 +301,9 @@ MeshObjects::Mesh::Mesh(MeshObjects& owner, const ProtoMesh& mesh,
   for(auto& m:mesh.submeshId) {
     auto& att = mesh.attach[m.id];
     auto& sub = att.sub[m.subId];
-    Item  it  = owner.implGet(att,sub,texVar,teethTex,bodyColor,staticDraw);
+    Item it = placement && sub.material.tex!=nullptr
+            ? owner.parent->get(att,sub.material,sub.iboOffset,sub.iboLength,true,uint32_t(m.subId),placement)
+            : owner.implGet(att,sub,texVar,teethTex,bodyColor,staticDraw);
     if(it.isEmpty())
       continue;
     this->sub[subCount] = std::move(it);

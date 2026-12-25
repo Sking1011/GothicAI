@@ -392,7 +392,7 @@ void staticComponents(const fs::path& root) {
   )");
   writeText(dir/"world.json",json);
   writeStandalone(dir,"harbour",dir/"entities");
-  StaticObjects objects(Catalogue::open(dir/"entities",manifest),false,false,false);
+  StaticObjects objects(Catalogue::open(dir/"entities",manifest),true,true,false);
   CookedSet set;
   set.source=manifest.source;
   set.index=dir/"chunks.wci";
@@ -413,35 +413,45 @@ void staticComponents(const fs::path& root) {
                               m[0].z,m[1].z,m[2].z,pose.position.z,0,0,0,1);
     };
   bool failed=false;
-  try { objects.place(registration("invalid"),*physics,Tempest::Matrix4x4::mkIdentity()); }
+  try { objects.place(registration("invalid"),*physics,Tempest::Matrix4x4::mkIdentity(),nullptr); }
   catch(const std::runtime_error& e) { failed=std::string_view(e.what()).find("ABSENT_SHAPE")!=std::string_view::npos; }
   require(failed,"a missing shape was treated as safe");
   auto focus=[&](ChunkId cell) { terrain.prime({cell,cell,cell,cell}); };
+  const bool basket=Resources::meshReplacementFiles().count("OWN_HARBOUR_FISHBASKET_01")!=0;
+  const ProtoMesh* model=nullptr;
+  std::shared_ptr<ProtoMesh> published;
+  Stream stream(game,{2,8*1024*1024,1024*1024},{
+    [&](const Stream::Resource& r,const Instance&) {
+      const auto& name=std::get<Model>(*r.data).asset;
+      auto ready=stream.takeMesh(name);
+      require(ready && ready->packed && !ready->packed->indices.empty(),"matching collision lost its visual pack");
+      bool replaced=false;
+      const auto original=Resources::loadVisualMesh(name,&replaced);
+      const PackedMesh reference(original,PackedMesh::PK_Visual,replaced);
+      require(ready->packed->indices==reference.indices && ready->source.replaced==replaced,
+              "physics changed visual winding or replacement policy");
+      published=Resources::publishStaticVisual(name,ready->source,*ready->packed);
+      model=published.get();
+      },
+    [&](const Stream::Resource&,Simulation*) { model=nullptr; published.reset(); }
+    });
   const auto& wall=registration("wall");
-  auto body=objects.place(wall,*physics,matrix(wall));
+  auto body=objects.place(wall,*physics,matrix(wall),basket ? nullptr : &stream);
   focus({0,0});
   const auto left=body.nativeId();
-  require(left!=UINT32_MAX,"no wall from the left");
+  require(left!=UINT32_MAX && !objects.releaseIdleShapes(),"live wall lost its mesh");
   focus({1,0});
   require(body.nativeId()==left && physics->collision().bodyCount()==2,"wall duplicated or rebuilt across cells");
   std::puts("Static components: one native wall across two cells, missing shape rejected");
 
-  const bool basket=Resources::meshReplacementFiles().count("OWN_HARBOUR_FISHBASKET_01")!=0;
   const auto& entry=basket ? registration("life-fish-basket-1") : wall;
   const auto id=game.placed(entry.first);
-  if(basket) body=objects.place(entry,*physics,matrix(entry));
+  if(basket) body=objects.place(entry,*physics,matrix(entry),&stream);
   const auto pos=game.find(id)->transform.local.position;
   const Tempest::Vec3 here{pos.x,pos.y,pos.z}, away{100000,0,100000};
   const auto cell=ChunkId::fromPosition(pos.x,pos.z);
   const ChunkTable table;
   ChunkResidency view(table);
-  const ProtoMesh* model=nullptr;
-  Stream stream(game,{2,1024*1024,0},{
-    [&](const Stream::Resource& r,const Instance&) {
-      model=Resources::loadStaticVisual(std::get<Model>(*r.data).asset);
-      },
-    [&](const Stream::Resource&,Simulation*) { model=nullptr; }
-    });
   auto* placements=physics->collision().terrainQueries()->objects();
   placements->setComponentQueue(&stream);
   Stream::Ticket ticket=0;
@@ -458,10 +468,31 @@ void staticComponents(const fs::path& root) {
     };
   focus({15,15});
   look(away,away,false,false);
+  require(objects.releaseIdleShapes()>0 && !objects.releaseIdleShapes(),"cold collision meshes retained");
+  size_t cold=0;
+  placements->exportShapes([&](const auto& shape,uint8_t) {
+    require(shape.mShape!=nullptr,"empty navigation shape");
+    ++cold;
+    },false);
+  require(cold==1 && objects.releaseIdleShapes()==1 && body.nativeId()==UINT32_MAX,
+          "export failed to reconstruct cold placement independently of residency");
+  require(stream.stats().meshBytes>0,"source consumed before first camera demand");
   look(away,here,true,false);
-  focus(cell);
+  require(!stream.stats().meshBytes && stream.stats().meshReused==1,"first camera demand reread collision source");
+  const TerrainDemand demand{cell,cell,cell,cell};
+  terrain.prepare(demand);
+  terrain.cancelPreparation();
+  require(!terrain.stats().prepared && body.nativeId()==UINT32_MAX,"abandoned shape became visible");
+  terrain.prepare(demand);
+  waitComponent([&]{return terrain.stats().prepared || !terrain.error().empty();});
+  require(terrain.error().empty() && body.nativeId()==UINT32_MAX,"worker changed a live placement");
+  require(terrain.update(demand)==TerrainWindow::State::Ready,"prepared collision did not commit");
   look(here,here,true,true);
   const auto held=body.nativeId();
+  bool rejected=false;
+  try { placements->publish({900,900},{901,901},[]{throw std::runtime_error("rejected surface");}); }
+  catch(const std::runtime_error&) { rejected=true; }
+  require(rejected && body.nativeId()==held && !objects.releaseIdleShapes(),"rollback lost active collision");
   look(here,away,false,true);
   require(body.nativeId()==held && !stream.stats().bytes && body.position().x==pos.x,"lost contact after camera exit");
   if(basket) {
@@ -471,6 +502,39 @@ void staticComponents(const fs::path& root) {
     }
   focus({15,15});
   look(away,away,false,false);
+  require(objects.releaseIdleShapes()==1,"last body failed to release its collision mesh");
+
+  const auto& name=entry.second.model.asset;
+  const auto request=[&] {
+    return stream.schedule(Kind::Model,Stream::Reason::View,0,[&](auto) {
+      model=stream.acquireModel(name,false);
+      return model!=nullptr;
+      });
+    };
+  const Stream::Frame slice{0,0,Clock::time_point::max()};
+  const auto abandoned=request();
+  stream.pump(slice);
+  require(!model && stream.status(abandoned)==Stream::Status::Pending,"cold publication did not yield");
+  stream.cancel(abandoned);
+  const auto next=request();
+  waitComponent([&]{ stream.pump(slice); return stream.status(next)!=Stream::Status::Pending; });
+  require(model && stream.stats().modelsPrepared==1 && stream.stats().modelsCancelled==1,"obsolete model published");
+  stream.schedule(Kind::Model,Stream::Reason::NearView,0,[&](auto) {
+    require(stream.acquireModel(name,true)==model,"two placements loaded duplicate models");
+    return true;
+    });
+  stream.pump(slice);
+  require(!stream.releaseModel(name) && !model->attach.empty(),"first release invalidated the second draw");
+  auto retired=stream.releaseModel(name);
+  require(retired.get()==model && stream.stats().modelsReleased==1,"last draw retained its model");
+  stream.schedule(Kind::Model,Stream::Reason::NearView,0,[&](auto) {
+    model=stream.acquireModel(name,true);
+    return true;
+    });
+  stream.pump({0,0,Clock::time_point::min(),true});
+  require(model && model!=retired.get() && stream.releaseModel(name).get()==model,
+          "urgent arrival reused a model waiting for its frame fence");
+  model=nullptr;
   using State=ChunkResidency::State;
   const float edge=float(cell.x+1)*ChunkId::Size;
   view.update(here,{edge+26000.f,0,here.z},25000);
@@ -533,6 +597,13 @@ void componentStreaming(const fs::path& root) {
   const Stream::Limits limits{8,65536,4096};
   {
   Stream stream(game,{3,65536,4096},callbacks);
+  asset::StaticMeshSource source;
+  source.replaced=true;
+  source.mesh.positions.resize(12);
+  const auto* positions=source.mesh.positions.data();
+  stream.retainMesh("tower",std::move(source));
+  require(stream.stats().meshBytes>=sizeof(asset::Vec3)*12 && stream.stats().bytes==stream.stats().meshBytes,
+          "collision source outside component budget");
   std::vector<Kind> order;
   auto light=stream.schedule(Kind::Light,Reason::View,0,[&](auto){ order.push_back(Kind::Light); return true; });
   auto sound=stream.request(a,Kind::Sound,{Reason::Listener});
@@ -540,6 +611,11 @@ void componentStreaming(const fs::path& root) {
           "prepared and file work must share admission");
   int slices=0;
   auto model=stream.schedule(Kind::Model,Reason::NearView,0,[&](auto){
+    if(!slices) {
+      auto mesh=stream.takeMesh("tower");
+      require(mesh && mesh->source.replaced && mesh->source.mesh.positions.data()==positions && !stream.takeMesh("tower"),
+              "static model lost its shared collision source");
+      }
     order.push_back(Kind::Model);
     return ++slices==2;
     });
@@ -550,6 +626,7 @@ void componentStreaming(const fs::path& root) {
   stream.cancel(sound);
   stream.cancel(light);
   stream.pump(frame);
+  require(stream.stats().meshReused==1 && !stream.stats().bytes,"published model retained staging bytes");
   require(slices==2 && order.back()==Kind::Model && stream.stats().consumers==0,
           "partial cell did not resume or cancelled work ran");
   bool caught=false;
@@ -647,13 +724,16 @@ void componentStreaming(const fs::path& root) {
   drain(stream);
   require(ahead && stream.status(ahead)==Status::Missing && stream.status(real)==Status::Resident && latest &&
           stream.stats().kinds[size_t(Kind::Sound)].reads==2,"prefetch promotion or stale state");
+  stream.retainMesh("old",asset::StaticMeshSource{});
+  require(stream.stats().meshBytes>0,"source missing before world exit");
   auto obsolete=stream.schedule(Kind::Particle,Reason::View,0,[](auto)->bool {
     throw std::runtime_error("published an attachment after world exit");
     });
   game.enter("AWAY");
   game.enter("SESSION");
   stream.pump(frame);
-  require(obsolete && stream.status(obsolete)==Status::Missing,"world exit kept prepared work");
+  require(obsolete && stream.status(obsolete)==Status::Missing && !stream.takeMesh("old") &&
+          !stream.stats().meshBytes,"world exit kept prepared work");
   require(!game.find(a)->sound.value() && stream.status(real)==Status::Missing,"world exit missed writeback");
   fence.reset();
   }
@@ -661,8 +741,14 @@ void componentStreaming(const fs::path& root) {
   const auto soundBytes=Stream::reservation(*index.block(Kind::Sound,{0,0}));
   const auto supportBytes=Stream::reservation(*index.block(Kind::Collision,{0,0}));
   Stream stream(game,{3,soundBytes+supportBytes,supportBytes},callbacks);
+  stream.retainMesh("far",asset::StaticMeshSource{});
+  require(stream.stats().meshBytes>0,"pending mesh not admitted");
   const auto sound=stream.request(a,Kind::Sound,{Reason::Listener});
   drain(stream);
+  require(!stream.takeMesh("far") && !stream.stats().meshBytes && stream.stats().meshDiscarded==1,
+          "file request failed to reclaim optional mesh memory");
+  stream.retainMesh("blocked",asset::StaticMeshSource{});
+  require(!stream.takeMesh("blocked"),"mesh consumed the support reserve");
   const auto blocked=stream.request(a,Kind::Model,{Reason::View});
   for(uint64_t i=0;i<32;++i) {
     require(!stream.request(a,Kind::Animation,{Reason::Animation,i}),"queue limit");

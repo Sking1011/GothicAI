@@ -314,6 +314,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     WorldView*           view()     const { return wview.get();    }
     WorldEntities::Mechanism* mechanism(const WorldEntities::SceneEntry& source);
     WorldEntities::Simulation& components() { return *simulation; }
+    WorldEntities::ComponentStream* streamComponents() const { return componentStream.get(); }
     SceneComponents&     scene() { return *wobj.scene; }
     WorldEntities::StaticObjects* staticObjects() const { return staticParts.get(); }
     WorldSound*          sound()          { return &wsound;        }

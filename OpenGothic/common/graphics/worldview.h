@@ -55,6 +55,7 @@ class WorldView {
     // Loads every non-empty landscape chunk from the catalogue (.wcb) into paged GPU storage without stitching a whole WorldMesh (Д3 task 9).
     void loadCompleteLandscape(const asset::WorldMesh& landscape, const ChunkTable& chunks);
     void startVobStreaming(ChunkResidency& residency);
+    void retireStatic(std::shared_ptr<ProtoMesh> model);
     void setComponentQueue(WorldEntities::ComponentQueue* queue);
     void addVob(StreamedVisual& visual, ChunkId id);
     void removeVob(StreamedVisual& visual, bool release = true);
@@ -185,7 +186,8 @@ class WorldView {
     MeshObjects::Mesh   addView      (const ProtoMesh* visual, int32_t material = 0);
     MeshObjects::Mesh   addItmView   (std::string_view visual, int32_t material);
     MeshObjects::Mesh   addAtachView (const ProtoMesh::Attach& visual, const int32_t version);
-    MeshObjects::Mesh   addStaticView(const ProtoMesh* visual, bool staticDraw = false);
+    MeshObjects::Mesh   addStaticView(const ProtoMesh* visual, bool staticDraw = false,
+                                      const Tempest::Matrix4x4* placement = nullptr);
     MeshObjects::Mesh   addStaticView(std::string_view visual);
     MeshObjects::Mesh   addDecalView (const asset::VisualDecal& vob);
     LightGroup::Light   addLight     (std::string_view preset, const uint64_t timeOffset);

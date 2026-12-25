@@ -21,6 +21,41 @@
 using namespace Tempest;
 using namespace Tempest::Detail;
 
+namespace {
+struct MeshUpload {
+  VDevice& device;
+  std::unique_ptr<VDevice::DataMgr::Commands> cmd;
+  };
+thread_local MeshUpload* activeMesh = nullptr;
+}
+
+void VDevice::uploadMesh(const std::function<void()>& record) {
+  MeshUpload batch{*this, nullptr};
+  {
+    struct Restore {
+      MeshUpload* previous = activeMesh;
+      ~Restore() { activeMesh = previous; }
+      } restore;
+    activeMesh = &batch;
+    record();
+    }
+  if(batch.cmd) {
+    batch.cmd->end();
+    dataMgr().submit(std::move(batch.cmd));
+    }
+  }
+
+VDevice::DataMgr::Commands* VDevice::meshCommands() {
+  if(activeMesh==nullptr || &activeMesh->device!=this)
+    return nullptr;
+  auto& cmd = activeMesh->cmd;
+  if(!cmd) {
+    cmd = dataMgr().get();
+    cmd->begin(SyncHint::NoPendingReads);
+    }
+  return cmd.get();
+  }
+
 template<class T, class ... Args>
 T min(T t, Args... args) {
   T ax[] = {t, args...};

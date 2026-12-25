@@ -559,7 +559,8 @@ DynamicWorld::NpcItem DynamicWorld::addGhostObj(const Skeleton* src,bool logical
   return NpcItem(this,obj);
   }
 
-DynamicWorld::Item DynamicWorld::addStaticObj(const PhysicMeshShape* shape, const Tempest::Matrix4x4& m, std::string_view label) {
+DynamicWorld::Item DynamicWorld::addStaticObj(const PhysicMeshShape* shape, const Tempest::Matrix4x4& m, std::string_view label,
+                                              StaticShape* asset) {
   if(shape==nullptr)
     return Item();
   const auto native=shape->mesh.shape(splitStaticTriangles);
@@ -567,7 +568,8 @@ DynamicWorld::Item DynamicWorld::addStaticObj(const PhysicMeshShape* shape, cons
     return Item();
   auto obj = std::make_unique<BodyData>();
   if(auto* terrain=world->terrainQueries(); terrain && terrain->objects()) {
-    obj->placement=terrain->objects()->add(obj->body,native,shape->mesh,m,shape->friction(),false,label,shape->material);
+    if(asset) asset->split=splitStaticTriangles;
+    obj->placement=terrain->objects()->add(obj->body,native,shape->mesh,m,shape->friction(),false,label,shape->material,asset);
     return Item(this,obj.release());
     }
   obj->body = world->addCollisionBody(native,m,shape->friction(),C_Object,false,false,&shape->mesh);

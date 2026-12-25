@@ -13,6 +13,8 @@ using namespace Tempest::Detail;
 void VBlasBuildCtx::pushGeometry(VDevice& dx,
                                  const VBuffer& vbo, size_t vboSz, size_t stride,
                                  const VBuffer& ibo, size_t iboSz, size_t ioffset, IndexClass icls) {
+  inputs |= vbo.nonUniqId;
+  inputs |= ibo.nonUniqId;
   VkAccelerationStructureBuildRangeInfoKHR range = {};
   range.primitiveCount  = uint32_t(iboSz/3);
   range.primitiveOffset = uint32_t(ioffset*sizeofIndex(icls));
@@ -121,8 +123,13 @@ void VAccelerationStructure::build(const AbstractGraphicsApi::RtGeometry* geom, 
   DSharedPtr<AbstractGraphicsApi::AccelerationStructure*> pThis(this);
 
   auto& mgr = owner.dataMgr();
-  auto  cmd = mgr.get();
-  cmd->begin(SyncHint::NoPendingReads);
+  std::unique_ptr<VDevice::DataMgr::Commands> standalone;
+  auto* cmd = owner.meshCommands();
+  if(cmd==nullptr) {
+    standalone = mgr.get();
+    cmd = standalone.get();
+    cmd->begin(SyncHint::NoPendingReads);
+    }
   for(size_t i=0; i<size; ++i) {
     DSharedPtr<const AbstractGraphicsApi::Buffer*> vbo(geom[i].vbo);
     DSharedPtr<const AbstractGraphicsApi::Buffer*> ibo(geom[i].ibo);
@@ -132,9 +139,10 @@ void VAccelerationStructure::build(const AbstractGraphicsApi::RtGeometry* geom, 
   cmd->hold(pScratch);
   cmd->hold(pThis);
   cmd->buildBlas(impl,data,ctx,*pScratch.handler);
-  cmd->end();
-
-  mgr.submit(std::move(cmd));
+  if(standalone) {
+    cmd->end();
+    mgr.submit(std::move(standalone));
+    }
   }
 
 VkDeviceAddress VAccelerationStructure::toDeviceAddress(VDevice& dx) const {

@@ -533,6 +533,21 @@ void InstanceStorage::join() {
   uploadDoneCnd.wait(lck,[this](){ return uploadFId<0; });
   }
 
+// Split one allocation into independently releasable static descriptors.
+// Take the smallest hole first, even if it cannot hold the whole batch.
+size_t InstanceStorage::allocBlocks(std::span<Id> slots) {
+  if(slots.empty()) return 0;
+  size_t count=slots.size();
+  if(!freeBySize.empty())
+    count=std::min(count,freeBySize.begin()->first/blockSz);
+  count=std::bit_floor(count);
+  auto block=alloc(count*blockSz);
+  for(size_t i=0;i<count;++i)
+    slots[i]=Id(*this,Range{block.rgn.begin+i*blockSz,blockSz,blockSz});
+  block.owner=nullptr;
+  return count;
+  }
+
 InstanceStorage::Id InstanceStorage::alloc(const size_t size) {
   if(size==0)
     return Id(*this,Range());

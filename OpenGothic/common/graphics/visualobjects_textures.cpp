@@ -3,11 +3,14 @@
 #include "visualobjects.h"
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cmath>
+#include <exception>
 #include <limits>
 
 #include "frameprofile.h"
+#include "loadprobe.h"
 #include "world/chunkresidency.h"
 
 using namespace Tempest;
@@ -77,14 +80,7 @@ float VisualObjects::Item::setTextureOwner(const Vec3& position, bool spatial) {
     ++owner->textureCensus.moves;
     } else {
     owner->setTextureDemand(obj,false);
-    if(obj.textureChunkRegistered) {
-      if(auto found=owner->textureChunks.find(obj.textureChunk);found!=owner->textureChunks.end()) {
-        found->second.ids.erase(id);
-        if(found->second.ids.empty())
-          owner->textureChunks.erase(found);
-        }
-      obj.textureChunkRegistered=false;
-      }
+    owner->detachTextureChunk(obj);
     obj.textureCategory=Resources::TextureCategory::Dynamic;
     obj.textureChunkedLandscape=false;
     obj.textureWorldOwner=spatial;
@@ -108,14 +104,7 @@ void VisualObjects::Item::setTextureCategory(Resources::TextureCategory category
   FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand);
   std::lock_guard<std::recursive_mutex> guard(owner->textureSync);
   owner->setTextureDemand(obj,false);
-  if(obj.textureChunkRegistered) {
-    if(auto found=owner->textureChunks.find(obj.textureChunk);found!=owner->textureChunks.end()) {
-      found->second.ids.erase(id);
-      if(found->second.ids.empty())
-        owner->textureChunks.erase(found);
-      }
-    obj.textureChunkRegistered=false;
-    }
+  owner->detachTextureChunk(obj);
   if(obj.textureWorldOwner) {
     // Its sphere was placed by a position: a static owner is placed again by setTexturePosition.
     obj.texturePlaced=false;
@@ -225,17 +214,65 @@ double VisualObjects::textureDistance(const Object& object) const {
   return std::min(TextureScreenDemand::distance(textureView.hero,t),TextureScreenDemand::distance(textureView.camera,t));
   }
 
+// Bounded by owner changes, including duplicates. A collision never merges
+// different maps or mip requirements. Apply groups at their last occurrence
+// so the last touch of shared textures keeps its order.
+struct VisualObjects::TextureBatch {
+  VisualObjects& scene;
+  std::optional<bool> cellActive;
+  std::array<Resources::TextureChange,128> changes;
+  std::array<uint8_t,256> last{};
+  size_t size=0;
+
+  explicit TextureBatch(VisualObjects& scene):scene(scene) {}
+
+  void add(Object& object, bool active, const Resources::TextureNeed& need) {
+    const auto& mat=object.bucketId->mat;
+    auto& next=changes[size];
+    next={&mat,object.textureCategory,
+          object.textureDemand ? std::optional(object.textureNeed) : std::nullopt,
+          active ? std::optional(need) : std::nullopt,1};
+    const auto& key=active ? need : object.textureNeed;
+    size_t slot=((reinterpret_cast<uintptr_t>(mat.tex)>>4)+key.ring*7u+uint32_t(key.resolution))%last.size();
+    while(last[slot]) {
+      auto& prev=changes[last[slot]-1];
+      if(prev.category==next.category && prev.from==next.from && prev.to==next.to &&
+         (prev.material==&mat || *prev.material==mat)) {
+        next.owners+=prev.owners;
+        prev.owners=0;
+        break;
+        }
+      slot=(slot+1)%last.size();
+      }
+    if(next.owners==1) ++scene.textureBatchGroups;
+    last[slot]=uint8_t(++size);
+    if(size==changes.size()) flush();
+    }
+
+  void flush() {
+    if(!size) return;
+    Resources::textureDemand(std::span(changes).first(size));
+    scene.textureBatchOwners+=size;
+    ++scene.textureBatchFlushes;
+    size=0;
+    last.fill(0);
+    }
+  };
+
 // The draw instances' demand goes with them; the rest of the object is plain data.
 VisualObjects::~VisualObjects() {
   std::lock_guard<std::recursive_mutex> guard(textureSync);
+  if(LoadProbe::enabled() && textureBatchOwners)
+    Log::i("[texture-batch] owners=",textureBatchOwners," groups=",textureBatchGroups," flushes=",textureBatchFlushes);
   if(textureResidency) {
     textureResidency->unsubscribe(textureSubscription);
     textureResidency->unsubscribe(textureFocusSubscription);
     textureResidency->unsubscribe(textureViewSubscription);
     }
-  for(auto& object:objects)
-    if(!object.isEmpty())
-      setTextureDemand(object,false);
+  for(auto& page:objects.pages)
+    for(auto& object:page)
+      if(!object.isEmpty())
+        setTextureDemand(object,false);
   }
 
 void VisualObjects::setTextureResidency(ChunkResidency* residency) {
@@ -256,8 +293,11 @@ void VisualObjects::setTextureResidency(ChunkResidency* residency) {
       const auto found=textureChunks.find({chunk.x,chunk.z});
       if(found==textureChunks.end())
         return;
+      TextureBatch batch(*this);
+      batch.cellActive=textureChunkActive(objects[found->second.ids.front()].texturePosition);
       for(auto id:found->second.ids)
-        updateTextureDemand(id);
+        updateTextureDemand(id,&batch);
+      batch.flush();
       });
     textureFocusSubscription=textureResidency->subscribeFocus([this] { updateTextureFocus(); });
     textureViewSubscription=textureResidency->subscribeView([this] { updateTextureView(); });
@@ -284,8 +324,23 @@ ChunkResidency* VisualObjects::textureResidencyManager() const {
   return textureResidency;
   }
 
+void VisualObjects::detachTextureChunk(Object& object) {
+  if(!object.textureChunkRegistered)
+    return;
+  auto it=textureChunks.find(object.textureChunk);
+  auto& ids=it->second.ids;
+  assert(&objects[ids[object.textureSlot]]==&object);
+  if(object.textureSlot+1!=ids.size()) {
+    ids[object.textureSlot]=ids.back();
+    objects[ids.back()].textureSlot=object.textureSlot;
+    }
+  ids.pop_back();
+  if(ids.empty())
+    textureChunks.erase(it);
+  object.textureChunkRegistered=false;
+  }
+
 void VisualObjects::setTextureDemand(Object& object, bool active) {
-  std::lock_guard<std::recursive_mutex> guard(textureSync);
   if(object.textureDemand==active)
     return;
   Resources::textureDemand(object.bucketId->mat,object.textureCategory,active,object.textureNeed);
@@ -315,8 +370,70 @@ bool VisualObjects::textureScreenOwner(const Object& object) const {
          object.textureCategory==Resources::TextureCategory::Static;
   }
 
-void VisualObjects::updateTextureDemand(size_t id) {
+VisualObjects::StaticBatch::StaticBatch(VisualObjects& scene, size_t count)
+  :scene(scene),remaining(count) {
+  assert(!scene.staticBatch);
+  scene.staticBatch=this;
+  }
+
+VisualObjects::StaticBatch::~StaticBatch() {
+  scene.staticBatch=nullptr;
+  assert(size==0 || std::uncaught_exceptions());
+  }
+
+InstanceStorage::Id VisualObjects::StaticBatch::allocate() {
+  static_assert(sizeof(InstanceDesc)==64);
+  if(!available) {
+    const auto count=std::min(slots.size(),std::max(size_t(1),remaining));
+    available=scene.instanceMem.allocBlocks(std::span(slots).first(count));
+    }
+  if(remaining) --remaining;
+  return std::move(slots[--available]);
+  }
+
+// Resolve materials only after all draw buckets for this cell have been
+// allocated. Growing the bucket table during construction can move them.
+void VisualObjects::landscapeDemand(std::span<const Item> blocks, bool add) {
+  if(blocks.empty()) return;
+  FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand);
   std::lock_guard<std::recursive_mutex> guard(textureSync);
+  TextureBatch batch(*this);
+  for(auto& block:blocks) {
+    if(!block.owner) continue;
+    assert(block.owner==this);
+    auto& object=objects[block.id];
+    if(add) {
+      updateTextureDemand(block.id,&batch);
+      } else if(object.textureDemand) {
+      batch.add(object,false,object.textureNeed);
+      object.textureDemand=false;
+      }
+    }
+  batch.flush();
+  }
+
+void VisualObjects::StaticBatch::activate() {
+  if(!size) return;
+  std::lock_guard<std::recursive_mutex> guard(scene.textureSync);
+  LoadProbe::Publication::Scope activation(&LoadProbe::Publication::activation);
+  const size_t count=size;
+  size=0;
+  lookup.fill(0);
+  for(size_t i=0;i<count;++i) {
+    scene.updateInstance(ids[i]);
+    scene.updateRtAs(ids[i]);
+    }
+  scene.bumpVsmStaticRev();
+
+  FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand);
+  LoadProbe::Publication::Scope demand(&LoadProbe::Publication::demand);
+  TextureBatch batch(scene);
+  for(size_t i=0;i<count;++i)
+    scene.updateTextureDemand(ids[i],&batch);
+  batch.flush();
+  }
+
+void VisualObjects::updateTextureDemand(size_t id, TextureBatch* batch) {
   ++textureCensus.demandCalls;
   auto& object=objects[id];
   if(object.isEmpty())
@@ -333,14 +450,11 @@ void VisualObjects::updateTextureDemand(size_t id) {
   const auto chunk=ChunkId::fromPosition(object.texturePosition.x,object.texturePosition.z);
   const std::pair key{chunk.x,chunk.z};
   if(!object.textureChunkRegistered || key!=object.textureChunk) {
-    if(object.textureChunkRegistered)
-      if(auto found=textureChunks.find(object.textureChunk);found!=textureChunks.end()) {
-        found->second.ids.erase(id);
-        if(found->second.ids.empty())
-          textureChunks.erase(found);
-        }
+    detachTextureChunk(object);
+    auto& ids=textureChunks[key].ids;
     object.textureChunk=key;
-    textureChunks[key].ids.insert(id);
+    object.textureSlot=uint32_t(ids.size());
+    ids.push_back(id);
     object.textureChunkRegistered=true;
     }
   Resources::TextureNeed need;
@@ -359,15 +473,18 @@ void VisualObjects::updateTextureDemand(size_t id) {
       scheduleTexture(object,id,demand.expiry);
     }
   // A landscape owner exists only while its package is published.
-  const bool active=object.textureWorldOwner || object.textureChunkedLandscape || textureChunkActive(object.texturePosition);
-  if(object.textureNeed!=need) {
-    if(object.textureDemand && active)
+  const bool active=object.textureWorldOwner || object.textureChunkedLandscape ||
+                    (batch && batch->cellActive ? *batch->cellActive : textureChunkActive(object.texturePosition));
+  if(object.textureDemand!=active || (active && object.textureNeed!=need)) {
+    if(batch)
+      batch->add(object,active,need);
+    else if(object.textureDemand && active)
       Resources::textureDemand(object.bucketId->mat,object.textureCategory,object.textureNeed,need);
     else
-      setTextureDemand(object,false);
-    object.textureNeed=need;
+      Resources::textureDemand(object.bucketId->mat,object.textureCategory,active,active ? need : object.textureNeed);
+    object.textureDemand=active;
     }
-  setTextureDemand(object,active);
+  object.textureNeed=need;
   }
 
 void VisualObjects::updateTextureFocus() {
@@ -388,14 +505,18 @@ void VisualObjects::updateTextureFocus() {
     if(entry.second.ring==distance)
       continue;
     entry.second.ring=distance;
+    TextureBatch batch(*this);
     for(auto id:entry.second.ids) {
       const auto& object=objects[id];
       // A measured owner follows its distance (updateTextureView), not the ring: a focus change costs it nothing.
       if(object.textureNeed.ring==distance || (textureScreenOwner(object) && object.texturePlaced))
         continue;
       ++textureCensus.focusOwners;
-      updateTextureDemand(id);
+      if(!batch.cellActive)
+        batch.cellActive=textureChunkActive(object.texturePosition);
+      updateTextureDemand(id,&batch);
       }
+    batch.flush();
     }
   if(textureCensus.enabled) {
     const double ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();

@@ -19,6 +19,7 @@ struct VBlasBuildCtx : AbstractGraphicsApi::BlasBuildCtx {
   VkAccelerationStructureBuildSizesInfoKHR    buildSizes(VDevice& dx) const;
   VkAccelerationStructureBuildGeometryInfoKHR buildCmd  (VDevice& dx, VkAccelerationStructureKHR dest, VBuffer* scratch) const;
 
+  NonUniqResId inputs = NonUniqResId::I_None;
   std::vector<VkAccelerationStructureBuildRangeInfoKHR> ranges;
   std::vector<VkAccelerationStructureGeometryKHR>       geometry;
   std::vector<uint32_t>                                 maxPrimitiveCounts;

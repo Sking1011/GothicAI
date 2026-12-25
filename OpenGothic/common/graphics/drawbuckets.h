@@ -24,6 +24,8 @@ class DrawBuckets {
       const AnimMesh*   animMesh   = nullptr;
       const TreeBough::Page* boughPage = nullptr;
       Material          mat;
+      // Static draws share the same pipelines for the lifetime of this bucket.
+      uint16_t          staticCommand = uint16_t(-1);
 
       const Tempest::StorageBuffer& iboBuffer() const;
       const Tempest::StorageBuffer& vboBuffer() const;
@@ -56,6 +58,7 @@ class DrawBuckets {
         ~Id();
 
         uint32_t toInt() const { return id; }
+        Id share() const { return Id(owner,id); }
 
         Bucket& operator *  () { return  owner->bucketsCpu[id]; }
         Bucket* operator -> () { return &owner->bucketsCpu[id]; }

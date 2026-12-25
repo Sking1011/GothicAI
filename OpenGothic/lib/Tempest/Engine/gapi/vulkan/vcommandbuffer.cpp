@@ -1570,8 +1570,8 @@ void VCommandBuffer::buildBlas(VkAccelerationStructureKHR dest, AbstractGraphics
                                AbstractGraphicsApi::BlasBuildCtx& rtctx, AbstractGraphicsApi::Buffer& scratch) {
   auto& ctx = reinterpret_cast<VBlasBuildCtx&>(rtctx);
 
-  // make sure BLAS'es are ready
-  resState.onUavUsage(NonUniqResId::I_None, reinterpret_cast<const VBuffer&>(bbo).nonUniqId, PipelineStage::S_RtAs);
+  // Vertex and index transfers can precede this build in the same submission.
+  resState.onUavUsage(ctx.inputs, reinterpret_cast<const VBuffer&>(bbo).nonUniqId, PipelineStage::S_RtAs);
   resState.flush(*this);
 
   VkAccelerationStructureBuildRangeInfoKHR* pbuildRangeInfo = ctx.ranges.data();

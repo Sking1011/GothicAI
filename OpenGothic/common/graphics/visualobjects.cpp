@@ -400,8 +400,10 @@ VisualObjects::VisualObjects(const SceneGlobals& scene, const std::pair<Vec3, Ve
   }
 
 void VisualObjects::invalidate(const StaticMesh& mesh) {
-  assert(std::none_of(objects.begin(),objects.end(),[&](const auto& object) {
-    return !object.isEmpty() && object.bucketId->staticMesh==&mesh;
+  assert(std::none_of(objects.pages.begin(),objects.pages.end(),[&](const auto& page) {
+    return std::any_of(page.begin(),page.end(),[&](const Object& object) {
+      return !object.isEmpty() && object.bucketId->staticMesh==&mesh;
+      });
     }));
   bucketsMem.invalidate(mesh);
   }
@@ -578,8 +580,9 @@ void VisualObjects::updateRtSlot(RtScene& out, Object& obj) {
 
 VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& mat,
                                        size_t iboOff, size_t iboLen,
-                                       bool staticDraw, uint32_t subIndex) {
+                                       bool staticDraw, uint32_t subIndex, const Matrix4x4* placement) {
   LoadProbe::Vobs::Scope probe("draw_instance");
+  LoadProbe::Publication::Scope draw(&LoadProbe::Publication::draw);
   std::lock_guard<std::recursive_mutex> guard(textureSync);
   // return Item();
   // 64x64 meshlets
@@ -602,7 +605,20 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
   obj.type      = type;
   obj.iboOff    = uint32_t(iboOff);
   obj.iboLen    = uint32_t(iboLen);
-  obj.bucketId  = bucketsMem.alloc(mat, mesh);
+  auto* batch=placement && type==DrawCommands::Static ? staticBatch : nullptr;
+  // The streamed path passes the immutable submesh material itself. Variants
+  // and temporary copies still require the regular value-based lookup.
+  const bool canonical=batch && subIndex<mesh.sub.size() && &mesh.sub[subIndex].material==&mat &&
+                       mesh.sub[subIndex].iboOffset==iboOff && mesh.sub[subIndex].iboLength==iboLen;
+  size_t slot=0;
+  const Object* previous=nullptr;
+  if(canonical) {
+    slot=(reinterpret_cast<uintptr_t>(&mat)>>4)%batch->lookup.size();
+    const auto hit=batch->lookup[slot];
+    if(hit && batch->sources[hit-1]==&mat)
+      previous=&objects[batch->ids[hit-1]];
+    }
+  obj.bucketId = previous ? previous->bucketId.share() : bucketsMem.alloc(mat,mesh);
   uint32_t pagedSubIndex = uint32_t(-1);
   if(mesh.pagedAsset!=nullptr && (obj.type==DrawCommands::Static || obj.type==DrawCommands::Movable)) {
     if(subIndex < mesh.pagedAsset->submeshMaxClusters.size()) {
@@ -616,7 +632,14 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
         }
       }
     }
-  obj.cmdId = drawCmd.commandId(mat, obj.type, obj.bucketId.toInt());
+  if(type==DrawCommands::Static) {
+    auto& command = obj.bucketId->staticCommand;
+    if(command==uint16_t(-1))
+      command = drawCmd.commandId(mat, type, obj.bucketId.toInt());
+    obj.cmdId = command;
+    } else {
+    obj.cmdId = drawCmd.commandId(mat, type, obj.bucketId.toInt());
+    }
   const bool usePaged = pagedSubIndex!=uint32_t(-1) && obj.cmdId!=uint16_t(-1);
   obj.alpha     = mat.alpha;
   obj.timeShift = -scene.tickCount;
@@ -624,7 +647,7 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
   if(obj.isEmpty())
     return Item(); // null command
 
-  obj.objInstance = instanceMem.alloc(sizeof(InstanceDesc));
+  obj.objInstance = batch ? batch->allocate() : instanceMem.alloc(sizeof(InstanceDesc));
   const auto instanceId = obj.objInstance.offsetId<InstanceDesc>();
   if(usePaged) {
     obj.pagedMainCmdId      = obj.cmdId;
@@ -669,14 +692,30 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
   obj.textureCategory=staticDraw ? Resources::TextureCategory::Static : Resources::TextureCategory::Dynamic;
   // The submesh's density, measured when the mesh was loaded; a slice that matches none keeps the whole chain.
   obj.textureMeasured=true;
-  for(const auto& sub:mesh.sub)
-    if(sub.iboOffset==iboOff && sub.iboLength==iboLen) {
-      obj.textureLocal=sub.texel;
-      // the shader samples uv*uvScale (materials.json "scale") or by world position ("projection")
-      obj.textureLocal.uvPerMetre=mat.textureUvPerMetre(obj.textureLocal.uvPerMetre,mesh.morph.anim!=nullptr);
-      break;
-      }
-  { FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand); updateTextureDemand(id); }
+  if(previous) {
+    obj.textureLocal=previous->textureLocal;
+    } else {
+    for(const auto& sub:mesh.sub)
+      if(sub.iboOffset==iboOff && sub.iboLength==iboLen) {
+        obj.textureLocal=sub.texel;
+        obj.textureLocal.uvPerMetre=mat.textureUvPerMetre(obj.textureLocal.uvPerMetre,mesh.morph.anim!=nullptr);
+        break;
+        }
+    }
+  {
+  FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand);
+  // Publish a streamed static directly at its destination. Registering it at
+  // the origin first would enqueue a second, transient texture request.
+  if(placement) {
+    assert(staticDraw);
+    obj.posStamp = obj.pos==*placement ? 0u : 1u;
+    obj.pos = *placement;
+    obj.texturePosition = Vec3(obj.pos[3][0],obj.pos[3][1],obj.pos[3][2]);
+    ++textureCensus.placements;
+    placeTexture(obj);
+    }
+  if(!batch) updateTextureDemand(id);
+  }
   if(mat.strand) {
     obj.strandMeshlets = uint32_t(iboLen/PackedMesh::MaxInd);
     obj.strandWider    = 1;
@@ -731,6 +770,15 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
   if(obj.alpha==Material::Water) {
     objectsWater.insert(id);
     waterIdsDirty = true;
+    }
+  if(batch) {
+    if(canonical) {
+      batch->sources[batch->size]=&mat;
+      batch->lookup[slot]=uint8_t(batch->size+1);
+      }
+    batch->ids[batch->size++]=id;
+    if(batch->size==batch->ids.size()) batch->activate();
+    return Item(*this,id);
     }
   updateInstance(id);
   updateRtAs(id);
@@ -839,7 +887,7 @@ VisualObjects::VsmChanges VisualObjects::takeVsmChanges() const {
 VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& mat,
                                        size_t iboOff, size_t iboLen, const PackedMesh::Cluster* cluster,
                                        DrawCommands::Type type, const Vec3* texturePosition, const TexelDensity* texel,
-                                       std::span<const PackedMesh::ClusterLevel> levels, uint32_t pagedMaterial) {
+                                       std::span<const PackedMesh::ClusterLevel> levels, uint32_t pagedMaterial, bool deferLandscapeDemand) {
   LoadProbe::Vobs::Scope probe("draw_instance");
   std::lock_guard<std::recursive_mutex> guard(textureSync);
   // return Item();
@@ -900,7 +948,10 @@ VisualObjects::Item VisualObjects::get(const StaticMesh& mesh, const Material& m
     objectsWater.insert(id);
     waterIdsDirty = true;
     }
-  { FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand); updateTextureDemand(id); }
+  if(!deferLandscapeDemand) {
+    FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand);
+    updateTextureDemand(id);
+    }
   updateRtAs(id);
   if(type==DrawCommands::Landscape || type==DrawCommands::Static || type==DrawCommands::Movable) {
     const uint64_t before = bumpVsmStaticRev();
@@ -922,23 +973,37 @@ size_t VisualObjects::implAlloc() {
       return id;
     }
 
-  objects.resize(objects.size()+1);
-  return objects.size()-1;
+  return objects.append();
+  }
+
+size_t VisualObjects::ObjectSlots::append() {
+  if(count%PageSize==0) {
+    LoadProbe::Publication::Scope grow(&LoadProbe::Publication::grow);
+    std::vector<Object> page;
+    page.reserve(PageSize);
+    pages.push_back(std::move(page));
+    }
+  pages.back().emplace_back();
+  return count++;
+  }
+
+void VisualObjects::ObjectSlots::trim() {
+  while(count && pages.back().back().isEmpty()) {
+    pages.back().pop_back();
+    --count;
+    if(pages.back().empty())
+      pages.pop_back();
+    }
   }
 
 void VisualObjects::free(size_t id) {
   FrameProfile::Scope timing(FrameProfile::Zone::TextureDemand);
   std::lock_guard<std::recursive_mutex> guard(textureSync);
+  if(staticBatch) staticBatch->activate();
   Object& obj = objects[id];
   setTextureDemand(obj,false);
   unscheduleTexture(obj);
-  if(obj.textureChunkRegistered) {
-    if(auto found=textureChunks.find(obj.textureChunk);found!=textureChunks.end()) {
-      found->second.ids.erase(id);
-      if(found->second.ids.empty())
-        textureChunks.erase(found);
-      }
-    }
+  detachTextureChunk(obj);
   timing.finish();
 
   const uint32_t meshletCount = (obj.iboLen/PackedMesh::MaxInd);
@@ -985,9 +1050,8 @@ void VisualObjects::free(size_t id) {
     }
 
   obj = Object();
-  while(!objects.empty() && objects.back().isEmpty())
-    objects.pop_back();
-  if(objects.empty())
+  objects.trim();
+  if(objects.size()==0)
     objectsFree.clear();
   else if(id<objects.size())
     objectsFree.push_back(id);

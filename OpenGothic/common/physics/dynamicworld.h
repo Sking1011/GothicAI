@@ -17,6 +17,7 @@
 #include <vector>
 
 class PhysicMeshShape;
+struct StaticShape;
 class PhysicVbo;
 class ElementalField;
 class PackedMesh;
@@ -509,7 +510,8 @@ class DynamicWorld final {
     // 0: all bodies collide.
     void           setNpcReplaySeq(uint32_t seq);
     float          npcMaxRadiusXZ() const;
-    Item           addStaticObj (const PhysicMeshShape *src, const Tempest::Matrix4x4& m, std::string_view label = {});
+    Item           addStaticObj (const PhysicMeshShape *src, const Tempest::Matrix4x4& m, std::string_view label = {},
+                                  StaticShape* asset = nullptr);
     Item           addMovableObj(const PhysicMeshShape *src, const Tempest::Matrix4x4& m, std::string_view label = {});
     Item           addDynamicObj(const Tempest::Matrix4x4& pos, const Bounds& bbox, asset::MaterialGroup mat);
     Item           addDynamicObj(const Tempest::Matrix4x4& pos, const Bounds& bbox, asset::MaterialGroup mat,

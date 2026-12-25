@@ -56,6 +56,7 @@ target_include_directories(content-convert PRIVATE ../../OpenGothic/common ../..
 # library, so only the build with the game (OpenGothic/CMakeLists.txt) has it; the converter alone skips those rows.
 if(TARGET Tempest)
   target_sources(content-convert PRIVATE ../../OpenGothic/common/graphics/mesh/submesh/packedmesh.cpp
+    ../../OpenGothic/common/graphics/mesh/submesh/packedmeshcache.cpp
     ../../OpenGothic/common/graphics/mesh/texeldensity.cpp ../../OpenGothic/common/game/compatibility/phoenix.cpp)
   target_compile_definitions(content-convert PRIVATE CONTENT_CONVERT_PACKED_MESH=1)
   # A frame-profile build compiles Tempest with the recorder's hooks (OPENGOTHIC_ENABLE_FRAME_PROFILE); the game
