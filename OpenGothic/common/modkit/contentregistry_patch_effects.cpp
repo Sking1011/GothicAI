@@ -76,10 +76,10 @@ bool patchUint32Vector(std::vector<uint32_t>& vec, const std::vector<PathSeg>& s
   }
 
 template <class ElemT, class ParseFn, class KeyFn, class SubPathFn>
-bool patchStructVector(std::vector<ElemT>& vec, const std::vector<PathSeg>& segs, size_t idx,
-                       std::string_view op, const rapidjson::Value& val,
-                       std::string_view fullPath, std::string& error,
-                       ParseFn&& parseElem, KeyFn&& getKey, SubPathFn&& patchSubPath) {
+bool patchEffectStructVector(std::vector<ElemT>& vec, const std::vector<PathSeg>& segs, size_t idx,
+                             std::string_view op, const rapidjson::Value& val,
+                             std::string_view fullPath, std::string& error,
+                             ParseFn&& parseElem, KeyFn&& getKey, SubPathFn&& patchSubPath) {
   return detail::patchStructVector(
     vec, segs, idx, op, val, fullPath, error,
     std::forward<ParseFn>(parseElem), std::forward<KeyFn>(getKey), std::forward<SubPathFn>(patchSubPath),
@@ -88,8 +88,8 @@ bool patchStructVector(std::vector<ElemT>& vec, const std::vector<PathSeg>& segs
 
 // --- Item Effects Parsers & Patchers ---
 
-bool parseUseEffectObj(const rapidjson::Value& obj, ItemUseEffectDef& out,
-                       std::string_view fullPath, std::string& error) {
+bool parseStrictUseEffect(const rapidjson::Value& obj, ItemUseEffectDef& out,
+                          std::string_view fullPath, std::string& error) {
   return detail::parseUseEffectObj(obj, out, true, fullPath, error);
   }
 
@@ -110,8 +110,8 @@ bool patchUseEffectSub(ItemUseEffectDef& ue, const std::vector<PathSeg>& s, size
   return false;
   }
 
-bool parseEquipEffectObj(const rapidjson::Value& obj, ItemEquipEffectDef& out,
-                         std::string_view fullPath, std::string& error) {
+bool parseStrictEquipEffect(const rapidjson::Value& obj, ItemEquipEffectDef& out,
+                            std::string_view fullPath, std::string& error) {
   return detail::parseEquipEffectObj(obj, out, true, fullPath, error);
   }
 
@@ -137,23 +137,23 @@ bool patchEquipEffectSub(ItemEquipEffectDef& ef, const std::vector<PathSeg>& s, 
   return false;
   }
 
-bool parseArmorSetObj(const rapidjson::Value& obj, ItemSetDef& out,
-                      std::string_view fullPath, std::string& error) {
+bool parseStrictArmorSet(const rapidjson::Value& obj, ItemSetDef& out,
+                         std::string_view fullPath, std::string& error) {
   return detail::parseArmorSetObj(obj, out, true, fullPath, error);
   }
 
-bool parseDocCallObj(const rapidjson::Value& obj, ItemDocumentCallDef& call,
-                     std::string_view fullPath, std::string& error) {
+bool parseStrictDocCall(const rapidjson::Value& obj, ItemDocumentCallDef& call,
+                        std::string_view fullPath, std::string& error) {
   return detail::parseDocCallObj(obj, call, true, fullPath, error);
   }
 
-bool parseDocumentObj(const rapidjson::Value& obj, ItemDocumentDef& out,
-                      std::string_view fullPath, std::string& error) {
+bool parseStrictDocument(const rapidjson::Value& obj, ItemDocumentDef& out,
+                         std::string_view fullPath, std::string& error) {
   return detail::parseDocumentObj(obj, out, true, fullPath, error);
   }
 
-bool parseMapPresetObj(const rapidjson::Value& obj, ItemMapPresetDef& out,
-                       std::string_view fullPath, std::string& error) {
+bool parseStrictMapPreset(const rapidjson::Value& obj, ItemMapPresetDef& out,
+                          std::string_view fullPath, std::string& error) {
   return detail::parseMapPresetObj(obj, out, true, fullPath, error);
   }
 
@@ -415,10 +415,10 @@ bool applyItemEffectField(ItemArchetype& item, std::string_view fieldPath, std::
     }
 
   if(k == "use_effects") {
-    return patchStructVector(
+    return patchEffectStructVector(
       item.effects.useEffects, segs, 1, op, val, fieldPath, error,
       [](const rapidjson::Value& obj, ItemUseEffectDef& ue, std::string_view fp, std::string& err) {
-        return parseUseEffectObj(obj, ue, fp, err);
+        return parseStrictUseEffect(obj, ue, fp, err);
         },
       [](const ItemUseEffectDef& ue) {
         if(!ue.statusId.empty()) return ue.statusId;
@@ -429,10 +429,10 @@ bool applyItemEffectField(ItemArchetype& item, std::string_view fieldPath, std::
     }
 
   auto patchEquipList = [&](std::vector<ItemEquipEffectDef>& list) {
-    return patchStructVector(
+    return patchEffectStructVector(
       list, segs, 1, op, val, fieldPath, error,
       [](const rapidjson::Value& obj, ItemEquipEffectDef& ef, std::string_view fp, std::string& err) {
-        return parseEquipEffectObj(obj, ef, fp, err);
+        return parseStrictEquipEffect(obj, ef, fp, err);
         },
       [](const ItemEquipEffectDef& ef) {
         if(!ef.stat.empty()) return ef.stat;
@@ -448,7 +448,7 @@ bool applyItemEffectField(ItemArchetype& item, std::string_view fieldPath, std::
     if(segs.size() == 1) {
       if(val.IsNull()) { item.effects.armorSet.reset(); return true; }
       ItemSetDef next{};
-      if(!parseArmorSetObj(val, next, fieldPath, error)) return false;
+      if(!parseStrictArmorSet(val, next, fieldPath, error)) return false;
       item.effects.armorSet = std::move(next);
       return true;
       }
@@ -460,19 +460,19 @@ bool applyItemEffectField(ItemArchetype& item, std::string_view fieldPath, std::
     if(fk == "requires_items")
       return patchStringVector(s.requiresItems, segs, 2, op, val, fieldPath, error);
     if(fk == "base_effects") {
-      return patchStructVector(
+      return patchEffectStructVector(
         s.baseEffects, segs, 2, op, val, fieldPath, error,
         [](const rapidjson::Value& obj, ItemEquipEffectDef& ef, std::string_view fp, std::string& err) {
-          return parseEquipEffectObj(obj, ef, fp, err);
+          return parseStrictEquipEffect(obj, ef, fp, err);
           },
         [](const ItemEquipEffectDef& ef) { return !ef.stat.empty() ? ef.stat : ef.type; },
         patchEquipEffectSub);
       }
     if(fk == "bonus_effects") {
-      return patchStructVector(
+      return patchEffectStructVector(
         s.bonusEffects, segs, 2, op, val, fieldPath, error,
         [](const rapidjson::Value& obj, ItemEquipEffectDef& ef, std::string_view fp, std::string& err) {
-          return parseEquipEffectObj(obj, ef, fp, err);
+          return parseStrictEquipEffect(obj, ef, fp, err);
           },
         [](const ItemEquipEffectDef& ef) { return !ef.stat.empty() ? ef.stat : ef.type; },
         patchEquipEffectSub);
@@ -519,7 +519,7 @@ bool applyItemEffectField(ItemArchetype& item, std::string_view fieldPath, std::
     if(segs.size() == 1) {
       if(val.IsNull()) { item.effects.document.reset(); return true; }
       ItemDocumentDef next{};
-      if(!parseDocumentObj(val, next, fieldPath, error)) return false;
+      if(!parseStrictDocument(val, next, fieldPath, error)) return false;
       item.effects.document = std::move(next);
       return true;
       }
@@ -533,9 +533,9 @@ bool applyItemEffectField(ItemArchetype& item, std::string_view fieldPath, std::
     if(segs.size() == 2 && (fk == "handle_symbol" || fk == "handle"))
       return expectString(val, d.handleSymbol, fieldPath, error);
     if(fk == "calls") {
-      return patchStructVector(
+      return patchEffectStructVector(
         d.calls, segs, 2, op, val, fieldPath, error,
-        parseDocCallObj,
+        parseStrictDocCall,
         [](const ItemDocumentCallDef& c) { return c.function; },
         [](ItemDocumentCallDef& c, const std::vector<PathSeg>& s, size_t idx, std::string_view,
            const rapidjson::Value& v, std::string_view fp, std::string& err) {
@@ -563,7 +563,7 @@ bool applyItemEffectField(ItemArchetype& item, std::string_view fieldPath, std::
     if(segs.size() == 1) {
       if(val.IsNull()) { item.effects.mapPreset.reset(); return true; }
       ItemMapPresetDef next{};
-      if(!parseMapPresetObj(val, next, fieldPath, error)) return false;
+      if(!parseStrictMapPreset(val, next, fieldPath, error)) return false;
       item.effects.mapPreset = std::move(next);
       return true;
       }
