@@ -13,9 +13,10 @@
 #include "ui/frontfont.h"
 #include "ui/systemscreens.h"
 
-// The look of the menu out of a game: the name of the game and its rows on the left over the living picture
-// (ui/menubackdrop.h), options, saves and questions in a window. Only the look and the mouse: the rows, their values
-// and what they do stay with SystemScreens. In a game the menu keeps the original look.
+// Two layouts of a menu screen out of a game, chosen by the screen itself (`layout_outgame`): "column", the title of
+// the screen and its rows on the left over the living picture (ui/menubackdrop.h), and "window" for options, saves and
+// questions. Only the look and the mouse: the rows, their values and what they do stay with SystemScreens. A screen
+// that names no layout, and every screen in a game, is painted by SystemScreens in its own theme.
 class FrontMenu final {
   public:
     // A place under the mouse: a row, an arrow of a choice (`step`), or a bar
@@ -27,7 +28,7 @@ class FrontMenu final {
       Tempest::Rect rect;
       };
 
-    // not in a game, there is a font, and every row is of a kind this look has
+    // not in a game, the screen names a layout, there is a font, and the layout has a place for every row and text
     static bool supports(const SystemScreens::State& st);
 
     void        paint(SystemScreens::State& st, Tempest::Painter& p, int w, int h);

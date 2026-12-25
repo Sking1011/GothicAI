@@ -3,12 +3,10 @@
 #include "game/bodycontroller.h"
 #include "game/bodyobservations.h"
 #include "game/gamesession.h"
-#include "gothic.h"
 #include "resources.h"
 #include "settings.h"
 #include "ui/menuhero.h"
 #include "ui/menuscenes.h"
-#include "utils/ascii.h"
 #include "utils/workers.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
@@ -31,7 +29,7 @@ struct Cancelled : std::runtime_error {
 // the stop flag of the load this thread runs
 thread_local const std::atomic_bool* loadStop = nullptr;
 
-// the fade in, as on the reference page
+// the fade in, ms
 constexpr float FadeDelay = 200, FadeTime = 1200;
 std::atomic_bool awaited{false};   // the world has not been shown yet
 uint64_t         shownAt = 0;      // its first step
@@ -43,11 +41,11 @@ MenuBackdrop::~MenuBackdrop() {
   cancel();
   }
 
-bool MenuBackdrop::availableFor(std::string_view defaultWorld) {
+bool MenuBackdrop::availableFor(const modkit::UiScreenDef* screen) {
   if(const char* v = std::getenv("OPENGOTHIC_MENU_WORLD"); v!=nullptr && std::string_view(v)=="0")
     return false;
-  return std::ranges::equal(defaultWorld,MenuScenes::World,{},GothicText::asciiLower,GothicText::asciiLower) &&
-         Resources::hasWorld(MenuScenes::World);
+  return screen!=nullptr && !screen->disabled && !screen->backScenes.empty() && !screen->backWorld.empty() &&
+         Resources::hasWorld(screen->backWorld);
   }
 
 bool MenuBackdrop::isLoadingThread() {
@@ -59,18 +57,18 @@ void MenuBackdrop::checkpoint() {
     throw Cancelled();
   }
 
-void MenuBackdrop::start() {
+void MenuBackdrop::start(const modkit::UiScreenDef& screen) {
   cancel();
   const char* name  = std::getenv("OPENGOTHIC_MENU_SCENE");
-  const auto& scene = MenuScenes::choose(name!=nullptr ? name : "",std::random_device()());
   std::lock_guard<std::mutex> guard(sync);
   stop.store(false);
-  place     = &scene;
+  place     = MenuScenes::choose(screen.backScenes,name!=nullptr ? name : "",std::random_device()());
+  world     = screen.backWorld;
   startedAt = Application::tickCount();
   awaited.store(true);
   state.store(State::Loading);
   try {
-    th = std::thread([this,&scene]() noexcept { load(scene); });
+    th = std::thread([this]() noexcept { load(); });
     }
   catch(const std::system_error& e) {
     Log::e("menu world: ",e.what());
@@ -79,20 +77,20 @@ void MenuBackdrop::start() {
     }
   }
 
-void MenuBackdrop::load(const MenuScenes::Scene& scene) noexcept {
+void MenuBackdrop::load() noexcept {
   Workers::setThreadName("Menu world");
   loadStop = &stop;
   try {
-    auto next = std::make_unique<GameSession>(std::string(MenuScenes::World),GameSession::Scenery{
-      .time      = MenuHero::time(scene),
-      .character = std::string(Gothic::inst().defaultPlayer()),
-      .arrange   = [&scene](GameSession& s) {
-        MenuHero::place(*s.world(),scene);
-        MenuHero::aim(s,scene);
+    auto next = std::make_unique<GameSession>(world,GameSession::Scenery{
+      .time      = MenuHero::time(place),
+      .character = place.character,
+      .arrange   = [this](GameSession& s) {
+        MenuHero::place(*s.world(),place);
+        MenuHero::aim(s,place);
         }});
     checkpoint();
     session = std::move(next);
-    Log::i("menu world: ",scene.name," ready in ",Application::tickCount()-startedAt," ms");
+    Log::i("menu world: ",place.id," ready in ",Application::tickCount()-startedAt," ms");
     state.store(State::Ready);
     }
   catch(const Cancelled&) {
@@ -141,12 +139,6 @@ std::unique_ptr<GameSession> MenuBackdrop::hide() {
   return std::move(session);
   }
 
-void MenuBackdrop::wait() {
-  std::lock_guard<std::mutex> guard(sync);
-  if(th.joinable())
-    th.join();
-  }
-
 void MenuBackdrop::cancel() {
   stop.store(true); // before the lock: its owner may be waiting for this load
   std::lock_guard<std::mutex> guard(sync);
@@ -174,7 +166,7 @@ bool MenuBackdrop::tick(uint64_t dt) {
   const auto* hero = game->player();
   const auto  was  = hero!=nullptr ? hero->position() : Vec3();
   if(game->tickScenery(dt)) { // the hero is stepped here, once, like every NPC
-    MenuHero::pose(*game,*place,was);
+    MenuHero::pose(*game,place,was);
     if(awaited.exchange(false))
       shownAt = Application::tickCount();
     return true;

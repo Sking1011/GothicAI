@@ -13,13 +13,16 @@ using modkit::UiSelectActionKind;
 
 namespace {
 
-// The name of the game over the rows: change it here.
-constexpr std::string_view NameRu = "Готика", Name = "Gothic";
+constexpr std::string_view Column = "column";
 
-constexpr std::string_view MainScreen = "gothic:main_menu";
+std::string_view layout(const SystemScreens::State& st) {
+  const auto* scr = SystemScreens::findScreen(st.screenId);
+  return scr!=nullptr ? std::string_view(scr->layoutOutgame) : std::string_view();
+  }
 
-bool russian() {
-  return ModUiRenderer::defaultLocale()=="ru";
+// the fields of a save beside the list (FrontMenu::details)
+bool isSaveField(const SystemScreens::Item& it) {
+  return it.name.starts_with("MENUITEM_LOADSAVE_");
   }
 
 bool has(const modkit::UiNode& n, uint32_t flag) {
@@ -73,7 +76,13 @@ Range rangeOf(const modkit::UiNode& n) {
 }
 
 bool FrontMenu::supports(const State& st) {
-  if(GameHost::inst().isInGame() || st.diary || st.items.empty() || FrontFont::get()==nullptr)
+  if(GameHost::inst().isInGame() || st.diary || st.items.empty() || layout(st).empty() || FrontFont::get()==nullptr)
+    return false;
+  size_t texts = 0; // one is the title, more have no place
+  for(const auto& i:st.items)
+    if(i.node.kind==UiNodeKind::Text && isShown(i) && !has(i.node,modkit::UiNodeFlag::Selectable) && !isSaveField(i))
+      texts += (i.hasTextOverride ? i.textOverride : i.node.text).empty() ? 0 : 1;
+  if(texts>1)
     return false;
   return std::ranges::all_of(st.items,[](const Item& it) {
     switch(it.node.kind) {
@@ -115,7 +124,7 @@ FrontMenu::Page FrontMenu::read(State& st) {
           row.value = &to;
     ret.values |= row.value!=nullptr;
     ret.saves  |= loadsGame(it.node);
-    const bool back = st.screenId!=MainScreen && action(it.node,UiSelectActionKind::Back)!=nullptr;
+    const bool back = layout(st)!=Column && action(it.node,UiSelectActionKind::Back)!=nullptr;
     (back ? ret.buttons : ret.rows).push_back(row);
     }
   if(ret.rows.size()==1 && ret.buttons.size()==1 && !ret.values && !ret.saves) { // a question: yes and no
@@ -132,7 +141,7 @@ FrontMenu::Page FrontMenu::read(State& st) {
 
 // The text of the row that opens this screen.
 std::string FrontMenu::opener(const State& st) {
-  std::vector<std::string> todo = {std::string(MainScreen)};
+  std::vector<std::string> todo = {SystemScreens::canonicalId(GameHost::inst().menuMainName())};
   for(size_t i=0; i<todo.size() && i<16; ++i) {
     const auto* scr = SystemScreens::findScreen(todo[i]);
     if(scr==nullptr)
@@ -159,14 +168,14 @@ void FrontMenu::paint(State& st, Painter& p, int w, int h) {
   draw.shade(p,w,h);
 
   const auto page = read(st);
-  if(st.screenId==MainScreen)
+  if(layout(st)==Column)
     column(st,page,p); else
     window(st,page,p,w,h);
   }
 
 void FrontMenu::column(State& st, const Page& page, Painter& p) {
   const int x = draw.px(150), width = draw.px(420);
-  text(p,style(84,0.06f),x,draw.px(240),draw.px(84),russian() ? NameRu : Name,FrontDraw::Text);
+  text(p,style(84,0.06f),x,draw.px(240),draw.px(84),SystemScreens::localized(SystemScreens::findScreen(st.screenId)->title),FrontDraw::Text);
 
   const int leaf = draw.px(FrontDraw::Leaf);
   draw.leaf(p,x,draw.px(356));

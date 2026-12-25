@@ -52,6 +52,74 @@ auto findConstWithAlias(const MapT& map, std::string_view id) -> typename MapT::
   return map.end();
   }
 
+bool parseLayoutValue(const rapidjson::Value& val, std::string& out, std::string_view field, std::string& error) {
+  if(val.IsString()) {
+    const std::string_view v(val.GetString(), val.GetStringLength());
+    if(v.empty() || v == "column" || v == "window") {
+      out = v;
+      return true;
+      }
+    }
+  error = "'" + std::string(field) + "' must be \"\", \"column\" or \"window\"";
+  return false;
+  }
+
+bool parseScenesArray(const rapidjson::Value& arr, std::vector<UiSceneDef>& out, std::string_view field, std::string& error) {
+  auto fail = [&](const std::string& what) {
+    error = "'" + std::string(field) + "': " + what;
+    return false;
+    };
+  auto number = [](const rapidjson::Value& obj, const char* key, float& v) {
+    auto it = obj.FindMember(key);
+    if(it == obj.MemberEnd())
+      return true;
+    if(!it->value.IsNumber() || !std::isfinite(float(it->value.GetDouble())))
+      return false;
+    v = float(it->value.GetDouble());
+    return true;
+    };
+  if(!arr.IsArray())
+    return fail("must be an array");
+  std::vector<UiSceneDef> ret;
+  for(const auto& s : arr.GetArray()) {
+    if(!s.IsObject())
+      return fail("a scene must be an object");
+    UiSceneDef def;
+    def.id = strOf(s, "id");
+    if(def.id.empty() || std::any_of(ret.begin(), ret.end(), [&](const UiSceneDef& i) { return i.id == def.id; }))
+      return fail("every scene needs an 'id' of its own");
+    auto at = s.FindMember("at");
+    if(at == s.MemberEnd() || !at->value.IsArray() || at->value.Size() != def.at.size())
+      return fail(def.id + ": 'at' must be [x, y, z]");
+    for(rapidjson::SizeType i = 0; i < at->value.Size(); ++i) {
+      const auto& v = at->value[i];
+      if(!v.IsNumber() || !std::isfinite(float(v.GetDouble())))
+        return fail(def.id + ": 'at' must be [x, y, z]");
+      def.at[i] = float(v.GetDouble());
+      }
+    if(!number(s, "look", def.look) || !number(s, "hour", def.hour) || !(def.hour >= 0.f && def.hour < 24.f))
+      return fail(def.id + ": 'look' must be degrees and 'hour' within [0, 24)");
+    def.character = strOf(s, "character");
+    if(auto it = s.FindMember("pose"); it != s.MemberEnd()) {
+      if(!it->value.IsObject())
+        return fail(def.id + ": 'pose' must be an object");
+      def.poseEnter = strOf(it->value, "enter");
+      def.poseHold  = strOf(it->value, "hold");
+      if(def.poseEnter.empty() || def.poseHold.empty())
+        return fail(def.id + ": 'pose' needs both 'enter' and 'hold'");
+      }
+    if(auto it = s.FindMember("camera"); it != s.MemberEnd()) {
+      auto& c = def.camera;
+      if(!it->value.IsObject() || !number(it->value, "back", c.back) || !number(it->value, "side", c.side) ||
+         !number(it->value, "up", c.up) || !number(it->value, "pitch", c.pitch))
+        return fail(def.id + ": 'camera' holds the numbers back, side, up, pitch");
+      }
+    ret.push_back(std::move(def));
+    }
+  out = std::move(ret);
+  return true;
+  }
+
 bool parseColorValue(const rapidjson::Value& val, UiColorSpec& out,
                      std::string_view field, std::string& error) {
   if(val.IsString()) {
@@ -1061,7 +1129,14 @@ bool applyUiScreenPath(UiScreenDef& s, const std::vector<PatchSeg>& segs, std::s
     }
 
   if(segs.size() == 1) {
-    if(k == "theme_id")        return expectString(val, s.themeId, fullPath, error);
+    if(k == "theme_id") {
+      if(!expectString(val, s.themeId, fullPath, error))
+        return false;
+      s.layoutOutgame.clear(); // a layout has colours of its own: the new theme must be seen
+      return true;
+      }
+    if(k == "layout_outgame")  return parseLayoutValue(val, s.layoutOutgame, fullPath, error);
+    if(k == "back_scenes")     return parseScenesArray(val, s.backScenes, fullPath, error);
     if(k == "title")           return expectString(val, s.title, fullPath, error);
     if(k == "back_tex")        return expectString(val, s.backTex, fullPath, error);
     if(k == "back_world")      return expectString(val, s.backWorld, fullPath, error);
@@ -1356,6 +1431,12 @@ bool ContentRegistry::loadUiJson(const std::string& modId, std::string_view json
       def.title      = strOf(sVal, "title");
       def.backTex    = strOf(sVal, "back_tex");
       def.backWorld  = strOf(sVal, "back_world");
+      if(auto it = sVal.FindMember("back_scenes"); it != sVal.MemberEnd() &&
+         !parseScenesArray(it->value, def.backScenes, "back_scenes", error))
+        return false;
+      if(auto it = sVal.FindMember("layout_outgame"); it != sVal.MemberEnd() &&
+         !parseLayoutValue(it->value, def.layoutOutgame, "layout_outgame", error))
+        return false;
       def.musicTheme = strOf(sVal, "music_theme");
       if(auto it = sVal.FindMember("bounds"); it != sVal.MemberEnd() &&
          !parseRectValue(it->value, def.bounds, "bounds", error))

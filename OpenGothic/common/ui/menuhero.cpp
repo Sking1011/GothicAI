@@ -15,36 +15,39 @@ namespace {
 constexpr float BodyMiddle = 90; // over the ground, cm: the scenes count the camera from it
 }
 
-gtime MenuHero::time(const MenuScenes::Scene& scene) {
+gtime MenuHero::time(const modkit::UiSceneDef& scene) {
   return gtime(0,int32_t(std::lround(scene.hour*60.f)));
   }
 
-void MenuHero::place(World& world, const MenuScenes::Scene& scene) {
+void MenuHero::place(World& world, const modkit::UiSceneDef& scene) {
+  if(scene.character.empty())
+    return;
   auto* hero = world.player();
   if(hero==nullptr)
-    throw std::runtime_error("no hero for the menu");
-  const auto eye = MenuScenes::eye(scene.at,scene.look);
-  hero->setPosition(scene.at);
-  hero->setDirection(eye.pos-scene.at);
+    throw std::runtime_error("no character "+scene.character+" for the menu");
+  const auto at  = MenuScenes::place(scene);
+  const auto eye = MenuScenes::eye(at,scene.look,scene.camera);
+  hero->setPosition(at);
+  hero->setDirection(eye.pos-at);
   hero->closeWeapon(true);
   }
 
-void MenuHero::aim(GameSession& game, const MenuScenes::Scene& scene) {
-  const auto* hero  = game.player();
-  if(hero==nullptr)
-    return;
-  const auto eye = MenuScenes::eye(hero->position()+Vec3(0,BodyMiddle,0),scene.look);
+void MenuHero::aim(GameSession& game, const modkit::UiSceneDef& scene) {
+  const auto* hero = game.player();
+  const auto  at   = hero!=nullptr ? hero->position() : MenuScenes::place(scene);
+  const auto  eye  = MenuScenes::eye(at+Vec3(0,BodyMiddle,0),scene.look,scene.camera);
   game.camera().lookFrom(eye.pos,eye.dir);
   }
 
-void MenuHero::pose(GameSession& game, const MenuScenes::Scene& scene, const Vec3& was) {
+void MenuHero::pose(GameSession& game, const modkit::UiSceneDef& scene, const Vec3& was) {
   auto* hero = game.player();
   if(hero==nullptr)
     return;
-  const auto playing = hero->animNames();
-  if(!hero->isInAir() && playing.find(MenuScenes::holds(scene.pose))==std::string::npos &&
-     playing.find(MenuScenes::takes(scene.pose))==std::string::npos)
-    hero->playAnimByName(MenuScenes::takes(scene.pose),BS_NONE);
+  if(!scene.poseEnter.empty() && !hero->isInAir()) {
+    const auto playing = hero->animNames();
+    if(playing.find(scene.poseHold)==std::string::npos && playing.find(scene.poseEnter)==std::string::npos)
+      hero->playAnimByName(scene.poseEnter,BS_NONE);
+    }
   if((hero->position()-was).quadLength()>0.f)
     aim(game,scene);
   }

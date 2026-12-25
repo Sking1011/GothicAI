@@ -166,8 +166,9 @@ MainWindow::MainWindow(Device& device)
     }
   else {
     Log::i("Main menu ready: ",Gothic::inst().menuMain());
-    if(!Bench::isActive() && !Gothic::inst().isBenchmarkMode() && MenuBackdrop::availableFor(Gothic::inst().defaultWorld()))
-      Gothic::inst().menuBackdrop().start();
+    const auto* menu = Gothic::inst().uiRegistry().findUiScreen(Gothic::inst().menuMain());
+    if(!Bench::isActive() && !Gothic::inst().isBenchmarkMode() && MenuBackdrop::availableFor(menu))
+      Gothic::inst().menuBackdrop().start(*menu);
     }
 
   funcKey[2] = Shortcut(*this,Event::M_NoModifier,Event::K_F2);

@@ -122,7 +122,7 @@ foreach(source zenkitlog daedalus/vm daedalus/vm_bytecode daedalus/script daedal
                utils/fileutil dmusic/sourcefile dmusic/riff dmusic/segment dmusic/track dmusic/style dmusic/band
                dmusic/reference dmusic/info dmusic/pattern musicdata dmusic/musicrecord dmusic/dlscollection dmusic/wave dmusic/soundfont
                dmusic/hydra dmusic/directmusic dmusic/directmusicimport dmusic/dlsruntime dmusic/dxmusicsource dmusic/mixer dmusic/music dmusic/patternlist dmusic/styleruntime dmusic/waveruntime
-               import/musicrender import/basegothicexport import/basegothic_ui import/basegothic_ai import/basegothic_effects import/basegothic_rules import/basegothic_routines import/basegothic_story
+               import/musicrender import/basegothicexport import/basegothic_ui import/basegothic_menuscenes import/basegothic_ai import/basegothic_effects import/basegothic_rules import/basegothic_routines import/basegothic_story
                videodata videoimport bink/video bink/frame)
   list(REMOVE_ITEM OPENGOTHIC_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/common/${source}.cpp")
 endforeach()
@@ -550,10 +550,6 @@ if(UNIX)
   add_executable(gothic-raytracing-rule-test EXCLUDE_FROM_ALL tests/raytracing_rule_test.cpp)
   target_link_libraries(gothic-raytracing-rule-test PRIVATE OpenGothic AiBridge)
   target_compile_options(gothic-raytracing-rule-test PRIVATE -Wall -Wconversion -Werror)
-  # The places behind the main menu (ui/menuscenes.h): the camera and the choice of one; CPU only.
-  add_executable(gothic-menu-scenes-test EXCLUDE_FROM_ALL tests/menu_scenes_test.cpp)
-  target_link_libraries(gothic-menu-scenes-test PRIVATE OpenGothic AiBridge)
-  target_compile_options(gothic-menu-scenes-test PRIVATE -Wall -Wconversion -Werror)
   # The grass system (graphics/grass, graphics/foliagefront.h): the record, the placement on synthetic ground, the
   # wind's travelling front; CPU only, no device or game data.
   add_executable(gothic-grass-test EXCLUDE_FROM_ALL tests/grass_test.cpp tests/grass_cover_test.cpp)
@@ -1710,6 +1706,13 @@ add_custom_target(check-modkit-patches
   DEPENDS gothic-modkit-patches-contract USES_TERMINAL)
 
 # Phase M3 declarative UI, theming & MENU.DAT removal contract.
+# The places behind the main menu (ui/menuscenes.h): the camera, the choice, their description in a package; CPU only.
+add_executable(gothic-menu-scenes-test EXCLUDE_FROM_ALL tests/menu_scenes_test.cpp)
+target_link_libraries(gothic-menu-scenes-test PRIVATE OpenGothic AiBridge)
+if(NOT MSVC)
+  target_compile_options(gothic-menu-scenes-test PRIVATE -Wall -Wconversion -Werror)
+endif()
+
 add_executable(gothic-modkit-ui-contract EXCLUDE_FROM_ALL tests/modkit_ui_contract.cpp)
 target_link_libraries(gothic-modkit-ui-contract PRIVATE OpenGothic AiBridge)
 target_include_directories(gothic-modkit-ui-contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
