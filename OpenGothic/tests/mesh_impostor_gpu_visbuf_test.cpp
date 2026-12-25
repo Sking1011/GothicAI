@@ -8,6 +8,7 @@
 #include "worldchunksruntime.h"
 #include "asset/material.h"
 #include "asset/worldtypes.h"
+#include "graphics/clusterpagepool.h"
 #include "graphics/displacement.h"
 #include "graphics/drawcommands.h"
 #include "graphics/mesh/clusterlod.h"
