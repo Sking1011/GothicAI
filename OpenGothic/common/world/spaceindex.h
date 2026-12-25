@@ -72,6 +72,7 @@ class BaseSpaceIndex {
     size_t             tombstones = 0;
     uint64_t           ver = 1;
     bool               dirty = false;
+    // Lazily populated by hasObject() (> PtrTableSmallThreshold); main-thread only.
     mutable std::unique_ptr<PtrTable> ptrTable;
 
     void               buildIndex();

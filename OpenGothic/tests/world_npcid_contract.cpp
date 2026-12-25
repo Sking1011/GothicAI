@@ -616,6 +616,59 @@ void testBaselineSanity(Gothic& gothic) {
         }
     }
   }
+
+  // validateNpc <= 64 linear fallback, > 64 lazy hash, shrink <= 64 cleanup, and re-grow > 64 rebuild.
+  {
+    const auto& arr = WorldNpcIdContract::npcArr(wobj);
+    CHECK(arr.size() <= 64);
+    CHECK(wobj.validateNpc(arr.front().get()) == arr.front().get());
+    CHECK(wobj.validateNpc(arr.back().get()) == arr.back().get());
+    if(invNpc != nullptr)
+      CHECK(wobj.validateNpc(invNpc) == nullptr);
+    CHECK(WorldNpcIdContract::npcValidSetSlots(wobj) == 0);
+
+    // Grow above threshold (64): builds ptr set on validateNpc.
+    std::vector<Npc*> grown;
+    while(arr.size() < 72) {
+      Npc* n = world->addNpc(hero->instanceSymbol(), hero->position() + Tempest::Vec3{300.f + float(arr.size()) * 5.f, 0.f, 100.f});
+      CHECK(n != nullptr);
+      if(n == nullptr)
+        break;
+      grown.push_back(n);
+      }
+    CHECK(arr.size() == 72);
+    CHECK(wobj.validateNpc(grown.back()) == grown.back());
+    CHECK(!WorldNpcIdContract::npcValidSetDirty(wobj));
+    CHECK(WorldNpcIdContract::npcValidSetSlots(wobj) > arr.size());
+
+    // Shrink back <= 64: validateNpc clears stale slots and stays accurate.
+    while(arr.size() > 48 && !grown.empty()) {
+      Npc* victim = grown.back();
+      grown.pop_back();
+      auto taken = WorldNpcIdContract::takeNpc(wobj, victim);
+      CHECK(taken != nullptr);
+      taken.reset();
+      CHECK(wobj.validateNpc(victim) == nullptr);
+      }
+    CHECK(arr.size() == 48);
+    CHECK(wobj.validateNpc(arr.back().get()) == arr.back().get());
+    CHECK(WorldNpcIdContract::npcValidSetSlots(wobj) == 0);
+
+    // Re-grow > 64: validateNpc rebuilds cleanly and finds newly added NPC.
+    Npc* lastRegrown = nullptr;
+    while(arr.size() < 70) {
+      lastRegrown = world->addNpc(hero->instanceSymbol(), hero->position() + Tempest::Vec3{400.f + float(arr.size()) * 5.f, 0.f, 150.f});
+      CHECK(lastRegrown != nullptr);
+      if(lastRegrown == nullptr)
+        break;
+      }
+    CHECK(arr.size() == 70);
+    if(lastRegrown != nullptr) {
+      CHECK(wobj.validateNpc(lastRegrown) == lastRegrown);
+      CHECK(!WorldNpcIdContract::npcValidSetDirty(wobj));
+      CHECK(WorldNpcIdContract::npcValidSetSlots(wobj) > arr.size());
+      }
+  }
   }
 
 void runSaveAfterDeleteAndSortCase(Gothic& gothic, size_t spawnCount, bool expectIndexBuilt) {
@@ -1545,6 +1598,8 @@ void runSyntheticAndMaintenanceBench(Gothic& gothic, size_t targetN) {
 
     Npc* bogusPtr = reinterpret_cast<Npc*>(uintptr_t(0xDEADBEE0u));
     CHECK(wobj.validateNpc(bogusPtr) == nullptr);
+    if(invNpc != nullptr)
+      CHECK(wobj.validateNpc(invNpc) == nullptr);
 
     // Invalidated on takeNpc & destroyed/dangling pointer must return nullptr without dereference.
     Npc* victimPtr = arr[arr.size() / 2].get();
@@ -1558,22 +1613,32 @@ void runSyntheticAndMaintenanceBench(Gothic& gothic, size_t targetN) {
     CHECK(!WorldNpcIdContract::npcValidSetDirty(wobj));
 
     // Invalidated on addNpc and finds newly added NPC immediately.
-    Npc* added = world->addNpc("PC_HERO", Tempest::Vec3{10.f, 0.f, 10.f});
+    Npc* added = world->addNpc(hero->instanceSymbol(), Tempest::Vec3{10.f, 0.f, 10.f});
     CHECK(added != nullptr);
-    CHECK(WorldNpcIdContract::npcValidSetDirty(wobj));
-    CHECK(wobj.validateNpc(added) == added);
+    if(added != nullptr) {
+      CHECK(WorldNpcIdContract::npcValidSetDirty(wobj));
+      CHECK(wobj.validateNpc(added) == added);
+      CHECK(!WorldNpcIdContract::npcValidSetDirty(wobj));
+
+      // Removed NPC (in npcRemoved) must return nullptr.
+      world->removeNpc(*added);
+      CHECK(WorldNpcIdContract::npcValidSetDirty(wobj));
+      CHECK(wobj.validateNpc(added) == nullptr);
+      }
+
+    // Invalidated on updateSimTiers(true) real sort (perturb order first so std::is_sorted is false).
     CHECK(!WorldNpcIdContract::npcValidSetDirty(wobj));
-
-    // Removed NPC (in npcRemoved) must return nullptr.
-    world->removeNpc(*added);
-    CHECK(WorldNpcIdContract::npcValidSetDirty(wobj));
-    CHECK(wobj.validateNpc(added) == nullptr);
-
-    // Invalidated on updateSimTiers(true) sort and still validates all endpoints cleanly.
-    WorldNpcIdContract::setNpcSortDirty(wobj, true);
-    WorldNpcIdContract::updateSimTiersBeforeTick(wobj);
+    if(arr.size() >= 3) {
+      std::swap(arr[1]->handle().id, arr.back()->handle().id);
+      if(arr[1]->handle().id == arr.back()->handle().id)
+        arr[1]->handle().id = arr.back()->handle().id + 1;
+      WorldNpcIdContract::setNpcSortDirty(wobj, true);
+      WorldNpcIdContract::updateSimTiersBeforeTick(wobj);
+      CHECK(WorldNpcIdContract::npcValidSetDirty(wobj));
+      }
     CHECK(wobj.validateNpc(arr.front().get()) == arr.front().get());
     CHECK(wobj.validateNpc(arr.back().get()) == arr.back().get());
+    CHECK(!WorldNpcIdContract::npcValidSetDirty(wobj));
 
     // Paired A/B/B/A benchmark (256 queries: 75% late-slot hits + 25% misses).
     constexpr size_t QBatch = 256;

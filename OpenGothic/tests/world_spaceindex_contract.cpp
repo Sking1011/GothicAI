@@ -3456,23 +3456,44 @@ void runPairedBenchmarks(World& world) {
       for(size_t i = 160; i < N; ++i)
         CHECK(idx.hasObject(&vobs[i]));
 
-      // Duplicate pointer insertion/deletion above threshold preserves exact multiplicity.
+      // Duplicate pointer insertion/deletion above threshold preserves exact multiplicity,
+      // including swap-popping a duplicate arr.back() when deleting a unique pointer.
       TestVob dup(world, 42.f, 42.f, 42.f, false);
       idx.add(&dup);
       idx.add(&dup);
+      CHECK(idx.hasObject(&dup));
+      CHECK(SpaceIndexContract::ptrTableValid(idx));
+      // arr.back() is currently &dup (count == 2); deleting unique &vobs[160] triggers movedEntry->count != 1 fallback.
+      idx.del(&vobs[160]);
+      CHECK(!SpaceIndexContract::ptrTableValid(idx));
+      CHECK(!idx.hasObject(&vobs[160]));
+      CHECK(SpaceIndexContract::ptrTableValid(idx));
       CHECK(idx.hasObject(&dup));
       idx.del(&dup);
       CHECK(idx.hasObject(&dup));
       idx.del(&dup);
       CHECK(!idx.hasObject(&dup));
 
-      // Shrinking back to <= 64 clears ptrTable cleanly.
-      for(size_t i = 160; i < N - 32; ++i)
+      // Shrinking back to <= 64 clears ptrTable cleanly; re-growing > 64 rebuilds cleanly; clear() invalidates warm table.
+      for(size_t i = 161; i < N - 32; ++i)
         idx.del(&vobs[i]);
       CHECK(idx.size() == 32);
       CHECK(!SpaceIndexContract::ptrTableValid(idx));
       for(size_t i = N - 32; i < N; ++i)
         CHECK(idx.hasObject(&vobs[i]));
+
+      for(size_t i = 0; i < 48; ++i)
+        idx.add(&vobs[i]);
+      CHECK(idx.size() == 80);
+      CHECK(idx.hasObject(&vobs[47]));
+      CHECK(SpaceIndexContract::ptrTableValid(idx));
+      CHECK(idx.hasObject(&vobs[N - 1]));
+
+      idx.clear();
+      CHECK(idx.size() == 0);
+      CHECK(!SpaceIndexContract::ptrTableValid(idx));
+      CHECK(!idx.hasObject(&vobs[47]));
+      CHECK(!idx.hasObject(&vobs[N - 1]));
       }
 
     // 10k paired A/B/B/A microbenchmark: baseline linear hasObject vs O(1) BaseSpaceIndex::hasObject.

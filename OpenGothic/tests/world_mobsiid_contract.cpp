@@ -1506,6 +1506,19 @@ void runPairedBenchmarks(Gothic& gothic, size_t targetN) {
       }
     CHECK(valAllocCnt == 0 && valAllocByt == 0);
 
+    // Mid-session addInteractive must invalidate warm interactiveValidSet and expose the newly added mob.
+    if(mobs.size() > 64) {
+      const size_t beforeCount = mobs.size();
+      world->addPlacement(
+        WorldFixture::makeMob(*world, 900000u + static_cast<uint32_t>(beforeCount), "empty_game:test_anvil", 10.f, 100.f, 10.f),
+        true);
+      CHECK(mobs.size() == beforeCount + 1);
+      CHECK(WorldMobsiIdContract::interactiveValidSetDirty(wobj));
+      Interactive* addedMob = mobs.back();
+      CHECK(wobj.validateInteractive(addedMob) == addedMob);
+      CHECK(!WorldMobsiIdContract::interactiveValidSetDirty(wobj));
+      }
+
     // Paired A/B/B/A benchmark for N > 64.
     if(mobs.size() > 64) {
       constexpr size_t QBatch = 256;

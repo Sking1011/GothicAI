@@ -1237,6 +1237,7 @@ void WorldObjects::resetPositionToTA() {
       raw->inNpcArr = true;
       raw->npcOrderSeq = nextNpcOrderSeq++;
       npcArr.push_back(std::move(i));
+      npcValidSet.invalidate();
       noteNpcRagdollPrepare(*raw);
       raw->syncWorldItemRefTracking();
       if(raw->hasDeferredAnimation())
@@ -1277,6 +1278,7 @@ void WorldObjects::resetPositionToTA() {
       removeDeferredAnimation(*npcArr[i]);
       npcInvalid.emplace_back(std::move(npcArr[i]));
       npcArr.erase(npcArr.begin()+int(i));
+      npcValidSet.invalidate();
 
       auto& point = owner.deadPoint();
       auto& npc   = *npcInvalid.back();
