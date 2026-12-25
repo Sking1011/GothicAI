@@ -977,6 +977,15 @@ endif()
   if(NOT MSVC)
     target_compile_options(gothic-world-catalogue-contract PRIVATE -Wall -Wconversion -Werror)
   endif()
+  # ChunkResidency flat open-addressed ChunkIndex, 32B ChunkGeom + 1-Lipschitz O(1) fast path, zero-alloc re-entrant ListenerList & RingBuffer contract + paired A/B/B/A microbenchmarks; platform layer, CPU only.
+  add_executable(gothic-chunkresidency-contract EXCLUDE_FROM_ALL tests/chunkresidency_contract.cpp)
+  target_link_libraries(gothic-chunkresidency-contract PRIVATE engine-platform)
+  if(NOT MSVC)
+    target_compile_options(gothic-chunkresidency-contract PRIVATE -Wall -Wconversion -Werror)
+  endif()
+  add_custom_target(check-chunkresidency
+    COMMAND $<TARGET_FILE:gothic-chunkresidency-contract>
+    DEPENDS gothic-chunkresidency-contract USES_TERMINAL)
   if(TARGET content-convert)
     add_executable(gothic-worldcloth-cooked-contract EXCLUDE_FROM_ALL tests/worldcloth_cooked_contract.cpp)
     target_link_libraries(gothic-worldcloth-cooked-contract PRIVATE OpenGothic AiBridge gothic-base-import gothic-video-import)
