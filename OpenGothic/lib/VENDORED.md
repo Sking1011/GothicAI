@@ -7,6 +7,8 @@ automatically; to update one, copy the needed parts of a newer upstream version 
 | Directory | Upstream | Commit | License | Left out |
 |---|---|---|---|---|
 | `Tempest/` | https://github.com/Try/Tempest | a4ac4029b848ef9f4e5636049dd657663c499a45 | MIT | `Examples/`, `Tests/` |
+| `opus/codec/` | https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz | SHA256 `6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1` | BSD-3-Clause (`COPYING`) | Only portable floating-point decoder sources and headers are included. |
+| `opus/file/` | https://downloads.xiph.org/releases/opus/opusfile-0.12.tar.gz | SHA256 `118d8601c12dd6a44f52423e68ca9083cc9f2bfe72da7a8c1acb22a80ae3550b` | BSD-3-Clause (`COPYING`) | Local file reader only. The local `opus/ogg/ogg.h` forwards to Tempest's copy of libogg. |
 | `ZenKit/` | https://github.com/GothicKit/ZenKit | 083cc5f5592726aed435f8e863a6e09e92748a4d (v1.3.0-63) | MIT | `tests/`, `docs/`, `examples/`, `assets/`; ZenKit tests are not built |
 | `ZenKit/vendor/libsquish/` | https://github.com/lmichaelis/phoenix-libsquish | 53167b39beee3c7ff441c4ee6ba522c2db27dad4 | MIT | — |
 | `recastnavigation/` | https://github.com/recastnavigation/recastnavigation | 6dc1667f580357e8a2154c28b7867bea7e8ad3a7 (v1.6.0) | zlib | everything but `Recast/{Include,Source}`, `Detour/{Include,Source}` and `License.txt`; local minimal CMake builds these two libraries only |

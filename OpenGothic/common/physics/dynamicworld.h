@@ -17,6 +17,7 @@
 #include <vector>
 
 class PhysicMeshShape;
+struct StaticShape;
 class PhysicVbo;
 class ElementalField;
 class PackedMesh;
@@ -27,6 +28,9 @@ class Ragdoll;
 class ProtoMesh;
 
 class PhysicsHost;
+class TerrainQueries;
+class TerrainWindow;
+struct ChunkId;
 struct NpcWalkCursor;
 class Npc;
 class Item;
@@ -89,6 +93,7 @@ class DynamicWorld final {
     struct BulletsList;
     struct BBoxList;
     struct MovableVobs;
+    struct Stream;
     struct ItemHulls;
     struct ItemTrace;
 
@@ -109,6 +114,12 @@ class DynamicWorld final {
     // The native world of these bodies: a program's own walking character (CollisionWorld::createVirtualCharacter)
     // moves among them. The game's characters go through NpcItem instead.
     CollisionWorld& collision() { return *world; }
+    bool           movingTerrain() const { return stream!=nullptr; }
+    TerrainWindow& terrainWindow();
+    uint64_t streamedGeometryEpoch() const;
+    // Missing coverage requests preparation. A caller that cannot defer must
+    // prepare it before invoking the synchronous physics API.
+    bool terrainReady(const Tempest::Vec3& from,const Tempest::Vec3& to,float marginCm=0) const;
 
     enum Category {
       C_Null      = 1,
@@ -182,8 +193,12 @@ class DynamicWorld final {
         void  setWalkCursor(const NpcWalkCursor* cursor);
         bool  hasBody() const;
         bool  bodySuspended() const;
+        // Unlike a sleeping actor, a logical actor cannot be woken by a query.
+        void  setLogical(bool logical);
+        bool  isLogical() const;
+        bool  collisionRequested() const;
         void  suspendBody();
-        void  resumeBody();
+        void  resumeBody(PhysicsDemand::Site site=PhysicsDemand::Site::current());
 
         void  setRotation(float a);
 
@@ -283,6 +298,8 @@ class DynamicWorld final {
         void setObjMatrix(const Tempest::Matrix4x4& m);
         void setAttachmentMatrix(const Tempest::Matrix4x4& m);
         void setItem(::Item* it);
+        void bindEntity(std::string key);
+        void bindPlatform(std::string key,const Tempest::Matrix4x4& pose);
         void setInteractive(Interactive* it);
         void setPayloadPtr(void* ptr);
         bool isEmpty() const { return obj==nullptr; }
@@ -297,6 +314,8 @@ class DynamicWorld final {
         bool isSleeping() const;
         void retainForItemWake();
         bool touchedByNpc() const;
+        CollisionWorld::CollisionBody::History history() const;
+        void restoreHistory(const CollisionWorld::CollisionBody::History& state);
         // World-space newton seconds (kg * metres/second), with native wake.
         bool addImpulse(const Tempest::Vec3& impulseNs, Npc* culprit = nullptr);
         void setTransformCallback(std::function<void(const Tempest::Matrix4x4&)> callback);
@@ -344,6 +363,7 @@ class DynamicWorld final {
       };
 
     struct MovableVobPose {
+      std::string placement;
       uint32_t zenId = uint32_t(-1);
       std::string visual;
       Tempest::Matrix4x4 origin, transform;
@@ -458,22 +478,24 @@ class DynamicWorld final {
       friend class DynamicWorld;
       };
 
-    RayLandResult  landRay      (const Tempest::Vec3& from, float maxDy=0) const;
+    PhysicsDemand& demand() const { return world->demand; }
+    using QuerySite = PhysicsDemand::Site;
+    RayLandResult  landRay      (const Tempest::Vec3& from, float maxDy=0, QuerySite site=QuerySite::current()) const;
     // Down through props, furniture and items to the world mesh, the only geometry with room sector materials.
-    RayLandResult  floorRay     (const Tempest::Vec3& from, float maxDy) const;
-    RayLandResult  landSweep    (const Tempest::Vec3& from, float R, float maxDy) const;
-    RayWaterResult waterRay     (const Tempest::Vec3& from, float stepHeight) const;
+    RayLandResult  floorRay     (const Tempest::Vec3& from, float maxDy, QuerySite site=QuerySite::current()) const;
+    RayLandResult  landSweep    (const Tempest::Vec3& from, float R, float maxDy, QuerySite site=QuerySite::current()) const;
+    RayWaterResult waterRay     (const Tempest::Vec3& from, float stepHeight, QuerySite site=QuerySite::current()) const;
     RayCamResult   cameraRay    (const Tempest::Vec3& from, const Tempest::Vec3& to) const;
 
-    RayLandResult  ray          (const Tempest::Vec3& from, const Tempest::Vec3& to) const;
+    RayLandResult  ray          (const Tempest::Vec3& from, const Tempest::Vec3& to, QuerySite site=QuerySite::current()) const;
     // Landscape and static objects only, with the surface normal for both (blood decals, physics stage 8 step 4c).
-    RayLandResult  rayStatic    (const Tempest::Vec3& from, const Tempest::Vec3& to) const;
+    RayLandResult  rayStatic    (const Tempest::Vec3& from, const Tempest::Vec3& to, QuerySite site=QuerySite::current()) const;
     // Bench camera only: retain world occlusion while looking past the selected
     // cloth object's own rigid attachments. Does not alter collision filters.
     RayLandResult  rayClothCamera(const Tempest::Vec3& from, const Tempest::Vec3& to,
                                  std::string_view ownVisual, const Tempest::Vec3* clothBounds,
                                  size_t& selfHits, std::string* blockedLabel = nullptr) const;
-    RayLandResult  sweep        (const Tempest::Vec3& from, const Tempest::Vec3& to, float R) const;
+    RayLandResult  sweep        (const Tempest::Vec3& from, const Tempest::Vec3& to, float R, QuerySite site=QuerySite::current()) const;
     RayQueryResult rayNpc       (const Tempest::Vec3& from, const Tempest::Vec3& to, const Npc* except) const;
     // Physical Jolt hulls used by bodies, plus water and NPC rigs; no duplicate visual meshes.
     NavigationRayResult navigationRay(const Tempest::Vec3& from, const Tempest::Vec3& to, const Ragdoll* ownRig) const;
@@ -483,12 +505,13 @@ class DynamicWorld final {
                                  const std::function<bool(Npc&,const Tempest::Vec3&,const Tempest::Vec3&,float&)>& hit) const;
     float          soundOclusion(const Tempest::Vec3& from, const Tempest::Vec3& to) const;
 
-    NpcItem        addGhostObj  (const Skeleton* src);
+    NpcItem        addGhostObj  (const Skeleton* src, bool logical=false);
     // Fresh-start floor replay (game/gamescript_startupfloor.h): NPC bodies created after this sequence number do not collide.
     // 0: all bodies collide.
     void           setNpcReplaySeq(uint32_t seq);
     float          npcMaxRadiusXZ() const;
-    Item           addStaticObj (const PhysicMeshShape *src, const Tempest::Matrix4x4& m, std::string_view label = {});
+    Item           addStaticObj (const PhysicMeshShape *src, const Tempest::Matrix4x4& m, std::string_view label = {},
+                                  StaticShape* asset = nullptr);
     Item           addMovableObj(const PhysicMeshShape *src, const Tempest::Matrix4x4& m, std::string_view label = {});
     Item           addDynamicObj(const Tempest::Matrix4x4& pos, const Bounds& bbox, asset::MaterialGroup mat);
     Item           addDynamicObj(const Tempest::Matrix4x4& pos, const Bounds& bbox, asset::MaterialGroup mat,
@@ -541,12 +564,15 @@ class DynamicWorld final {
     std::string placedItemCensusInputs(const std::vector<PlacedItemCandidate>& candidates) const;
     Item           addMovableVob(const ProtoMesh& mesh, std::string_view visual, const Tempest::Matrix4x4& matrix,
                                  float massMultiplier, bool blocksWalking, std::string_view className = {},
-                                 bool legacyCollision = true, uint32_t zenId = uint32_t(-1));
+                                 bool legacyCollision = true, uint32_t zenId = uint32_t(-1), std::string key = {},
+                                 float massKg = 0);
     void           setMovableVobsEnabled(bool enabled);
     void           setFurniturePartsEnabled(bool enabled);
     bool           furniturePartsEnabled() const;
     void           setDestructionEnabled(bool enabled);
     void           setBuoyancyEnabled(bool enabled);
+    float          waveHeight(Tempest::Vec3 pos) const;
+    bool           waveSurface(Tempest::Vec3 pos,float& level) const;
     void           setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field);
     WaterVelocityField::Sample waterVelocityAt(const Tempest::Vec3& posCm) const;
     void           setItemWakeEnabled(bool enabled);
@@ -581,8 +607,8 @@ class DynamicWorld final {
     void           setPhysicsNoiseEnabled(bool enabled);
     bool           physicsNoiseEnabled() const;
     void           setPhysicsNoiseCallback(std::function<void(const PhysicsNoise&)> callback);
-    void           saveMovableVobs(SaveArchive& fout) const;
-    void           loadMovableVobs(SaveArchive& fin);
+    void           saveDynamicGroups(SaveArchive& fout) const;
+    void           loadDynamicGroups(SaveArchive& fin);
     // Absolute game minutes. Trace creation is recorded at the physics tick,
     // independently of which NPC happens to inspect the body.
     void           setTraceTime(int64_t minutes);
@@ -590,6 +616,7 @@ class DynamicWorld final {
     void           setFragmentObserver(const Tempest::Vec3& position);
     bool           setMovableVobTransform(uint32_t zenId, const Tempest::Matrix4x4& matrix, Npc* culprit = nullptr);
     std::shared_ptr<const MovableVobPose> movableVobPose(uint32_t zenId) const;
+    std::shared_ptr<const MovableVobPose> movableVobPose(std::string_view placement) const;
     std::shared_ptr<const MovableVobPose> rayMovableVob(const Tempest::Vec3& from, const Tempest::Vec3& to) const;
     // One animation's optimal hit frame: each first-contact body takes damage once.
     // `struck`, when given, holds the snapshot ids this swing already struck: they are
@@ -604,6 +631,7 @@ class DynamicWorld final {
     struct MovableVobSnapshot {
       uintptr_t          id = 0;
       uint32_t           zenId = uint32_t(-1);
+      std::string        placement;
       std::string        visual, className, disposition;
       bool               blocksWalking = false, legacyCollision = true, enabled = false, sleeping = true, touchedByNpc = false;
       size_t             collisionParts = 1;
@@ -848,6 +876,15 @@ class DynamicWorld final {
   private:
     friend struct WayHeightsContract;
     friend struct StaticCollisionProbe;
+    friend class TerrainQueries;
+    void enableStreaming();
+    void updateSupport(BodyData& obj);
+    void movePlatform(BodyData& obj,const Tempest::Matrix4x4& pose);
+    void restoreSupport(BodyData& obj);
+    void bindGroup(BodyData& obj,std::string key,bool platform);
+    void publishDynamics(ChunkId lo,ChunkId hi,const std::function<void()>& commit);
+    void resetDynamics();
+    void refreshTerrainObstacles();
     friend class ClothBulletBenchDriver;
     void           moveBullet(BulletBody& b, const Tempest::Vec3& dir, uint64_t dt);
     RayWaterResult implWaterRay(const Tempest::Vec3& from, const Tempest::Vec3& to, float stepHeight,
@@ -884,9 +921,6 @@ class DynamicWorld final {
     void           emitBreakNoise(const BodyData& body, const Tempest::Vec3& center);
     void           syncFragments(BodyData& body);
     void           cleanupFragments(BodyData& body);
-    void           saveDestructionVobs(SaveArchive& fout) const;
-    void           loadDestructionVobs(SaveArchive& fin);
-
     std::unique_ptr<CollisionWorld>    world;
     std::unique_ptr<ItemTrace>         itemTrace;
     std::unique_ptr<Cloth>             clothWorld;
@@ -902,6 +936,7 @@ class DynamicWorld final {
     std::unique_ptr<BBoxList>          bboxList;
     struct ElementalState;
     std::unique_ptr<MovableVobs>       movableVobs;
+    std::unique_ptr<Stream>            stream;
     std::unique_ptr<ElementalState>    elemental;
     std::unique_ptr<ItemHulls>         itemHulls;
     int64_t                           traceTime = -1;

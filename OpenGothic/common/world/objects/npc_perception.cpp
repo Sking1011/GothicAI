@@ -58,6 +58,8 @@ void Npc::startDialog(Npc& pl) {
   }
 
 bool Npc::perceptionProcess(Npc &pl) {
+  if(inTransit() || pl.inTransit())
+    return false;
   static bool dbg = false;
   static int  kId = -1;
   if(dbg && hnpc->id!=kId)
@@ -127,6 +129,8 @@ bool Npc::passPerception(Npc& other, Npc* victim, PercType perc) {
   }
 
 bool Npc::perceptionProcess(Npc &pl, Npc* victim, float quadDist, PercType perc, const std::shared_ptr<HeroDeed>& deed) {
+  if(inTransit() || pl.inTransit() || (victim && victim->inTransit()))
+    return false;
   const auto trace = [&](std::string_view gate, bool result, bool dispatched) {
     if(!Bench::bodyTracing() || currentTarget==nullptr)
       return;
@@ -249,9 +253,7 @@ bool Npc::canHearPhysicsNoise() const {
      isLie() || isTalk() || isAttack() || currentTarget!=nullptr || talkPartner()!=nullptr ||
      GameHost::inst().isNpcInDialog(*this))
     return false;
-  const auto state = owner.rules().symbolName(aiState.funcIni.ptr);
-  return (state!="ZS_SLEEP" && state!="ZS_MAGICSLEEP" &&
-                            state!="ZS_MM_RTN_SLEEP");
+  return !aiState.traits.has(AiStateTraits::Asleep);
   }
 
 float Npc::perceptionRange(PercType perc) const {
@@ -259,7 +261,6 @@ float Npc::perceptionRange(PercType perc) const {
   }
 
 bool Npc::canWitnessDeed(const Npc& culprit, const Npc* victim, PercType perc) const {
-  const auto state = owner.rules().symbolName(aiState.funcIni.ptr);
   DeedWitness gates;
   gates.culprit = this==&culprit;
   gates.victim = this==victim;
@@ -270,8 +271,7 @@ bool Npc::canWitnessDeed(const Npc& culprit, const Npc* victim, PercType perc) c
   gates.lying = isLie();
   gates.simulated = processPolicy()==NpcProcessPolicy::AiNormal;
   gates.stateStarted = aiState.started || !aiState.funcIni.isValid();
-  gates.sleeping = (state=="ZS_SLEEP" || state=="ZS_MAGICSLEEP" ||
-                                    state=="ZS_MM_RTN_SLEEP");
+  gates.sleeping = aiState.traits.has(AiStateTraits::Asleep);
   // A participant in an unrelated fight is occupied. A defender already fighting
   // this culprit may still see a fresh deed against somebody else.
   gates.foreignFight = DeedWitness::foreignCombat(isAttack(),currentTarget==&culprit);
@@ -283,37 +283,45 @@ bool Npc::canWitnessDeed(const Npc& culprit, const Npc* victim, PercType perc) c
   return gates.admitted(owner.guildTraits()) && canSeeNpc(culprit,false);
   }
 
+Npc::ServerDeedState& Npc::ensureServerDeed() {
+  if(!serverDeed)
+    serverDeed = std::make_unique<ServerDeedState>();
+  return *serverDeed;
+  }
+
 void Npc::setServerDeed(std::string_view kind, Npc* victim, size_t count, std::string_view expectedOwner) {
-  serverDeedKind = kind;
-  serverDeedVictim = victim;
-  serverAttackRecorded = false;
-  serverDeedSimulationLost = false;
-  serverDeedCount = count;
-  serverDeedOwner = expectedOwner;
+  auto& deed = ensureServerDeed();
+  deed.kind           = kind;
+  deed.victim         = victim;
+  deed.attackRecorded = false;
+  deed.simulationLost = false;
+  deed.count          = count;
+  deed.owner          = expectedOwner;
   }
 
 void Npc::clearServerDeed() {
-  serverDeedKind.clear();
-  serverDeedVictim = nullptr;
-  serverAttackRecorded = false;
-  serverDeedSimulationLost = false;
-  serverDeedCount = 0;
-  serverDeedOwner.clear();
+  serverDeed.reset();
   }
 
 bool Npc::isServerDeed(std::string_view kind, const Npc* victim) const {
-  return kind==serverDeedKind && (kind!="attack" || (victim==serverDeedVictim && !serverAttackRecorded));
+  if(!serverDeed)
+    return kind.empty();
+  return kind==serverDeed->kind &&
+         (kind!="attack" || (victim==serverDeed->victim && !serverDeed->attackRecorded));
   }
 
 const char* Npc::serverDeedSimulationError() {
   // NPC queues run before WorldObjects updates the policy; the observer runs at
   // the next frame's start. Remember a refused native pickup even if the policy
   // has become normal again before that observer can report the failure.
-  return NpcDeedSimulation::refusal(processPolicy(),serverDeedSimulationLost);
+  if(!serverDeed)
+    return NpcDeedSimulation::refusal(processPolicy());
+  return NpcDeedSimulation::refusal(processPolicy(),serverDeed->simulationLost);
   }
 
 void Npc::consumeServerAttack() {
-  serverAttackRecorded = true;
+  if(serverDeed)
+    serverDeed->attackRecorded = true;
   }
 
 void Npc::setNonlethalFight(Npc& other) {
@@ -353,6 +361,7 @@ bool Npc::hearPhysicsNoise(const PhysicsNoise& noise) {
     // that transition and its initializer now; its queued actions still wait
     // for the native turn, rather than leaving perceptions disabled for 2 s.
     auto state = aiQueue.popPhysicsNoiseState();
+    syncWorldItemRefTracking();
     if(state.act==AI_StartState && startQueuedState(state) && !aiState.started)
       tickRoutine();
     }
@@ -450,6 +459,8 @@ uint64_t Npc::percNextTime() const {
   }
 
 bool Npc::canSeeNpc(const Npc &oth, bool freeLos) const {
+  if(inTransit() || oth.inTransit())
+    return false;
   auto mid = oth.physic.center();
   if(oth.visual.visualSkeleton()==nullptr && mid==Vec3())
     mid = oth.position() + Vec3(0, 100.f, 0);
@@ -468,6 +479,8 @@ bool Npc::canSeeNpc(const Npc &oth, bool freeLos) const {
   }
 
 bool Npc::canSeeNpcOverEdge(const Npc& oth) const {
+  if(inTransit() || oth.inTransit())
+    return false;
   const auto ws = weaponState();
   if(!Aim::isEnabled() || (ws!=WeaponState::Bow && ws!=WeaponState::CBow && ws!=WeaponState::Mage))
     return false;
@@ -484,7 +497,7 @@ bool Npc::canSeeNpcOverEdge(const Npc& oth) const {
   const Vec3  dir = Vec3::normalize(Vec3(d.x,0,d.z)*(1.f/std::max(h,1.f)) + Vec3(std::cos(a),0,std::sin(a))*0.25f);
   const float k   = lean/(Aim::NpcLeanMax*float(M_PI)/180.f);
   const Vec3  eye = head + dir*(reach*k) - Vec3(0,drop*k,0);
-  if(owner.physic()->ray(head,eye).hasCol)
+  if(!owner.physic()->terrainReady(head,eye) || owner.physic()->ray(head,eye).hasCol)
     return false; // no room to lean
   return canRayHitPoint(eye,tg,180.f) || canRayHitPoint(eye,oth.mapHeadBone(),180.f);
   }
@@ -497,6 +510,26 @@ bool Npc::canSeeSource() const {
   if(currentLookAtNpc!=nullptr)
     return canSeeNpc(*currentLookAtNpc, false);
   return false;
+  }
+
+bool Npc::canReachFreePoint(const WayPoint& point) const {
+  const auto target=point.pos+Vec3(0,10,0);
+  if(!logicalPhysics() || owner.physic()->terrainReady(centerPosition(),target))
+    return canRayHitPoint(target);
+
+  // The waynet has already filtered by name and distance. An unloaded room
+  // has no sight ray, but retains authored posts and their ground heights.
+  const float range=float(hnpc->senses_range);
+  const float height=navigationClearance();
+  if(inTransit() || qDistTo(target)>range*range)
+    return false;
+  if(std::any_of(point.visibleFrom.begin(),point.visibleFrom.end(),[&](const Vec3& origin) {
+       return (origin-position()).quadLength()<1.f;
+       }))
+    return true;
+  const auto lift=Vec3(0,height*.5f,0);
+  return std::abs(point.groundPos.y-y)<=height &&
+         owner.roomAt(position()+lift)==owner.roomAt(point.groundPos+lift);
   }
 
 bool Npc::canRayHitPoint(const Tempest::Vec3 pos, bool freeLos, float extRange) const {
@@ -521,7 +554,7 @@ bool Npc::canRayHitPoint(const Tempest::Vec3 self, const Tempest::Vec3 pos, floa
   const DynamicWorld* w   = owner.physic();
   bool freeLos = angOverride>=180.f;
   if(freeLos) {
-    return !w->ray(self, pos).hasCol;
+    return w->terrainReady(self,pos) && !w->ray(self, pos).hasCol;
     }
 
   float dx  = self.x-pos.x, dz=self.z-pos.z;
@@ -530,13 +563,15 @@ bool Npc::canRayHitPoint(const Tempest::Vec3 self, const Tempest::Vec3 pos, floa
   float da  = float(M_PI)*(visual.viewDirection()-dir)/180.f;
   auto  ca  = angOverride > 0 ? std::cos(angOverride*M_PI/180.0) : ref;
   if(double(std::cos(da))<=ca) {
-    if(!w->ray(self, pos).hasCol)
+    if(w->terrainReady(self,pos) && !w->ray(self, pos).hasCol)
       return true;
     }
   return false;
   }
 
 SensesBit Npc::canSenseNpc(const Npc &oth, bool freeLos, float extRange) const {
+  if(inTransit() || oth.inTransit())
+    return SensesBit::SENSE_NONE;
   // NOTE1: https://github.com/Try/OpenGothic/pull/589#issuecomment-2045897394
   // NOTE2: interacting with chest(lockpicking) or some MOBSI should not produce 'noise'
   // NOTE3: seem npc can't hear player in general case, and hearing relevant only for sendImmediatePerc cases
@@ -591,10 +626,14 @@ bool Npc::canSeeItem(const Item& it, bool freeLos) const {
     auto  dir    = (at - cen)/tMax;
     float tHit   = DynamicWorld::rayBox(cen, dir, tMax, it.transform(), bbox[0], bbox[1]);
 
+    if(!owner.physic()->terrainReady(cen,cen+dir*tHit))
+      return false;
     const auto r = owner.physic()->ray(cen, cen+dir*tHit);
     if(r.hasCol)
       return false;
     } else {
+    if(!owner.physic()->terrainReady(cen,itMid))
+      return false;
     const auto r = owner.physic()->ray(cen, itMid);
     if(r.hasCol)
       return false;

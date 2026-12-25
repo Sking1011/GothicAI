@@ -42,6 +42,8 @@ function(target_append_redist_file target_name src_path)
 endfunction()
 
 option(TEMPEST_BUILD_AUDIO "Build openal sound support" ON)
+# NVIDIA's SDK is proprietary: read cmake/Dlss.cmake before a build with it is given to anybody
+option(TEMPEST_BUILD_DLSS  "Build NVIDIA DLSS support for vulkan, downloads the SDK" OFF)
 
 ### The Library
 if(TEMPEST_BUILD_SHARED)
@@ -163,6 +165,11 @@ if(TEMPEST_BUILD_VULKAN)
     target_link_libraries(${PROJECT_NAME} PRIVATE vulkan-1)
   else()
     target_link_libraries(${PROJECT_NAME} PRIVATE vulkan)
+  endif()
+
+  if(TEMPEST_BUILD_DLSS)
+    include(Dlss)
+    target_add_dlss(${PROJECT_NAME})
   endif()
 endif()
 

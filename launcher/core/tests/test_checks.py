@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -119,10 +120,12 @@ def _ready_base(tmp_path, monkeypatch, text="Привет, герой!", explici
 
 
 def test_base_helper_matches_server_contract():
-    root = Path(__file__).resolve().parents[3]
-    assert (root / "server/src/gothic_ai/gamedata/base.py").read_bytes() == (
-        root / "launcher/core/src/gothic_launcher/base.py"
-    ).read_bytes()
+    import gothic_common.base as common_base
+
+    import gothic_launcher.base as launcher_base
+
+    assert launcher_base.Base is common_base.Base
+    assert launcher_base.resolve is common_base.resolve
 
 
 def test_launcher_profiles_match_the_native_converter():
@@ -441,7 +444,15 @@ def test_linux_finds_gothic_in_steam_flatpak_and_a_second_library(tmp_path, monk
     native = tmp_path / ".local/share/Steam"
     found_native = gothic(native)
     (tmp_path / ".steam").mkdir()
-    (tmp_path / ".steam/steam").symlink_to(native)  # Steam's own link: the same game, found once
+    steam_link = tmp_path / ".steam/steam"
+    if os.name == "nt":
+        # sys.platform emulates Linux above. A Windows junction needs no symlink privilege.
+        import _winapi
+
+        _winapi.CreateJunction(str(native), str(steam_link))
+    else:
+        steam_link.symlink_to(native, target_is_directory=True)
+    assert steam_link.samefile(native)
     flatpak = tmp_path / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
     found_flatpak = gothic(flatpak, "Gothic 2 Gold")
     library = tmp_path / "disk/SteamLibrary"

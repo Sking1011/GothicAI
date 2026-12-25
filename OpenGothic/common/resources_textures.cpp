@@ -4,6 +4,7 @@
 #include "contentcensus.h"
 #include "texturelevels.h"
 #include "graphics/material.h"
+#include "graphics/mesh/submesh/packedmesh.h"
 #include "utils/fileext.h"
 #include "utils/string_frm.h"
 #include "utils/userhome.h"
@@ -81,8 +82,10 @@ Tempest::Texture2d* Resources::implLoadTexture(std::string_view cname, bool forc
   Texture2d tex;
   try {
     data=implDecodeTexture(cname,forceMips,textureLoadSkip(pinned));
-    if(!data.pixmap.isEmpty())
+    if(!data.pixmap.isEmpty()) {
+      LoadProbe::Publication::Scope upload(&LoadProbe::Publication::textureUpload);
       tex=device().texture(data.pixmap,data.useMipmap);
+      }
     }
   catch(const std::exception& error) {
     Log::e("textures: unable to upload \"",cname,"\": ",error.what());
@@ -669,12 +672,14 @@ void Resources::indexMaterialMaps() {
   materialMapsPresent = !materialMaps.empty();
   }
 
-const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, TextureKind kind) {
+const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, TextureKind kind, bool strandRamp) {
   LoadProbe::Requests::add(2,path);
   LoadProbe::Vobs::Scope probe("texture_request");
   if(path.empty())
     return nullptr;
-  const auto key = (kind==TextureKind::Normal ? "normal:" :
+  // HairAsset binds the ramp directly, without a mesh texture-demand owner.
+  // Keep it independent of a streamed material that happens to use the same DDS.
+  const auto key = (strandRamp ? "strand:" : kind==TextureKind::Normal ? "normal:" :
                     kind==TextureKind::Orm ? "orm:" :
                     kind==TextureKind::WaterVat ? "vat:" : "color:")+path;
   if(auto it = materialTextureCache.find(key); it!=materialTextureCache.end())
@@ -685,7 +690,8 @@ const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, Tex
   const auto probeT = LoadProbe::now();
   try {
     const bool isVat = (kind==TextureKind::WaterVat);
-    TextureData data=decodeBaseTexture(path,false,isVat ? 0u : textureLoadSkip(false));
+    const bool pinned = isVat || strandRamp;
+    TextureData data=decodeBaseTexture(path,false,textureLoadSkip(pinned));
     const auto fmt = data.pixmap.format();
     const bool okFmt = isVat
         ? (fmt==TextureFormat::RGBA16 || fmt==TextureFormat::RGBA8 || fmt==TextureFormat::DXT5)
@@ -696,7 +702,7 @@ const Texture2d* Resources::implLoadMaterialTexture(const std::string& path, Tex
       data.useMipmap = isVat ? false : (data.pixmap.mipCount()>1);
       data.source=path;
       texture=std::make_unique<Texture2d>(device().texture(data.pixmap,data.useMipmap));
-      trackTexture(texture.get(),data,kind,isVat);
+      trackTexture(texture.get(),data,kind,pinned);
       textureRecords.at(texture.get()).sourceKind=TextureSource::Material;
       }
     }
@@ -719,6 +725,25 @@ Texture2d Resources::implLoadTextureUncached(std::string_view name, bool forceMi
     }
   catch(const std::exception& error) {
     Log::e("textures: unable to upload \"",name,"\": ",error.what());
+    return {};
+    }
+  }
+
+static PackedMesh::TextureTail archivedTail(PackedMeshCache& cache,std::string_view digest,
+                                            uint32_t skip,const std::string& file) {
+  using Profile=LoadProbe::Publication;
+  auto* probe=Profile::current;
+  const auto start=probe ? Profile::Clock::now() : Profile::Clock::time_point{};
+  try {
+    auto tail=PackedMesh::readTextureTail(cache,digest,skip);
+    if(probe && !tail.pixels.isEmpty()) {
+      ++probe->ddsArchive.count;
+      probe->ddsArchive.elapsed+=Profile::Clock::now()-start;
+      }
+    return tail;
+    }
+  catch(const std::exception& e) {
+    Log::e("PackedMesh DDS: ",file,": ",e.what(),", using source");
     return {};
     }
   }
@@ -750,7 +775,27 @@ Resources::TextureData Resources::implDecodeTexture(std::string_view name, bool 
       c = char(std::toupper(static_cast<unsigned char>(c)));
     if(const auto it = baseTextures.files.find(key); it!=baseTextures.files.end()) {
       try {
-        auto decoded=decodeBaseTexture(baseTextures.dir/it->second,forceMips,skipMips);
+        const auto path=baseTextures.dir/it->second;
+        TextureData decoded;
+        // Only the immutable base can use offline mips. Promotions need the
+        // original dimensions and DDS path, even when the first load is a tail.
+        if(loadingTextureTail && skipMips && packedMeshCache) {
+          const auto hash=packedAssetDigests.find(it->second);
+          if(hash!=packedAssetDigests.end()) {
+            auto tail=archivedTail(*packedMeshCache,hash->second,skipMips,it->second);
+            if(!tail.pixels.isEmpty()) {
+              decoded.source=path;
+              decoded.width=tail.width;
+              decoded.height=tail.height;
+              decoded.mipCount=tail.levels;
+              decoded.firstMip=uint8_t(tail.levels-tail.pixels.mipCount());
+              decoded.useMipmap=forceMips || tail.pixels.mipCount()>1;
+              decoded.pixmap=std::move(tail.pixels);
+              }
+            }
+          }
+        if(decoded.pixmap.isEmpty())
+          decoded=decodeBaseTexture(path,forceMips,skipMips);
         if(!decoded.pixmap.isEmpty()) {
           if(census)
             census->replaced(name,"base/textures/"+it->second);
@@ -771,13 +816,23 @@ Resources::TextureData Resources::implDecodeTexture(std::string_view name, bool 
 
 Resources::TextureData Resources::decodeBaseTexture(const std::filesystem::path& path, bool forceMips, uint32_t skipMips) {
   if(skipMips!=0 && FileExt::hasExt(path.string(),"DDS")) {
-    Tempest::RFile input(path.string());
+    auto input=[&] {
+      LoadProbe::Publication::Scope open(&LoadProbe::Publication::ddsOpen);
+      return Tempest::RFile(path.string());
+      }();
+    LoadProbe::Publication::Scope read(&LoadProbe::Publication::ddsRead);
     // The whole chain's size from the header, then the tail reader starts again at the header.
     std::array<uint8_t,128> header{};
     const auto got=input.read(header.data(),header.size());
     if(input.unget(got)!=got)
       throw std::runtime_error("unable to rewind \""+path.string()+"\"");
     auto tail=Pixmap::loadDdsMipTail(input,skipMips);
+    // A small DDS cannot skip a level. Reuse its open handle for the full chain.
+    if(tail.isEmpty()) {
+      if(input.unget(got)!=got)
+        throw std::runtime_error("unable to rewind DDS "+path.string());
+      tail=Pixmap::loadDdsMipTail(input,0);
+      }
     if(!tail.isEmpty()) {
       const auto word=[&](size_t at) {
         return uint32_t(header[at])|uint32_t(header[at+1])<<8|uint32_t(header[at+2])<<16|uint32_t(header[at+3])<<24;
@@ -1179,8 +1234,19 @@ void Resources::textureDemand(const Material& material, TextureCategory category
   inst->implTextureDemand(material,category,&from,&to);
   }
 
+void Resources::textureDemand(std::span<const TextureChange> changes) {
+  LoadProbe::Vobs::Scope probe("texture_demand");
+  if(inst==nullptr || inst->dev==nullptr || changes.empty())
+    return;
+  std::lock_guard<std::recursive_mutex> guard(inst->sync);
+  for(auto& change:changes)
+    if(change.owners)
+      inst->implTextureDemand(*change.material,change.category,change.from ? &*change.from : nullptr,
+                              change.to ? &*change.to : nullptr,change.owners);
+  }
+
 void Resources::implTextureDemand(const Material& material, TextureCategory category, const TextureNeed* release,
-                                  const TextureNeed* add) {
+                                  const TextureNeed* add, uint32_t owners) {
   ++textureDemandCalls;
   // the fringe's maps are asked at the density of its material: finer than the layer's own tile needs, never coarser.
   // The maps of the ground's two layers (Material::layers) as well: of the meadow and of the road with its verge
@@ -1206,11 +1272,11 @@ void Resources::implTextureDemand(const Material& material, TextureCategory cate
         return false;
     return texture!=nullptr;
     };
-  const auto take=[](auto& owners, auto key) {
-    const auto found=owners.find(key);
-    assert(found!=owners.end() && found->second!=0);
-    if(found!=owners.end() && --found->second==0)
-      owners.erase(found);
+  const auto take=[owners](auto& histogram, auto key) {
+    const auto found=histogram.find(key);
+    assert(found!=histogram.end() && found->second>=owners);
+    if(found!=histogram.end() && found->second>=owners && (found->second-=owners)==0)
+      histogram.erase(found);
     };
   bool unmatched=false;
   const auto visit=[&](const Texture2d* texture) {
@@ -1219,18 +1285,17 @@ void Resources::implTextureDemand(const Material& material, TextureCategory cate
       return;
     auto& record=entry->second;
     auto& count=record.demand[size_t(category)];
-    if(release!=nullptr && count==0) {
+    if(release!=nullptr && count<owners) {
       if(!unmatched) {
         Log::e("textures: demand released without an owner");
         unmatched=true;
         }
-      assert(count!=0 && "texture demand released without an owner");
+      assert(count>=owners && "texture demand released without an owner");
       return;
       }
     const bool neededFull=record.wanted() && wantsFull(record);
-    unqueueTexture(record);
     if(release!=nullptr) {
-      --count;
+      count-=owners;
       take(record.distances,release->ring);
       if(release->resolution==TextureLevels::NoExponent)
         take(record.ringNeeds,release->ring);
@@ -1240,24 +1305,30 @@ void Resources::implTextureDemand(const Material& material, TextureCategory cate
         }
       }
     if(add!=nullptr) {
-      ++count;
-      ++record.distances[add->ring];
+      count+=owners;
+      record.distances[add->ring]+=owners;
       if(add->resolution==TextureLevels::NoExponent)
-        ++record.ringNeeds[add->ring];
+        record.ringNeeds[add->ring]+=owners;
       else {
-        ++record.resolutions[add->resolution];
-        ++record.presents[presentOf(*add)];
+        record.resolutions[add->resolution]+=owners;
+        record.presents[presentOf(*add)]+=owners;
         }
       }
+    const bool needsFull=record.wanted() && wantsFull(record);
+    // A fully resident chain still wanted in full has no queue entry. This
+    // also holds when one of several owners moves or leaves. Keep the old
+    // timestamps until any existing queue keys have been removed.
+    const bool unchanged=record.resident && !record.tail() && neededFull && needsFull;
+    if(!unchanged) unqueueTexture(record);
     record.lastDemand=++textureClock;
-    if(neededFull || (record.wanted() && wantsFull(record)))
+    if(neededFull || needsFull)
       record.lastNeededFull=record.lastDemand;
     for(size_t i=0;i<record.demand.size();++i)
       if(record.demand[i]!=0) {
         record.category=TextureCategory(i);
         break;
         }
-    queueTexture(record);
+    if(!unchanged) queueTexture(record);
     };
   // Each identity once: animation frames, then the maps not among them.
   for(size_t i=0;i<material.frames.size();++i)
@@ -1265,7 +1336,7 @@ void Resources::implTextureDemand(const Material& material, TextureCategory cate
        material.frames[i]!=nullptr)
       visit(material.frames[i]);
   for(size_t i=0;i<maps.size();++i)
-    if(unique(maps[i],i) && std::find(material.frames.begin(),material.frames.end(),maps[i])==material.frames.end())
+    if(maps[i]!=nullptr && unique(maps[i],i) && std::find(material.frames.begin(),material.frames.end(),maps[i])==material.frames.end())
       visit(maps[i]);
   }
 
@@ -1678,7 +1749,7 @@ Resources::MaterialMaps Resources::loadMaterialMaps(std::string_view name) {
     return {};
   const auto& files = it->second;
   MaterialMaps ret;
-  ret.albedo = inst->implLoadMaterialTexture(files.albedo,TextureKind::Color);
+  ret.albedo = inst->implLoadMaterialTexture(files.albedo,TextureKind::Color,files.strand);
   ret.normal = inst->implLoadMaterialTexture(files.normal,TextureKind::Normal);
   ret.orm    = inst->implLoadMaterialTexture(files.orm,TextureKind::Orm);
   ret.scale  = files.scale;
@@ -1991,7 +2062,10 @@ Resources::GroundParams Resources::groundParams(std::string_view name) {
   }
 
 const Texture2d* Resources::loadMaterialAlbedo(std::string_view name) {
-  const auto maps = loadMaterialMaps(name);
+  return loadMaterialAlbedo(name,loadMaterialMaps(name));
+  }
+
+const Texture2d* Resources::loadMaterialAlbedo(std::string_view name,const MaterialMaps& maps) {
   if(!maps.hasAlbedo)
     return loadTexture(name,false,false);
   // A broken replacement must not silently open the original texture.

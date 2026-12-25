@@ -2,16 +2,22 @@
 #include "loadprobe.h"
 #include "wayheights.h"
 #include "physics/worldcollisionmesh.h"
+#include "physics/terrainqueries.h"
+#include "sha256.h"
 #include "basestore.h"
 
 #include <Tempest/Log>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <limits>
+#include <string_view>
 
 #include "utils/dbgpainter.h"
 #include "world/objects/interactive.h"
+#include "world/objects/npc.h"
 #include "world.h"
 #include "settings.h"
 #include "resources.h"
@@ -27,19 +33,47 @@ WayMatrix::WayMatrix(World &world, const asset::WayNet& dat)
     }
 
   edges.resize(dat.edges.size());
-  for(size_t i=0; i<edges.size(); ++i){
-    WayEdge e = {};
-    e.a = size_t(std::distance(dat.points.begin(), std::find(dat.points.begin(), dat.points.end(), dat.edges[i].first )));
-    e.b = size_t(std::distance(dat.points.begin(), std::find(dat.points.begin(), dat.points.end(), dat.edges[i].second)));
-    edges[i] = e;
+  if(!edges.empty() && !dat.points.empty()) {
+    struct PointLookup final {
+      const asset::WayPoint* ptr = nullptr;
+      size_t                 idx = 0;
+      };
+    std::vector<PointLookup> pointPtrs;
+    pointPtrs.reserve(dat.points.size());
+    for(size_t i=0; i<dat.points.size(); ++i)
+      pointPtrs.push_back({dat.points[i].get(), i});
+
+    std::sort(pointPtrs.begin(), pointPtrs.end(), [](const PointLookup& a, const PointLookup& b) {
+      if(a.ptr!=b.ptr)
+        return std::less<const asset::WayPoint*>{}(a.ptr, b.ptr);
+      return a.idx < b.idx;
+      });
+
+    const auto findPointIndex = [&](const asset::WayPoint* rawPtr) -> size_t {
+      auto it = std::lower_bound(pointPtrs.begin(), pointPtrs.end(), rawPtr,
+        [](const PointLookup& entry, const asset::WayPoint* ptr) {
+          return std::less<const asset::WayPoint*>{}(entry.ptr, ptr);
+          });
+      if(it!=pointPtrs.end() && it->ptr==rawPtr)
+        return it->idx;
+      return dat.points.size();
+      };
+
+    for(size_t i=0; i<edges.size(); ++i){
+      WayEdge e = {};
+      e.a = findPointIndex(dat.edges[i].first.get());
+      e.b = findPointIndex(dat.edges[i].second.get());
+      edges[i] = e;
+      }
     }
 
   stk[0].reserve(256);
   stk[1].reserve(256);
+  pathScratch.reserve(256);
   }
 
 const WayHeights::Profile* WayMatrix::tryGroundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
-                                                       float stepHeight,float slopeCos,std::string* error) {
+                                                       float stepHeight,float slopeCos,std::string* error,bool cachedOnly) {
   if(heightCache==nullptr) {
     std::filesystem::path cacheRoot;
     if(!Resources::isStandaloneMode()) {
@@ -52,7 +86,7 @@ const WayHeights::Profile* WayMatrix::tryGroundProfile(const Tempest::Vec3& from
        std::filesystem::path(world.name()).stem().string(),inputs.contentFingerprint,
        uint32_t(flags.cloth)|(uint32_t(flags.movableVobs)<<1)|(uint32_t(!collisionMeshEnabled())<<3)});
     }
-  return heightCache->tryProfile(from,to,stepHeight,slopeCos,*world.physic(),error);
+  return heightCache->tryProfile(from,to,stepHeight,slopeCos,*world.physic(),error,cachedOnly);
   }
 
 const WayHeights::Profile& WayMatrix::groundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
@@ -78,13 +112,39 @@ void WayMatrix::buildIndex() {
       }
     inputs = Resources::wayHeightInputs(world.name());
     }
+  auto* terrain=world.physic()->collision().terrainQueries();
+  if(terrain && !inputs.contentFingerprint.empty()) {
+    // Both height caches follow the catalogue generation, never the active cell.
+    const auto& id=terrain->identity();
+    Sha256 digest;
+    digest.update(inputs.contentFingerprint.data(),inputs.contentFingerprint.size());
+    digest.update(id.data(),id.size());
+    inputs.contentFingerprint=digest.finish();
+    }
   const auto& flags = Settings::physicsFlags();
-  WayHeights heights(cacheRoot,{inputs.baseFingerprint,std::filesystem::path(world.name()).stem().string(),
-                               inputs.contentFingerprint,
-                               uint32_t(flags.cloth) | (uint32_t(flags.movableVobs)<<1) |
-                               (uint32_t(!collisionMeshEnabled())<<3)});
+  auto initial=std::make_unique<WayHeights>(cacheRoot,WayHeights::Key{inputs.baseFingerprint,
+      std::filesystem::path(world.name()).stem().string(),inputs.contentFingerprint,
+      uint32_t(flags.cloth) | (uint32_t(flags.movableVobs)<<1) | (uint32_t(!collisionMeshEnabled())<<3)});
+  auto& heights=*initial;
   const auto keyed = std::chrono::steady_clock::now();
+  if(terrain) {
+    const auto request=[&](const auto& points) {
+      for(const auto& point:points)
+        if(!heights.cached(point))
+          terrain->ready(point.position(),point.position());
+      };
+    request(wayPoints);
+    request(freePoints);
+    request(startPoints);
+    terrain->preparePending();
+    heights.readProfiles();
+    heightCache=std::move(initial);
+    }
   indexPoints.clear();
+  indexPoints.reserve(wayPoints.size() + freePoints.size() + startPoints.size());
+  fpInd.clear();
+  fpInd.reserve(freePoints.size());
+  fpIndex.clear();
   adjustWaypoints(wayPoints,heights);
   adjustWaypoints(freePoints,heights);
   adjustWaypoints(startPoints,heights);
@@ -110,6 +170,48 @@ void WayMatrix::buildIndex() {
       }
     }
 
+  wpKdTree.clear();
+  if(!wayPoints.empty() && wayPoints.size()<size_t(InvalidIdx)) {
+    wpKdTree.reserve(wayPoints.size());
+    bool finiteOk = true;
+    for(size_t i=0; i<wayPoints.size(); ++i) {
+      const Vec3& p = wayPoints[i].pos;
+      if(!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+        finiteOk = false;
+        break;
+        }
+      wpKdTree.push_back(WpKdNode{p.x, p.y, p.z, uint32_t(i)});
+      }
+    if(!finiteOk)
+      wpKdTree.clear();
+    else
+      buildWpKdTree(wpKdTree.data(), wpKdTree.size(), 0);
+    }
+
+  nextPointByX.clear();
+  if(!indexPoints.empty() && indexPoints.size()<size_t(InvalidIdx)) {
+    nextPointByX.reserve(indexPoints.size());
+    bool finiteOk = true;
+    for(size_t i=0; i<indexPoints.size(); ++i) {
+      const Vec3 p = indexPoints[i]->position();
+      if(!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+        finiteOk = false;
+        break;
+        }
+      nextPointByX.push_back(NextPointEntry{p.x, p.y, p.z, uint32_t(i)});
+      }
+    if(!finiteOk) {
+      nextPointByX.clear();
+      } else {
+      std::sort(nextPointByX.begin(), nextPointByX.end(),
+        [](const NextPointEntry& a, const NextPointEntry& b) {
+          if(a.x!=b.x)
+            return a.x < b.x;
+          return a.idx < b.idx;
+          });
+      }
+    }
+
   const auto indexed = std::chrono::steady_clock::now();
   calculateLadderPoints();
   const auto ladders = std::chrono::steady_clock::now();
@@ -123,20 +225,131 @@ void WayMatrix::buildIndex() {
          " ladders_ms=",stats.laddersMs," write_ms=",stats.writeMs," total_ms=",stats.totalMs);
   }
 
-const WayPoint *WayMatrix::findWayPoint(const Vec3& at, const std::function<bool(const WayPoint&)>& filter) const {
-  const WayPoint* ret =nullptr;
-  float           dist=std::numeric_limits<float>::max();
-  for(auto& w:wayPoints) {
-    const float l = (w.pos - at).quadLength();
-    if(l>=dist)
+void WayMatrix::prepareFreePointVisibility() {
+  // Placement resolves collisions and may offset an actor from its waypoint.
+  // Capture sight across room boundaries at the actual starting position.
+  const auto count=world.npcCount();
+  for(uint32_t i=0;i<count;++i) {
+    auto& npc=*world.npcById(i);
+    if(!npc.logicalPhysics() || npc.isDead() || npc.inTransit())
       continue;
-    if(!filter(w))
+    const auto at=npc.centerPosition();
+    auto it=std::lower_bound(fpInd.begin(),fpInd.end(),at.x-distanceThreshold,
+                             [](const WayPoint* p,float x) { return p->pos.x<x; });
+    const auto lift=Vec3(0,npc.navigationClearance()*.5f,0);
+    const auto room=world.roomAt(npc.position()+lift);
+    for(;it!=fpInd.end() && (*it)->pos.x<=at.x+distanceThreshold;++it) {
+      auto& fp=**it;
+      if(fp.qDistTo(at)>=distanceThreshold*distanceThreshold || world.roomAt(fp.groundPos+lift)==room)
+        continue;
+      if(npc.canRayHitPoint(fp.pos+Vec3(0,10,0)))
+        fp.visibleFrom.push_back(npc.position());
+      }
+    }
+  }
+
+void WayMatrix::buildWpKdTree(WpKdNode* nodes, size_t cnt, uint8_t depth) {
+  if(cnt<=1)
+    return;
+  const uint8_t axis = uint8_t(depth % 3u);
+  const size_t  mid  = cnt / 2;
+  switch(axis) {
+    case 0:
+      std::nth_element(nodes, nodes + mid, nodes + cnt,
+        [](const WpKdNode& a, const WpKdNode& b) { return a.x < b.x; });
+      break;
+    case 1:
+      std::nth_element(nodes, nodes + mid, nodes + cnt,
+        [](const WpKdNode& a, const WpKdNode& b) { return a.y < b.y; });
+      break;
+    default:
+      std::nth_element(nodes, nodes + mid, nodes + cnt,
+        [](const WpKdNode& a, const WpKdNode& b) { return a.z < b.z; });
+      break;
+    }
+  if(mid>0)
+    buildWpKdTree(nodes, mid, uint8_t(depth + 1u));
+  if(mid+1<cnt)
+    buildWpKdTree(nodes + mid + 1, cnt - mid - 1, uint8_t(depth + 1u));
+  }
+
+const WayPoint *WayMatrix::findWayPoint(const Vec3& at, const std::function<bool(const WayPoint&)>& filter) const {
+  if(wayPoints.empty() || wpKdTree.size()!=wayPoints.size() ||
+     !std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.z)) {
+    const WayPoint* ret =nullptr;
+    float           dist=std::numeric_limits<float>::max();
+    for(auto& w:wayPoints) {
+      const float l = (w.pos - at).quadLength();
+      if(l>=dist)
+        continue;
+      if(!filter(w))
+        continue;
+
+      ret  = &w;
+      dist = l;
+      }
+    return ret;
+    }
+
+  struct KdStackEntry final {
+    size_t  lo       = 0;
+    size_t  cnt      = 0;
+    uint8_t depth    = 0;
+    float   minDist2 = 0.f;
+    };
+
+  KdStackEntry stkBuf[64];
+  int sp = 0;
+  stkBuf[sp++] = KdStackEntry{0, wpKdTree.size(), 0, 0.f};
+
+  float    bestDist = std::numeric_limits<float>::max();
+  uint32_t bestIdx  = InvalidIdx;
+
+  while(sp>0) {
+    const KdStackEntry entry = stkBuf[--sp];
+    if(entry.cnt==0 || entry.minDist2>bestDist)
       continue;
 
-    ret  = &w;
-    dist = l;
+    const size_t    mid  = entry.cnt / 2;
+    const WpKdNode& node = wpKdTree[entry.lo + mid];
+
+    const Vec3  dp = Vec3(node.x, node.y, node.z) - at;
+    const float l  = dp.quadLength();
+    if(l<bestDist || (bestIdx!=InvalidIdx && l==bestDist && node.wpIdx<bestIdx)) {
+      if(filter(wayPoints[node.wpIdx])) {
+        bestDist = l;
+        bestIdx  = node.wpIdx;
+        }
+      }
+
+    const uint8_t axis = uint8_t(entry.depth % 3u);
+    float diff = 0.f;
+    switch(axis) {
+      case 0:  diff = at.x - node.x; break;
+      case 1:  diff = at.y - node.y; break;
+      default: diff = at.z - node.z; break;
+      }
+    const float planeDist2 = diff * diff;
+
+    const size_t leftLo   = entry.lo;
+    const size_t leftCnt  = mid;
+    const size_t rightLo  = entry.lo + mid + 1;
+    const size_t rightCnt = entry.cnt - mid - 1;
+
+    const bool   leftIsNear = (diff < 0.f);
+    const size_t nearLo     = leftIsNear ? leftLo   : rightLo;
+    const size_t nearCnt    = leftIsNear ? leftCnt  : rightCnt;
+    const size_t farLo      = leftIsNear ? rightLo  : leftLo;
+    const size_t farCnt     = leftIsNear ? rightCnt : leftCnt;
+
+    const uint8_t nextDepth = uint8_t(entry.depth + 1u);
+    if(farCnt>0 && planeDist2<=bestDist && sp<64)
+      stkBuf[sp++] = KdStackEntry{farLo, farCnt, nextDepth, planeDist2};
+    if(nearCnt>0 && entry.minDist2<=bestDist && sp<64)
+      stkBuf[sp++] = KdStackEntry{nearLo, nearCnt, nextDepth, entry.minDist2};
     }
-  return ret;
+
+  return bestIdx!=InvalidIdx ? &wayPoints[bestIdx] : nullptr;
   }
 
 const WayPoint *WayMatrix::findFreePoint(const Vec3& at, std::string_view name, const std::function<bool(const WayPoint&)>& filter) const {
@@ -145,21 +358,46 @@ const WayPoint *WayMatrix::findFreePoint(const Vec3& at, std::string_view name, 
   }
 
 const WayPoint *WayMatrix::findNextPoint(const Vec3& at) const {
-  const WayPoint* ret   = nullptr;
-  float           dist  = distanceThreshold;
+  if(indexPoints.empty() || nextPointByX.size()!=indexPoints.size() ||
+     !std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.z)) {
+    const WayPoint* ret   = nullptr;
+    float           dist  = distanceThreshold;
 
-  dist*=dist;
-  for(auto pw:indexPoints){
-    auto& w  = *pw;
-    auto  dp = w.position()-at;
-    float l  = dp.quadLength();
+    dist*=dist;
+    for(auto pw:indexPoints){
+      auto& w  = *pw;
+      auto  dp = w.position()-at;
+      float l  = dp.quadLength();
 
-    if(l<dist && !w.isLocked()) {
-      ret  = &w;
-      dist = l;
+      if(l<dist && !w.isLocked()) {
+        ret  = &w;
+        dist = l;
+        }
+      }
+    return ret;
+    }
+
+  float       dist    = distanceThreshold * distanceThreshold;
+  uint32_t    bestIdx = InvalidIdx;
+  const float loX     = at.x - distanceThreshold - 1.f;
+  const float hiX     = at.x + distanceThreshold + 1.f;
+
+  auto it = std::lower_bound(nextPointByX.begin(), nextPointByX.end(), loX,
+    [](const NextPointEntry& e, float v) { return e.x < v; });
+  auto end = std::upper_bound(it, nextPointByX.end(), hiX,
+    [](float v, const NextPointEntry& e) { return v < e.x; });
+
+  for(; it!=end; ++it) {
+    const Vec3  dp = Vec3(it->x, it->y, it->z) - at;
+    const float l  = dp.quadLength();
+    if(l<dist || (bestIdx!=InvalidIdx && l==dist && it->idx<bestIdx)) {
+      if(!indexPoints[it->idx]->isLocked()) {
+        dist    = l;
+        bestIdx = it->idx;
+        }
       }
     }
-  return ret;
+  return bestIdx!=InvalidIdx ? indexPoints[bestIdx] : nullptr;
   }
 
 void WayMatrix::addFreePoint(const Vec3& pos, const Vec3& dir, std::string_view name) {
@@ -187,9 +425,12 @@ const WayPoint &WayMatrix::startPoint() const {
   }
 
 const WayPoint& WayMatrix::deadPoint() const {
-  for(auto& i:indexPoints)
-    if(i->name=="TOT")
-      return *i;
+  auto it = std::lower_bound(indexPoints.begin(), indexPoints.end(), std::string_view("TOT"),
+    [](const WayPoint* a, std::string_view b) {
+      return a->name < b;
+      });
+  if(it!=indexPoints.end() && (*it)->name=="TOT")
+    return **it;
   static WayPoint p(Vec3(-1000,-1000,-1000),"TOT");
   return p;
   }
@@ -356,7 +597,7 @@ WayPath WayMatrix::wayTo(const WayPoint** begin, size_t beginSz, const Tempest::
   if(beginSz==0)
     return WayPath();
 
-  intptr_t endId = std::distance<const WayPoint*>(&wayPoints[0],&end);
+  const intptr_t endId = wayPoints.empty() ? intptr_t(-1) : std::distance<const WayPoint*>(wayPoints.data(),&end);
   if(endId<0 || size_t(endId)>=wayPoints.size()){
     if(!end.isConnected()) {
       // free-point
@@ -417,8 +658,8 @@ WayPath WayMatrix::wayTo(const WayPoint** begin, size_t beginSz, const Tempest::
       first = begin[i];
     }
 
-  WayPath ret;
-  ret.add(*first);
+  pathScratch.clear();
+  pathScratch.push_back(first);
   const WayPoint* current = first;
   while(current!=&end) {
     int32_t l0 = current->pathLen, l1=l0;
@@ -432,11 +673,14 @@ WayPath WayMatrix::wayTo(const WayPoint** begin, size_t beginSz, const Tempest::
       }
     if(next==nullptr)
       return WayPath();
-    ret.add(*next);
+    pathScratch.push_back(next);
     current=next;
     }
 
-  ret.reverse();
+  WayPath ret;
+  ret.reserve(pathScratch.size());
+  for(size_t i=pathScratch.size(); i>0; --i)
+    ret.add(*pathScratch[i-1]);
   return ret;
   }
 
@@ -450,10 +694,13 @@ void WayMatrix::forEachPoint(const std::function<void(const WayPoint&)>& f) cons
 
 size_t WayMatrix::probeCpuBytes() const {
   size_t bytes=sizeof(*this)+edges.capacity()*sizeof(edges[0])+indexPoints.capacity()*sizeof(indexPoints[0])+
-               fpInd.capacity()*sizeof(fpInd[0])+fpIndex.capacity()*sizeof(fpIndex[0]);
+               fpInd.capacity()*sizeof(fpInd[0])+fpIndex.capacity()*sizeof(fpIndex[0])+
+               wpKdTree.capacity()*sizeof(wpKdTree[0])+nextPointByX.capacity()*sizeof(nextPointByX[0])+
+               pathScratch.capacity()*sizeof(pathScratch[0]);
   for(const auto* list:{&wayPoints,&freePoints,&startPoints}) {
     bytes+=list->capacity()*sizeof((*list)[0]);
-    for(const auto& point:*list) bytes+=point.connections().capacity()*sizeof(point.connections()[0]);
+    for(const auto& point:*list)
+      bytes+=point.connections().capacity()*sizeof(point.connections()[0])+point.visibleFrom.capacity()*sizeof(Vec3);
     }
   for(const auto& index:fpIndex) bytes+=index.index.capacity()*sizeof(index.index[0]);
   for(const auto& list:stk) bytes+=list.capacity()*sizeof(list[0]);

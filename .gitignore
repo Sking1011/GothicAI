@@ -40,6 +40,7 @@ data/
 /data/content/*
 !/data/content/registry.jsonl
 !/data/content/manifest.json
+!/data/content/world.lock.json
 !/data/content/mesh3d-pilot.json
 !/data/content/mesh3d-market.json
 !/data/content/mesh3d-rigging.json
@@ -79,6 +80,7 @@ data/
 Gothic.ini
 log.txt
 *.sav
+/world-components/
 
 /tts-samples/
 

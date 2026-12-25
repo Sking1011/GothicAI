@@ -128,11 +128,8 @@ void Renderer::drawLights(Encoder<CommandBuffer>& cmd, const WorldView& wview) {
 
   auto& ibo  = Resources::cubeIbo();
   struct Push {
-    Vec3 originLwc; uint32_t probeMode, probeStamp; float probeNarrow; uint32_t probeTaps[4], probeFlags;
-    uint32_t probeExp;
-    } push = {scene.originLwc, settings.vsmLampMode, 0, settings.vsmLampNarrow,
-              {settings.vsmLampTaps[0], settings.vsmLampTaps[1], settings.vsmLampTaps[2], settings.vsmLampTaps[3]},
-              settings.vsmLampFlags, settings.vsmLampExp};
+    Vec3 originLwc; uint32_t probeMode, probeStamp; float probeNarrow;
+    } push = {scene.originLwc, settings.vsmLampMode, 0, settings.vsmLampNarrow};
   if(lights.directLightPso==&shaders.lightsVsmProbe) {
     // the study variant: its counters and a stamp per pixel (light.frag, LampProbe); one frame in 5 s counts
     auto& probe = usesSsboInit(vsm.lampProbe, (16 + size_t(zbuffer.w())*size_t(zbuffer.h()))*sizeof(uint32_t));

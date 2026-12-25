@@ -3,6 +3,7 @@
 #include <Tempest/Device>
 #include <Tempest/Shader>
 
+#include "graphics/vsmgrid.h"
 #include "asset/worldtypes.h"
 
 #include "graphics/mesh/landscape.h"
@@ -22,13 +23,14 @@
 #include "worlddecaldata.h"
 #include "watershore.h"
 #include "landscapeseamfield.h"
-#include "waterfalls.h"
+#include "waterfallstream.h"
 #include "riverflow.h"
 #include "graphics/grass/grassauto.h"
 #include "graphics/grass/grassbend.h"
 #include "sceneglobals.h"
 #include "visualobjects.h"
 
+namespace WorldEntities { class ComponentQueue; }
 class World;
 class Camera;
 class ParticleFx;
@@ -53,6 +55,8 @@ class WorldView {
     // Loads every non-empty landscape chunk from the catalogue (.wcb) into paged GPU storage without stitching a whole WorldMesh (Д3 task 9).
     void loadCompleteLandscape(const asset::WorldMesh& landscape, const ChunkTable& chunks);
     void startVobStreaming(ChunkResidency& residency);
+    void retireStatic(std::shared_ptr<ProtoMesh> model);
+    void setComponentQueue(WorldEntities::ComponentQueue* queue);
     void addVob(StreamedVisual& visual, ChunkId id);
     void removeVob(StreamedVisual& visual, bool release = true);
     void moveVob(StreamedVisual& visual, ChunkId id);
@@ -61,9 +65,11 @@ class WorldView {
     // every owner's distance demand due now, before the first frame's synchronous texture loading
     void flushTextureDemand() { visuals.updateTextureView(true); }
     void dumpTextureOwners(const std::filesystem::path& file) const { visuals.dumpTextureOwners(file); }
-    void prepareLandscapeWork();
+    void prepareLandscapeWork(bool preparingArrival=false);
     void finishLandscapeUpdate();
     bool landscapeReady() const;
+    enum class Arrival { Pending, Ready, Failed };
+    Arrival arrivalView(const Tempest::Vec3& at) const;
     // the grass round the camera (graphics/grass/grassfield.h); nullptr: no streamed landscape, or switched off
     GrassField* grassField() const { return grass.get(); }
     std::string landscapeWaitState() const;
@@ -125,6 +131,7 @@ class WorldView {
     void visibilityPass (Tempest::Encoder<Tempest::CommandBuffer>& cmd, int pass, bool history = false,
                          bool visBufferActive = false, bool skipVisEligible = false);
     bool hasPagedVisBufferInstances(uint32_t hiddenTypes = 0u) const;
+    bool hasSkinnedVisBufferCmds(uint32_t hiddenTypes = 0u) const;
     const VisualObjects& visualObjects() const { return visuals; }
     DrawCommands& treeHistoryCommands() { return visuals.treeHistoryCommands(); }
     void visibilityStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
@@ -142,6 +149,8 @@ class WorldView {
                          const Tempest::Texture2d& hiZ, float depthRoundoff = 0.f);
     void prepareGrassCpu(uint8_t frameId);
     void prepareHair    (uint8_t frameId);
+    void prepareClothGpu    (uint8_t frameId);
+    void prepareGpuParticles(uint8_t frameId);
     void simulateHair   (Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId);
     void simulateClothGpu(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId);
     ClothGpu*           clothGpuRenderer() const { return clothGpu.get(); }
@@ -161,7 +170,8 @@ class WorldView {
     HairRenderer*       hairRenderer() const { return hair.get(); }
     HairRenderer::Item  addHair(const HairAsset* asset, const Tempest::Texture2d* rampOverride = nullptr);
     void drawGBuffer    (Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId, bool landscapeOnly,
-                         DrawCommands::HistoryDraw history = DrawCommands::HistoryDraw::Off);
+                         DrawCommands::HistoryDraw history = DrawCommands::HistoryDraw::Off,
+                         uint32_t skipSkinnedVisBeforeCmdId = 0u);
     bool hasVisibleWater(const Frustrum& fr);
     void drawWater      (Tempest::Encoder<Tempest::CommandBuffer>& cmd);
     void drawMultiply   (Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t frameId);
@@ -176,10 +186,10 @@ class WorldView {
     MeshObjects::Mesh   addView      (const ProtoMesh* visual, int32_t material = 0);
     MeshObjects::Mesh   addItmView   (std::string_view visual, int32_t material);
     MeshObjects::Mesh   addAtachView (const ProtoMesh::Attach& visual, const int32_t version);
-    MeshObjects::Mesh   addStaticView(const ProtoMesh* visual, bool staticDraw = false);
+    MeshObjects::Mesh   addStaticView(const ProtoMesh* visual, bool staticDraw = false,
+                                      const Tempest::Matrix4x4* placement = nullptr);
     MeshObjects::Mesh   addStaticView(std::string_view visual);
     MeshObjects::Mesh   addDecalView (const asset::VisualDecal& vob);
-    LightGroup::Light   addLight     (const asset::VLight& vob, const uint64_t timeOffset);
     LightGroup::Light   addLight     (std::string_view preset, const uint64_t timeOffset);
     LightGroup::Light   addLight     (const asset::LightPreset& preset, const uint64_t timeOffset);
 
@@ -214,6 +224,8 @@ class WorldView {
     const EnvField&       envField() const       { return envMap; }
     uint32_t              elementalFireLightCount() const { return uint32_t(elemLights.size()); }
     // Procedural waterfalls, plunge-pool mist emitters & wet spray zone.
+    void setStreams(std::shared_ptr<WaterfallStream> s) { streamSys=std::move(s); }
+    const WaterfallStream& streams() const { return *streamSys; }
     WaterfallSystem&       waterfalls()       { return waterfallSys; }
     const WaterfallSystem& waterfalls() const { return waterfallSys; }
     // Stage 2: Rivers, mountain streams & progressive 2.5D GPU flow solver.
@@ -238,6 +250,7 @@ class WorldView {
   private:
     std::pair<Tempest::Vec3, Tempest::Vec3> aabb;
     SceneGlobals  sGlobal;
+    VsmSunGrid::Anchor vsmSunAnchor;
     Sky           gSky;
     LightGroup    gLights;
     HouseLamps    houses;
@@ -249,6 +262,8 @@ class WorldView {
     std::vector<LightGroup::Light> elemLights;
     LandscapeSeamField landscapeSeams;
     WaterfallSystem    waterfallSys;
+    std::vector<WetZones::Zone> wetZones;
+    std::shared_ptr<WaterfallStream> streamSys = std::make_shared<WaterfallStream>();
     RiverSystem        riverSys;
     GrassBendField     grassBend;
     VisualObjects      visuals;

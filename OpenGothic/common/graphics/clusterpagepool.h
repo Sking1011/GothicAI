@@ -26,6 +26,7 @@ class ClusterPageLru {
       bool                  active             = false;
       bool                  isRoot             = false;
       bool                  inLru              = false;
+      bool                  wasInstalled       = false;
       uint32_t              slot               = InvalidSlot;
       uint32_t              residentChildCount = 0;
       uint32_t              lruPrev            = InvalidSlot;
@@ -45,6 +46,7 @@ class ClusterPageLru {
     void reset(uint32_t maxSlots) {
       maxSlots_ = std::max<uint32_t>(1u, maxSlots);
       pages_.clear();
+      freePageIds_.clear();
       slots_.clear();
       freeSlots_.clear();
       lruHead_ = InvalidSlot;
@@ -53,6 +55,13 @@ class ClusterPageLru {
       rootResidentCount_ = 0;
       reservedRoots_ = 0;
       evictionCount_ = 0;
+      reloadCount_ = 0;
+      }
+
+    void resetUploadHistory() {
+      reloadCount_ = 0;
+      for(auto& page : pages_)
+        page.wasInstalled = false;
       }
 
     uint32_t maxSlots()          const { return maxSlots_; }
@@ -62,9 +71,31 @@ class ClusterPageLru {
     uint32_t reservedRoots()     const { return reservedRoots_; }
     bool     canReserveRoots(uint32_t count) const { return count <= maxSlots_ && reservedRoots_ <= maxSlots_ - count; }
     uint64_t evictionCount()     const { return evictionCount_; }
+    uint64_t reloadCount()       const { return reloadCount_; }
     uint32_t pageTableSize()     const { return uint32_t(pages_.size()); }
 
     uint32_t registerPage(bool isRoot, std::vector<uint32_t> deps) {
+      uint32_t id = InvalidSlot;
+      if(!freePageIds_.empty()) {
+        id = freePageIds_.back();
+        freePageIds_.pop_back();
+        pages_[id] = PageMeta{};
+        } else {
+        id = uint32_t(pages_.size());
+        pages_.emplace_back();
+        }
+      auto& pm = pages_[id];
+      pm.active = true;
+      pm.isRoot = isRoot;
+      pm.deps   = std::move(deps);
+      if(isRoot)
+        ++reservedRoots_;
+      return id;
+      }
+
+    // Appends a new page ID at the end of the table without recycling freePageIds_.
+    // Used by ClusterPagePool where GPU page-table entries for an asset must stay contiguous.
+    uint32_t appendPage(bool isRoot, std::vector<uint32_t> deps) {
       const uint32_t id = uint32_t(pages_.size());
       PageMeta pm;
       pm.active = true;
@@ -76,7 +107,7 @@ class ClusterPageLru {
       return id;
       }
 
-    void unregisterPage(uint32_t globalPageId) {
+    void unregisterPage(uint32_t globalPageId, bool recycleId = true) {
       if(globalPageId >= pages_.size())
         return;
       auto& p = pages_[globalPageId];
@@ -88,8 +119,13 @@ class ClusterPageLru {
         lruUnlink(globalPageId);
         const uint32_t s = p.slot;
         for(uint32_t dep : p.deps) {
-          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u)
+          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u) {
             --pages_[dep].residentChildCount;
+            if(pages_[dep].residentChildCount == 0u && !pages_[dep].isRoot &&
+               pages_[dep].active && pages_[dep].slot != InvalidSlot) {
+              lruInsertSorted(dep);
+              }
+            }
           }
         slots_[s].globalPageId = InvalidSlot;
         freeSlots_.push_back(s);
@@ -97,8 +133,13 @@ class ClusterPageLru {
         if(residentCount_ > 0u) --residentCount_;
         if(p.isRoot && rootResidentCount_ > 0u) --rootResidentCount_;
         }
-      p.active = false;
+      p.active             = false;
+      p.isRoot             = false;
+      p.residentChildCount = 0u;
+      p.lastUsedFrame      = 0u;
       p.deps.clear();
+      if(recycleId)
+        freePageIds_.push_back(globalPageId);
       }
 
     bool isResident(uint32_t globalPageId) const {
@@ -126,7 +167,7 @@ class ClusterPageLru {
         return;
       p.lastUsedFrame = frame;
       slots_[p.slot].lastUsedFrame = frame;
-      if(!p.isRoot)
+      if(!p.isRoot && p.residentChildCount == 0u)
         lruInsertSorted(globalPageId);
       for(uint32_t dep : p.deps)
         touch(dep, frame);
@@ -158,14 +199,13 @@ class ClusterPageLru {
         slots_.push_back({InvalidSlot, 0u});
         }
       else {
-        // Leaf-first fence-safe LRU eviction via intrusive list sorted ascending by lastUsedFrame.
+        // Leaf-only fence-safe LRU eviction: only non-root resident leaves (residentChildCount == 0)
+        // live in the intrusive list, so eviction is O(1) without scanning internal parent nodes.
         uint32_t victimPage = InvalidSlot;
         for(uint32_t gid = lruHead_; gid != InvalidSlot; gid = pages_[gid].lruNext) {
           const auto& cand = pages_[gid];
           if(cand.lastUsedFrame + fenceLag_ >= frame)
             break;
-          if(cand.residentChildCount != 0u)
-            continue;
           if(std::find(p.deps.begin(), p.deps.end(), gid) != p.deps.end())
             continue;
           victimPage = gid;
@@ -177,8 +217,13 @@ class ClusterPageLru {
         const uint32_t victimSlot = vp.slot;
         lruUnlink(victimPage);
         for(uint32_t dep : vp.deps) {
-          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u)
+          if(dep < pages_.size() && pages_[dep].residentChildCount > 0u) {
             --pages_[dep].residentChildCount;
+            if(pages_[dep].residentChildCount == 0u && !pages_[dep].isRoot &&
+               pages_[dep].active && pages_[dep].slot != InvalidSlot) {
+              lruInsertSorted(dep);
+              }
+            }
           }
         vp.slot = InvalidSlot;
         if(residentCount_ > 0u) --residentCount_;
@@ -188,38 +233,72 @@ class ClusterPageLru {
         slot = victimSlot;
         }
 
+      if(std::exchange(p.wasInstalled, true))
+        ++reloadCount_;
       p.slot = slot;
       p.lastUsedFrame = frame;
+      p.residentChildCount = 0u;
       slots_[slot].globalPageId = globalPageId;
       slots_[slot].lastUsedFrame = frame;
       if(!p.isRoot)
         lruInsertSorted(globalPageId);
-      for(uint32_t dep : p.deps)
-        ++pages_[dep].residentChildCount;
+      for(uint32_t dep : p.deps) {
+        auto& dp = pages_[dep];
+        if(dp.residentChildCount == 0u && dp.inLru)
+          lruUnlink(dep);
+        ++dp.residentChildCount;
+        }
       ++residentCount_;
       if(p.isRoot)
         ++rootResidentCount_;
       return slot;
       }
 
-    // Verify DAG prefix invariant across all active pages (for contracts/debug).
+    // Verify DAG prefix and leaf-only LRU invariants across all active pages (for contracts/debug).
     bool checkInvariants() const {
       if(slots_.size() > maxSlots_ || residentCount_ > maxSlots_)
+        return false;
+      std::vector<uint32_t> expectedChildren(pages_.size(), 0u);
+      uint32_t countedResident = 0u;
+      uint32_t countedRoots    = 0u;
+      uint32_t expectedLru     = 0u;
+      for(uint32_t gid = 0; gid < pages_.size(); ++gid) {
+        const auto& p = pages_[gid];
+        if(!p.active || p.slot == InvalidSlot) {
+          if(p.inLru)
+            return false;
+          continue;
+          }
+        ++countedResident;
+        if(p.isRoot)
+          ++countedRoots;
+        if(p.slot >= slots_.size() || slots_[p.slot].globalPageId != gid)
+          return false;
+        for(uint32_t dep : p.deps) {
+          if(!isResident(dep))
+            return false;
+          ++expectedChildren[dep];
+          }
+        }
+      if(countedResident != residentCount_ || countedRoots != rootResidentCount_)
         return false;
       for(uint32_t gid = 0; gid < pages_.size(); ++gid) {
         const auto& p = pages_[gid];
         if(!p.active || p.slot == InvalidSlot)
           continue;
-        if(p.slot >= slots_.size() || slots_[p.slot].globalPageId != gid)
+        if(p.residentChildCount != expectedChildren[gid])
           return false;
-        for(uint32_t dep : p.deps)
-          if(!isResident(dep))
-            return false;
+        const bool shouldBeInLru = !p.isRoot && p.residentChildCount == 0u;
+        if(p.inLru != shouldBeInLru)
+          return false;
+        if(shouldBeInLru)
+          ++expectedLru;
         }
       uint32_t lruCount = 0u;
       uint64_t prevFrame = 0u;
       for(uint32_t gid = lruHead_; gid != InvalidSlot; gid = pages_[gid].lruNext) {
-        if(gid >= pages_.size() || !pages_[gid].active || pages_[gid].isRoot || pages_[gid].slot == InvalidSlot || !pages_[gid].inLru)
+        if(gid >= pages_.size() || !pages_[gid].active || pages_[gid].isRoot ||
+           pages_[gid].slot == InvalidSlot || pages_[gid].residentChildCount != 0u || !pages_[gid].inLru)
           return false;
         if(lruCount > 0u && pages_[gid].lastUsedFrame < prevFrame)
           return false;
@@ -227,7 +306,7 @@ class ClusterPageLru {
         if(++lruCount > maxSlots_)
           return false;
         }
-      if(lruCount + rootResidentCount_ != residentCount_)
+      if(lruCount != expectedLru)
         return false;
       return true;
       }
@@ -277,6 +356,7 @@ class ClusterPageLru {
     uint32_t              maxSlots_          = 6144u;
     uint64_t              fenceLag_          = 3u;
     std::vector<PageMeta> pages_;
+    std::vector<uint32_t> freePageIds_;
     std::vector<SlotMeta> slots_;
     std::vector<uint32_t> freeSlots_;
     uint32_t              lruHead_           = InvalidSlot;
@@ -285,6 +365,7 @@ class ClusterPageLru {
     uint32_t              rootResidentCount_ = 0;
     uint32_t              reservedRoots_     = 0;
     uint64_t              evictionCount_     = 0;
+    uint64_t              reloadCount_       = 0;
   };
 
 #ifndef CLUSTER_PAGE_POOL_CPU_ONLY
@@ -303,7 +384,10 @@ class ClusterPageLru {
 #include <unordered_map>
 
 #include "graphics/sceneglobals.h"
+#include "graphics/clustershoots.h"
 #include "meshclusterlod.h"
+
+class VisualObjects;
 
 struct ClusterPageAsset {
   uint32_t              assetId            = ClusterPages::InvalidIndex;
@@ -320,6 +404,9 @@ struct ClusterPageAsset {
   uint32_t              rigBoneCount       = 0;
   float                 rigHeightCm        = 0.f;
   float                 rigMaxWindTravelCm = 0.f;
+  bool                  skinnedCrown       = false;
+  uint32_t              crownRadiusCm      = 0;
+  uint32_t              shootSlot          = 0;
   std::vector<uint32_t> submeshMaxClusters; // max clusters per submesh material
   ~ClusterPageAsset();
   };
@@ -336,10 +423,11 @@ class ClusterPagePool final {
       uint32_t residentPages     = 0;
       uint32_t rootPages         = 0;
       uint32_t streamingPages    = 0;
-      uint32_t activeInstances   = 0;
+      uint32_t activeInstances   = 0; // in the last prepared frame, like activePageTasks
       uint32_t activePageTasks   = 0;
       uint32_t pendingIoRequests = 0;
       uint64_t totalUploads      = 0;
+      uint64_t totalReloads      = 0;
       uint64_t totalEvictions    = 0;
       };
 
@@ -355,7 +443,7 @@ class ClusterPagePool final {
       uint32_t groupOffset     = 0;
       uint32_t pageCount       = 0;
       uint32_t rootPageCount   = 0;
-      uint32_t flags           = 0; // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=dynamic, bit5=offlineWindBounds
+      uint32_t flags           = 0; // bit0=active, bit1=landscape, bit2=shadowOnly, bit3=visBufferEligible, bit4=dynamic, bit5=offlineWindBounds, bit6=merged, bit7=hasVoxels, bits8..13=shoot slot + 1, bit14=skinned crown, bit15=at rest (GPU only)
       uint32_t rigPoseRef      = 0; // 0=none, else 1 + rigJobIdx
       };
     static_assert(sizeof(GpuInstance) == 48);
@@ -363,14 +451,26 @@ class ClusterPagePool final {
     static bool             enabled();
     static bool             bvhEnabled();
     static bool             treePoseOptEnabled();
+    static uint32_t         crownTexelsLog2();   // OPENGOTHIC_VSM_CROWN_TEXELS=1, 2, 4 or 8
+    static bool             vsmVoxelLodForced(); // OPENGOTHIC_VSM_VOXEL_LOD=1
+    static uint32_t         windTurns();        // frames to refresh the sun's pages under a swaying crown
+    static bool             sunVoxelsSorted();  // sun pages draw the voxels nearest to the light first
+#if defined(__APPLE__)
+    static constexpr bool   ForestPathOn = false; // the fine pyramid and the near crowns have not been run on Metal
+#else
+    static constexpr bool   ForestPathOn = true;
+#endif
+    static bool             nearCrownsCached(); // crowns at rest stay in the sun cache at mips 0 and 1
     static void             setTreePoseOptOverride(std::optional<bool> overrideValue);
     static uint32_t         poolBudgetMb();
     static ClusterPagePool& inst();
     // Decodes ONLY the Root Pages of a .clod v3 metadata into a lightweight proxy ClusterLod::Graph
     // (for RT Proxy BLAS, shadowOnly proxy, and bounding box — zero Streaming Pages decoded).
+    // `boxes`: 1 for a submesh that is nothing but closed bodies of voxels for RtProxyBlas::crownRays()
     static ClusterLod::Graph decodeRootProxyGraph(const MeshClusterLod::PagedMetadata& meta,
                                                   size_t submeshCount,
-                                                  std::vector<uint32_t>& submeshMaxClustersOut);
+                                                  std::vector<uint32_t>& submeshMaxClustersOut,
+                                                  std::vector<uint8_t>* boxes = nullptr);
 
     ClusterPagePool();
     ~ClusterPagePool();
@@ -399,6 +499,7 @@ class ClusterPagePool final {
       const Tempest::StorageBuffer* visDrawIndirectPass2  = nullptr;
       const Tempest::StorageBuffer* visPayload            = nullptr;
       const Tempest::StorageBuffer* visIndexLists         = nullptr;
+      const Tempest::StorageBuffer* shootData             = nullptr;
       const Tempest::StorageBuffer* treePoseInstMap       = nullptr;
       const Tempest::StorageBuffer* treePoseMeta          = nullptr;
       const Tempest::StorageBuffer* treePoses             = nullptr;
@@ -436,6 +537,17 @@ class ClusterPagePool final {
     const Tempest::StorageBuffer& visDrawIndirectPass2Ssbo() const;
     const Tempest::StorageBuffer& visPayloadSsbo() const;
     const Tempest::StorageBuffer& visIndexListsSsbo() const;
+    bool                         hasVoxels() const { return voxelAssets_.load(std::memory_order_relaxed)!=0u; }
+    bool                         hasShoots() const { return shoots_.active(); }
+    bool                         hasShootFields() const { return shoots_.hasFields(); }
+    const Tempest::StorageBuffer& shootDataSsbo() const;
+    // Null unless a sun pass recorded since dropShootBudget() has decided about contours.
+    const Tempest::StorageBuffer* shootBudgetSsbo() const { return shoots_.budget(); }
+    void                         dropShootBudget() { shoots_.dropBudget(); }
+    const Tempest::StorageBuffer& voxelStatsSsbo() const { return shoots_.voxelStats(); }
+    void recordVoxelStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId) {
+      shoots_.endVoxelStats(cmd,fId,frameIndex_);
+      }
     const Tempest::StorageBuffer& treePoseInstMapSsbo() const;
     const Tempest::StorageBuffer& treePoseMetaSsbo() const;
     const Tempest::StorageBuffer& treePosesSsbo() const;
@@ -449,6 +561,7 @@ class ClusterPagePool final {
     void                          resetVsmDispQueue(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
     const Tempest::StorageBuffer& vsmVoxelClustersSsbo() const { return vsmVoxelClustersGpu_; }
     const Tempest::StorageBuffer& vsmVoxelIndSsbo() const { return vsmVoxelIndGpu_; }
+    static constexpr uint32_t     VsmVoxelWords = 28u;
     uint32_t                      vsmVoxelCapacity() const { return vsmVoxelCap_; }
     bool                          hasVsmVoxelQueue() const { return !vsmVoxelClustersGpu_.isEmpty() && !vsmVoxelIndGpu_.isEmpty(); }
     void                          resetVsmVoxelQueue(Tempest::Encoder<Tempest::CommandBuffer>& cmd);
@@ -457,7 +570,11 @@ class ClusterPagePool final {
     void prepareFrame(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
     void updateTreePoses(Tempest::Encoder<Tempest::CommandBuffer>& cmd,
                          const SceneGlobals& scene,
-                         const Tempest::StorageBuffer& instanceSsbo);
+                         const Tempest::StorageBuffer& instanceSsbo,
+                         const Tempest::StorageBuffer& instancePrev, bool continuous);
+    void syncCrownShadows(Tempest::Encoder<Tempest::CommandBuffer>& cmd, const SceneGlobals& scene,
+                          const VisualObjects& owner, const Tempest::StorageBuffer& cacheTags,
+                          Tempest::StorageBuffer& history, uint32_t& previousCount, float sunFrom, float sunTo, uint32_t frame);
     void cullView(const void* ownerTag,
                   Tempest::Encoder<Tempest::CommandBuffer>& cmd,
                   const SceneGlobals& scene,
@@ -515,11 +632,18 @@ class ClusterPagePool final {
     void resetDevice();
 
   private:
+    // VisibleLeaf in cluster_bvh_common.glsl. The camera and VSM reuse one scratch buffer.
+    static constexpr uint32_t LeafBudget      = 32u * 1024u * 1024u;
+    static constexpr uint32_t CameraLeafBytes = 4u * sizeof(uint32_t);
+    static constexpr uint32_t VsmLeafBytes    = 3u * sizeof(uint32_t);
+
     friend struct ClusterPageAsset;
     struct AssetRecord {
       bool                                  alive              = false;
+      bool                                  hasVoxels          = false;
       std::filesystem::path                 filePath;
       uint64_t                              pageBlobFileOffset = 0;
+      uint64_t                              residencyFrame     = 0;
       float                                 positionStep       = ClusterPages::MinObjectPositionStep;
       uint32_t                              pageTableOffset    = 0;
       uint32_t                              groupOffset        = 0;
@@ -529,6 +653,7 @@ class ClusterPagePool final {
       uint32_t                              clusterCount       = 0;
       uint32_t                              groupCount         = 0;
       uint32_t                              bvhLeafCount       = 0;
+      uint32_t                              shootSlot = 0;
       std::vector<ClusterPages::PageHeader> pages;
       std::vector<uint32_t>                 pageDeps;
       };
@@ -565,7 +690,7 @@ class ClusterPagePool final {
     struct alignas(16) TreeRigJob {
       uint32_t instanceId         = ClusterPages::InvalidIndex;
       uint32_t boneOffset         = 0;
-      uint32_t boneCountAndActive = 0; // lo16=boneCount, bit16=active
+      uint32_t boneCountAndActive = 0; // lo16=boneCount, bit16=active, hi15=crown radius in cm
       uint32_t heightBits         = 0;
       };
     static_assert(sizeof(TreeRigJob) == 16);
@@ -583,7 +708,7 @@ class ClusterPagePool final {
       };
 
     void unregisterAsset(uint32_t assetId);
-    const AssetRecord* findAssetForGlobal(uint32_t gid, uint32_t& outLocal) const;
+    AssetRecord* findAssetForGlobal(uint32_t gid, uint32_t& outLocal);
     size_t groupActiveInstances(bool withLeafStats);
     bool hasActiveInstancesLocked(const void* ownerTag) const;
     bool hasVisBufferInstancesLocked(const void* ownerTag, uint32_t hiddenTypes) const;
@@ -600,9 +725,11 @@ class ClusterPagePool final {
     uint64_t                     frameIndex_        = 0;
     uint32_t                     poolCapacitySlots_ = 0;
     uint64_t                     totalUploads_      = 0;
+    uint32_t                     lastActiveInstances_ = 0;
     uint32_t                     lastTaskCount_     = 0;
 
     std::vector<AssetRecord>     assets_;
+    std::atomic<uint32_t>        voxelAssets_{0u}; // registered assets with voxel clusters
     std::vector<AssetPageRange>  assetPageRanges_;
     std::vector<uint32_t>        pageTableCpu_;
     std::vector<uint32_t>        groupChildPageCpu_;
@@ -634,6 +761,12 @@ class ClusterPagePool final {
 
     std::vector<GpuInstance>     instancesCpu_;
     std::vector<const void*>     instanceOwners_;
+    // Flags and owners of the last upload: what a frame records asks these, the tick already changes the live ones
+    struct RecordedInstance final {
+      uint32_t    flags = 0;
+      const void* owner = nullptr;
+      };
+    std::vector<RecordedInstance> recordedInstances_;
     std::vector<uint32_t>        freeInstances_;
     std::vector<MatLutEntry>     matLutCpu_;
     std::vector<MatLutEntry>     matLutSaved_;
@@ -674,10 +807,15 @@ class ClusterPagePool final {
     Tempest::StorageBuffer       matLutGpu_;
     Tempest::StorageBuffer       pageTasksGpu_;
     Tempest::StorageBuffer       ownerInstIdsGpu_;
+    const void*                  crownJobsOwner_ = nullptr;
+    uint32_t                     crownJobCount_ = 0;
+    Tempest::StorageBuffer       crownJobsGpu_;
+    ClusterShoots                shoots_;
     Tempest::StorageBuffer       rigBonesGpu_;
     Tempest::StorageBuffer       rigJobsGpu_;
     Tempest::StorageBuffer       rigInstMapGpu_;
     Tempest::StorageBuffer       treePoseMetaGpu_;
+    Tempest::StorageBuffer       treePoseTagGpu_;
     Tempest::StorageBuffer       treePosesGpu_;
     Tempest::StorageBuffer       treePoseAllocGpu_;
     Tempest::StorageBuffer       treePoseAllocZeroGpu_;
@@ -728,7 +866,7 @@ class ClusterPagePool final {
     std::unordered_map<const void*, uint32_t> scratchOwnerLookup_;
 
     // Background disk streaming worker.
-    std::mutex                   ioMutex_;
+    mutable std::mutex           ioMutex_;
     std::condition_variable      ioCv_;
     bool                         ioStop_ = false;
     std::vector<IoRequest>       ioPending_;

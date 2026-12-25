@@ -1181,6 +1181,7 @@ void foliageWindMaths() {
 
 void textureResidency(Tempest::Device& device, const Fixture& fixture) {
   std::string materials=R"({"STREAM.TGA":{"albedo":"solid.dds","normal":"alpha.dds","orm":"alpha.dds"})";
+  materials+=R"(,"STRANDS.TGA":{"albedo":"solid.dds","hair":true,"strand":true})";
   for(size_t i=0;i<17;++i) {
     const auto name="lru-"+std::to_string(i)+".dds";
     ddsFile(fixture.root/"materials"/name,false);
@@ -1216,6 +1217,7 @@ void textureResidency(Tempest::Device& device, const Fixture& fixture) {
           material.frames.back()!=nullptr,"streaming fixture must load every material texture kind");
   require(material.normal!=material.orm,"normal and ORM must retain distinct identities for a shared file");
   const auto* pinned=Resources::loadTexture("PINNED.TGA");
+  const auto* ramp=Resources::loadMaterialMaps("STRANDS.TGA").albedo;
   const auto initial=Resources::textureStats();
   const auto generation=Resources::textureGeneration();
   // Albedo/normal/ORM each have one block; the original animation frame has three mips.
@@ -1299,6 +1301,7 @@ void textureResidency(Tempest::Device& device, const Fixture& fixture) {
   require(Resources::textureGeneration()>generation && material==copy && bucket->mat==copy &&
           mesh.sub[0].material==copy,"eviction must preserve material, mesh, frame and bucket identities");
   require(pinned!=nullptr && pinned->w()==4,"UI texture loads must remain pinned above budget");
+  require(ramp!=nullptr && ramp->w()==4,"strand color must survive eviction of the same DDS on a mesh");
   const auto pixel=[&](const Tempest::Texture2d* texture) {
     require(texture->w()==1 && texture->h()==1,"eviction must publish a one-pixel placeholder");
     const auto image=device.readPixels(*texture);
@@ -1371,6 +1374,30 @@ void textureResidency(Tempest::Device& device, const Fixture& fixture) {
   SceneGlobals scene;
   VisualObjects visuals(scene,{{0,0,0},{1,1,0}});
   visuals.setTextureResidency(&residency);
+  // Cross two activation boundaries and one object page, then reuse a hole before trimming the tail.
+  std::vector<VisualObjects::Item> group;
+  const auto calls=Resources::textureStats().demandCalls;
+  {
+  VisualObjects::StaticBatch batch(visuals,258);
+  for(int n=0;n<258;++n) {
+    auto at=Tempest::Matrix4x4::mkIdentity();
+    at.translate(float(n),0,0);
+    group.push_back(visuals.get(mesh,n%3==0 ? material : mesh.sub[0].material,0,mesh.sub[0].iboLength,true,0,&at));
+    }
+  batch.activate();
+  }
+  require(Resources::textureStats().demandCalls==calls+3,"identical static requests must share one registration per flush");
+  residency.update({1000000,0,1000000},{1000000,0,1000000},1000);
+  require(Resources::textureStats().demandCalls==calls+6,"leaving a cell must release all 258 owners in three groups");
+  residency.update({0,0,0},{0,0,0},1000);
+  require(Resources::textureStats().demandCalls==calls+9,"returning to a cell must restore the three owner groups");
+  group[1]=VisualObjects::Item();
+  group[1]=visuals.get(mesh,material,0,mesh.sub[0].iboLength,true);
+  require(group.back().position()[3][0]==257.f,"reusing an earlier slot moved a draw on the next page");
+  group.erase(group.begin()+1,group.end());
+  Resources::updateTextures(&residency);
+  require(isFull(),"one surviving batch member must retain all material maps");
+  group.clear();
   auto stationary=visuals.get(mesh,material,0,mesh.sub[0].iboLength,true);
   auto movable=visuals.get(mesh,material,0,mesh.sub[0].iboLength,false);
   residency.update({1000000,0,1000000},{1000000,0,1000000},1000);
@@ -1939,6 +1966,18 @@ void textureFlowMaths() {
   bursts.tick(t0+std::chrono::milliseconds(2500));
   require(bursts.count()==2 && bursts.max()==3 && bursts.quantile(0.5)==1 && bursts.quantile(1)==3,
           "textures that become short within a second of the first must count as one burst");
+
+  Tracker visible;
+  visible.count[Waiting]=2;
+  visible.visible=2;
+  visible.integrate(0.25);
+  require(visible.visibleSeconds==0.5 && visible.visibleDurationSeconds==0.25,
+          "overlapping shortfalls must count once towards wall time and once per texture towards texture-seconds");
+  visible.visible=0;
+  visible.integrate(0.25);
+  const Summary summary(visible);
+  require(summary.visibleSeconds==0.5 && summary.visibleDurationSeconds==0.25,
+          "a shortfall outside the visible levels must leave both visible totals unchanged");
 
   using namespace TextureLookAhead;
   require(horizon(10,WindowSamples-1)==DefaultHorizon && std::abs(horizon(10.5,WindowSamples)-0.021)<1e-12 &&

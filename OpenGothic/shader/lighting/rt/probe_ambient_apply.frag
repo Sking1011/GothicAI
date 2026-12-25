@@ -247,7 +247,7 @@ void main() {
     if(through > 0.0)
       color += linear * FoliageThroughTint * throughSum * (through * orm.r);
     if(crown)
-      color *= gbufCrownShade(ormG, diff4.a);
+      color *= gbufCrownShadeProbes(ormG, diff4.a);
     }
 #else
   if(isSkin)

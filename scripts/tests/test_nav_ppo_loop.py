@@ -221,7 +221,7 @@ def test_update_passes_actor_lr_and_window_batch_to_optimizer(tmp_path, monkeypa
     driver.update(tmp_path / "collect", destination, Path("/iteration27.pt"), 28, .083, False)
     assert seen[seen.index("--lr") + 1] == "0.0001"
     assert seen[seen.index("--batch") + 1] == "32"
-    assert seen[seen.index("--resume") + 1] == "/iteration27.pt"
+    assert Path(seen[seen.index("--resume") + 1]) == Path("/iteration27.pt")
 
 
 def test_training_validation_reverse_overlap_is_rejected():
@@ -279,11 +279,18 @@ def test_validation_retains_curves_outcomes_actions_and_trajectories(tmp_path):
 
 
 def test_cli_preserves_venv_python_symlink_while_resolving_data_paths(tmp_path, monkeypatch):
-    base_python = tmp_path / "base-python"
+    base_python = tmp_path / "base/python"
+    base_python.parent.mkdir()
     base_python.write_text("#!/usr/bin/env python3\n")
     venv_python = tmp_path / "venv/bin/python"
-    venv_python.parent.mkdir(parents=True)
-    venv_python.symlink_to(base_python)
+    if sys.platform == "win32":
+        import _winapi
+
+        venv_python.parent.parent.mkdir()
+        _winapi.CreateJunction(str(base_python.parent), str(venv_python.parent))
+    else:
+        venv_python.parent.mkdir(parents=True)
+        venv_python.symlink_to(base_python)
     input_directory = tmp_path / "inputs"
     input_directory.mkdir()
     command = ["nav_ppo_loop.py", "--python", str(venv_python)]
@@ -297,7 +304,7 @@ def test_cli_preserves_venv_python_symlink_while_resolving_data_paths(tmp_path, 
     monkeypatch.setattr(loop.Loop, "run", lambda self: captured.update(args=self.args))
     loop.main()
     assert captured["args"].python == venv_python
-    assert captured["args"].python.is_symlink()
+    assert captured["args"].python.samefile(base_python)
     assert captured["args"].python != base_python.resolve()
     assert captured["args"].training == (tmp_path / "training").resolve()
 

@@ -7,6 +7,7 @@
 #include <atomic>
 #include <limits>
 
+#include "graphics/crownlight.h"
 #include "graphics/foliagetree.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "graphics/clusterpagepool.h"
@@ -160,14 +161,6 @@ std::shared_ptr<LandscapeRange> LandscapePages::allocate(const PackedMesh& mesh)
   }
 
 StaticMesh::StaticMesh(const PackedMesh& mesh) :clusterLevels(mesh.clusterLevels) {
-  const Vertex* vert=mesh.vertices.data();
-  if(Resources::hasGraphicsDevice()) {
-    LoadProbe::Vobs::Scope probe("mesh_gpu");
-    vbo  = Resources::vbo<Vertex>  (vert,mesh.vertices.size());
-    ibo  = Resources::ibo<uint32_t>(mesh.indices.data(),mesh.indices.size());
-    ibo8 = Resources::ssbo(mesh.indices8.data(),mesh.indices8.size());
-    }
-
   initSubMeshes(mesh);
 
   if(!mesh.vertices.empty() && mesh.meshletBounds.size()*PackedMesh::MaxVert==mesh.vertices.size()) {
@@ -185,13 +178,23 @@ StaticMesh::StaticMesh(const PackedMesh& mesh) :clusterLevels(mesh.clusterLevels
         mesh.cookedChunk->pageBlobFileOffset());
     }
 
-  if(Resources::hasGraphicsDevice() && Shaders::options().doRtScene) {
+  if(Resources::hasGraphicsDevice()) {
     LoadProbe::Vobs::Scope probe("mesh_gpu");
-    for(size_t i=0;i<mesh.subMeshes.size();++i) {
-      if(sub[i].material.strand)
-        continue; // ribbons have no width until the vertex shader: nothing for a ray to hit
-      sub[i].blas = Resources::blas(vbo, ibo, sub[i].rtOffset, sub[i].rtLength);
-      }
+    LoadProbe::Publication::Scope gpu(&LoadProbe::Publication::meshGpu);
+    Resources::device().uploadMesh([&] {
+      vbo  = Resources::vbo<Vertex>  (mesh.vertices.data(),mesh.vertices.size());
+      ibo  = Resources::ibo<uint32_t>(mesh.indices.data(),mesh.indices.size());
+      ibo8 = Resources::ssbo(mesh.indices8.data(),mesh.indices8.size());
+
+      if(!Shaders::options().doRtScene)
+        return;
+      LoadProbe::Publication::Scope rays(&LoadProbe::Publication::blas);
+      for(size_t i=0;i<mesh.subMeshes.size();++i) {
+        if(sub[i].material.strand)
+          continue; // Ribbons have no width until the vertex shader.
+        sub[i].blas = Resources::blas(vbo, ibo, sub[i].rtOffset, sub[i].rtLength);
+        }
+      });
     }
   }
 
@@ -277,6 +280,23 @@ size_t StaticMesh::rtFirstIndex(size_t iboOffset) const {
   return firstMeshlet()*PackedMesh::MaxInd + iboOffset;
   }
 
+bool StaticMesh::isRtBoxes(size_t rtOffset) const {
+  for(auto& i:sub)
+    if(i.rtBoxes && i.rtOffset==rtOffset)
+      return true;
+  return false;
+  }
+
+bool StaticMesh::crownRays() const {
+  bool ret = false;
+  for(auto& i:sub) {
+    if(CrownLight::raysMiss(i.material.foliage,i.rtBoxes))
+      return false;
+    ret |= i.rtBoxes;
+    }
+  return ret;
+  }
+
 Tempest::RtGeometry StaticMesh::rtGeometry(size_t iboOffset, size_t iboLength) const {
   if(pageRange)
     return Tempest::RtGeometry(vboBuffer(),sizeof(Vertex),rtIbo(),Tempest::Detail::IndexClass::i32,
@@ -285,6 +305,7 @@ Tempest::RtGeometry StaticMesh::rtGeometry(size_t iboOffset, size_t iboLength) c
   }
 
 void StaticMesh::initSubMeshes(const PackedMesh& mesh) {
+  LoadProbe::Publication::Scope materials(&LoadProbe::Publication::materials);
   sub.resize(mesh.subMeshes.size());
   for(size_t i=0;i<mesh.subMeshes.size();++i) {
     sub[i].texName   = mesh.subMeshes[i].material.texture;
@@ -398,13 +419,13 @@ std::pair<uint32_t,uint32_t> StaticMesh::levelMeshlets(size_t iboOffset, size_t 
   return {uint32_t(slice.first/PackedMesh::MaxInd), uint32_t(slice.second/PackedMesh::MaxInd)};
   }
 
-MeshLevels::Selection StaticMesh::pickLevel(uint8_t previous, float height, bool allowImpostor) const {
+MeshLevels::Selection StaticMesh::pickLevel(uint8_t previous, float height, bool allowImpostor, float impostorScale) const {
   const size_t glbs = std::min(levels.size(), MeshLevels::MaxLevels);
   const bool card = allowImpostor && impostor.px>0.f;
   float px[MeshLevels::MaxLevels+1] = {};
   for(size_t i=0; i<glbs; ++i)
     px[i] = levels[i].px;
-  px[glbs] = impostor.px;
+  px[glbs] = impostor.px*impostorScale;
   const auto stage = MeshLevels::pick(px, glbs+size_t(card), previous, height);
   return {stage, uint8_t(std::min<size_t>(stage, glbs))};
   }

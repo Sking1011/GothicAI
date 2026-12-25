@@ -6,6 +6,7 @@
 #include <Tempest/Vec>
 
 #include <memory>
+#include <functional>
 #include <atomic>
 #include <optional>
 #include <vector>
@@ -336,7 +337,7 @@ namespace Tempest {
     uint32_t firstInstance = 0;
     };
 
-  // One frame of a temporal upscale (Encoder::upscaleTemporal, MetalFX Temporal, and future DLSS/FSR/FrameGen backends);
+  // One frame of a temporal upscale (Encoder::upscaleTemporal: MetalFX Temporal on Metal, DLSS on Vulkan);
   // jitter and motion scales are in input pixels, camera planes in world units (cm in OpenGothic).
   struct TemporalUpscaleDesc {
     float    jitterX       = 0;     // the camera's jitter this frame: pixel centre minus the sample point, -0.5..0.5
@@ -345,6 +346,10 @@ namespace Tempest {
     float    motionScaleY  = 1;
     uint32_t inputW        = 0;     // the rendered part of the input; 0 is the whole texture
     uint32_t inputH        = 0;
+    uint32_t maxInputW     = 0;     // the largest input this history will be given, for a scale that changes between
+    uint32_t maxInputH     = 0;     // frames (Props::temporalUpscaleDynamic); 0 is this frame's
+    uint32_t outputW       = 0;     // set by Encoder::upscaleTemporal: the size of `dst`
+    uint32_t outputH       = 0;
     bool     reset         = false; // the history is not of this view: a cut, a jump, the first frame
     bool     depthReversed = false; // far is 0
     float    nearPlane     = 0;     // camera near clip plane (>0 when provided)
@@ -500,6 +505,8 @@ namespace Tempest {
           bool     memoryModel       = false;
           bool     spatialUpscale    = false;
           bool     temporalUpscale   = false;
+          bool     temporalUpscaleDynamic = false; // keeps the history when the input changes its size
+          const char* temporalUpscaleName = "";    // "metalfx", "dlss"
           bool     transientHeapAliasing = false;
           bool     asyncCompute          = false;
 
@@ -533,6 +540,20 @@ namespace Tempest {
         bool     known    = false; // false: nothing readable, the numbers are zero
         };
 
+      // GPU time of the last finished command buffer that asked for it (Encoder<CommandBuffer>::measureGpuTime),
+      // without its wait for the image of the screen.
+      struct GpuTime {
+        uint64_t ns     = 0;
+        uint32_t serial = 0; // grows with every result; 0: none yet, or the backend has no such timer
+        };
+
+      // Pages of Device::keepImageMemory: what they take from the driver and how much of it images use.
+      struct ImageMemory {
+        size_t pages = 0;
+        size_t held  = 0;
+        size_t used  = 0;
+        };
+
       struct NoCopy {
         NoCopy()=default;
         virtual ~NoCopy() = default;
@@ -548,11 +569,15 @@ namespace Tempest {
 
       struct Device:NoCopy {
         virtual ~Device()=default;
+        virtual void uploadMesh(const std::function<void()>& record) { record(); }
         virtual void        waitIdle() = 0;
         // Writes the on-disk pipeline cache now (no-op when the backend has none or it is off).
         virtual void        savePipelineCache() {}
         // Cheap enough for once a second on the thread that owns the device; the default: nothing readable.
         virtual MemoryBudget memoryBudget() { return {}; }
+        virtual GpuTime      lastGpuTime() { return {}; }
+        virtual void         keepImageMemory(bool /*keep*/) {}
+        virtual ImageMemory  keptImageMemory() { return {}; }
         };
       struct Fence:NoCopy {
         virtual ~Fence()=default;
@@ -648,6 +673,7 @@ namespace Tempest {
         virtual void aliasBarrier();
         virtual void forkAsyncCompute(CommandBuffer& asyncCmd);
         virtual void joinAsyncCompute();
+        virtual void measureGpuTime() {}
 
         virtual void generateMipmap(Texture& image, uint32_t texWidth, uint32_t texHeight, uint32_t mipLevels) = 0;
         virtual void copy(Buffer& dest, size_t offset, Texture& src, uint32_t width, uint32_t height, uint32_t mip) = 0;

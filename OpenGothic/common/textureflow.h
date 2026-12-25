@@ -129,6 +129,7 @@ namespace TextureFlow {
     std::array<double,States>   seconds{};
     uint64_t  visible = 0;
     double    visibleSeconds = 0;
+    double    visibleDurationSeconds = 0; // wall time with at least one visibly short texture
     uint64_t  ahead = 0;          // queued for the look-ahead alone, now and texture-seconds
     double    aheadSeconds = 0;
     uint64_t  entries = 0;        // textures that entered the load queue, since the start
@@ -150,7 +151,7 @@ namespace TextureFlow {
     std::array<uint64_t,States> count{};
     std::array<double,States>   seconds{};
     uint64_t visible = 0, ahead = 0, entries = 0, bytesInFlight = 0, publications = 0;
-    double   visibleSeconds = 0, aheadSeconds = 0, publishMs = 0, publishMaxMs = 0, horizon = 0;
+    double   visibleSeconds = 0, visibleDurationSeconds = 0, aheadSeconds = 0, publishMs = 0, publishMaxMs = 0, horizon = 0;
     // since the start; -1: none yet
     uint64_t latencyN = 0, waitN = 0, bursts = 0;
     double   latencyP50 = -1, latencyP90 = -1, latencyMax = -1, waitP50 = -1, waitP90 = -1, waitMax = -1, burstP90 = -1;

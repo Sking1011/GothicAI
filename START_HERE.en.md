@@ -7,7 +7,7 @@ For Linux, see the [Linux setup guide](START_HERE.linux.en.md).
 ## Requirements
 
 - 64-bit Windows 10 or 11.
-- Gothic II Gold with Night of the Raven, installed through Steam in Russian or Polish. The installation language determines the game's text and original voices. AI dialogue currently targets Russian.
+- Gothic II Gold with Night of the Raven, installed through Steam in Russian or Polish. The installation language determines the game's text, original voices and, in builds from current `main` (not older release archives), the default AI dialogue language — speech recognition, NPC replies, subtitles and Inworld synthesis. You can override the spoken language with `game.language` or `GAME_LANG` (`ru` or `pl`), while voice samples still come from the installed dub. Full in-game Polish voice verification is tracked in [#2077](https://github.com/kaifaty/GothicAI/issues/2077).
 - A ChatGPT subscription and an Inworld API key. Inworld recognizes player speech and voices NPCs.
 - Internet access to download Python and libraries during setup and to get NPC responses and voices during play.
 - A microphone. In **Settings → Privacy → Microphone**, enable **Allow desktop apps to access your microphone**.

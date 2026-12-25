@@ -2,12 +2,15 @@
 
 #include "contentregistry.h"
 #include "game/gamerules.h"
+#include "rpg_combat_fsm.h"
 #include "rpg_effects.h"
+#include "rpg_perceptions.h"
 #include "rpg_routines.h"
 #include "rpg_rules.h"
 #include "rpg_story.h"
 #include "world/startupfloor.h"
 
+#include <bitset>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -47,6 +50,7 @@ class ModGameRules final : public GameRules {
       }
     void setLevelUpCallback(RpgProgression::LevelUpFn fn) {
       levelUpFn = std::move(fn);
+      combatCbTemplate.levelUpFn = levelUpFn;
       }
     const RpgProgression::LevelUpFn& levelUpCallback() const noexcept { return levelUpFn; }
     StartupFloor& startupFloor() noexcept { return floorDefer; }
@@ -58,9 +62,11 @@ class ModGameRules final : public GameRules {
     void clearAllIsolatedRandom() { isolatedRandom.clear(); }
     void setRoutineEnterCallback(RpgRoutineRuntime::LifecycleHookFn fn) {
       routineEnterFn = std::move(fn);
+      routineCbTemplate.onEnter = routineEnterFn;
       }
     void setRoutineExitCallback(RpgRoutineRuntime::LifecycleHookFn fn) {
       routineExitFn = std::move(fn);
+      routineCbTemplate.onExit = routineExitFn;
       }
     void setDialogChoicesCallback(std::function<std::vector<DlgChoice>(Npc&, Npc&, bool)> fn) {
       dialogChoicesFn = std::move(fn);
@@ -145,10 +151,7 @@ class ModGameRules final : public GameRules {
     void invokeRefreshAtInsert(Npc& npc) override;
     void invokeWorldTrigger(std::string_view fn) override;
     void useInteractive(const std::shared_ptr<NpcRecord>& npc, std::string_view func) override;
-    bool isDead(const Npc& npc) override;
-    bool isUnconscious(const Npc& npc) override;
-    bool isTalk(const Npc& npc) override;
-    bool isAttack(const Npc& npc) const override;
+    AiStateTraits aiStateTraits(ScriptFn init) const override;
     ScriptFn playerPercAssessMagic() override;
     const PerDist& percRanges() const override;
     PerDist&       percRangesMut() noexcept { return perRanges; }
@@ -259,7 +262,7 @@ class ModGameRules final : public GameRules {
     void savePerc(Serialize& fout) const;
     void loadPerc(Serialize& fin);
     void saveQuests(Serialize& fout);
-    void loadQuests(Serialize& fin, ModStateStore& store);
+    void loadQuests(Serialize& fin);
     void saveEffectState(Serialize& fout) const;
     void loadEffectState(Serialize& fin);
     void saveRulesState(Serialize& fout) const;
@@ -274,6 +277,7 @@ class ModGameRules final : public GameRules {
                                     bool preserveProgression) const;
     void initDefaults();
     void syncPatchCaches();
+    void rebuildStateTraits();
     RpgEffectEnv makeEffectEnv(World& wrld) const;
     std::shared_ptr<NpcRecord> makeDefaultNpcRecord(size_t instance) const;
     std::string normalizeSymbol(std::string_view name) const;
@@ -282,7 +286,6 @@ class ModGameRules final : public GameRules {
                           std::string_view svmKey = {}, bool gesture = false);
     bool startHotkeyPotion(Npc& player, bool mana);
     bool useInstantHotkeyPotion(Npc& player, bool mana, std::string_view emptyKey, std::string_view fullKey);
-    void applyBeliarWeaponPenalty(Npc& hero);
 
     Config                 config;
     const ContentRegistry* registry      = nullptr;
@@ -317,10 +320,18 @@ class ModGameRules final : public GameRules {
     std::function<std::optional<int>(Npc&, std::string_view)>     mobsiCondFn;
     std::function<bool(Npc&, std::string_view)>                   mobsiUseFn;
 
+    struct TransparentStringHash final {
+      using is_transparent = void;
+      size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+      size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+      size_t operator()(const char* s) const noexcept { return std::hash<std::string_view>{}(s); }
+      };
+
     std::mt19937 rng;
     std::unordered_map<const Npc*, std::mt19937> isolatedRandom;
     mutable std::unordered_map<std::string, uint32_t> msgTimings;
-    std::unordered_set<std::string>             knownDialogs;
+    std::unordered_set<std::string, TransparentStringHash, std::equal_to<>> knownDialogs;
+    std::unordered_set<std::string, TransparentStringHash, std::equal_to<>> knownDialogsBareLower;
     int32_t                                     playerMapInstance = 0;
     float                                       viewTimePerChar   = 550.f;
     std::unordered_map<std::string, size_t>     symbolToId;
@@ -335,6 +346,18 @@ class ModGameRules final : public GameRules {
     std::unordered_set<uint32_t>                disabledNpcRuntimeIds;
     std::unordered_set<std::string>             npcInventoryReplacedIds;
     std::string                                 activeWorldName;
+
+    // Hot-path caches refreshed in initDefaults() and syncPatchCaches().
+    ScriptFn                                    cachedFnZsTalk{};
+    std::unordered_map<size_t, AiStateTraits>   stateTraits; // by init function, see rebuildStateTraits()
+    size_t                                      cachedGoldItemId               = size_t(-1);
+    std::optional<uint32_t>                     cachedPlayerRuntimeId;
+    bool                                        cachedHasNpcAtPlayerFallbackId = false;
+    std::bitset<GuildRecord::count>             wolfGuildMask;
+    std::bitset<GuildRecord::count>             banditGuildMask;
+    RpgCombatFsmRuntime::Callbacks              combatCbTemplate;
+    RpgRoutineRuntime::RunCallbacks             routineCbTemplate;
+    RpgPerceptionRuntime::Callbacks             perceptionCbTemplate;
   };
 
 std::unique_ptr<IStoryScriptHost> makeStandaloneStoryHost(ModGameRules& rules);

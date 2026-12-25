@@ -3,6 +3,7 @@
 #include "contentregistry.h"
 #include "modgamerules.h"
 #include "modhost.h"
+#include "modkit_text.h"
 #include "rpg_rules.h"
 #include "worldadapter.h"
 
@@ -14,8 +15,8 @@
 #include "resources.h"
 #include "storygraph/exprjson.h"
 #include "storygraph/vocab.h"
-#include "utils/ascii.h"
 #include "utils/codepage.h"
+#include "utils/hotpath.h"
 #include "world/aiqueue.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -197,21 +198,8 @@ nativeStoryIdentity(const NativeBaseCatalog::Selection& catalog, Key key) {
   return {nullptr, StorySymbolKind::Other};
   }
 
-std::string upperAscii(std::string_view s) {
-  std::string out;
-  out.reserve(s.size());
-  for(char c : s)
-    out.push_back(GothicText::asciiUpper(c));
-  return out;
-  }
-
-std::string lowerAscii(std::string_view s) {
-  std::string out;
-  out.reserve(s.size());
-  for(char c : s)
-    out.push_back(GothicText::asciiLower(c));
-  return out;
-  }
+using detail::toLowerAscii;
+using detail::toUpperAscii;
 
 std::shared_ptr<RecordInstance> actorRecord(Npc* npc) {
   if(npc == nullptr || !npc->handlePtr())
@@ -253,7 +241,7 @@ bool hasModStoryFlag(const ModStateStore* store, std::string_view name, std::str
     resolvedName = std::string(name);
     return true;
     }
-  const std::string up = upperAscii(name);
+  const std::string up = toUpperAscii(name);
   std::string upperKey(RpgStoryRuntime::FlagPrefix);
   upperKey.append(up);
   if(store->get(RpgStoryRuntime::StoryNamespace, upperKey).has_value()) {
@@ -449,12 +437,12 @@ class RpgStoryProgramRunner::Host final : public NativeExecutionHost {
           // Keep RpgStoryRuntime chapter & flags mirrored when KAPITEL or story vars are written.
           if(slot.index == 0 && value.type == NativeValue::Int) {
             if(auto* store = owner.rules.modStateStore()) {
-              if(upperAscii(slot.name) == "KAPITEL")
-                RpgStoryRuntime::setChapter(*store, value.i);
+              if(toUpperAscii(slot.name) == "KAPITEL")
+                owner.mirrorChapter(*store, value.i);
               std::string resolved;
               if(hasModStoryFlag(store, slot.name, resolved))
                 RpgStoryRuntime::setFlag(*store, resolved, value.i);
-              } else if(upperAscii(slot.name) == "KAPITEL") {
+              } else if(toUpperAscii(slot.name) == "KAPITEL") {
               owner.rules.story().setStoryFlag("__chapter_shadow", value.i);
               }
             }
@@ -637,6 +625,15 @@ void RpgStoryProgramRunner::indexDialogs() {
     if(auto* slot = ownedInstance(dlg->symbol_index()))
       *slot = dlg;
     }
+  rebuildDialogsByNpc();
+  }
+
+void RpgStoryProgramRunner::rebuildDialogsByNpc() {
+  dialogsByNpc.clear();
+  for(const auto& dlg : dialogsInfo) {
+    if(dlg != nullptr)
+      dialogsByNpc[dlg->npc].push_back(dlg.get());
+    }
   }
 
 std::vector<AmbientDialogSelector> RpgStoryProgramRunner::defaultG2AmbientSelectors() {
@@ -709,7 +706,7 @@ void RpgStoryProgramRunner::syncAmbientFromRegistry() {
       }
     auto match = std::find_if(ambientSelectors.begin(), ambientSelectors.end(), [&](const AmbientDialogSelector& cur) {
       if(!sel.suffix.empty() && !cur.suffix.empty())
-        return upperAscii(cur.suffix) == upperAscii(sel.suffix);
+        return toUpperAscii(cur.suffix) == toUpperAscii(sel.suffix);
       return cur.guild == sel.guild && cur.types == sel.types && cur.voice == sel.voice;
       });
     if(match != ambientSelectors.end())
@@ -810,6 +807,7 @@ void RpgStoryProgramRunner::initFromCatalog(StockStoryPrograms::Catalog programC
   prepared = std::move(programCatalog);
   catalog  = std::move(nativeCatalog);
   state    = ScriptVars::State{};
+  finishChapterChange();
   std::vector<NativeBaseCatalog::InitialRow> combined = catalog.initialState;
   static constexpr std::array<std::pair<uint32_t, std::string_view>, 5> kCoreSlots = {{
     {0x7F000001u, "SELF"},
@@ -875,6 +873,7 @@ std::optional<NativeFunction> RpgStoryProgramRunner::function(std::string_view n
   }
 
 std::optional<uint32_t> RpgStoryProgramRunner::scriptFunctionId(std::string_view name) const {
+  HotPath::slow("RpgStoryProgramRunner::scriptFunctionId");
   const auto key = nativeOperationName(name);
   if(const auto* entry = program(key))
     return entry->id;
@@ -911,6 +910,7 @@ std::string_view RpgStoryProgramRunner::programName(uint32_t id) const {
   }
 
 std::string_view RpgStoryProgramRunner::symbolName(uint32_t id) const {
+  HotPath::slow("RpgStoryProgramRunner::symbolName");
   if(const auto* reg = rules.contentRegistry()) {
     if(id >= ContentRegistry::ModNpcIdBase) {
       if(const auto* arch = reg->findNpcByRuntimeId(id))
@@ -930,6 +930,7 @@ std::string_view RpgStoryProgramRunner::symbolName(uint32_t id) const {
   }
 
 std::optional<int32_t> RpgStoryProgramRunner::symbolIndex(std::string_view name) const {
+  HotPath::slow("RpgStoryProgramRunner::symbolIndex");
   if(const auto id = state.id(name))
     return int32_t(*id);
   if(const auto* constant = NativeBaseCatalog::findConstant(catalog, name))
@@ -1084,6 +1085,21 @@ std::optional<int32_t> RpgStoryProgramRunner::globalInt(std::string_view name) c
   return std::nullopt;
   }
 
+void RpgStoryProgramRunner::mirrorChapter(ModStateStore& store, int32_t value) {
+  const auto previous = RpgStoryRuntime::chapter(store);
+  // Preserve the immediate mirror for script queries. Rewriting the same
+  // target before the banner must not overwrite the rollback value.
+  if(previous != value)
+    pendingChapter = ChapterChange{previous, value};
+  RpgStoryRuntime::setChapter(store, value);
+  }
+
+int32_t RpgStoryProgramRunner::chapterBeforeIntroduction(int32_t current, int32_t stored) const {
+  if(pendingChapter && pendingChapter->to == current && stored == current)
+    return pendingChapter->from;
+  return stored;
+  }
+
 bool RpgStoryProgramRunner::setGlobalInt(std::string_view name, int32_t value) {
   if(own.setInt(name, value))
     return true;
@@ -1091,8 +1107,8 @@ bool RpgStoryProgramRunner::setGlobalInt(std::string_view name, int32_t value) {
     if(auto* arr = std::get_if<ScriptVars::Array<int32_t>>(slot); arr != nullptr && !arr->values.empty()) {
       arr->values.front() = value;
       if(auto* store = rules.modStateStore()) {
-        if(upperAscii(name) == "KAPITEL")
-          RpgStoryRuntime::setChapter(*store, value);
+        if(toUpperAscii(name) == "KAPITEL")
+          mirrorChapter(*store, value);
         std::string resolved;
         if(hasModStoryFlag(store, name, resolved))
           RpgStoryRuntime::setFlag(*store, resolved, value);
@@ -1145,7 +1161,7 @@ bool RpgStoryProgramRunner::runProgram(uint32_t id, int32_t& result, bool* faile
   std::shared_ptr<RecordInstance> selfRecord;
   if(auto* slot = storyOwnedInstance("SELF"))
     selfRecord = *slot;
-  if(!patchedTradeFns.empty() && patchedTradeFns.contains(upperAscii(entry->name))) {
+  if(!patchedTradeFns.empty() && patchedTradeFns.contains(toUpperAscii(entry->name))) {
     applyPatchedTradesForTrader(selfRecord, entry->name);
     if(failed != nullptr)
       *failed = false;
@@ -1167,7 +1183,7 @@ bool RpgStoryProgramRunner::runProgram(uint32_t id, int32_t& result, bool* faile
     if(const auto* npcRec = dynamic_cast<const NpcRecord*>(selfRecord.get());
        npcRec != nullptr && npcRec->aivar[49] > prevInvChapter) {
       const Npc* npcObj = resolveNpc(selfRecord);
-      if(npcObj == nullptr || (!rules.isDead(*npcObj) && !rules.isUnconscious(*npcObj)))
+      if(npcObj == nullptr || !npcObj->isDown())
         applyModAddedTrades(selfRecord);
       }
     }
@@ -1240,7 +1256,7 @@ NativeInterpreter::Result RpgStoryProgramRunner::callStoryFunction(
   auto res = host.run(name, native);
   if(res.started && res.ok && hasModAddedTrades && self != nullptr &&
      self->handle().aivar[49] > prevInvChapter &&
-     !rules.isDead(*self) && !rules.isUnconscious(*self)) {
+     !self->isDown()) {
     applyModAddedTrades(actorRecord(self));
     }
   return res;
@@ -1286,15 +1302,18 @@ void RpgStoryProgramRunner::setNpcInfoKnown(uint32_t npcSym, uint32_t infoId) {
   const std::string_view name = dialogName(infoId);
   if(!name.empty()) {
     rules.markKnownDialog(name);
-    rules.markKnownDialog("base_gothic:" + lowerAscii(name));
+    rules.markKnownDialog("base_gothic:" + toLowerAscii(name));
     }
   }
 
 void RpgStoryProgramRunner::skipImportantInfos(Npc& npc, Npc& player) {
   const uint32_t npcSym = uint32_t(npc.instanceSymbol());
   const uint32_t plSym  = uint32_t(player.instanceSymbol());
-  for(const auto& info : dialogsInfo) {
-    if(info != nullptr && info->npc == int32_t(npcSym) && info->important != 0 && info->permanent == 0)
+  const auto it = dialogsByNpc.find(int32_t(npcSym));
+  if(it == dialogsByNpc.end())
+    return;
+  for(DialogInstance* info : it->second) {
+    if(info != nullptr && info->important != 0 && info->permanent == 0)
       setNpcInfoKnown(plSym, info->symbol_index());
     }
   }
@@ -1336,15 +1355,22 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
   World* wrld    = activeWorld();
   Npc*   npcObj  = resolveNpc(npc.get());
   auto*  mh      = wrld != nullptr ? wrld->modHost() : nullptr;
-  const auto* reg = rules.contentRegistry();
 
-  for(const auto& infoPtr : dialogsInfo) {
-    if(!infoPtr)
+  const auto npcDlgIt = dialogsByNpc.find(int32_t(npcSym));
+  if(npcDlgIt == dialogsByNpc.end()) {
+    if(GameHost::inst().dialogExtraFn)
+      GameHost::inst().dialogExtraFn(npcSym, important, choice);
+    sortChoices(choice);
+    return choice;
+    }
+
+  const bool hasCanShowHook = (mh != nullptr && mh->hasDialogCanShowHook() && wrld != nullptr && npcObj != nullptr);
+
+  for(DialogInstance* infoPtr : npcDlgIt->second) {
+    if(infoPtr == nullptr)
       continue;
     DialogInstance& info = *infoPtr;
     if(disabledDialogInfoIds.contains(info.symbol_index()))
-      continue;
-    if(info.npc != int32_t(npcSym))
       continue;
     if((info.important != 0) != important)
       continue;
@@ -1359,16 +1385,12 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
       }
 
     bool valid = true;
-    const DialogDef* patchedDlg = nullptr;
-    std::string canonicalId;
-    if(reg != nullptr || (mh != nullptr && mh->hasMods())) {
-      const std::string_view symName = dialogName(info.symbol_index());
-      canonicalId = "base_gothic:" + lowerAscii(symName);
-      if(reg != nullptr)
-        patchedDlg = reg->findDialog(canonicalId);
-      }
-    if(patchedDlg != nullptr && !patchedDlg->conditionIrJson.empty()) {
-      const auto condProg = parsePatchedStoryIr(patchedDlg->conditionIrJson, true);
+    const CompiledDialogPatch* compiledPatch = nullptr;
+    if(auto pIt = compiledDialogPatches.find(info.symbol_index()); pIt != compiledDialogPatches.end())
+      compiledPatch = &pIt->second;
+    const DialogDef* patchedDlg = compiledPatch != nullptr ? compiledPatch->def : nullptr;
+    if(compiledPatch != nullptr && compiledPatch->condition.has_value()) {
+      const auto& condProg = *compiledPatch->condition;
       if(condProg.error.empty() && !condProg.steps.empty()) {
         Npc* playerObj = resolveNpc(player.get());
         const auto cr = runStoryProgram(condProg, npcObj, playerObj, false);
@@ -1390,7 +1412,7 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
       GameHost::inst().dialogFilterFn(ref, valid);
       }
 
-    if(valid && (reg != nullptr || (mh != nullptr && mh->hasMods()))) {
+    if(valid && (patchedDlg != nullptr || hasCanShowHook)) {
       const std::string_view npcSymName = (wrld != nullptr && npcObj != nullptr)
                                             ? wrld->npcSymbolName(npcObj)
                                             : symbolName(npcSym);
@@ -1404,7 +1426,7 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
             valid = false;
           }
         }
-      if(valid && mh != nullptr && mh->hasDialogCanShowHook() && wrld != nullptr && npcObj != nullptr) {
+      if(valid && hasCanShowHook) {
         RealWorldAdapter adapter(*wrld);
         adapter.setSymbolBridge(rules.symbolBridge());
         DialogCanShowHookInput in;
@@ -1412,7 +1434,9 @@ std::vector<DlgChoice> RpgStoryProgramRunner::collectStockDialogChoices(
         in.npc       = npcObj->entityId();
         in.npcSymbol = std::string(npcSymName);
         in.important = important;
-        in.dialogId  = canonicalId;
+        in.dialogId  = compiledPatch != nullptr
+                         ? compiledPatch->canonicalId
+                         : ("base_gothic:" + toLowerAscii(dialogName(info.symbol_index())));
         const auto hr = mh->evaluateDialogCanShow(adapter, in);
         if(hr.decided && !hr.visible)
           valid = false;
@@ -1497,7 +1521,7 @@ std::vector<DlgChoice> RpgStoryProgramRunner::updateDialog(const DlgChoice& dlg,
   if(mh != nullptr && mh->hasMods() && wrld != nullptr) {
     RealWorldAdapter adapter(*wrld);
     adapter.setSymbolBridge(rules.symbolBridge());
-    const std::string canonicalId = "base_gothic:" + lowerAscii(dialogName(info.symbol_index()));
+    const std::string canonicalId = "base_gothic:" + toLowerAscii(dialogName(info.symbol_index()));
     std::vector<ModDialogChoice> sub;
     mh->collectDialogSubChoices(adapter, canonicalId, player.entityId(), npc.entityId(),
                                 wrld->npcSymbolName(&npc), sub);
@@ -1559,7 +1583,7 @@ DlgExecResult RpgStoryProgramRunner::execDialog(const DlgChoice& dlg, Npc& playe
     in.player    = player.entityId();
     in.npc       = npc.entityId();
     in.npcSymbol = std::string(wrld->npcSymbolName(&npc));
-    in.dialogId  = "base_gothic:" + lowerAscii(dialogName(info.symbol_index()));
+    in.dialogId  = "base_gothic:" + toLowerAscii(dialogName(info.symbol_index()));
     const auto hr = mh->evaluateDialogExec(adapter, in);
     if(hr.handled) {
       execOut.openTrade = hr.openTrade;
@@ -1569,17 +1593,20 @@ DlgExecResult RpgStoryProgramRunner::execDialog(const DlgChoice& dlg, Npc& playe
     }
 
   resetAiOutOrderId();
+  const CompiledDialogPatch* compiledPatch = nullptr;
   const DialogDef* patchedDlgDef = nullptr;
-  if(dlg.scriptFn == uint32_t(info.information) && rules.contentRegistry() != nullptr) {
-    const std::string canonicalId = "base_gothic:" + lowerAscii(dialogName(info.symbol_index()));
-    if(const auto* d = rules.contentRegistry()->findDialog(canonicalId); d != nullptr && !d->disabled)
-      patchedDlgDef = d;
+  if(dlg.scriptFn == uint32_t(info.information)) {
+    if(auto pIt = compiledDialogPatches.find(info.symbol_index()); pIt != compiledDialogPatches.end()) {
+      compiledPatch = &pIt->second;
+      if(compiledPatch->def != nullptr && !compiledPatch->def->disabled)
+        patchedDlgDef = compiledPatch->def;
+      }
     }
 
-  auto runPatchedIr = [&](std::string_view irJson) {
-    if(irJson.empty())
+  auto runCompiledIr = [&](const std::optional<storygraph::Program>& progOpt) {
+    if(!progOpt.has_value())
       return;
-    const auto prog = parsePatchedStoryIr(irJson, false);
+    const auto& prog = *progOpt;
     if(!prog.error.empty() || prog.steps.empty())
       return;
     const auto irRes = runStoryProgram(prog, &npc, &player, true);
@@ -1587,16 +1614,16 @@ DlgExecResult RpgStoryProgramRunner::execDialog(const DlgChoice& dlg, Npc& playe
       Tempest::Log::e("[story] patched StoryIR on ", dialogName(info.symbol_index()), ": ", irRes.error);
     };
 
-  if(patchedDlgDef != nullptr && !patchedDlgDef->prependStepsIrJson.empty())
-    runPatchedIr(patchedDlgDef->prependStepsIrJson);
+  if(compiledPatch != nullptr && patchedDlgDef != nullptr && compiledPatch->prepend.has_value())
+    runCompiledIr(compiledPatch->prepend);
 
-  if(patchedDlgDef != nullptr && !patchedDlgDef->stepsIrJson.empty())
-    runPatchedIr(patchedDlgDef->stepsIrJson);
+  if(compiledPatch != nullptr && patchedDlgDef != nullptr && compiledPatch->steps.has_value())
+    runCompiledIr(compiledPatch->steps);
   else if(dlg.scriptFn > 0)
     (void)runDialogFunction(dlg.scriptFn);
 
-  if(patchedDlgDef != nullptr && !patchedDlgDef->appendStepsIrJson.empty())
-    runPatchedIr(patchedDlgDef->appendStepsIrJson);
+  if(compiledPatch != nullptr && patchedDlgDef != nullptr && compiledPatch->append.has_value())
+    runCompiledIr(compiledPatch->append);
 
   execOut.openTrade = dlg.isTrade;
 
@@ -1652,6 +1679,14 @@ void RpgStoryProgramRunner::assignAmbientInfos(const std::shared_ptr<NpcRecord>&
   const uint32_t typeBit = 1u << uint32_t(actor->type);
   const auto* inst       = static_cast<const NpcInstance*>(actor.get());
   const int32_t ownerId  = int32_t(inst->symbol_index());
+  auto assign=[&](uint32_t id) {
+    auto* info=findInfo(id);
+    if(!info || info->npc==ownerId) return;
+    auto& previous=dialogsByNpc[info->npc];
+    std::erase(previous,info);
+    info->npc=ownerId;
+    dialogsByNpc[ownerId].push_back(info);
+    };
   for(const auto& sel : ambientSelectors) {
     if(actor->guild != sel.guild || (sel.types & typeBit) == 0)
       continue;
@@ -1667,22 +1702,19 @@ void RpgStoryProgramRunner::assignAmbientInfos(const std::shared_ptr<NpcRecord>&
       if(actor->type == NpcType::G2_AMBIENT && sel.topics.empty()) {
         for(const auto name : {"DIA_AMBIENTDEMENTOR_EXIT", "DIA_AMBIENTDEMENTOR"}) {
           if(const auto id = symbolIndex(name); id && *id > 0) {
-            if(auto* info = findInfo(uint32_t(*id)))
-              info->npc = ownerId;
+            assign(uint32_t(*id));
             }
           }
         continue;
         }
       }
-    for(uint32_t topicId : sel.topics) {
-      if(auto* info = findInfo(topicId))
-        info->npc = ownerId;
-      }
+    for(uint32_t topicId : sel.topics)
+      assign(topicId);
     }
   }
 
 // ---------------------------------------------------------------------------
-// v59 save / load
+// Story state
 // ---------------------------------------------------------------------------
 
 ScriptVars::Value RpgStoryProgramRunner::serializeSlotValue(const ScriptVars::Slot& slot) const {
@@ -1736,6 +1768,7 @@ void RpgStoryProgramRunner::saveRuntimeState(Serialize& fout) const {
   }
 
 void RpgStoryProgramRunner::loadRuntimeState(Serialize& fin) {
+  finishChapterChange();
   uint32_t count = 0;
   fin.read(count);
   World* wrld = activeWorld();
@@ -1847,6 +1880,7 @@ void RpgStoryProgramRunner::syncRegistryPatches() {
       *info = it->second;
     }
   disabledDialogInfoIds.clear();
+  compiledDialogPatches.clear();
 
   // Clear previously registered dynamic trade & progression overrides.
   for(const auto& [upperFn, tradeId] : patchedTradeFns) {
@@ -1860,13 +1894,15 @@ void RpgStoryProgramRunner::syncRegistryPatches() {
   nativeExternals.erase(storygraph::nativeOperationName("B_GETLEARNCOSTATTRIBUTE"));
   nativeExternals.erase(storygraph::nativeOperationName("B_GETLEARNCOSTTALENT"));
 
-  if(reg == nullptr)
+  if(reg == nullptr) {
+    rebuildDialogsByNpc();
     return;
+    }
 
   auto toUpperSuffix = [](std::string_view canonicalId) {
     const size_t colon = canonicalId.find(':');
     const std::string_view suffix = (colon != std::string_view::npos) ? canonicalId.substr(colon + 1) : canonicalId;
-    return upperAscii(suffix);
+    return toUpperAscii(suffix);
     };
 
   // 1. Progression overrides (B_GETLEARNCOSTATTRIBUTE / B_GETLEARNCOSTTALENT).
@@ -1986,6 +2022,33 @@ void RpgStoryProgramRunner::syncRegistryPatches() {
       }
     }
 
+  // Precompile StoryIR patches and cache registry DialogDef bindings once per registry sync,
+  // avoiding RapidJSON parsing and canonical ID string allocations on every dialog open/choice.
+  for(const auto& [id, dlg] : reg->dialogs()) {
+    if(dlg.disabled)
+      continue;
+    const std::string_view ns = ContentRegistry::namespaceOf(id);
+    if(ns != "base_gothic" && ns != "gothic")
+      continue;
+    const auto* ident = NativeBaseCatalog::findIdentity(catalog.identities.dialogs, toUpperSuffix(id));
+    if(ident == nullptr)
+      continue;
+    CompiledDialogPatch compiled;
+    compiled.def         = &dlg;
+    compiled.canonicalId = "base_gothic:" + toLowerAscii(ident->name);
+    if(!dlg.conditionIrJson.empty())
+      compiled.condition = parsePatchedStoryIr(dlg.conditionIrJson, true);
+    if(!dlg.prependStepsIrJson.empty())
+      compiled.prepend = parsePatchedStoryIr(dlg.prependStepsIrJson, false);
+    if(!dlg.stepsIrJson.empty())
+      compiled.steps = parsePatchedStoryIr(dlg.stepsIrJson, false);
+    if(!dlg.appendStepsIrJson.empty())
+      compiled.append = parsePatchedStoryIr(dlg.appendStepsIrJson, false);
+    compiledDialogPatches.emplace(ident->id, std::move(compiled));
+    }
+
+  rebuildDialogsByNpc();
+
   // 3. Patched / removed / relocated / mod-added trades.
   for(const auto& [id, trade] : reg->trades()) {
     const bool modAdded = (trade.ownerMod != "base_gothic" && trade.ownerMod != "gothic");
@@ -1993,7 +2056,7 @@ void RpgStoryProgramRunner::syncRegistryPatches() {
       hasModAddedTrades = true;
     if(!patchedTradeIds.contains(id) && !modAdded)
       continue;
-    std::string upperFn = !trade.functionName.empty() ? upperAscii(trade.functionName) : toUpperSuffix(id);
+    std::string upperFn = !trade.functionName.empty() ? toUpperAscii(trade.functionName) : toUpperSuffix(id);
     if(!upperFn.empty())
       patchedTradeFns[upperFn] = id;
     }
@@ -2035,7 +2098,7 @@ bool RpgStoryProgramRunner::applyPatchedTrade(const std::shared_ptr<RecordInstan
       if(g.amount == 0)
         continue;
       if(!g.itemSymbol.empty()) {
-        const std::string upperSym = upperAscii(g.itemSymbol);
+        const std::string upperSym = toUpperAscii(g.itemSymbol);
         if(const auto symVal = globalInt(upperSym)) {
           if(*symVal > 0 && !rules.isItemDisabledOrRemoved(uint32_t(*symVal)))
             npc->addItem(uint32_t(*symVal), g.amount);
@@ -2063,7 +2126,7 @@ bool RpgStoryProgramRunner::applyPatchedTrade(const std::shared_ptr<RecordInstan
     std::string upperBatchId;
     bool usesRuntimeLatch = false;
     if(batch.once && !batch.id.empty()) {
-      upperBatchId = upperAscii(batch.id);
+      upperBatchId = toUpperAscii(batch.id);
       if(const auto val = globalInt(upperBatchId)) {
         usesRuntimeLatch = true;
         if(*val != no)
@@ -2101,7 +2164,7 @@ bool RpgStoryProgramRunner::applyPatchedTrade(const std::shared_ptr<RecordInstan
 
 bool RpgStoryProgramRunner::applyPatchedTradesForTrader(const std::shared_ptr<RecordInstance>& actor,
                                                         std::string_view functionName) {
-  const std::string upper = upperAscii(functionName);
+  const std::string upper = toUpperAscii(functionName);
   const auto it = patchedTradeFns.find(upper);
   if(it == patchedTradeFns.end())
     return false;
@@ -2136,7 +2199,7 @@ bool RpgStoryProgramRunner::applyModAddedTrades(const std::shared_ptr<RecordInst
     const std::string_view symName = symbolName(symId);
     if(symName.empty())
       return false;
-    lookupKey = "base_gothic:" + lowerAscii(symName);
+    lookupKey = "base_gothic:" + toLowerAscii(symName);
     }
   bool applied = false;
   for(const auto* td : reg->tradesForTrader(lookupKey)) {
@@ -2156,8 +2219,10 @@ bool RpgStoryProgramRunner::applyModAddedTrades(const std::shared_ptr<RecordInst
 
 void RpgStoryProgramRunner::giveDeathTrophies(Npc& npc) {
   const auto* reg = rules.contentRegistry();
-  if(reg == nullptr)
+  if(reg == nullptr) {
+    rebuildDialogsByNpc();
     return;
+    }
   const int32_t yes = intConstant("TRUE").value_or(1);
   RpgTrophyRuntime::MatchContext tctx;
   tctx.selfActor = &npc;
@@ -2230,7 +2295,7 @@ void RpgStoryProgramRunner::settleNpcInventory(Npc& npc, Npc* other, bool death)
     }
   const int32_t prevInvChapter = npc.handle().aivar[49];
   callStoryFunction("B_GIVETRADEINV", &npc, other, {&npc});
-  if(hasModAddedTrades && !death && !rules.isDead(npc) && !rules.isUnconscious(npc) &&
+  if(hasModAddedTrades && !death && !npc.isDown() &&
      npc.handle().aivar[49] > prevInvChapter) {
     applyModAddedTrades(actorRecord(&npc));
     }

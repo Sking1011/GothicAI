@@ -459,10 +459,16 @@ def frame_subject_square(
     margin: float = 0.08,
     bg_rgb: tuple[int, int, int] = (96, 96, 96),
 ) -> tuple[np.ndarray, np.ndarray, float]:
-    """Crop foreground subject tightly into a square canvas on neutral grey; returns (rgb, mask, aspect_wh)."""
+    """Crop foreground subject tightly into a square canvas on neutral grey.
+
+    Returns (rgb, mask, aspect_wh).
+    """
     ys, xs = np.nonzero(mask)
     if len(ys) < 32:
-        im = np.asarray(Image.fromarray(rgb).resize((out_size, out_size), Image.Resampling.BICUBIC), dtype=np.uint8)
+        im = np.asarray(
+            Image.fromarray(rgb).resize((out_size, out_size), Image.Resampling.BICUBIC),
+            dtype=np.uint8,
+        )
         m = np.ones((out_size, out_size), dtype=bool)
         return im, m, float(rgb.shape[1]) / max(float(rgb.shape[0]), 1.0)
     y0, y1 = int(ys.min()), int(ys.max()) + 1
@@ -504,7 +510,7 @@ def compute_object_dino_metrics(
     aspect_c: float,
     aspect_r: float,
 ) -> dict[str, Any]:
-    """Compare non-face botanical/prop subjects via DINOv2 CLS + foreground patches, silhouette, and CIELAB."""
+    """Compare non-face botanical/prop subjects via DINOv2 CLS, patches, silhouette, and CIELAB."""
     c_cls = np.asarray(cls_c, dtype=np.float64)
     r_cls = np.asarray(cls_r, dtype=np.float64)
     c_cls /= max(float(np.linalg.norm(c_cls)), 1e-9)

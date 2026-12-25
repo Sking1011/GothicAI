@@ -10,9 +10,12 @@
 #include "game/definitions/nativebasecatalog.h"
 #include "game/playercontrol.h"
 #include "settings.h"
+#include "graphics/worldview.h"
 #include "graphics/mesh/protomesh.h"
 #include "graphics/mesh/skeleton.h"
 #include "resources.h"
+#include "utils/fileext.h"
+#include "worldbase.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
@@ -20,6 +23,22 @@
 using namespace Tempest;
 
 namespace testbench_detail {
+
+// The checkpoint projects a single model in body space. The torch's item
+// visual names a socket group, whose root model shares the body transform.
+static const ProtoMesh* waterItemMesh(std::string_view visual) {
+  if(!FileExt::hasExt(visual,"ZEN"))
+    return Resources::loadMesh(visual);
+  const auto group=loadAttachments(visual);
+  const WorldData::Attachment* root=nullptr;
+  for(const auto& node:group->nodes) {
+    if(node.mesh.empty()) continue;
+    if(root || node.parent!=UINT32_MAX || (group->slotLocal && node.pose!=WorldEntities::Pose{}))
+      return nullptr;
+    root=&node;
+    }
+  return root ? Resources::loadMesh(root->mesh) : nullptr;
+  }
 
 bool waterOwns(Water& state,const DynamicWorld::WaterBodySnapshot& body) {
   if(body.ragdoll)
@@ -32,6 +51,23 @@ bool waterOwns(Water& state,const DynamicWorld::WaterBodySnapshot& body) {
 void waterFields(Water& state,const WaterContext& context,World& world) {
   if(!state.trace || context.movableMeasuring || state.sample==world.tickCount())return;
   state.sample=world.tickCount();
+  if(state.caseName=="xardas-reference") {
+    const auto* actor=world.player();
+    const auto* skeleton=actor ? actor->visualSkeleton() : nullptr;
+    if(!skeleton) {arenaAbort("Missing waterfall reference pose");return;}
+    std::string bones="{";
+    for(size_t i=0;i<skeleton->nodes.size();++i) {
+      const auto& name=skeleton->nodes[i].name;
+      if(!name.starts_with("BIP01"))continue;
+      if(bones.size()>1)bones+=',';
+      bones+=jsonStr(name)+":"+ragdollMatrix(actor->renderedBone(i));
+      }
+    event("waterfall_motion","\"tick_ms\":"+std::to_string(state.sample)+
+          ",\"elapsed_ms\":"+std::to_string(state.sample-state.start)+
+          ",\"fov_y\":"+ragdollNumber(Settings::options().cameraFov)+
+          ",\"root\":"+ragdollMatrix(actor->transform())+",\"bones\":"+bones+"}"+
+          ",\"bodies\":"+waterRows(state,world));
+    }
   if(state.killOnThrow && !state.actors.empty()) {
     auto* npc=state.actors.front().npc;
     const auto velocity=npc->spellVelocity();
@@ -62,6 +98,14 @@ void waterFields(Water& state,const WaterContext& context,World& world) {
   for(const auto& body:world.physic()->waterBodySnapshot()) {
     if(!waterOwns(state,body))continue;
     const auto point=movablePosition(body.transform);
+    if(state.caseName=="bengar" && body.visual=="NW_CITY_WEAPON_BARREL_01.3DS") {
+      // Keep the landscape around the physical body loaded. Only move the observer.
+      if(auto* hero=world.player(); hero && (hero->position()-point).quadLength()>2000.f*2000.f) {
+        hero->setPosition(point+Vec3(350,150,0));
+        hero->updateTransform();
+        }
+      lookFrom(point+Vec3(180,420,-410),point);
+      }
     const auto [origin,inserted]=state.reference.emplace(body.id,point);
     state.travel[body.id]=std::max(state.travel[body.id],(point-origin->second).length());
     // A newly inserted body may initially be inactive above the water. Count
@@ -121,7 +165,7 @@ std::string waterRows(Water& state,World& world) {
           ",\"torch_burning\":"+(item.isTorchBurn()?"true":"false");
         });
     if(body.category==DynamicWorld::C_Item)
-      if(const auto* mesh=Resources::loadMesh(body.visual)) {
+      if(const auto* mesh=waterItemMesh(body.visual)) {
         const auto* bounds=mesh->bbox();
         const float infinity=std::numeric_limits<float>::infinity();
         Vec3 low(infinity,infinity,infinity),high(-infinity,-infinity,-infinity);
@@ -142,6 +186,7 @@ std::string waterRows(Water& state,World& world) {
       ",\"world_bottom_cm\":"+ragdollNumber(body.worldBounds[0].y)+
       ",\"world_top_cm\":"+ragdollNumber(body.worldBounds[1].y)+
       ",\"rendered_bbox\":"+rendered+itemFields+actorFields+
+      ",\"wave_cm\":"+ragdollNumber(world.physic()->waveHeight({point.x,state.center.y,point.z}))+
       ",\"water_y_cm\":"+(hasWater?ragdollNumber(body.waterY):"null")+
       ",\"water_depth_cm\":"+(hasWater && floor.hasCol?ragdollNumber(body.waterY-floor.v.y):"null")+
       ",\"submerged_fraction\":"+ragdollNumber(body.submergedFraction)+
@@ -157,6 +202,24 @@ std::string waterRows(Water& state,World& world) {
 void waterCheckpoint(Water& state,const WaterContext& context,World& world,std::string_view label) {
   waterFields(state,context,world);
   const auto* hero=world.player();
+  if((state.caseName.starts_with("xardas") || state.caseName=="greg") && hero && world.view()) {
+    const auto* npc=state.actors.empty() ? nullptr : state.actors.front().npc;
+    const auto& stats=world.view()->streams().stats();
+    event("waterfall_contact","\"label\":"+jsonStr(label)+
+          ",\"diverted\":"+std::to_string(stats.diverted)+",\"actors\":"+std::to_string(stats.onActors)+
+          ",\"landed\":"+std::to_string(stats.landed)+",\"rocks\":"+std::to_string(stats.rockHits)+
+          ",\"settled\":"+std::to_string(stats.settled)+
+          ",\"first_contact_cm\":"+ragdollVector(stats.firstContact)+",\"first_hit_cm\":"+ragdollVector(stats.firstImpact)+
+          ",\"flight_seconds\":"+ragdollNumber(stats.firstFlight)+
+          ",\"flux\":["+ragdollNumber(float(stats.divertedFlux))+","+ragdollNumber(float(stats.landedFlux))+","+
+          ragdollNumber(float(stats.flyingFlux))+","+ragdollNumber(float(stats.settledFlux))+"]"+
+          ",\"wave_at_hit_cm\":"+ragdollNumber(world.physic()->waveHeight({stats.firstImpact.x,state.center.y,stats.firstImpact.z}))+
+          ",\"wave_at_hero_cm\":"+ragdollNumber(world.physic()->waveHeight({hero->position().x,state.center.y,hero->position().z}))+
+          ",\"hero_diving\":"+(hero->isDive()?"true":"false")+
+          ",\"npc_cm\":"+(npc ? ragdollVector(npc->position()) : "null")+
+          ",\"npc_swimming\":"+(npc && npc->isSwim()?"true":"false")+
+          ",\"npc_diving\":"+(npc && npc->isDive()?"true":"false"));
+    }
   event("water_checkpoint","\"label\":"+jsonStr(label)+",\"case\":"+jsonStr(state.caseName)+
     ",\"buoyancy_enabled\":"+(world.physic()->buoyancyEnabled()?"true":"false")+
     ",\"elapsed_ms\":"+std::to_string(world.tickCount()-state.start)+
@@ -371,16 +434,16 @@ bool waterPlaceMap(Water& state,const WaterContext& context,World& world,const D
   const auto center=(body.localBounds[0]+body.localBounds[1])*.5f;
   matrix.translate(surface.x-center.x,surface.y-body.localBounds[0].y+55.f,surface.z-center.z);
   if(!world.physic()->setMovableVobTransform(body.zenId,matrix))return false;
-  // Restoring an authored map pose intentionally leaves it asleep. This
-  // fixture places it in mid-air, so provide an ordinary tiny native impulse
-  // before observing gravity and water. The hull COM can differ from bbox COM.
-  auto worldCenter=center;matrix.project(worldCenter);
-  const float radius=(body.localBounds[1]-body.localBounds[0]).length()*.5f+1.f;
-  const auto awakened=world.physic()->applyMovableVobImpulse(worldCenter,radius,
-    [mass=body.mass](const Vec3&,float targetMass) {
-      return std::abs(targetMass-mass)<.001f ? Vec3(0,-.1f*mass,0) : Vec3();
-      });
-  if(awakened!=1)return false;
+  // The receiver starts asleep. Only the falling objects need an impulse.
+  if(label!="receiver") {
+    auto worldCenter=center;matrix.project(worldCenter);
+    const float radius=(body.localBounds[1]-body.localBounds[0]).length()*.5f+1.f;
+    const auto awakened=world.physic()->applyMovableVobImpulse(worldCenter,radius,
+      [mass=body.mass](const Vec3&,float targetMass) {
+        return std::abs(targetMass-mass)<.001f ? Vec3(0,-.1f*mass,0) : Vec3();
+        });
+    if(awakened!=1)return false;
+    }
   state.ids.insert(body.id);state.labels[body.id]=std::move(label);
   context.movableIds.push_back(body.id);context.movableMapIds.insert(body.id);
   return true;
@@ -426,12 +489,30 @@ void waterTorch(Water& state,World& world,Npc& player) {
   }
 
 void prepareWaterFixture(Water& state,const WaterContext& context,World& world,Npc& player,std::string_view mode) {
-  if(state.ready || (mode!="deep" && mode!="shallow" && mode!="perf" && mode!="wind" && mode!="xardas")) {
-    arenaAbort("water setup expects a fresh fixture and deep, shallow, perf, wind or xardas");return;
+  const bool control=mode=="xardas-control";
+  const bool reference=mode=="xardas-reference";
+  const bool crossing=mode=="xardas-crossing" || control || reference;
+  const bool greg=mode=="greg";
+  const bool bengar=mode=="bengar";
+  const bool swimTest=mode=="xardas-swim";
+  if(state.ready || (mode!="deep" && mode!="shallow" && mode!="perf" && mode!="wind" && mode!="xardas" && !crossing && !greg && !bengar && !swimTest)) {
+    arenaAbort("water setup expects a fresh fixture and deep, shallow, perf, wind, xardas, xardas-crossing, xardas-control, xardas-reference, xardas-swim, bengar or greg");return;
     }
-  const bool shallow=mode=="shallow",perf=mode=="perf",harbourOnly=mode=="wind",xardas=mode=="xardas";
+  const bool shallow=mode=="shallow",perf=mode=="perf",harbourOnly=mode=="wind",falls=mode=="xardas" || crossing || greg || bengar || swimTest;
   std::vector<Vec3> places;
-  if(xardas) {
+  if(bengar) {
+    state.center={40100,2816.56f,-25500};
+    state.direction={-.86f,0,.51f};
+    state.dry=state.center+Vec3(200,-65,260);
+    places={state.center};
+    }
+  else if(greg) {
+    state.center={47470,1396.605f,-12776};
+    state.direction={.185f,0,.983f};
+    state.dry=state.center+Vec3(0,-115,265);
+    places={state.center+Vec3(280,0,150),state.center+Vec3(0,345,-90)};
+    }
+  else if(falls) {
     // Pilot waterfall plunge pool under Xardas's tower (NEWWORLD/4,-4,5,-4).
     const Vec3 probe(31180.f, 4080.f, -23080.f);
     const auto wRay = world.physic()->waterRay(probe + Vec3(0, 200.f, 0), 600.f);
@@ -446,6 +527,30 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
       Vec3(31160.f, wy, -22960.f), // table (unused in xardas)
       };
     state.dry = Vec3(31140.f, wy - 115.f, -22900.f);
+    if(swimTest) {
+      state.dry={30730,wy-115,-22880};
+      state.center={30680,wy,-23200};
+      }
+    if(reference) {
+      // Swim from behind the right arm while the barrel falls through the left.
+      state.dry={31325,wy-118,-23380};
+      state.center={31330,wy,-22500};
+      places={{30690,wy+450,-23175}};
+      }
+    else if(crossing || swimTest) {
+      if(crossing) {
+        places[0] = Vec3(30870.f,wy-61.f,-22890.f);
+        places[1] = control ? Vec3(31020.f,wy,-21600.f) : Vec3(30690.f,wy+450.f,-23175.f);
+        state.dry = Vec3(30660.f,wy-115.f,-22840.f);
+        }
+      auto* npc=world.addNpc("VLK_413_BOSPER",state.waypoint);
+      if(!npc) {arenaAbort("water fixture cannot spawn crossing NPC");return;}
+      const auto from=swimTest ? Vec3(31430.f,wy-115.f,-22840.f) : Vec3(control ? 31960.f : 31485.f,wy+570.f,-23180.f);
+      npc->setPosition(from);
+      npc->setDirection(Vec3(-.2f,0,-1));
+      state.actors.push_back({npc,"swimmer"});
+      npc->updateTransform();
+      }
     }
   else if(!waterFindSite(state,world,shallow,perf?30u:harbourOnly?1u:7u,places,harbourOnly)) {
     arenaAbort(shallow?"water fixture cannot find seven real shallow-water positions":
@@ -478,7 +583,9 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     }
   else for(const std::string name:{"crate","barrel","table"}) {
     if(harbourOnly && name!="barrel")continue;
-    if(xardas && name=="table")continue;
+    if(falls && name=="table")continue;
+    if((reference || bengar) && name=="crate")continue;
+    const bool receiver=crossing && name=="crate";
     // The lightest barrel material wins, as before. Wooden barrels of every
     // mesh share 0.03 x 700 = 21 kg/m3, so an exact comparison was decided by
     // float rounding: ARM and x86 picked different barrels. Densities within
@@ -491,14 +598,19 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     float area=std::numeric_limits<float>::infinity(),density=std::numeric_limits<float>::infinity();
     bool foundQuery=true;
     for(const auto& body:all) {
-      if(!body.enabled || body.broken || body.zenId==uint32_t(-1) || body.className!=name)continue;
+      // The Bengar fixture uses a specific city barrel outside the active
+      // window. setMovableVobTransform resumes it at the loaded outlet.
+      if(!body.enabled && !(bengar && world.physic()->movingTerrain()))continue;
+      if(body.broken || body.zenId==uint32_t(-1) || body.className!=(receiver ? "barrel" : name))continue;
+      if(bengar && (body.visual!="NW_CITY_WEAPON_BARREL_01.3DS" || std::abs(body.mass-8.36f)>.02f))continue;
+      if(crossing && !selected.empty() && selected.front().id==body.id)continue;
       const auto extent=body.localBounds[1]-body.localBounds[0];
       const float footprint=extent.x*extent.z;
       float rho=std::numeric_limits<float>::infinity();
       for(const auto& sample:native)if(sample.parentId==body.id) {rho=sample.density;break;}
       const bool query=body.legacyCollision;
       bool better=footprint<area;
-      if(name=="barrel") {
+      if(name=="barrel" || receiver) {
         const bool lighter=rho<density*(1.f-1e-4f);
         const bool sameMaterial=!lighter && rho<=density*(1.f+1e-4f);
         better=lighter || (sameMaterial && ((swimThrough && query!=foundQuery) ? !query : footprint<area));
@@ -509,13 +621,16 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     selected.push_back(*found);
     }
   for(size_t i=0;i<selected.size();++i) {
-    if(!waterPlaceMap(state,context,world,selected[i],places[i],perf?"barrel_"+std::to_string(i):selected[i].className)) {
+    if(!waterPlaceMap(state,context,world,selected[i],places[i],perf?"barrel_"+std::to_string(i):crossing && !reference && i==0?"receiver":selected[i].className)) {
       arenaAbort("water fixture cannot move its saved map body");return;
       }
+    if(reference)
+      event("waterfall_barrel","\"min_cm\":"+ragdollVector(selected[i].localBounds[0])+
+            ",\"max_cm\":"+ragdollVector(selected[i].localBounds[1]));
     if(selected[i].className=="barrel")state.barrelZen=selected[i].zenId;
     if(selected[i].className=="crate")state.crateZen=selected[i].zenId;
     }
-  if(!perf && !harbourOnly && !xardas) {
+  if(!perf && !harbourOnly && !falls) {
     const auto* catalog=baseNativeCatalog();
     if(!catalog) {arenaAbort("water fixture requires a native item catalog");return;}
     const char* symbols[]{"ITRW_ARROW","ITMW_1H_SLD_SWORD","ITMI_STONE","ITMI_LUTE"};
@@ -561,9 +676,14 @@ void prepareWaterFixture(Water& state,const WaterContext& context,World& world,N
     context.cam=C_Water;state.cameraTarget=state.center;
     lookFrom(state.center+state.direction*200.f+Vec3(0,1000,0),state.center);
     }
-  else if(xardas) {
+  else if(falls) {
     state.swim=true;state.heroLast=player.position();
-    lookFrom(Vec3(31550.f, 4480.f, -21750.f), Vec3(31080.f, 4050.f, -23000.f));
+    if(bengar)
+      lookFrom(state.center+Vec3(180,420,-410),state.center);
+    else if(greg)
+      lookFrom(state.center+Vec3(440,420,1370),state.center+Vec3(0,350,0));
+    else
+      lookFrom(Vec3(31550.f, 4480.f, -21750.f), Vec3(31080.f, 4050.f, -23000.f));
     }
   else
     lookFrom(state.center-state.direction*600.f+Vec3(300,360,0),state.center+Vec3(0,25,0));
@@ -1139,6 +1259,22 @@ bool waterCommand(Water& waterState,const WaterContext& context,const std::vecto
     w.physic()->setBuoyancyEnabled(a[1]=="on");
     }
   else if(c=="water" && a.size()==3 && a[1]=="setup")prepareWaterFixture(waterState,context,w,pl,a[2]);
+  else if(c=="water" && a.size()==2 && a[1]=="shore") {
+    pl.setDirection(waterState.direction);
+    if(!waterState.actors.empty()) {
+      auto* npc=waterState.actors.front().npc;
+      npc->setExternalControl(false);
+      npc->setDirectionY(35.f);
+      npc->goToPosition(waterState.center+waterState.direction*2350.f);
+      }
+    }
+  else if(c=="water" && a.size()==2 && a[1]=="npc-dive" && !waterState.actors.empty()) {
+    auto* npc=waterState.actors.front().npc;
+    npc->startDive();
+    npc->setDirectionY(-32.f);
+    npc->setExternalControl(false);
+    npc->goToPosition(npc->position()+Vec3(0,-100,200));
+    }
   else if(c=="water-bodies" && a.size()==3 && a[1]=="setup") {
     if(a[2]=="deep")prepareSpellFixture(w,pl,"wind");
     prepareWaterBodiesFixture(waterState,context,w,pl,a[2]);

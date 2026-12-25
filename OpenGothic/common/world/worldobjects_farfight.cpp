@@ -6,6 +6,8 @@
 #include "game/gamerules.h"
 #include "game/npckeys.h"
 #include "game/serialize.h"
+#include "graphics/mesh/skeleton.h"
+#include "physics/terrainqueries.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/societyprojection.h"
@@ -103,6 +105,8 @@ int meleeHitPermille(const Npc& attacker, const Npc& target) {
 }
 
 bool WorldObjects::farFightOutside(const Npc& npc) const {
+  if(npcPhysicsFocus)
+    return npc.logicalPhysics();
   constexpr auto radius=SocietyProjection::FarDistance;
   return (npc.position()-farFightHero).quadLength()>radius*radius &&
          !farFightView->nearCamera(npc) && !farFightView->visible(npc);
@@ -183,7 +187,7 @@ void WorldObjects::stopFarFight(Npc& root, std::vector<Npc*>* woken) {
       cur->farOpponent=nullptr;
       if(target->farAttackers>0)
         --target->farAttackers;
-      cur->meleeShadowSuspended=false;
+      cur->meleeShadowSuspended=cur->logicalPhysics();
       cur->lastEventTime=owner.tickCount();
       cur->resumeBody();
       noteNpcCellChange(*cur);
@@ -215,10 +219,18 @@ void WorldObjects::stopFarFight(Npc& root, std::vector<Npc*>* woken) {
 void WorldObjects::updateFarFightInterest() {
   AnimationLod::View view;
   const auto* hero=owner.player();
-  if(!hero || !makeAnimationLodView(view)) {
+  if(!hero || (!npcPhysicsFocus && !makeAnimationLodView(view))) {
     while(!farStrikes.empty())
       stopFarFight(*farStrikes.top().payload);
     farFightView.reset();
+    return;
+    }
+  if(npcPhysicsFocus) {
+    // The local interest pass already stopped both sides of each returning
+    // fight. A camera move must not walk the entire distant deadline heap.
+    if(!farFightView)
+      farFightView.emplace();
+    farFightHero=owner.physicsFocus();
     return;
     }
   if(farFightView && farFightView->sameView(view) && farFightHero==hero->position())
@@ -260,6 +272,21 @@ void WorldObjects::strikeFar(Npc& npc, uint64_t due) {
   const bool missile=bow(w) || w==WeaponState::Mage;
   const auto delta=target->position()-npc.position();
   const float dist2=delta.quadLength();
+  const auto* terrain=owner.physic()->collision().terrainQueries();
+  if(terrain && !terrain->complete() && dist2<=MaxEngageDistance*MaxEngageDistance) {
+    const auto eye=npc.mapHeadBone();
+    const auto* skeleton=target->visual.visualSkeleton();
+    auto mid=target->physic.center();
+    if(!skeleton && mid==Tempest::Vec3())
+      mid=target->position()+Tempest::Vec3(0,100,0);
+    if(!terrain->ready(eye,mid) ||
+       (skeleton && skeleton->BIP01_HEAD!=size_t(-1) && !terrain->ready(eye,target->mapHeadBone())) ||
+       (!missile && !terrain->ready(npc.position(),target->position()))) {
+      // Keep this strike pending. Do not spend ammo, roll damage or wake either actor.
+      farStrikes.update(npc.farStrikeHandle,owner.tickCount()+(npcPhysicsFocus ? 250 : 1),farStrikeSeq++);
+      return;
+      }
+    }
   if(dist2>MaxEngageDistance*MaxEngageDistance || !npc.canSeeNpc(*target,true)) {
     stopFarFight(npc);
     return;
@@ -291,7 +318,8 @@ void WorldObjects::strikeFar(Npc& npc, uint64_t due) {
         }
       const auto floor=owner.physic()->landRay(next+up,2.f*stepH);
       if(!floor.hasCol || floor.n.y<=0.f || floor.n.y<minSlope ||
-         (floor.v-farFightHero).quadLength()<=SocietyProjection::FarDistance*SocietyProjection::FarDistance) {
+         (npcPhysicsFocus ? NpcSimTiers::inPhysicsRange(farFightHero,floor.v) :
+          (floor.v-farFightHero).quadLength()<=SocietyProjection::FarDistance*SocietyProjection::FarDistance)) {
         stopFarFight(npc);
         return;
         }
@@ -390,10 +418,11 @@ void WorldObjects::saveFarFights(Serialize& out) {
   std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){
     return a.due!=b.due ? a.due<b.due : a.tie<b.tie;
     });
-  out.write(uint16_t(3),uint32_t(ordered.size()));
+  out.write(uint16_t(4),uint32_t(ordered.size()));
   for(const auto& e:ordered) {
     Npc* npc=e.payload;
-    out.write(npc,npc->farOpponent,e.due>owner.tickCount() ? e.due-owner.tickCount() : uint64_t(0),npc->farFightRandom);
+    out.write(npc->entityId().raw,npc->farOpponent->entityId().raw,
+              e.due>owner.tickCount() ? e.due-owner.tickCount() : uint64_t(0),npc->farFightRandom);
     }
   }
 
@@ -403,30 +432,27 @@ void WorldObjects::loadFarFights(Serialize& in) {
   uint16_t version=0;
   uint32_t count=0;
   in.read(version,count);
-  if((version!=2 && version!=3) || count>npcArr.size())
+  if(version!=4 || count>npcArr.size())
     throw std::runtime_error("Invalid far fight header");
+  struct Strike { Npc* actor; Npc* target; uint64_t due; uint32_t random; };
+  std::vector<Strike> pending;
+  pending.reserve(count);
+  std::unordered_set<uint64_t> seen;
   for(uint32_t i=0;i<count;++i) {
-    Npc* npc=nullptr;
-    Npc* target=nullptr;
-    uint64_t due=0;
+    modkit::EntityId actor,opponent;
+    uint64_t delay=0;
     uint32_t random=0;
-    if(version==3)
-      in.read(npc,target,due,random);
-    else {
-      in.read(npc,due,random);
-      target=npc ? npc->target() : nullptr;
-      }
-    if(!npc || !target || target==npc || due>3600000 || random==0 || random>std::minstd_rand::max() ||
-       npc->farOpponent || npc->target()!=target)
+    in.read(actor.raw,opponent.raw,delay,random);
+    auto* npc=owner.activeActor(actor);
+    auto* target=owner.activeActor(opponent);
+    if(!npc || !target || target==npc || delay>3600000 || delay>UINT64_MAX-owner.tickCount() ||
+       random==0 || random>std::minstd_rand::max() || npc->farOpponent || npc->target()!=target ||
+       !seen.insert(actor.raw).second)
       throw std::runtime_error("Invalid far fighter");
-    if(version==2 && target->target()!=npc)
-      throw std::runtime_error("Invalid v2 far fighter pair");
-    npc->farFightRandom=random;
-    holdFarFighter(*npc,*target,std::max<uint64_t>(1,owner.tickCount()+due));
+    pending.push_back({npc,target,std::max<uint64_t>(1,owner.tickCount()+delay),random});
     }
-  if(version==2) {
-    for(const auto& e:farStrikes.entries())
-      if(!e.payload->farOpponent || e.payload->farOpponent->farOpponent!=e.payload)
-        throw std::runtime_error("Missing far fight opponent");
+  for(const auto& strike:pending) {
+    strike.actor->farFightRandom=strike.random;
+    holdFarFighter(*strike.actor,*strike.target,strike.due);
     }
   }

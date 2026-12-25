@@ -4,11 +4,13 @@
 #include "game/bodycontroller.h"
 #include "game/bodyobservations.h"
 #include "game/movealgo.h"
+#include "utils/hotpath.h"
 #include "utils/workers.h"
 #include "world/npcsimtick.h"
 #include "world/objects/npc.h"
 #include "frameprofile.h"
 
+#include <algorithm>
 #include <bit>
 #include <cassert>
 #include <chrono>
@@ -139,51 +141,112 @@ void WorldObjects::refreshSocietyDispatch() {
   walkIntervalMask.assign(words,0);
   walkFrozenMask.assign(words,0);
   npcSpatial.resize(npcArr.size());
+  const bool rebuildPose = (nativePoseIterDepth==0);
+  if(rebuildPose)
+    nativePoseIndices.clear();
   for(size_t i=0; i<npcArr.size(); ++i) {
     auto& npc = *npcArr[i];
     npc.societyDispatchIndex = uint32_t(i);
     npcSpatial.set(i,npc.position(),npc.instanceSymbol(),bool(npc.walkInterval));
     const uint64_t bit = uint64_t(1)<<(i%64);
-    if(!npc.societySleeping && !npc.walkInterval && !npc.farOpponent)
+    if(!npc.societySleeping && !npc.walkInterval && !npc.farOpponent) {
       nativeNpcMask[i/64] |= bit;
+      if(npc.ragdollPrepareIdx==uint32_t(-1) && !npc.canParkRagdollPrepare())
+        noteNpcRagdollPrepare(npc);
+      } else if(npc.ragdollPrepareIdx!=uint32_t(-1)) {
+      removeNpcRagdollPrepare(npc);
+      }
     if(npc.walkInterval) {
       walkIntervalMask[i/64] |= bit;
       if(npc.physic.isWalkFrozen())
         walkFrozenMask[i/64] |= bit;
       }
+    if(rebuildPose) {
+      if(!npc.societyPoseSuspended && !npc.farOpponent) {
+        npc.nativePoseSlot = uint32_t(nativePoseIndices.size());
+        nativePoseIndices.push_back(i);
+        } else {
+        npc.nativePoseSlot = uint32_t(-1);
+        }
+      }
     }
   npcDispatchDirty = false;
-  poseDispatchDirty = true;
+  poseDispatchDirty = !rebuildPose;
+  nativePoseOrderDirty = false;
   latePosesDirty = true;
   }
 
 void WorldObjects::updateSocietyDispatch(Npc& npc) {
+  if(!npc.inNpcArr)
+    return;
   latePosesDirty = true;
   if(npc.hasDeferredAnimation())
     noteNpcCellChange(npc);
-  if(!npcDispatchDirty) {
-    const auto i = npc.societyDispatchIndex;
-    if(i<npcSpatial.size())
-      npcSpatial.updatePosition(i,npc.position(),bool(npc.walkInterval));
-    const auto word = i/64;
-    const auto bit = uint64_t(1)<<(i%64);
-    if(npc.societySleeping || npc.walkInterval || npc.farOpponent)
-      nativeNpcMask[word] &= ~bit;
-    else
-      nativeNpcMask[word] |= bit;
-    if(npc.walkInterval) {
-      walkIntervalMask[word] |= bit;
-      if(npc.physic.isWalkFrozen())
-        walkFrozenMask[word] |= bit;
-      else
-        walkFrozenMask[word] &= ~bit;
-      }
-    else {
-      walkIntervalMask[word] &= ~bit;
-      walkFrozenMask[word] &= ~bit;
-      }
+  if(npcDispatchDirty)
+    return;
+  const auto i = npc.societyDispatchIndex;
+  if(i>=npcArr.size() || npcArr[i].get()!=&npc)
+    return;
+  if(i<npcSpatial.size())
+    npcSpatial.updatePosition(i,npc.position(),bool(npc.walkInterval));
+  const auto word = i/64;
+  const auto bit = uint64_t(1)<<(i%64);
+  const bool wasNative = (nativeNpcMask[word]&bit)!=0;
+  const bool nowNative = !npc.societySleeping && !npc.walkInterval && !npc.farOpponent;
+  if(!nowNative) {
+    nativeNpcMask[word] &= ~bit;
+    if(npc.ragdollPrepareIdx!=uint32_t(-1))
+      removeNpcRagdollPrepare(npc);
+    } else {
+    nativeNpcMask[word] |= bit;
+    if(!wasNative && npc.ragdollPrepareIdx==uint32_t(-1) && !npc.canParkRagdollPrepare())
+      noteNpcRagdollPrepare(npc);
     }
-  poseDispatchDirty = true;
+  if(npc.walkInterval) {
+    walkIntervalMask[word] |= bit;
+    if(npc.physic.isWalkFrozen())
+      walkFrozenMask[word] |= bit;
+    else
+      walkFrozenMask[word] &= ~bit;
+    }
+  else {
+    walkIntervalMask[word] &= ~bit;
+    walkFrozenMask[word] &= ~bit;
+    }
+  if(poseDispatchDirty)
+    return;
+  const bool wantPose = !npc.societyPoseSuspended && !npc.farOpponent;
+  const bool hasPose  = npc.nativePoseSlot!=uint32_t(-1);
+  if(wantPose==hasPose)
+    return;
+  if(nativePoseIterDepth>0) {
+    poseDispatchDirty = true;
+    nativePoseOrderDirty = false;
+    return;
+    }
+  if(wantPose) {
+    const bool inOrder = nativePoseIndices.empty() || nativePoseIndices.back()<i;
+    npc.nativePoseSlot = uint32_t(nativePoseIndices.size());
+    nativePoseIndices.push_back(i);
+    if(!inOrder)
+      nativePoseOrderDirty = true;
+    } else {
+    const size_t slot = size_t(npc.nativePoseSlot);
+    if(slot>=nativePoseIndices.size() || nativePoseIndices[slot]!=i) {
+      poseDispatchDirty = true;
+      nativePoseOrderDirty = false;
+      return;
+      }
+    const size_t last = nativePoseIndices.size()-1;
+    if(slot!=last) {
+      const size_t movedIdx = nativePoseIndices[last];
+      nativePoseIndices[slot] = movedIdx;
+      npcArr[movedIdx]->nativePoseSlot = uint32_t(slot);
+      nativePoseOrderDirty = true;
+      }
+    nativePoseIndices.pop_back();
+    npc.nativePoseSlot = uint32_t(-1);
+    }
   }
 
 void WorldObjects::advanceSkippedWalkers(size_t from, size_t to) {
@@ -218,13 +281,29 @@ void WorldObjects::advanceSkippedWalkers(size_t from, size_t to) {
 
 void WorldObjects::refreshSocietyPoseDispatch() {
   refreshSocietyDispatch();
-  if(!poseDispatchDirty)
+  if(nativePoseIterDepth>0)
     return;
-  nativePoseIndices.clear();
-  for(size_t i=0; i<npcArr.size(); ++i)
-    if(!npcArr[i]->societyPoseSuspended && !npcArr[i]->farOpponent)
-      nativePoseIndices.push_back(i);
-  poseDispatchDirty = false;
+  if(poseDispatchDirty) {
+    nativePoseIndices.clear();
+    for(size_t i=0; i<npcArr.size(); ++i) {
+      auto& npc = *npcArr[i];
+      if(!npc.societyPoseSuspended && !npc.farOpponent) {
+        npc.nativePoseSlot = uint32_t(nativePoseIndices.size());
+        nativePoseIndices.push_back(i);
+        } else {
+        npc.nativePoseSlot = uint32_t(-1);
+        }
+      }
+    poseDispatchDirty = false;
+    nativePoseOrderDirty = false;
+    return;
+    }
+  if(nativePoseOrderDirty) {
+    std::sort(nativePoseIndices.begin(),nativePoseIndices.end());
+    for(size_t k=0; k<nativePoseIndices.size(); ++k)
+      npcArr[nativePoseIndices[k]]->nativePoseSlot = uint32_t(k);
+    nativePoseOrderDirty = false;
+    }
   }
 
 size_t WorldObjects::nextNativeNpc(size_t first, bool persistent, bool idleCadence) const {
@@ -388,6 +467,7 @@ uint64_t WorldObjects::societyDueStep(const Npc& npc, uint64_t entered) const {
 // The NPC loop of WorldObjects::tick: Npc::tick of every NPC in the order of npcArr, the far ones at the rate of
 // world/npcsimtick.h. Scripts in a tick may add and remove NPCs; the loop keeps indices, never iterators.
 void WorldObjects::tickNpcs(uint64_t dt, uint64_t dtPlayer, const Npc* pl, bool freeCam, bool frozen) {
+  HotPath::Scope hot;
   DynamicWorld::ReadOnlyQueryScope readOnly(owner.physic(),false);
   const auto& cfg      = NpcSimTick::config();
   const bool  profiled = FrameProfile::enabled();
@@ -438,7 +518,7 @@ void WorldObjects::tickNpcs(uint64_t dt, uint64_t dtPlayer, const Npc* pl, bool 
     if(npc.simTick().idleParked)
       unparkIdleNpc(npc,previous);
     uint64_t d = (pl==&npc ? dtPlayer : dt);
-    if(freeCam && pl==&npc)
+    if((freeCam || owner.teleporting()) && pl==&npc)
       continue;
     // The frozen world of body training: the same NPCs the animation pass passes over.
     if(!npc.societyWalkOwned() && animationPassSkips(npc,pl,false,frozen))

@@ -101,6 +101,7 @@ class Workers final {
           func(data[i]);
         return;
         }
+      std::lock_guard<std::mutex> dispatchGuard(dispatchSync);
       workSet     = reinterpret_cast<uint8_t*>(data);
       workSize    = sz;
       workEltSize = sizeof(T);
@@ -125,6 +126,7 @@ class Workers final {
           func(i);
         return;
         }
+      std::lock_guard<std::mutex> dispatchGuard(dispatchSync);
       workSet     = nullptr;
       workSize    = count;
       workEltSize = 1;
@@ -145,6 +147,7 @@ class Workers final {
     uint32_t                          numWorkers = 0;
     std::thread                       th[MAX_THREADS];
 
+    std::mutex                        dispatchSync;
     std::mutex                        sync;
     std::condition_variable           workWait;
     std::condition_variable           workDone;

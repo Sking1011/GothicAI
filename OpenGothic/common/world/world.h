@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include <Tempest/VertexBuffer>
 #include <Tempest/IndexBuffer>
 #include <Tempest/Matrix4x4>
@@ -14,14 +16,13 @@
 #include "blooddecalsource.h"
 #include "physics/physicshost.h"
 
-#include "graphics/worldview.h"
 #include "graphics/lightgroup.h"
 #include "graphics/meshobjects.h"
 #include "graphics/itemview.h"
 #include "game/gamerules.h"
 #include "game/rpgvocabulary.h"
-#include "modkit/contentregistry.h"
 #include "modkit/entityid.h"
+#include "world/actorcomponents.h"
 #include "physics/dynamicworld.h"
 #include "worldobjects.h"
 #include "worldsound.h"
@@ -33,6 +34,7 @@
 #include "bloodstains.h"
 
 class GameSession;
+namespace WorldEntities { class ComponentStream; class Simulation; class StaticObjects; }
 class Focus;
 class WayMatrix;
 class VisualFx;
@@ -40,21 +42,31 @@ class GlobalEffects;
 class ParticleFx;
 class Interactive;
 class GlobalFx;
+class WorldView;
+class AttachmentGroup;
 class ClothVisual;
 class MdlVisual;
 class SocietyProjection;
 class ResidentDistrict;
 struct PhysicsNoise;
+struct WorldNpcIdContract;
+struct WorldMobsiIdContract;
+struct WorldItemRemovedContract;
+struct WorldTakeItemContract;
+struct TerrainDemand;
 struct HeroDeed;
 struct ItemRecord;
 struct FocusRecord;
 namespace modkit {
+class ContentRegistry;
 class ModHost;
 struct QuestRuntimeState;
 }
 
 class World final : public ClothWorld, public BloodDecalSource, public PhysicsHost {
   public:
+    static TerrainDemand terrainDemand(const Tempest::Vec3& position,float reachCm,float speedCmSec,
+                                       float leadSeconds,float maxStepCm);
     void setOriginalClothVisible(bool visible) override;
     PhysicsHost::PhysicalSpell physicalSpell(int32_t spellId) const override;
     std::weak_ptr<void> npcHandle(const Npc& npc) const override;
@@ -132,7 +144,11 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     bool                 persistentIdleEnabled() const;
     void                 prepareSocietyTick(uint64_t dt);
     void                 noteNpcCellChange(Npc& npc) { wobj.noteNpcCellChange(npc); }
+    void                 noteNpcDeferredAnimation(Npc& npc) { wobj.noteNpcDeferredAnimation(npc); }
+    void                 applyWorldItemRefState(Npc& npc, bool want) { wobj.applyWorldItemRefState(npc,want); }
     void                 noteNpcRagdoll(Npc& npc, bool active) { wobj.noteNpcRagdoll(npc,active); }
+    void                 noteNpcRagdollPrepare(Npc& npc) { wobj.noteNpcRagdollPrepare(npc); }
+    void                 removeNpcRagdollPrepare(Npc& npc) { wobj.removeNpcRagdollPrepare(npc); }
     void                 noteNpcMeleeWindow(Npc& npc, bool active) { wobj.noteNpcMeleeWindow(npc,active); }
     void                 noteNpcInstanceChange(Npc& npc) { wobj.noteNpcInstanceChange(npc); }
     void                 noteNpcCombat(Npc& npc) { wobj.noteNpcCombat(npc); }
@@ -150,17 +166,44 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     size_t               placedItemsCreatedThisFrame() const { return wobj.placedItemsCreatedThisFrame(); }
     const ChunkTable&    chunkTable() const { return chunks; }
     ChunkResidency*      chunkResidency() const { return residency.get(); }
+    void                 adoptComponentThread();
     void                 updateLandscape(const Camera& camera);
     // NPC simulation tiers (world/npcsimtier.h): recomputed every world tick;
     // loading calls updateNpcSimTiers() after the first residency update.
-    void                 updateNpcSimTiers() { wobj.updateSimTiers(); }
+    void                 updateNpcSimTiers() { placingNpcs=false; wobj.updateSimTiers(); }
+    bool                 npcPhysicsStreaming() const;
+    void                 prepareTeleport(const WayPoint& to, int32_t mana);
+    void                 cancelTeleport();
+    bool                 teleportPlayer(const WayPoint& to, bool spell=false);
+    void                 spentTeleportScroll(std::string_view symbol);
+    bool                 teleporting() const { return transfer.travelling(); }
+    bool                 inTransit(modkit::EntityId actor) const { return teleporting() && transfer.owns(actor); }
+    bool                 canTeleportImmediately(const Tempest::Vec3& at);
+    Tempest::Vec3        physicsFocus() const;
     const NpcSimTiers::Stats& npcSimTierStats() const { return wobj.simTierStats(); }
     void noteGraphFpLoadResolution() { wobj.noteGraphFpLoadResolution(); }
     void noteNpcGraphFallback(bool ground) { wobj.noteNpcGraphFallback(ground); }
-    bool                 landscapeReady() const { return !wview || wview->landscapeReady(); }
+    bool                 landscapeReady() const;
 
     void                 load(Serialize& fin );
     void                 save(Serialize& fout);
+
+    class SaveNpcIndexScope final {
+      public:
+        static constexpr size_t SmallSaveThreshold = WorldObjects::SaveNpcIndexScope::SmallSaveThreshold;
+
+        explicit SaveNpcIndexScope(const World& world) noexcept
+          : scope(world.wobj) {}
+
+        SaveNpcIndexScope(const World&&) = delete;
+        SaveNpcIndexScope(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope& operator=(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope(SaveNpcIndexScope&&) = delete;
+        SaveNpcIndexScope& operator=(SaveNpcIndexScope&&) = delete;
+
+      private:
+        WorldObjects::SaveNpcIndexScope scope;
+      };
 
     uint32_t             npcId(const Npc* ptr) const;
     Npc*                 npcById(uint32_t id);
@@ -230,6 +273,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     const modkit::ModHost*         modHost() const;
     void                           syncModQuest(const modkit::QuestRuntimeState& quest, std::string_view newEntry);
     bool                           setModNpcRoutine(Npc& npc, std::string_view routineName);
+    Npc*                 activeActor(modkit::EntityId id) const;
     Npc*                 findNpcByEntityId(modkit::EntityId id) const { return wobj.findNpcByEntityId(id); }
     Interactive*         findInteractiveByEntityId(modkit::EntityId id) const { return wobj.findInteractiveByEntityId(id); }
     Item*                findItemByEntityId(modkit::EntityId id) const { return wobj.findItemByEntityId(id); }
@@ -267,9 +311,14 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     const WayHeights::Profile& groundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
                                              uint32_t guild) const;
     const WayHeights::Profile* tryGroundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
-                                                uint32_t guild,std::string* error=nullptr) const;
+                                                   uint32_t guild,std::string* error=nullptr,bool cachedOnly=false) const;
 
     WorldView*           view()     const { return wview.get();    }
+    WorldEntities::Mechanism* mechanism(const WorldEntities::SceneEntry& source);
+    WorldEntities::Simulation& components() { return *simulation; }
+    WorldEntities::ComponentStream* streamComponents() const { return componentStream.get(); }
+    SceneComponents&     scene() { return *wobj.scene; }
+    WorldEntities::StaticObjects* staticObjects() const { return staticParts.get(); }
     WorldSound*          sound()          { return &wsound;        }
     DynamicWorld*        physic()   const override { return wdynamic.get(); }
     GlobalEffects*       globalFx() const { return globFx.get();   }
@@ -294,7 +343,6 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     MeshObjects::Mesh    addStaticView(const ProtoMesh* visual, bool staticDraw) override;
     MeshObjects::Mesh    addStaticView(std::string_view visual);
     MeshObjects::Mesh    addDecalView (const asset::VisualDecal& decal);
-    LightGroup::Light    addLight(const asset::VLight& vob);
     LightGroup::Light    addLight(std::string_view preset);
     LightGroup::Light    addLight(const asset::LightPreset& preset);
 
@@ -312,7 +360,8 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     auto                 bspBounds() const -> std::pair<Tempest::Vec3,Tempest::Vec3>;
 
     void                 scaleTime(uint64_t& dt);
-    void                 tick(uint64_t dt);
+    bool                 preparePhysicsStep(uint64_t dt, uint64_t& installed);
+    void                 tick(uint64_t dt, uint64_t installed=0);
     uint64_t             tickCount() const override { return tickCountPtr!=nullptr ? *tickCountPtr : implTickCount(); }
     void                 setDayTime(int32_t h,int32_t min);
     gtime                time() const;
@@ -323,6 +372,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     StatusEffectSystem&       statuses()        { return wobj.statuses(); }
     const StatusEffectSystem& statuses()  const { return wobj.statuses(); }
     void                      syncModBindings() { wobj.syncModBindings(); }
+    void                      refreshAiStateStatus() { wobj.refreshAiStateStatus(); }
     void                      syncModBindingsIfNeeded() { wobj.syncModBindingsIfNeeded(); }
 
     Focus                validateFocus(const Focus& def);
@@ -335,9 +385,9 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void                 detectMover(const std::function<void(MoveTrigger&)>& f);
     void                 triggerChangeWorld(std::string_view world, std::string_view wayPoint);
     void                 execTriggerEvent(const TriggerEvent& e);
-    void                 enableDefTrigger(AbstractTrigger& t);
-    void                 enableTicks (AbstractTrigger& t);
-    void                 disableTicks(AbstractTrigger& t);
+    void                 enableDefTrigger(SignalReceiver& t);
+    void                 enableTicks (SignalReceiver& t);
+    void                 disableTicks(SignalReceiver& t);
     void                 setCurrentCs(CsCamera* cs);
     CsCamera*            currentCs() const;
     bool                 isCutsceneLock() const;
@@ -366,7 +416,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     void                 removeNpc  (Npc& npc);
 
     Item*                addItem    (size_t itemInstance,   std::string_view     at);
-    Item*                addItem    (const asset::VItem& vob);
+    Item*                addItem    (const WorldEntities::SceneEntry& vob,const WorldEntities::Pickup& pickup);
     Item*                addItem    (size_t itemInstance, const Tempest::Vec3&      pos);
     Item*                addItemDyn (size_t itemInstance, const Tempest::Matrix4x4& pos, size_t owner);
     auto                 takeItem   (Item& it) -> std::unique_ptr<Item>;
@@ -418,29 +468,41 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     Sound                addLandHitEffect  (ItemMaterial src, asset::MaterialGroup reciver, const Tempest::Matrix4x4& pos);
     void                 emitPhysicsNoise(const PhysicsNoise& noise);
 
-    void                 addTrigger    (AbstractTrigger* trigger);
+    void                 addTrigger    (SignalReceiver* trigger);
     void                 addInteractive(Interactive* inter);
-    void                 addRootVob(const std::shared_ptr<asset::VirtualObject>& vob, bool startup);
+    void                 addPlacement(const std::shared_ptr<WorldEntities::SceneEntry>& vob, bool startup);
     void                 addStartPoint (const Tempest::Vec3& pos, const Tempest::Vec3& dir, std::string_view name);
     void                 addFreePoint  (const Tempest::Vec3& pos, const Tempest::Vec3& dir, std::string_view name);
-    void                 addSound      (const asset::VirtualObject& vob);
 
     void                 invalidateVobIndex();
-    std::vector<Vob::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const { return wobj.vobAttachmentSnapshot(zenId); }
+    void                 invalidateMobStateIndex();
+    std::vector<PlacedObject::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const { return wobj.vobAttachmentSnapshot(zenId); }
 
   private:
     friend class SocietyProjection;
+    friend class AttachmentGroup;
     friend struct WorldDataContract;
+    friend struct WorldDeferredAnimContract;
+    friend struct WorldNpcIdContract;
+    friend struct WorldMobsiIdContract;
+    friend struct WorldMobStateContract;
+    friend struct MobReservationsContract;
+    friend struct WorldItemRemovedContract;
+    friend struct WorldPlacedItemsLoadContract;
+    friend struct WorldTakeItemContract;
     friend struct NpcDefinitionContract;
     friend struct WayHeightsContract;
     double               worldLoadMs = 0;
     bool                 textureLoadingPending = true;
     Resources::TextureStartup textureStartup;
     const FocusRecord& searchPolicy(const Npc& pl, TargetCollect& collAlgo, TargetType& collType, WorldObjects::SearchFlg& opt) const;
+    void pumpComponents();
+    void bindComponents(Serialize* saved);
+
     std::string                           wname;
     GameSession&                          game;
     const uint64_t*                       tickCountPtr = nullptr;
-    GameRules* const                      gameRules;
+    GameRules*                            gameRules;
     const GuildTraits&                    guildKinds;
     uint64_t                              implTickCount() const;
 
@@ -462,10 +524,23 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
 
     Npc*                                  npcPlayer=nullptr;
 
+    using Transfer=WorldEntities::ActorTransfer;
+    Transfer transfer;
+    uint64_t nextTransfer=1;
+    void detachTraveller();
+    void tickTeleport();
+    void saveTeleport(Serialize& out);
+    void loadTeleport(Serialize& in);
+    bool landingPosition(Tempest::Vec3& point);
+
+    // Owned by this session's active world. Outlives every device owner and adapter.
+    std::unique_ptr<WorldEntities::Simulation> simulation;
+    std::unique_ptr<WorldEntities::StaticObjects> staticParts;
     std::unique_ptr<DynamicWorld>         wdynamic;
     std::unique_ptr<WorldView>            wview;
     Tempest::Vec3                         headlessViewer;
     bool                                  hasHeadlessViewer = false;
+    bool                                  placingNpcs = false;
     std::vector<std::unique_ptr<ClothVisual>> clothSurfaces;
     struct ClothGpuLive;
     struct ClothGpuLiveDeleter { void operator()(ClothGpuLive*) const; };
@@ -473,6 +548,9 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     mutable MeshObjects                  cpuObjects;
     std::unique_ptr<GlobalEffects>        globFx;
     WorldSound                            wsound;
+    // The stream releases resident resources before their owners are destroyed.
+    std::unique_ptr<WorldEntities::ComponentStream> componentStream;
+    std::vector<AttachmentGroup*>         attachments;
     WorldObjects                          wobj;
     std::unique_ptr<SocietyProjection>    societyProjection;
     std::unique_ptr<ResidentDistrict>     residents;
@@ -516,7 +594,7 @@ class World final : public ClothWorld, public BloodDecalSource, public PhysicsHo
     std::vector<SpellField>               spellFields;
     std::unique_ptr<Npc>                  lvlInspector;
     modkit::IdGenerator                   fallbackModIds;
-    modkit::ContentRegistry               fallbackRegistry;
+    mutable std::unique_ptr<modkit::ContentRegistry> fallbackRegistry;
 
     auto         roomAt(const asset::BspNode &node) -> std::string_view;
     auto         portalAt(std::string_view tag) -> BspSector*;

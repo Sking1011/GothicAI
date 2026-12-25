@@ -8,9 +8,11 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RYZEN_CMAKE_FLAGS=()
+builder=cmake
 if [[ "$(uname -s)" == Linux ]]; then
   source "$ROOT/scripts/ryzen-build.sh"
+  if [[ "$ROOT" == "$HOME/gothic-ai/"* ]]; then builder=ryzen_cmake; fi
 fi
-cmake -S "$ROOT/OpenGothic" -B "$ROOT/OpenGothic/build" -G Ninja -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-RelWithDebInfo}" \
+"$builder" -S "$ROOT/OpenGothic" -B "$ROOT/OpenGothic/build" -G Ninja -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-RelWithDebInfo}" \
   ${RYZEN_CMAKE_FLAGS[@]+"${RYZEN_CMAKE_FLAGS[@]}"}
-cmake --build "$ROOT/OpenGothic/build" --target Gothic2Notr
+"$builder" --build "$ROOT/OpenGothic/build" --target Gothic2Notr

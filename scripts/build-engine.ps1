@@ -20,13 +20,17 @@ The game also needs vulkan-1.dll at run time, which graphics drivers and the Vul
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-engine.ps1
   ... -BuildType Release        (RelWithDebInfo by default; Debug is not supported by the engine's MSVC flags)
   ... -Jobs 4                   fewer parallel compilers on a PC with little memory
+  ... -Dlss                     with NVIDIA DLSS: downloads its proprietary SDK. Before you give such a build to other
+                                people, read OpenGothic\lib\Tempest\Engine\cmake\Dlss.cmake
   ... -CheckOnly                only report missing prerequisites (exit 2 when something is missing)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('RelWithDebInfo', 'Release')] [string]$BuildType = 'RelWithDebInfo',
     [int]$Jobs = 0,
-    [switch]$CheckOnly
+    [switch]$Dlss,
+    [switch]$CheckOnly,
+    [string]$BenchmarkOutput
 )
 
 . (Join-Path $PSScriptRoot 'windows\common.ps1')
@@ -45,35 +49,76 @@ if ($CheckOnly) {
     exit 0
 }
 
-Import-VsEnvironment (Find-VisualStudio)
-$vulkan = Find-VulkanSdk
-$env:VULKAN_SDK = $vulkan  # Tempest reads its include and lib folders from here
-$env:PATH = "$(Join-Path $vulkan 'Bin');$(Split-Path -Parent (Find-Git));$env:PATH"
-foreach ($tool in 'cl.exe', 'cmake.exe', 'ninja.exe', 'glslangValidator.exe', 'git.exe') {
-    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-        throw "$tool is not on PATH after loading Visual Studio, the Vulkan SDK and Git"
+. (Join-Path $PSScriptRoot 'windows\ryzen-storage.ps1')
+$runnerRoot = Get-RunnerRoot
+$scratch = if ($runnerRoot) { Open-RunnerTemp $runnerRoot }
+$lease = $null
+try {
+    Import-VsEnvironment (Find-VisualStudio)
+    $vulkan = Find-VulkanSdk
+    $env:VULKAN_SDK = $vulkan  # Tempest reads its include and lib folders from here
+    $env:PATH = "$(Join-Path $vulkan 'Bin');$(Split-Path -Parent (Find-Git));$env:PATH"
+    foreach ($tool in 'cl.exe', 'cmake.exe', 'ninja.exe', 'glslangValidator.exe', 'git.exe') {
+        if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+            throw "$tool is not on PATH after loading Visual Studio, the Vulkan SDK and Git"
+        }
     }
+
+    function Invoke-Step([string[]]$Arguments) {
+        Write-Host "> cmake $(Join-Arguments $Arguments)"
+        $code = Invoke-Console (Get-Command cmake.exe).Source $Arguments
+        if ($code -ne 0) { throw "cmake failed with exit code $code" }
+    }
+
+    $parallel = if ($Jobs -gt 0) { @('--parallel', "$Jobs") } else { @() }
+    # Ninja keeps compiling the other objects after an error (-k 0), so one failed build reports every
+    # broken file; the build still exits nonzero and Invoke-Step throws.
+    $keepGoing = @('--', '-k', '0')
+    $engine = Join-Path $Root 'OpenGothic'
+    $graph = Join-Path $engine 'ai_bridge\storygraph'
+    $build = Join-Path $engine 'build'
+    $graphBuild = Join-Path $graph 'build'
+    $options = @(Get-RunnerOptions $BuildType -Benchmark:([bool]$BenchmarkOutput))
+    $options += "-DTEMPEST_BUILD_DLSS=$(if ($Dlss) { 'ON' } else { 'OFF' })"
+    $flags = @()
+    if ($BenchmarkOutput -and !$runnerRoot) { throw 'Ryzen: set RYZEN_WIN_ROOT for managed benchmarks' }
+    if ($runnerRoot) {
+        $lease = Open-RunnerSlot $runnerRoot $engine $options
+        $build = Get-RunnerBuildDirectory $lease.Slot $engine $options
+        $graphBuild = Join-Path $build 'storygraph'
+        $flags = @(Get-RunnerCompilerFlags $lease.Slot)
+    }
+    $targets = @('Gothic2Notr')
+    if (!$BenchmarkOutput) { $targets += @('engine-platform-link', 'engine-island') }
+    Invoke-Step (@('-S', $engine, '-B', $build, '-G', 'Ninja') + $options + $flags)
+    try { Invoke-Step (@('--build', $build, '--target') + $targets + $parallel + $keepGoing) }
+    finally { if ($lease) { Assert-RunnerDeps $build } }
+    if ($BenchmarkOutput) {
+        Copy-RunnerTarget $build 'Gothic2Notr' $BenchmarkOutput
+        return
+    }
+
+    Invoke-Step (@('-S', $graph, '-B', $graphBuild, '-G', 'Ninja') + $options + $flags)
+    try { Invoke-Step (@('--build', $graphBuild, '--target', 'storygraph', 'storygraph-ou') + $parallel + $keepGoing) }
+    finally { if ($lease) { Assert-RunnerDeps $graphBuild } }
+    if ($lease) {
+        # Keep setup and packaging paths stable without exposing a mutable slot.
+        $dest = Join-Path $engine 'build'
+        $runtime = Join-Path $dest 'opengothic'
+        foreach ($target in $targets) { Copy-RunnerTarget $build $target $runtime }
+        Copy-Item "$build\island" $dest -Recurse -Force
+        $build = $dest
+        $dest = Join-Path $graph 'build'
+        [void][IO.Directory]::CreateDirectory($dest)
+        foreach ($exe in 'storygraph.exe','storygraph-ou.exe') {
+            Copy-Item -LiteralPath "$graphBuild\$exe" -Destination $dest -Force
+        }
+        $graphBuild = $dest
+    }
+} finally {
+    Close-RunnerSlot $lease
+    Close-RunnerTemp $scratch
 }
-
-function Invoke-Step([string[]]$Arguments) {
-    Write-Host "> cmake $(Join-Arguments $Arguments)"
-    $code = Invoke-Console (Get-Command cmake.exe).Source $Arguments
-    if ($code -ne 0) { throw "cmake failed with exit code $code" }
-}
-
-$parallel = if ($Jobs -gt 0) { @('--parallel', "$Jobs") } else { @() }
-# Ninja keeps compiling the other objects after an error (-k 0), so one failed build reports every
-# broken file; the build still exits nonzero and Invoke-Step throws.
-$keepGoing = @('--', '-k', '0')
-$engine = Join-Path $Root 'OpenGothic'
-$build = Join-Path $engine 'build'
-Invoke-Step @('-S', $engine, '-B', $build, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$BuildType")
-Invoke-Step (@('--build', $build, '--target', 'Gothic2Notr', 'engine-platform-link', 'engine-island') + $parallel + $keepGoing)
-
-$graph = Join-Path $engine 'ai_bridge\storygraph'
-$graphBuild = Join-Path $graph 'build'
-Invoke-Step @('-S', $graph, '-B', $graphBuild, '-G', 'Ninja', "-DCMAKE_BUILD_TYPE=$BuildType")
-Invoke-Step (@('--build', $graphBuild, '--target', 'storygraph', 'storygraph-ou') + $parallel + $keepGoing)
 
 # The runtime output folder already holds the game, its converter (a dependency of the game target),
 # Tempest.dll and the shader compiler DLLs Tempest copies.

@@ -7,21 +7,33 @@ namespace Society::Combat {
 
 void Encounters::insert(uint32_t id, Encounter encounter) {
   const auto due = nextEventAt(encounter);
-  if(encounter.now()!=now_ || (due && *due<now_) || encounters_.contains(id))
+  if(encounter.now()!=now_ || (due && *due<now_) || slotById_.contains(id))
     throw std::invalid_argument("cannot schedule encounter at this clock or identity");
   for(const auto& actor : encounter.actors())
     if(owners_.contains(actor.id))
       throw std::invalid_argument("combatant already belongs to an encounter");
 
-  const auto& entry = encounters_.emplace(id,std::move(encounter)).first->second;
-  for(const auto& actor : entry.actors())
+  uint32_t slotIdx = 0;
+  if(!freeSlots_.empty()) {
+    slotIdx = freeSlots_.back();
+    freeSlots_.pop_back();
+    } else {
+    slotIdx = uint32_t(slots_.size());
+    slots_.emplace_back();
+    }
+  auto& slot = slots_[slotIdx];
+  slot.id         = id;
+  slot.heapHandle = DeadlineHeap::InvalidHandle;
+  slot.encounter.emplace(std::move(encounter));
+  slotById_.emplace(id,slotIdx);
+  for(const auto& actor : slot.encounter->actors())
     owners_.emplace(actor.id,id);
   if(due)
-    pending_.emplace(*due,id);
+    slot.heapHandle = pending_.push(*due,slotIdx,id);
   }
 
 const Encounter& Encounters::at(uint32_t id) const {
-  return encounters_.at(id);
+  return *slots_[slotById_.at(id)].encounter;
   }
 
 std::optional<uint32_t> Encounters::owner(uint32_t actor) const {
@@ -34,36 +46,49 @@ std::optional<uint32_t> Encounters::owner(uint32_t actor) const {
 std::optional<Millis> Encounters::nextAt() const {
   if(pending_.empty())
     return {};
-  return pending_.begin()->first;
+  return pending_.topTime();
   }
 
 std::optional<std::pair<uint32_t,const Event*>> Encounters::runNext(Millis horizon) {
   if(horizon<now_)
     throw std::invalid_argument("encounter clock moved backwards");
-  if(pending_.empty() || pending_.begin()->first>horizon) {
+  if(pending_.empty() || pending_.topTime()>horizon) {
     now_ = horizon;
     return {};
     }
-  const auto [when,id] = *pending_.begin();
-  auto& encounter = encounters_.at(id);
+  const auto& top = pending_.top();
+  const Millis when = top.due;
+  const uint32_t slotIdx = top.payload;
+  auto& slot = slots_[slotIdx];
+  const uint32_t id = slot.id;
+  auto& encounter = *slot.encounter;
   const auto& event = step(encounter);
-  pending_.erase(pending_.begin());
   now_ = when;
-  if(const auto next = nextEventAt(encounter))
-    pending_.emplace(*next,id);
+  if(const auto next = nextEventAt(encounter)) {
+    pending_.update(slot.heapHandle,*next,id);
+    } else {
+    pending_.pop();
+    slot.heapHandle = DeadlineHeap::InvalidHandle;
+    }
   return std::pair{id,&event};
   }
 
 Encounter Encounters::take(uint32_t id) {
-  const auto it = encounters_.find(id);
-  if(it==encounters_.end())
+  const auto it = slotById_.find(id);
+  if(it==slotById_.end())
     throw std::out_of_range("unknown encounter identity");
-  auto encounter = std::move(it->second);
-  if(const auto due = nextEventAt(encounter))
-    pending_.erase({*due,id});
+  const uint32_t slotIdx = it->second;
+  auto& slot = slots_[slotIdx];
+  if(slot.heapHandle!=DeadlineHeap::InvalidHandle) {
+    pending_.erase(slot.heapHandle);
+    slot.heapHandle = DeadlineHeap::InvalidHandle;
+    }
+  auto encounter = std::move(*slot.encounter);
+  slot.encounter.reset();
   for(const auto& actor : encounter.actors())
     owners_.erase(actor.id);
-  encounters_.erase(it);
+  slotById_.erase(it);
+  freeSlots_.push_back(slotIdx);
   return encounter;
   }
 

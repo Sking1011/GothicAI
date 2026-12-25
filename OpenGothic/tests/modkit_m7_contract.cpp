@@ -451,7 +451,7 @@ void testDialogChoicesPatchAndAmbient() {
         "Seeker ambient selector must assign DIA_AMBIENTDEMENTOR and DIA_AMBIENTDEMENTOR_EXIT");
   }
 
-void testV59SaveLoadRoundTrip() {
+void testSaveLoadRoundTrip() {
   std::vector<uint8_t> buffer;
   {
     ModGameRules rules;
@@ -520,7 +520,7 @@ void testIssue2212Regressions() {
     rules.detachNpc(rec, *dummyOwner);
   }
 
-  // 2. storyChapterValue() prefers live KAPITEL from storyPrograms() & v59 savePerc/saveQuests round-trip.
+  // 2. storyChapterValue() prefers live KAPITEL from storyPrograms() & savePerc/saveQuests round-trip.
   {
     std::vector<uint8_t> buf;
     ModStateStore store;
@@ -554,7 +554,7 @@ void testIssue2212Regressions() {
       rules.loadPerc(fin);
       check(rules.percRanges().range[PERC_ASSESSPLAYER] == 2222, "loadPerc should restore PERC_ASSESSPLAYER=2222");
       check(fin.setEntry("game/quests"), "setEntry game/quests");
-      rules.loadQuests(fin, store);
+      rules.loadQuests(fin);
       check(runner.doesNpcKnowInfo(4002u, 3001u), "loadQuests should restore known dialogs");
     }
   }
@@ -566,7 +566,7 @@ int main() {
   testStoryProgramRunnerAndHost();
   testMobsiAndWorldTriggers();
   testDialogChoicesPatchAndAmbient();
-  testV59SaveLoadRoundTrip();
+  testSaveLoadRoundTrip();
   testStoryHooksSwampratFix();
   testIssue2212Regressions();
 
@@ -574,6 +574,6 @@ int main() {
     std::cerr << "[FAIL] modkit_m7_contract: " << gFailures << " failure(s)\n";
     return 1;
     }
-  std::cout << "[PASS] modkit_m7_contract: all M7f StoryProgramRunner + ModStoryHost + MOBSI + ambient + v59 contracts passed\n";
+  std::cout << "[PASS] modkit_m7_contract: all M7f StoryProgramRunner + ModStoryHost + MOBSI + ambient + save contracts passed\n";
   return 0;
   }

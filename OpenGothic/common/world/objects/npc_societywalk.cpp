@@ -1,5 +1,7 @@
 #include "npc.h"
+#include "npc_ranged_internal.h"
 
+#include "graphics/mesh/eyeblink.h"
 #include "game/bodycontroller.h"
 #include "game/npckeys.h"
 #include "world/world.h"
@@ -75,7 +77,7 @@ void Npc::releaseSocietyWalk() {
   if(walkInterval)
     owner.finishWalkInterval(*this);
   societyWalkOwnedValue = false;
-  simTickState.walkScheduled = false;
+  actorSimulation.clock.walkScheduled = false;
   if(societyPoseSuspended) {
     societyPoseSuspended = false;
     const auto elapsed = owner.npcAnimationClock()-societyWalkPoseClock;

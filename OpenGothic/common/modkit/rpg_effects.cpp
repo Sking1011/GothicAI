@@ -7,6 +7,7 @@
 #include "gameservices.h"
 #include "graphics/visualfx.h"
 #include "modhost.h"
+#include "modkit_text.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/statuseffects.h"
@@ -25,26 +26,14 @@ namespace modkit {
 
 namespace {
 
+using detail::eqIgnoreCase;
+using detail::toLowerAscii;
+using detail::toUpperAscii;
+
 // Standard Gothic 2 AIVAR constants (matching Constants.d / AI_Constants.d).
 constexpr int32_t  kAivGuardpassageStatus = 7;
 constexpr int32_t  kAivSummonedByPc       = 20;
 constexpr int32_t  kAivSpellLevel         = 88;
-
-std::string toLowerAscii(std::string_view sv) {
-  std::string out;
-  out.reserve(sv.size());
-  for(char c : sv)
-    out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-  return out;
-  }
-
-std::string toUpperAscii(std::string_view sv) {
-  std::string out;
-  out.reserve(sv.size());
-  for(char c : sv)
-    out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
-  return out;
-  }
 
 bool containsCi(std::string_view haystack, std::string_view needle) {
   if(needle.empty())
@@ -107,25 +96,9 @@ std::optional<Talent> parseTalent(std::string_view name, bool& isFightSkill) {
 uint32_t parseStatusTagMask(std::string_view raw) {
   if(raw.empty())
     return 0u;
-  const std::string k = toLowerAscii(raw);
-  if(k == "all")      return 0xFFFFFFFFu;
-  if(k == "buff")     return StatusTag::Buff;
-  if(k == "debuff")   return StatusTag::Debuff;
-  if(k == "fire")     return StatusTag::Fire;
-  if(k == "frost")    return StatusTag::Frost;
-  if(k == "poison")   return StatusTag::Poison;
-  if(k == "bleed")    return StatusTag::Bleed;
-  if(k == "wet")      return StatusTag::Wet;
-  if(k == "electric") return StatusTag::Electric;
-  if(k == "stun")     return StatusTag::Stun;
-  if(k == "slow")     return StatusTag::Slow;
-  if(k == "haste")    return StatusTag::Haste;
-  if(k == "shield")   return StatusTag::Shield;
-  if(k == "dot")      return StatusTag::DoT;
-  if(k == "hot")      return StatusTag::HoT;
-  if(k == "magic")    return StatusTag::Magic;
-  if(k == "alchemy")  return StatusTag::Alchemy;
-  return 0u;
+  if(eqIgnoreCase(raw, "all"))
+    return 0xFFFFFFFFu;
+  return parseStatusTag(raw);
   }
 
 void applyProtectionDeltaWrap(Npc& actor, Protection p, int32_t delta) {
@@ -958,10 +931,16 @@ int32_t ItemEffectRuntime::openMap(Npc& player, const ContentRegistry& registry,
   return 0;
   }
 
+namespace {
+// Keyed by EntityId (instead of raw Npc* pointer) to avoid pointer-reuse ABA; cleared on SpellRuntime::reset().
+thread_local std::unordered_set<EntityId> gStockPrepayHandled;
+} // namespace
+
 // --- SpellRuntime ---
 
 void SpellRuntime::reset() {
   spellRecordCache.clear();
+  gStockPrepayHandled.clear();
   }
 
 SpellRecord SpellRuntime::buildSpellRecord(const SpellDef& def) {
@@ -1317,13 +1296,9 @@ CollideMask SpellRuntime::canNpcCollideWithSpell(Npc& npc, Npc* shooter, int32_t
   return CollideMask(mask);
   }
 
-namespace {
-thread_local std::unordered_set<const Npc*> gStockPrepayHandled;
-} // namespace
-
 int32_t SpellRuntime::evaluateMana(Npc& npc, Npc* target, int32_t manaInvested, bool release, const RpgEffectEnv& env) {
   if(release || manaInvested == 0)
-    gStockPrepayHandled.erase(&npc);
+    gStockPrepayHandled.erase(npc.entityId());
   Item* active = npc.activeWeapon();
   if(active == nullptr || !active->isSpellOrRune())
     return SPL_SENDSTOP;
@@ -1494,7 +1469,7 @@ int32_t SpellRuntime::evaluateMana(Npc& npc, Npc* target, int32_t manaInvested, 
   if((def->preCastMode == "sleep_prepay_state" || def->preCastMode == "inflate_prepay_state") && target != nullptr) {
     // Record that prepay evaluation already ran for this cast (whether it queued the state,
     // applied victim_status, or rejected an immune/swimming/out-of-range target).
-    gStockPrepayHandled.insert(&npc);
+    gStockPrepayHandled.insert(npc.entityId());
     const int32_t g        = int32_t(target->guild());
     const bool    isHuman  = npc.world().guildTraits().has(target->guild(), GuildTraits::Human);
     const bool    isG2     = (def->ownerMod == "base_gothic");
@@ -1517,7 +1492,7 @@ int32_t SpellRuntime::evaluateMana(Npc& npc, Npc* target, int32_t manaInvested, 
   }
 
 void SpellRuntime::executeCast(Npc& npc, Npc* target, Item& item, const RpgEffectEnv& env) {
-  const bool handledByStockPrepay = (gStockPrepayHandled.erase(&npc) > 0);
+  const bool handledByStockPrepay = (gStockPrepayHandled.erase(npc.entityId()) > 0);
   if(env.registry == nullptr)
     return;
   const int32_t spellId = item.spellId();
@@ -1640,13 +1615,20 @@ void SpellRuntime::executeCast(Npc& npc, Npc* target, Item& item, const RpgEffec
         env.printScreenHandler(msg, -1, 15, "FONT_OLD_10_WHITE.TGA", 2);
       else
         GameHost::inst().emitPrint(msg);
+      return;
       }
-    if(const WayPoint* wp = wrld.findPoint(def->teleportWaypoint, true)) {
-      npc.setPosition(wp->position());
-      npc.clearAiQueue();
+    const auto* wp = wrld.findPoint(def->teleportWaypoint, true);
+    if(npc.isPlayer() && wp) {
+      if(!wrld.teleportPlayer(*wp,true))
+        return;
+      } else {
+      if(wp) {
+        npc.setPosition(wp->position());
+        npc.clearAiQueue();
+        }
+      if(!npc.bodyVisual().empty())
+        npc.aiPush(AiQueue::aiPlayAnim("T_HEASHOOT_2_STAND"));
       }
-    if(!npc.bodyVisual().empty())
-      npc.aiPush(AiQueue::aiPlayAnim("T_HEASHOOT_2_STAND"));
     }
   else if(def->effectKind == "light") {
     const std::string& preset = !def->lightPreset.empty() ? def->lightPreset : def->vfx;

@@ -10,7 +10,6 @@
 #include <cstring>
 
 #include "build.h"
-#include "commandline.h"
 #include "game/definitions/musicdefinitions.h"
 #include "game/gamehost.h"
 #include "game/serialize.h"
@@ -279,217 +278,6 @@ struct SavNameDialog final : Dialog {
   bool         accepted = false;
   };
 
-struct ModMismatchDialog final : Dialog {
-  explicit ModMismatchDialog(const modkit::SaveModDiff& diff) : diff(diff) {
-    setFocusPolicy(ClickFocus);
-    setCursorShape(CursorShape::Arrow);
-    setFocus(true);
-    backTex = Resources::loadTexture("DLG_CHOICE.TGA");
-    }
-
-  int buttonAtPoint(int mx, int my) const {
-    const float scale = GameHost::inst().widgetInterfaceScale(this);
-    const auto& fntNorm = Resources::font(Resources::FontType::Normal, scale);
-    const int panelW = std::min(w() - int(40 * scale), int(680 * scale));
-    const int panelH = std::min(h() - int(40 * scale), int(400 * scale));
-    const int px     = (w() - panelW) / 2;
-    const int py     = (h() - panelH) / 2;
-    const int pad    = int(24 * scale);
-    const int lineH  = std::max(int(fntNorm.pixelSize()) + int(10 * scale), int(26 * scale));
-    const int actH   = lineH + int(4 * scale);
-    const int actY   = py + panelH - pad - lineH - actH - int(8 * scale);
-    if(my < actY || my > actY + actH)
-      return -1;
-    const int gap  = int(14 * scale);
-    const int btnW = (panelW - pad * 2 - gap) / 2;
-    const int x0   = px + pad;
-    const int x1   = x0 + btnW + gap;
-    if(mx >= x0 && mx <= x0 + btnW)
-      return 0;
-    if(mx >= x1 && mx <= x1 + btnW)
-      return 1;
-    return -1;
-    }
-
-  void mouseDownEvent(MouseEvent& e) override {
-    if(e.button == Event::ButtonRight) {
-      confirmed = false;
-      close();
-      e.accept();
-      return;
-      }
-    if(e.button == Event::ButtonLeft) {
-      const int idx = buttonAtPoint(e.x, e.y);
-      if(idx == 0) {
-        confirmed = false;
-        close();
-        } else if(idx == 1) {
-        confirmed = true;
-        close();
-        }
-      }
-    e.accept();
-    }
-
-  void mouseMoveEvent(MouseEvent& e) override {
-    const int idx = buttonAtPoint(e.x, e.y);
-    if(idx >= 0 && idx != choice) {
-      choice = idx;
-      update();
-      }
-    e.accept();
-    }
-
-  void keyDownEvent(KeyEvent& e) override { e.accept(); }
-  void keyUpEvent(KeyEvent& e) override {
-    if(e.key == Event::K_ESCAPE) {
-      confirmed = false;
-      close();
-      return;
-      }
-    if(e.key == Event::K_Left || e.key == Event::K_A || e.key == Event::K_Up || e.key == Event::K_W) {
-      choice = (choice == 0) ? 1 : 0;
-      GameHost::inst().emitGlobalSound(GameHost::inst().loadSoundFx("MENU_BROWSE"));
-      update();
-      return;
-      }
-    if(e.key == Event::K_Right || e.key == Event::K_D || e.key == Event::K_Down || e.key == Event::K_S || e.key == Event::K_Tab) {
-      choice = (choice == 0) ? 1 : 0;
-      GameHost::inst().emitGlobalSound(GameHost::inst().loadSoundFx("MENU_BROWSE"));
-      update();
-      return;
-      }
-    if(e.key == Event::K_Return) {
-      confirmed = (choice == 1);
-      close();
-      return;
-      }
-    }
-
-  void paintShadow(PaintEvent& e) override {
-    Painter p(e);
-    p.setBrush(Brush(Color(0.f, 0.f, 0.f, 0.58f), Painter::Alpha));
-    p.drawRect(0, 0, w(), h());
-    }
-
-  void paintEvent(PaintEvent& e) override {
-    Painter p(e);
-    const float scale   = GameHost::inst().widgetInterfaceScale(this);
-    const auto& fntNorm = Resources::font(Resources::FontType::Normal, scale);
-    const auto& fntHi   = Resources::font(Resources::FontType::Hi, scale);
-    const auto& fntRed  = Resources::font(Resources::FontType::Red, scale);
-
-    const int panelW = std::min(w() - int(40 * scale), int(680 * scale));
-    const int panelH = std::min(h() - int(40 * scale), int(400 * scale));
-    const int px     = (w() - panelW) / 2;
-    const int py     = (h() - panelH) / 2;
-    const int pad    = int(24 * scale);
-    const int lineH  = std::max(int(fntNorm.pixelSize()) + int(10 * scale), int(26 * scale));
-    const int ruleH  = std::max(1, int(scale));
-    const Brush ruleBrush(Color(0.72f, 0.58f, 0.36f, 0.45f), Painter::Alpha);
-
-    if(backTex != nullptr) {
-      p.setBrush(Brush(Color(0.03f, 0.02f, 0.015f, 0.65f), Painter::Alpha));
-      p.drawRect(px, py, panelW, panelH);
-      p.setBrush(*backTex);
-      p.drawRect(px, py, panelW, panelH, 0, 0, backTex->w(), backTex->h());
-      } else {
-      p.setBrush(Brush(Color(0.07f, 0.05f, 0.04f, 0.96f), Painter::Alpha));
-      p.drawRect(px, py, panelW, panelH);
-      }
-
-    const std::string title = "Save Mod Mismatch";
-    const int titleW = fntRed.textSize(title).w;
-    int cy = py + pad + int(fntRed.pixelSize());
-    fntRed.drawText(p, px + (panelW - titleW) / 2, cy, title);
-
-    const int headerRuleY = cy + int(10 * scale);
-    const int actH        = lineH + int(4 * scale);
-    const int actY        = py + panelH - pad - lineH - actH - int(8 * scale);
-    const int footerRuleY = actY - int(10 * scale);
-
-    p.setBrush(ruleBrush);
-    p.drawRect(px + pad, headerRuleY, panelW - pad * 2, ruleH);
-    p.drawRect(px + pad, footerRuleY, panelW - pad * 2, ruleH);
-
-    cy = headerRuleY + int(12 * scale) + int(fntNorm.pixelSize());
-    const int bodyLimitY = footerRuleY - lineH - int(6 * scale);
-    constexpr size_t maxList = 5;
-
-    if(!diff.missingMods.empty() && cy <= bodyLimitY) {
-      fntRed.drawText(p, px + pad, cy, "Missing or disabled mods:");
-      cy += lineH;
-      const size_t shown = std::min(maxList, diff.missingMods.size());
-      for(size_t i = 0; i < shown && cy <= bodyLimitY; ++i) {
-        const auto& m = diff.missingMods[i];
-        std::string line = "  - " + m.id;
-        if(!m.version.empty())
-          line += " (v" + m.version + ")";
-        fntNorm.drawText(p, px + pad, cy, line);
-        cy += lineH;
-        }
-      if(diff.missingMods.size() > shown && cy <= bodyLimitY) {
-        fntNorm.drawText(p, px + pad, cy,
-                         "  ... +" + std::to_string(diff.missingMods.size() - shown) + " more");
-        cy += lineH;
-        }
-      }
-
-    if(!diff.changedMods.empty() && cy <= bodyLimitY) {
-      fntHi.drawText(p, px + pad, cy, "Changed mod versions:");
-      cy += lineH;
-      const size_t shown = std::min(maxList, diff.changedMods.size());
-      for(size_t i = 0; i < shown && cy <= bodyLimitY; ++i) {
-        const auto& c = diff.changedMods[i];
-        std::string line = "  - " + c.id + ": v" + c.savedVersion + " -> v" + c.activeVersion;
-        if(c.schemaDowngrade())
-          line += " [schema downgrade]";
-        (c.schemaDowngrade() ? fntRed : fntNorm).drawText(p, px + pad, cy, line);
-        cy += lineH;
-        }
-      if(diff.changedMods.size() > shown && cy <= bodyLimitY) {
-        fntNorm.drawText(p, px + pad, cy,
-                         "  ... +" + std::to_string(diff.changedMods.size() - shown) + " more");
-        cy += lineH;
-        }
-      }
-
-    const std::string note = "Items, recipes or quests from missing mods may disappear.";
-    fntNorm.drawText(p, px + pad, footerRuleY - int(8 * scale), note);
-
-    const int gap     = int(14 * scale);
-    const int btnW    = (panelW - pad * 2 - gap) / 2;
-    const int textOff = (actH + int(fntNorm.pixelSize())) / 2 - int(2 * scale);
-    auto drawBtn = [&](int idx, int bx, std::string_view label, bool danger) {
-      const bool sel = (choice == idx);
-      if(sel) {
-        p.setBrush(Brush(Color(danger ? 0.38f : 0.32f, danger ? 0.16f : 0.23f, 0.10f, 0.65f), Painter::Alpha));
-        p.drawRect(bx, actY, btnW, actH);
-        p.setBrush(Brush(Color(0.88f, danger ? 0.36f : 0.68f, danger ? 0.25f : 0.30f, 0.92f), Painter::Alpha));
-        p.drawRect(bx, actY, std::max(2, int(3 * scale)), actH);
-        } else {
-        p.setBrush(Brush(Color(0.14f, 0.11f, 0.08f, 0.45f), Painter::Alpha));
-        p.drawRect(bx, actY, btnW, actH);
-        }
-      const auto& bf = sel ? (danger ? fntRed : fntHi) : fntNorm;
-      const int lw = bf.textSize(label).w;
-      bf.drawText(p, bx + (btnW - lw) / 2, actY + textOff, label);
-      };
-
-    drawBtn(0, px + pad, "Cancel (Esc)", false);
-    drawBtn(1, px + pad + btnW + gap, "Load Anyway", true);
-
-    const std::string hint = "Arrows: Choose    Enter: Confirm    Esc: Cancel";
-    const int hw = fntNorm.textSize(hint).w;
-    fntNorm.drawText(p, px + (panelW - hw) / 2, py + panelH - pad + int(2 * scale), hint);
-    }
-
-  const modkit::SaveModDiff& diff;
-  const Texture2d*           backTex   = nullptr;
-  int                        choice    = 0;
-  bool                       confirmed = false;
-  };
-
 size_t saveSlotId(const Item& sel) {
   const char* prefix[2] = {"MENUITEM_LOAD_SLOT", "MENUITEM_SAVE_SLOT"};
   for(auto p : prefix) {
@@ -526,14 +314,6 @@ bool hasSaveLoadAction(const Item& it) {
     if(a.arg == "SAVEGAME_LOAD" || a.arg == "SAVEGAME_SAVE" ||
        a.kind == modkit::UiSelectActionKind::SaveGameLoad ||
        a.kind == modkit::UiSelectActionKind::SaveGameSave)
-      return true;
-    }
-  return false;
-  }
-
-bool isLoadGameItem(const Item& it) {
-  for(const auto& a : it.node.onSelectActions) {
-    if(a.arg == "SAVEGAME_LOAD" || a.kind == modkit::UiSelectActionKind::SaveGameLoad)
       return true;
     }
   return false;
@@ -604,14 +384,12 @@ void updateSavTitle(Item& sel) {
   if(id == size_t(-1))
     return;
 
-  char fname[64] = {};
-  std::snprintf(fname, sizeof(fname) - 1, "save_slot_%d.sav", int(id));
+  const auto fname=SaveArchive::slotPath(uint32_t(id));
 
   sel.savHdr        = {};
   sel.savPriview    = {};
-  sel.savModDiff    = {};
   sel.savCompatible = true;
-  if(!FileUtil::exists(TextCodec::toUtf16(fname))) {
+  if(!FileUtil::exists(TextCodec::toUtf16(fname.c_str()))) {
     sel.textOverride    = "---";
     sel.hasTextOverride = true;
     return;
@@ -636,34 +414,6 @@ void updateSavTitle(Item& sel) {
     if(reader.setEntry("preview.jpg"))
       reader.read(sel.savPriview);
 
-    if(sel.savHdr.version >= 58 && reader.setEntry("mods/manifest.json")) {
-      std::string manifestJson;
-      try {
-        reader.read(manifestJson);
-        }
-      catch(...) {
-        manifestJson.clear();
-        }
-      std::vector<modkit::SavedModEntry> savedMods;
-      std::string parseErr;
-      if(!manifestJson.empty() && modkit::parseSavedModsJson(manifestJson, savedMods, parseErr)) {
-        std::vector<modkit::ModManifest> activeMods;
-        if(auto* w = GameHost::inst().activeWorld(); w != nullptr && w->modHost() != nullptr) {
-          activeMods = w->modHost()->manifests();
-          } else {
-          const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
-          activeMods = modkit::activeModManifests(cliMods);
-          }
-        auto stripRootGame = [](auto& list) {
-          list.erase(std::remove_if(list.begin(), list.end(), [](const auto& m) {
-            return m.id == "gothic" || m.id == "base_gothic";
-            }), list.end());
-          };
-        stripRootGame(savedMods);
-        stripRootGame(activeMods);
-        sel.savModDiff = modkit::compareSaveMods(savedMods, activeMods);
-        }
-      }
     }
   catch(std::bad_alloc&) {
     return;
@@ -683,7 +433,7 @@ bool implUpdateSavThumb(State& st, Item& sel) {
 
   const SaveGameHeader& hdr = sel.savHdr;
   char form[64] = {};
-  Resources::device().waitIdle();
+  Resources::waitIdle();
   st.savThumb = Resources::loadTexturePm(sel.savPriview);
 
   setItemTexture(st, "MENUITEM_LOADSAVE_THUMBPIC", &st.savThumb);
@@ -792,25 +542,18 @@ void execSaveGame(const Item& item) {
   if(id == size_t(-1))
     return;
   const std::string usrName = item.hasTextOverride ? item.textOverride : item.node.text;
-  string_frm fname("save_slot_", int(id), ".sav");
+  const auto fname=SaveArchive::slotPath(uint32_t(id));
   GameHost::inst().gameSave(fname, usrName);
   }
 
-bool execLoadGame(MenuRoot& owner, const Item& item) {
+bool execLoadGame(const Item& item) {
   const size_t id = saveSlotId(item);
   if(id == size_t(-1) || !item.savHdr.isCompatible() || !item.savCompatible)
     return false;
 
-  string_frm fname("save_slot_", int(id), ".sav");
+  const auto fname=SaveArchive::slotPath(uint32_t(id));
   if(!FileUtil::exists(TextCodec::toUtf16(fname.c_str())))
     return false;
-  if(item.savModDiff.hasWarning()) {
-    ModMismatchDialog dlg(item.savModDiff);
-    dlg.resize(owner.size());
-    dlg.exec();
-    if(!dlg.confirmed)
-      return false;
-    }
   GameHost::inst().gameLoad(fname);
   return true;
   }
@@ -1030,7 +773,7 @@ void execSingle(State& st, MenuRoot& owner, KeyCodec& keyCodec, Item& it, int sl
           } else if(act.arg == "SAVEGAME_SAVE") {
           execSaveGame(it);
           } else if(act.arg == "SAVEGAME_LOAD") {
-          if(!execLoadGame(owner, it))
+          if(!execLoadGame(it))
             break;
           }
         st.closeFlag = true;
@@ -1052,7 +795,7 @@ void execSingle(State& st, MenuRoot& owner, KeyCodec& keyCodec, Item& it, int sl
         st.closeFlag = true;
         break;
       case modkit::UiSelectActionKind::SaveGameLoad:
-        if(execLoadGame(owner, it)) {
+        if(execLoadGame(it)) {
           GameHost::inst().emitGlobalSound(GameHost::inst().loadSoundFx("MENU_ESC"));
           st.closeFlag = true;
           }
@@ -1689,23 +1432,6 @@ void paint(State& st, Painter& p, const Widget& widget, const MenuRoot& owner, i
         const int tw = fnt.textSize(infoTxt).w;
         fnt.drawText(p, (w - tw) / 2, h - int(7 * scale), infoTxt);
         }
-      }
-    }
-
-  if(auto* sel = selectedItem(st)) {
-    if(isLoadGameItem(*sel) && sel->savModDiff.hasWarning()) {
-      const auto& fntRed = Resources::font(Resources::FontType::Red, scale);
-      const std::string warn = "Warning: " + sel->savModDiff.shortWarning();
-      const int padX = int(14 * scale);
-      const int boxH = std::max(int(fntRed.pixelSize()) + int(12 * scale), int(28 * scale));
-      const int boxW = std::min(w - int(32 * scale), fntRed.textSize(warn).w + padX * 2);
-      const int bx   = (w - boxW) / 2;
-      const int by   = h - boxH - int(32 * scale);
-      p.setBrush(Brush(Color(0.08f, 0.04f, 0.03f, 0.88f), Painter::Alpha));
-      p.drawRect(bx, by, boxW, boxH);
-      p.setBrush(Brush(Color(0.88f, 0.34f, 0.24f, 0.90f), Painter::Alpha));
-      p.drawRect(bx, by, std::max(2, int(3 * scale)), boxH);
-      fntRed.drawText(p, bx + padX, by + (boxH + int(fntRed.pixelSize())) / 2 - int(2 * scale), warn);
       }
     }
 

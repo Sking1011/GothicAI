@@ -36,7 +36,7 @@
 // decisions.recheck_min after its last decision.
 //
 // Marks: CSV, one row per NPC every 5 game minutes from the start, NPCs in the export's order:
-//   t_min,key,routine,state,moving,point,to,arrive_min,x,y,z
+//   t_min,key,routine,state,moving,point,to,arrive_min,x,y,z,display_name
 // t_min and arrive_min — game minutes since the start; routine — "index hh:mm-hh:mm ZS waypoint" as in the
 // engine's npc-day.csv, or "-"; state — the ZS being done, also on the way (as the engine's zs), "-" for none;
 // moving 1: on the way from `point` to `to`, arriving at arrive_min; moving 0: at `point`, `to` and arrive_min "-";

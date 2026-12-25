@@ -27,6 +27,7 @@ class StaticMesh;
 // whole world, or a chunk of it while it is published) are a slot each, of one BLAS with a geometry per submesh.
 class RtScene {
   public:
+    void forget(const StaticMesh& mesh);
     RtScene();
     ~RtScene();
 
@@ -58,6 +59,7 @@ class RtScene {
       const Tempest::StorageBuffer* ibo        = nullptr;
       size_t                        firstIndex = 0;
       size_t                        indices    = 0;
+      bool                          crown      = false; // boxes of a voxel crown with their colour in uv
       };
 
     struct Stats {
@@ -172,8 +174,8 @@ class RtScene {
     std::vector<uint32_t>                                     dirtySlots;
     Ranges                                                    entries;
 
-    // Meshes, landscape pages and textures live for the session (the mesh cache, the pages of the world's landscape,
-    // the texture cache): buckets are never freed. A chunk of the landscape is a bucket per texture and page.
+    // A retired component mesh returns its slots without renumbering live instances.
+    std::vector<uint32_t>                                     freeBuckets;
     std::unordered_map<BucketKey,uint32_t,BucketHash>         buckets;
     std::vector<const Tempest::Texture2d*>                    bucketTex;
     std::vector<const Tempest::StorageBuffer*>                bucketVbo;

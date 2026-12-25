@@ -37,19 +37,6 @@ uint64_t deadline(uint64_t start, double duration, float speed) {
   return start+uint64_t(std::ceil((std::floor(duration)+1.)/double(speed)));
   }
 
-Action canonical(const Animation::Sequence& sequence, BodyState state) {
-  const auto& name=sequence.name;
-  for(const auto& event:sequence.data->events) {
-    if(event.type==asset::MdsEventType::SET_FIGHT_MODE)
-      return event.fight_mode==asset::MdsFightMode::NONE ? AI_RemoveWeapon : AI_DrawWeapon;
-    if(event.type==asset::MdsEventType::ITEM_INSERT || event.type==asset::MdsEventType::ITEM_REMOVE)
-      return AI_UseItemToState;
-    }
-  if(name.find("_2_STAND")!=std::string::npos || name.find("WOUNDED_2_")!=std::string::npos)
-    return AI_StandUp;
-  return state==BS_NONE ? AI_PlayAnim : AI_PlayAnimBs;
-  }
-
 bool bodyAction(Action action) {
   switch(action) {
     case AI_PlayAnim: case AI_PlayAnimBs: case AI_StandUp: case AI_StandUpQuick:
@@ -269,6 +256,46 @@ void endSample(NpcLogicAudit::Bucket& bucket, int64_t error, bool wait) {
     if(error>0) ++bucket.late;
     }
   }
+void scheduleLayer(NpcLogicalState::Layer& layer, bool classifyAction) {
+  const auto& sequence=*layer.sequence;
+  layer.expectedEnd=sequence.animCls==Animation::Loop ? 0 :
+      deadline(layer.start,std::min(sequence.atkTotalTime(layer.combo),sequence.totalTime()),layer.speed);
+  layer.events.clear();
+  if(NpcLogicAudit::enabled()) {
+    thread_local std::vector<Animation::LogicEvent> scratchEvents;
+    sequence.logicEvents(scratchEvents);
+    layer.events.reserve(scratchEvents.size());
+    for(const auto& event:scratchEvents)
+      layer.events.push_back({event,layer.start+uint64_t(std::ceil(double(event.time)/double(layer.speed)))});
+    }
+  // Weapon prediction needs only SET_FIGHT_MODE, also with audit disabled.
+  // Full item/sound/PFX/window schedules are allocated only for the audit.
+  layer.weaponEvents.clear();
+  Action canonicalAction=AI_None;
+  for(size_t i=0;i<sequence.data->events.size();++i) {
+    const auto& event=sequence.data->events[i];
+    if(event.type==asset::MdsEventType::SET_FIGHT_MODE) {
+      if(classifyAction && canonicalAction==AI_None)
+        canonicalAction=event.fight_mode==asset::MdsFightMode::NONE ? AI_RemoveWeapon : AI_DrawWeapon;
+      const auto local=sequence.logicTag(i).time;
+      layer.weaponEvents.emplace_back(layer.start+uint64_t(std::ceil(double(local)/double(layer.speed))),fightMode(event.fight_mode));
+      continue;
+      }
+    if(classifyAction && canonicalAction==AI_None &&
+       (event.type==asset::MdsEventType::ITEM_INSERT || event.type==asset::MdsEventType::ITEM_REMOVE))
+      canonicalAction=AI_UseItemToState;
+    }
+  if(classifyAction) {
+    if(canonicalAction==AI_None) {
+      const auto& name=sequence.name;
+      if(name.find("_2_STAND")!=std::string::npos || name.find("WOUNDED_2_")!=std::string::npos)
+        canonicalAction=AI_StandUp;
+      else
+        canonicalAction=layer.state==BS_NONE ? AI_PlayAnim : AI_PlayAnimBs;
+      }
+    layer.action=canonicalAction;
+    }
+  }
 }
 
 void NpcLogicalState::updateBody() {
@@ -283,25 +310,7 @@ void NpcLogicalState::updateBody() {
   }
 
 void NpcLogicalState::schedule(Layer& layer) {
-  const auto& sequence=*layer.sequence;
-  layer.expectedEnd=sequence.animCls==Animation::Loop ? 0 :
-      deadline(layer.start,std::min(sequence.atkTotalTime(layer.combo),sequence.totalTime()),layer.speed);
-  layer.events.clear();
-  if(NpcLogicAudit::enabled()) {
-    std::vector<Animation::LogicEvent> events;
-    sequence.logicEvents(events);
-    for(const auto& event:events)
-      layer.events.push_back({event,layer.start+uint64_t(std::ceil(double(event.time)/double(layer.speed)))});
-    }
-  // Weapon prediction needs only SET_FIGHT_MODE, also with audit disabled.
-  // Full item/sound/PFX/window schedules are allocated only for the audit.
-  layer.weaponEvents.clear();
-  for(size_t i=0;i<sequence.data->events.size();++i) {
-    const auto& event=sequence.data->events[i];
-    if(event.type!=asset::MdsEventType::SET_FIGHT_MODE) continue;
-    const auto local=sequence.logicTag(i).time;
-    layer.weaponEvents.emplace_back(layer.start+uint64_t(std::ceil(double(local)/double(layer.speed))),fightMode(event.fight_mode));
-    }
+  scheduleLayer(layer,false);
   }
 
 void NpcLogicalState::advance(uint64_t now) {
@@ -330,9 +339,8 @@ void NpcLogicalState::advance(uint64_t now) {
       const auto base=layer.state&BS_MAX;
       if(base==BS_STUMBLE || base==BS_PARADE) successor.state=BS_NONE;
       successor.combo=layer.combo;
-      successor.action=canonical(*next,successor.state);
       if(const auto found=speeds.find(next->name);found!=speeds.end()) successor.speed=found->second;
-      schedule(successor);
+      scheduleLayer(successor,true);
       layers.push_back(std::move(successor));
       }
     }
@@ -340,20 +348,24 @@ void NpcLogicalState::advance(uint64_t now) {
   }
 
 void NpcLogicalState::admit(Npc& npc, Action kind, const Animation::Sequence* requested) {
+  if(!bodyAction(kind)) {
+    if(!NpcLogicAudit::enabled()) return;
+    AuditTimer timer;
+    const char* reason=nullptr;
+    switch(kind) {
+      case AI_GoToNpc: case AI_GoToPoint: case AI_GoToNextFp: case AI_GotoItem: case AI_Flee:
+        reason="path_or_physics_6c"; break;
+      case AI_TurnToNpc: case AI_TurnAway: case AI_WhirlToNpc: case AI_AlignToFp: case AI_AlignToWp:
+        reason="turn_by_angle_6c"; break;
+      case AI_Output: case AI_OutputSvm: case AI_OutputSvmOverlay: case AI_ProcessInfo:
+        reason="dialogue_output_6d"; break;
+      default: break;
+      }
+    if(reason) { ++totals.byAction[kind].unpredictable; ++totals.deferred[reason]; }
+    return;
+    }
   AuditTimer timer;
   admissions.push_back({kind,requested,npc.world().tickCount(),npc.aniWaitTime});
-  if(!NpcLogicAudit::enabled() || bodyAction(kind)) return;
-  const char* reason=nullptr;
-  switch(kind) {
-    case AI_GoToNpc: case AI_GoToPoint: case AI_GoToNextFp: case AI_GotoItem: case AI_Flee:
-      reason="path_or_physics_6c"; break;
-    case AI_TurnToNpc: case AI_TurnAway: case AI_WhirlToNpc: case AI_AlignToFp: case AI_AlignToWp:
-      reason="turn_by_angle_6c"; break;
-    case AI_Output: case AI_OutputSvm: case AI_OutputSvmOverlay: case AI_ProcessInfo:
-      reason="dialogue_output_6d"; break;
-    default: break;
-    }
-  if(reason) { ++totals.byAction[kind].unpredictable; ++totals.deferred[reason]; }
   }
 
 void NpcLogicalState::sync(Npc& npc, bool rebuild, Action admitted, const Animation::Sequence* requested) {
@@ -367,14 +379,17 @@ void NpcLogicalState::sync(Npc& npc, bool rebuild, Action admitted, const Animat
   const auto executor=npc.simplifiedBodyState();
   if(rebuild || !initialized) {
     layers.clear(); admissions.clear(); speeds.clear(); action={}; actionWait=false;
-    for(const auto& [name,speed]:pose.logicalDefaultSpeeds()) speeds[name]=speed;
-    for(size_t i=0;i<pose.logicalLayerCount();++i) {
+    const auto& defaultSpeeds=pose.logicalDefaultSpeeds();
+    if(!defaultSpeeds.empty()) speeds.reserve(defaultSpeeds.size());
+    for(const auto& [name,speed]:defaultSpeeds) speeds[name]=speed;
+    const size_t layerCount=pose.logicalLayerCount();
+    if(layerCount!=0) layers.reserve(layerCount);
+    for(size_t i=0;i<layerCount;++i) {
       const auto source=pose.logicalLayer(i);
       Layer layer;
       layer.sequence=source.sequence; layer.start=source.start; layer.origin=source.origin;
       layer.speed=source.speed; layer.state=source.state; layer.combo=pose.comboLength();
-      layer.action=canonical(*source.sequence,source.state);
-      schedule(layer);
+      scheduleLayer(layer,true);
       for(auto& event:layer.weaponEvents) if(event.first<=now) event.first=UINT64_MAX;
       layers.push_back(std::move(layer));
       }
@@ -391,7 +406,7 @@ void NpcLogicalState::sync(Npc& npc, bool rebuild, Action admitted, const Animat
         own=&layer;
         }
       if(own) {
-        action={own->action,own->sequence,own->start,own->origin,own->expectedEnd,true};
+        action={own->sequence,own->start,own->origin,own->expectedEnd,own->action,true};
         actionWait=npc.aniWaitTime>=now; nativeWaitEnd=npc.aniWaitTime;
         } else if(audit && npc.aniWaitTime>=now) ++totals.reanchored["load_action_unknown"];
       }
@@ -452,7 +467,7 @@ void NpcLogicalState::sync(Npc& npc, bool rebuild, Action admitted, const Animat
         Layer layer;
         layer.sequence=input.sequence; layer.start=input.start; layer.origin=input.origin;
         layer.speed=input.speed; layer.state=input.state; layer.combo=input.combo;
-        layer.action=canonical(*input.sequence,input.state); schedule(layer);
+        scheduleLayer(layer,true);
         layers.push_back(std::move(layer));
         }
       continue;
@@ -489,8 +504,8 @@ void NpcLogicalState::sync(Npc& npc, bool rebuild, Action admitted, const Animat
     auto& layer=*found;
     layer.sequence=input.sequence; layer.start=input.start; layer.origin=input.origin;
     layer.speed=input.speed; layer.state=input.state; layer.combo=input.combo;
-    layer.finished=false; layer.action=canonical(*input.sequence,input.state);
-    schedule(layer);
+    layer.finished=false;
+    scheduleLayer(layer,true);
     if(input.kind!=Kind::LayerSet)
       for(auto& event:layer.weaponEvents) if(event.first<=input.at) event.first=UINT64_MAX;
     if(action.sequence==layer.sequence && action.origin==layer.origin)
@@ -522,7 +537,7 @@ void NpcLogicalState::sync(Npc& npc, bool rebuild, Action admitted, const Animat
     // period, even when the executor reuses a loop that began long ago.
     const auto start=own->expectedEnd!=0 ? own->start : admission.at;
     const uint64_t end=own->expectedEnd!=0 ? own->expectedEnd : deadline(start,own->sequence->totalTime(),own->speed);
-    action={admission.kind,own->sequence,start,own->origin,end,true};
+    action={own->sequence,start,own->origin,end,admission.kind,true};
     for(auto& layer:layers)
       if(layer.sequence==own->sequence && layer.origin==own->origin) layer.action=admission.kind;
     if(admission.wait>=now) { actionWait=true; nativeWaitEnd=admission.wait; }
@@ -532,12 +547,11 @@ void NpcLogicalState::sync(Npc& npc, bool rebuild, Action admitted, const Animat
 
 bool NpcLogicalState::settled(const Npc& npc) const {
   // auditTick counts every sync, and admissions or inputs are consumed by it.
-  if(!initialized || NpcLogicAudit::enabled() || !admissions.empty() || !npc.visual.pose().logicalInputs().empty())
-    return false;
-  const auto mobState=npc.interactive() ? std::optional<BodyState>(BodyState(npc.interactive()->stateMask())) : std::nullopt;
-  if(mobState!=interactiveState || externalBody(npc)!=externalState || npc.simplifiedBodyState()!=executorState)
+  if(!initialized || !admissions.empty() || NpcLogicAudit::enabled())
     return false;
   if(actionWait && npc.aniWaitTime!=nativeWaitEnd)
+    return false;
+  if(!npc.visual.pose().logicalInputs().empty())
     return false;
   // advance(now) finishes nothing and fires no weapon event; updateBody then gives the body held now.
   const auto now=npc.world().tickCount();
@@ -557,7 +571,12 @@ bool NpcLogicalState::settled(const Npc& npc) const {
   if(executorState) state=uint32_t(*executorState);
   if(interactiveState) state=uint32_t(*interactiveState);
   if(externalState) state=uint32_t(*externalState);
-  return body==BodyState(state);
+  if(body!=BodyState(state))
+    return false;
+  const auto mobState=npc.interactive() ? std::optional<BodyState>(BodyState(npc.interactive()->stateMask())) : std::nullopt;
+  if(mobState!=interactiveState || externalBody(npc)!=externalState)
+    return false;
+  return npc.simplifiedBodyState()==executorState;
   }
 
 void NpcLogicalState::auditTick(Npc& npc, bool bodyInput, bool weaponInput) {
@@ -577,7 +596,7 @@ void NpcLogicalState::auditTick(Npc& npc, bool bodyInput, bool weaponInput) {
     ++totals.bodyInteractiveSamples;
     } else if(!bodyInput) {
     ++totals.bodySamples;
-    const bool simplified=npc.usesSimplifiedMovement();
+    const bool simplified=npc.usesGraphMovement();
     if(simplified) ++totals.simplifiedBodySamples;
     // Executor roles must be checked against the puppet, not the same role
     // returned by Npc::bodyState. Mobsi and script overrides are counted above.

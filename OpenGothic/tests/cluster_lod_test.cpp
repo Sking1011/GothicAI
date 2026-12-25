@@ -1664,6 +1664,11 @@ void checkClusterPageLru() {
   require(lru.isResident(root0) && lru.isResident(root1) && lru.isResident(midA) && lru.isResident(midB),
           "LRU broke DAG prefix or evicted a pinned root");
   require(lru.checkInvariants(), "LRU invariants failed after eviction");
+  require(lru.reloadCount() == 0u, "failed requests and first installs must not count as reloads");
+  require(lru.install(leafA, 9u) != ClusterPageLru::InvalidSlot && lru.reloadCount() == 1u,
+          "reinstalling an evicted leaf must count once");
+  require(lru.install(leafA, 9u) != ClusterPageLru::InvalidSlot && lru.reloadCount() == 1u,
+          "touching a resident leaf must not count as a reload");
 
   // 600-frame randomized stress loop exercising touches, installs, leaf-first evictions, and reloads.
   std::mt19937 rng(0xC1057E8u);
@@ -1691,11 +1696,54 @@ void checkClusterPageLru() {
   require(lru.reservedRoots() == 2u && lru.canReserveRoots(4u) && !lru.canReserveRoots(5u),
           "LRU must reject root reservations that exceed maxSlots");
 
-  // Unregistering leaves before ancestors cleanly frees all slots.
+  // Unregistering leaves before ancestors cleanly frees all slots and recycles IDs.
+  const uint32_t tableSizeBeforeUnreg = lru.pageTableSize();
   for(size_t i = allPages.size(); i > 0; --i)
     lru.unregisterPage(allPages[i - 1u]);
   require(lru.residentCount() == 0u && lru.rootResidentCount() == 0u && lru.reservedRoots() == 0u && lru.checkInvariants(),
           "LRU unregisterPage left dangling residency counts");
+
+  // Verify freePageIds_ reuse: registering the same count of pages must not grow pageTableSize().
+  std::vector<uint32_t> reusedIds;
+  reusedIds.reserve(allPages.size());
+  for(size_t i = 0; i < allPages.size(); ++i)
+    reusedIds.push_back(lru.registerPage(i < 2u, {}));
+  require(lru.pageTableSize() == tableSizeBeforeUnreg,
+          "LRU registerPage did not recycle freed page IDs");
+  const auto reloads = lru.reloadCount();
+  require(lru.install(reusedIds.front(), 610u) != ClusterPageLru::InvalidSlot && lru.reloadCount() == reloads,
+          "reused IDs must not inherit upload history");
+  lru.resetUploadHistory();
+  require(lru.reloadCount() == 0u, "device reset must clear the reload count");
+
+  // Verify leaf-only LRU under deep pinned parent chain: parent transitions 0->1 (unlinked from LRU)
+  // and 1->0 (re-inserted into LRU and evictable once fence lag expires).
+  lru.reset(4u);
+  const uint32_t pRoot = lru.registerPage(true, {});
+  const uint32_t pMid  = lru.registerPage(false, {pRoot});
+  const uint32_t pLeaf = lru.registerPage(false, {pMid});
+  const uint32_t pAlt1 = lru.registerPage(false, {pRoot});
+  const uint32_t pAlt2 = lru.registerPage(false, {pRoot});
+  require(lru.install(pRoot, 1u) != ClusterPageLru::InvalidSlot, "pRoot install failed");
+  require(lru.install(pMid, 1u) != ClusterPageLru::InvalidSlot, "pMid install failed");
+  require(lru.pages()[pMid].inLru, "pMid must be in leaf-only LRU while residentChildCount == 0");
+  require(lru.install(pLeaf, 2u) != ClusterPageLru::InvalidSlot, "pLeaf install failed");
+  require(!lru.pages()[pMid].inLru && lru.pages()[pLeaf].inLru,
+          "pMid must unlink from LRU on 0->1 child transition while pLeaf enters LRU");
+  require(lru.install(pAlt1, 10u) != ClusterPageLru::InvalidSlot, "pAlt1 install failed");
+  // Pool is full (4 slots: pRoot, pMid@1, pLeaf@2, pAlt1@10). Installing pAlt2 at frame 11 must evict pLeaf (2+3<11),
+  // which transitions pMid 1->0 and re-inserts pMid into LRU!
+  uint32_t evLeaf = ClusterPageLru::InvalidSlot;
+  require(lru.install(pAlt2, 11u, &evLeaf) != ClusterPageLru::InvalidSlot && evLeaf == pLeaf,
+          "pAlt2 must evict leaf pLeaf without scanning pinned parent pMid");
+  require(lru.pages()[pMid].inLru && lru.checkInvariants(),
+          "pMid must re-enter leaf-only LRU on 1->0 child transition");
+  // Now installing pLeaf's sibling pAlt3 at frame 12 can evict pMid (lastUsed=1, 1+3<12) directly at lruHead_!
+  const uint32_t pAlt3 = lru.registerPage(false, {pRoot});
+  uint32_t evMid = ClusterPageLru::InvalidSlot;
+  require(lru.install(pAlt3, 12u, &evMid) != ClusterPageLru::InvalidSlot && evMid == pMid,
+          "pMid must be evicted as oldest leaf once its only child was evicted");
+  require(lru.checkInvariants(), "LRU invariants failed after parent-to-leaf eviction");
 
   std::cout << "cluster-page-lru: installs=" << installs << " evictions=" << lru.evictionCount() << '\n';
   }

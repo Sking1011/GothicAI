@@ -10,6 +10,7 @@
 #include "sky_common.glsl"
 #include "scene.glsl"
 #if !defined(GL_COMPUTE_SHADER)
+#include "sky/night_fog.glsl"
 #include "sky/cloud_shadow.glsl"
 #endif
 
@@ -43,6 +44,7 @@ vec3 inverse(vec3 pos) {
   }
 
 #if defined(VOLUMETRIC) && defined(GL_COMPUTE_SHADER)
+layout(push_constant) uniform Mask { int words; } mask;
 layout(binding = 4, r32ui) uniform writeonly restrict uimage2D occlusionLut;
 #elif defined(VOLUMETRIC)
 layout(binding = 4, r32ui) uniform readonly  restrict uimage2D occlusionLut;
@@ -125,7 +127,12 @@ float evalCloudShaftFactor(vec3 viewDir, float dist0M, float dist1M, float ign) 
 
 #if defined(VOLUMETRIC)
 vec4 fog(vec2 uv, float z) {
-  const int   steps    = 32;
+#if defined(GL_COMPUTE_SHADER)
+  const int words = mask.words;
+#else
+  const int words = textureSize(fogLut,0).z==128 ? 2 : 1;
+#endif
+  const int steps = 32*words;
   const float noise    = interleavedGradientNoise()/steps;
 
   const vec3  pos0     = project(scene.viewProjectLwcInv, vec3(inPos,dFogMin));
@@ -148,14 +155,24 @@ vec4 fog(vec2 uv, float z) {
   // return vec4(debugColors[min(int(d*textureSize(fogLut,0).z), textureSize(fogLut,0).z-1)%MAX_DEBUG_COLORS], 1);
 
 #if defined(GL_COMPUTE_SHADER)
-  uint occlusion = 0;
-  [[dont_unroll]]
-  for(uint i=0; i<steps; ++i) {
-    float t      = (i+0.5)/float(steps);
-    vec4  shPos  = mix(shPos0,shPos1,t+noise);
-    bool  shadow = shadowFactor(shPos);
-    occlusion = occlusion | ((shadow ? 1u : 0u) << uint(i));
-    }
+  uvec2 occlusion = uvec2(0);
+#if defined(SHADOW_EMPTY)
+  // The cleared depth is zero. Inside the map, positive z passes the
+  // comparison, and outside it the sample is lit unconditionally. Only
+  // the 64-tap pattern keeps every jittered sample between the endpoints.
+  if(words==2 && min(shPos0.z,shPos1.z)>0.0) {
+    occlusion = uvec2(0xffffffffu);
+    } else
+#endif
+  {
+    [[dont_unroll]]
+    for(uint i=0; i<steps; ++i) {
+      float t      = (i+(words==2 ? 0.0 : 0.5))/float(steps);
+      vec4  shPos  = mix(shPos0,shPos1,t+noise);
+      bool  shadow = shadowFactor(shPos);
+      occlusion[i/32u] |= uint(shadow) << (i%32u);
+      }
+  }
 #else
   vec3  scatteredLight = vec3(0.0);
   vec4  prevVal        = vec4(0.0); //textureLod(fogLut, vec3(uv,0), 0);
@@ -171,21 +188,45 @@ vec4 fog(vec2 uv, float z) {
 #endif
 
 #if defined(GL_COMPUTE_SHADER)
-  imageStore(occlusionLut, ivec2(invocationID.xy), uvec4(occlusion));
+  for(int w=0; w<words; ++w)
+    imageStore(occlusionLut, ivec2(invocationID.xy)+ivec2(0,w*imageSize(occlusionLut).y/words), uvec4(occlusion[w]));
   return vec4(0);
 #else
   // every bit = one sample of shadowmap; a LUT texel covers occlusionRatio pixels (halfResAoFog)
-  const ivec2 occlusionSize  = imageSize(occlusionLut);
+  const ivec2 occlusionSize  = imageSize(occlusionLut)/ivec2(1,words);
   const ivec2 occlusionRatio = (textureSize(depth,0) + occlusionSize - 1)/occlusionSize;
   const ivec2 coord          = ivec2(gl_FragCoord.xy)/occlusionRatio;
-  const uint  occlusion      = imageLoad(occlusionLut, coord).r;
+  uvec2 bits = uvec2(imageLoad(occlusionLut, coord).r, 0u);
+  if(words==2)
+    bits.y = imageLoad(occlusionLut, coord+ivec2(0,occlusionSize.y)).r;
   const vec3  viewDir        = normalize(ray);
   const float segDistM       = min(distZ, dist);
   const float cloudIgn       = interleavedGradientNoise();
+  // The two words split a cumulative integral. With uniform visibility
+  // and no per-run cloud modulation the midpoint cancels exactly.
+  if(words==2) {
+    bool dark = (bits.x|bits.y)==0u;
+    bool lit  = (bits.x&bits.y)==0xffffffffu;
+    if(dark || (lit && (scene.cloudParams.w<0.5 || scene.sunDir.y<=0.01 || segDistM<=40.0))) {
+      float d = distZ/dist;
+      vec3 tex = vec3(uv,fogCoord(d,128));
+      float fade = fogFade(d,128);
+      vec4 ms = textureLod(fogLutMs,tex,0);
+      vec3 light = ms.rgb;
+      if(lit)
+        light += textureLod(fogLut,tex,0).rgb;
+#if defined(FOG_SKY_VIS)
+      else
+        light *= scene.fogSkyVis;
+#endif
+      return vec4(light*fade,mix(1.0,ms.a,fade));
+      }
+    }
   [[dont_unroll]]
   for(int i=0; i<steps; i++) {
     const int runStart = i;
-    bool  bit    = bitfieldExtract(occlusion,i,1)!=0;
+    const uint occlusion = bits[i/32];
+    bool  bit    = bitfieldExtract(occlusion,i%32,1)!=0;
     float shadow = bit ? 1.0 : 0.0;
 
     {
@@ -193,15 +234,15 @@ vec4 fog(vec2 uv, float z) {
       uint oc = occlusion;
       if(bit)
         oc = oc ^ 0xFFFFFFFF;
-      oc = oc & (0xFFFFFFFF << i);
+      oc = oc & (0xFFFFFFFFu << (i%32));
       int lsb = findLSB(oc);
-      i = (lsb<0) ? 31 : lsb-1;
+      i = (i/32)*32 + ((lsb<0) ? 31 : lsb-1);
     }
 
-    const float t   = (i+0.5)/float(steps);
+    const float t   = (i+(words==2 ? 1.0 : 0.5))/float(steps);
     const float dd  = (t*distZ)/(dist);
 
-    const vec4  val = textureLod(fogLut, vec3(uv,dd), 0) * min(dd*steps*2.0, 1.0);
+    const vec4  val = textureLod(fogLut, vec3(uv,fogCoord(dd, textureSize(fogLut,0).z)), 0) * fogFade(dd, textureSize(fogLut,0).z);
     if(bit) {
       const float d0M = (float(runStart) / float(steps)) * segDistM;
       const float d1M = (float(i + 1)    / float(steps)) * segDistM;
@@ -214,8 +255,8 @@ vec4 fog(vec2 uv, float z) {
     // says (below). The run's multiple scattering is the LUT's at its end minus at its start, faded in as `val`
     if(skyVisOn && !bit) {
       // the run's start is the end of the run before: read again only when that one was not read
-      const vec3 msStart = (prevDd==msAtDd) ? msAt : textureLod(fogLutMs, vec3(uv,prevDd), 0).rgb * min(prevDd*steps*2.0, 1.0);
-      const vec3 msEnd   = textureLod(fogLutMs, vec3(uv,dd), 0).rgb * min(dd*steps*2.0, 1.0);
+      const vec3 msStart = (prevDd==msAtDd) ? msAt : textureLod(fogLutMs, vec3(uv,fogCoord(prevDd, textureSize(fogLutMs,0).z)), 0).rgb * fogFade(prevDd, textureSize(fogLut,0).z);
+      const vec3 msEnd   = textureLod(fogLutMs, vec3(uv,fogCoord(dd, textureSize(fogLutMs,0).z)), 0).rgb * fogFade(dd, textureSize(fogLut,0).z);
       msDark += msEnd - msStart;
       msAtDd  = dd;
       msAt    = msEnd;
@@ -228,8 +269,8 @@ vec4 fog(vec2 uv, float z) {
   // 0.002 over every daytime pixel (step-2-shade.md, «Привыкание глаза: сделано»). The multiple scattering and the
   // transmittance fade in from the camera as the single scattering above does.
   const float d             = (distZ)/(dist);
-  const float near          = min(d*float(textureSize(fogLutMs,0).z)*2.0, 1.0);
-  const vec4  ms            = textureLod(fogLutMs, vec3(uv,d), 0);
+  const float near          = fogFade(d, textureSize(fogLutMs,0).z);
+  const vec4  ms            = textureLod(fogLutMs, vec3(uv,fogCoord(d, textureSize(fogLutMs,0).z)), 0);
   const float transmittance = mix(1.0, ms.a, near);
 #if defined(FOG_SKY_VIS)
   // Д4 (step-2-shade.md, «Дымка в тени»): each step's multiple scattering by mix(its sun bit, 1, the sky over the
@@ -251,8 +292,8 @@ vec4 fog(vec2 uv, float z) {
   // return vec4(debugColors[min(int(d*textureSize(fogLut,0).z), textureSize(fogLut,0).z-1)%MAX_DEBUG_COLORS], 0);
 
   // fades in from the camera over half the first slice, as the volumetric fog
-  const float near    = min(d*float(textureSize(fogLut,0).z)*2.0, 1.0);
-  const vec4  val     = textureLod(fogLut, vec3(uv,d), 0);
+  const float near    = fogFade(d, textureSize(fogLut,0).z);
+  const vec4  val     = textureLod(fogLut, vec3(uv,fogCoord(d, textureSize(fogLut,0).z)), 0);
   const vec3  viewDir = normalize(inverse(vec3(inPos, 1.0)));
   const float cShaft  = evalCloudShaftFactor(viewDir, 0.0, max(dZ - d0, 0.0) * 0.01, interleavedGradientNoise());
   return vec4(val.rgb * near * cShaft, mix(1.0, val.a, near));
@@ -295,7 +336,7 @@ void main_frag() {
   const bool  isSky  = (dMax==1.0);
 
   //const vec3  maxVal = isSky ? textureLod(fogLut, vec3(uv, textureSize(fogLut,0).z-1), 0).rgb : vec3(0);
-  const vec4  val    = fog(uv,dMax);
+  const vec4  val    = fog(uv,textureSize(fogLut,0).z==128 ? min(dMax,dFogMax) : dMax);
 
   vec3  lum = val.rgb;// - maxVal;
   float tr  = isSky ? 1 : val.a;
@@ -305,13 +346,19 @@ void main_frag() {
     }
 
   lum *= scene.GSunIntensity;
+  if(textureSize(fogLut,0).z==128 && scene.isNight>0.0) {
+    // Stars, clouds and the moon are behind the local bank. Scattered moonlight is in front.
+    if(isSky)
+      tr = mix(1.0,val.a,scene.isNight);
+    lum += moonMist(uv,scene.viewProjectLwcInv,scene.isNight,scene.fogSkyVis,scene.cloudParams.z*scene.cloudParams.w,val.a);
+    }
   lum *= scene.exposure;
 
   outColor = vec4(lum, 1.0-tr);
   }
 #else
 void main_comp() {
-  const ivec2 size = imageSize(occlusionLut).xy;
+  const ivec2 size = imageSize(occlusionLut).xy/ivec2(1,mask.words);
   if(invocationID.x>=size.x || invocationID.y>=size.y)
     return;
 

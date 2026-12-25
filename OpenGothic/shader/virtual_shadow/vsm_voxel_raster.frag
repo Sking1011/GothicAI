@@ -3,6 +3,10 @@
 #extension GL_ARB_separate_shader_objects : enable
 #extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_control_flow_attributes : enable
+#ifdef VOXEL_STATS
+#extension GL_ARB_gpu_shader_int64 : require
+#extension GL_EXT_shader_atomic_int64 : require
+#endif
 
 #include "common.glsl"
 #include "scene.glsl"
@@ -19,6 +23,9 @@ layout(location = 0) flat in uint  vPairIdx;
 layout(location = 1) flat in uint  vBrickInfo;
 layout(location = 2) flat in float vFastDepth;
 layout(location = 3) flat in float vMaxZ;
+layout(location = 4) in vec3       vRayOrig;
+layout(location = 5) flat in vec3  vRayDir;
+layout(location = 6) flat in uvec3 vCells;
 
 layout(binding = 0, std140) uniform           UboScene          { SceneDesc     scene;              };
 layout(binding = 1, std430) readonly  buffer  VsmVoxelClBuf     { uvec4         vsmVoxelClusters[]; };
@@ -44,6 +51,8 @@ struct Vertex {
 #define VIS_TREE_HAS_POSE_BUFFERS 1
 #include "materials/vis_tree_deform.glsl"
 #include "materials/cluster_voxel_decode.glsl"
+#define SHOOT_BINDING 10
+#include "materials/shoot_density.glsl"
 
 Instance pullInstance(uint i) {
   i *= 16u;
@@ -79,7 +88,7 @@ vec3 vsmFaceToDir(const vec3 f, const uint face) {
     }
   }
 
-bool ddaBrickHit(const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, out float tHit) {
+bool ddaBrickHit(uint surfaceStart, const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, out float tHit) {
   tHit = 0.0;
   const bvec3 nearZero = lessThan(abs(rayDirB), vec3(1e-7));
   const vec3 safeDir   = vec3(
@@ -112,7 +121,12 @@ bool ddaBrickHit(const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, o
     if(any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, ivec3(4))))
       break;
     const uint vIdx = uint(cell.x) | (uint(cell.y) << 2u) | (uint(cell.z) << 4u);
-    if(voxelBitOccupied(occMask, vIdx)) {
+#ifdef VOXEL_STATS
+    ++rasterSteps;
+#endif
+    if(voxelBitOccupied(occMask, vIdx) &&
+       voxelSurfaceHit(surfaceStart,occMask,vIdx,cell,rayOrigB,rayDirB,
+                       min(tExit,min(tMax.x,min(tMax.y,tMax.z))),tCur)) {
       tHit = tCur;
       return true;
       }
@@ -134,9 +148,34 @@ bool ddaBrickHit(const uvec2 occMask, const vec3 rayOrigB, const vec3 rayDirB, o
   }
 
 void main() {
+#ifdef VOXEL_STATS
+  rasterSteps = 0u;
+#endif
   // Fast path for distant <= 2.2 texel bricks: 0 SSBO fetches, 0 DDA.
   if((vBrickInfo & 64u) != 0u) {
+#ifdef VOXEL_STATS
+    const uvec4 fastPair = vsmVoxelClusters[vPairIdx];
+    if(!vsmPageIsOmni(vsm.pageList[fastPair.w&0x1fffu]))
+      atomicAdd(rasterCounts[rasterBase(fastPair.y)+8u],1ul);
+#endif
     gl_FragDepth = min(vFastDepth, vMaxZ);
+    return;
+    }
+
+  // Sun: the ray is ready, a fragment only walks the cells.
+  if((vBrickInfo & 128u) != 0u) {
+    const bool field = (vBrickInfo & 256u) != 0u;
+    float tHit;
+    const bool hit = field ? traceField(vCells.xy,vRayOrig,vRayDir,1.0,tHit) : ddaBrickHit(vCells.z,vCells.xy,vRayOrig,vRayDir,tHit);
+#ifdef VOXEL_STATS
+    rasterRay(vsmVoxelClusters[vPairIdx].y,hit);
+#endif
+    if(!hit)
+      discard;
+    const float hitZ = 1.0 - tHit;
+    if(hitZ <= 0.0 || hitZ > 1.0)
+      discard;
+    gl_FragDepth = min(hitZ, min(vMaxZ, gl_FragCoord.z));
     return;
     }
 
@@ -157,66 +196,40 @@ void main() {
     instMat = obj.mat;
     }
 
-  const VoxelClusterHeader hdr = pagedPullVoxelCluster(cl.y);
+  const VoxelClusterHeader hdr = rasterHeader(cl.y);
   const uint brickIdx          = min(vBrickInfo & 0x3Fu, max(hdr.brickCount, 1u) - 1u);
-  const VoxelBrick         b   = pagedPullVoxelBrick(hdr, brickIdx);
-  if(b.occMask == uvec2(0u))
+  vec3 brickOrigin, size;
+  mat3 basis;
+  uvec2 mask;
+  const uint surfaceStart = rasterBox(cl.y,hdr,brickIdx,instMat,hasInst,rigPoseRef,brickOrigin,basis,size,mask);
+  if(mask==uvec2(0u))
     discard;
-
-  const mat4x3 curWMat     = voxelComposeWorldMat(instMat, hasInst, rigPoseRef, b.boneId, false);
-  const vec3   localCorner = hdr.originCm + b.offsetVox * hdr.voxelSizeCm;
-  const vec3   brickOrigin = curWMat * vec4(localCorner, 1.0);
-  const mat3   basis       = mat3(curWMat[0] * hdr.voxelSizeCm,
-                                  curWMat[1] * hdr.voxelSizeCm,
-                                  curWMat[2] * hdr.voxelSizeCm);
 
   const vec2 pageId       = vec2(unpackVsmPageId(shadowPageId));
   const vec2 localPagePos = gl_FragCoord.xy / float(VSM_PAGE_SIZE) - pageId;
 
-  if(vsmPageIsOmni(data)) {
-    if(abs(determinant(basis)) < 1e-18)
-      discard;
-    const mat3        invBasis  = inverse(basis);
-    const uvec2       light     = unpackLightId(data);
-    const LightSource lx        = lights[light.x];
-    const float       sRange    = max(lx.shadowRange > 0.0 ? lx.shadowRange : lx.range, 1e-4);
-    const vec2        faceNdc   = (localPagePos / vec2(sz)) * 2.0 - 1.0;
-    const vec3        faceDir   = vsmFaceToDir(vec3(faceNdc, 1.0), light.y);
-    const float       zNearDist = max(0.03 * sRange, scene.vsmLampNear);
-    const vec3        rayStartW = lx.pos + faceDir * zNearDist;
-    const vec3        rayDirW   = faceDir * max(sRange - zNearDist, 1e-4);
-    const vec3        rayOrigB  = invBasis * (rayStartW - brickOrigin);
-    const vec3        rayDirB   = invBasis * rayDirW;
-    float tHit;
-    if(!ddaBrickHit(b.occMask, rayOrigB, rayDirB, tHit))
-      discard;
-    const vec3  hitW    = rayStartW + rayDirW * tHit;
-    const vec3  facePos = vsmMapDirToFace((hitW - lx.pos) / sRange, light.y);
-    if(facePos.z <= 0.03 || facePos.z < scene.vsmLampNear / sRange)
-      discard;
-    const float hitZ = vsmApplyProjective(facePos.z);
-    if(hitZ <= 0.0 || hitZ > 1.0)
-      discard;
-    gl_FragDepth = min(hitZ, vMaxZ);
-    return;
-    }
-
-  // Sun orthographic VSM: single 3x3 matrix inverse directly from sun NDC -> brick space.
-  const ivec3 page           = unpackVsmPageInfo(data);
-  const vec2  sunUv          = (localPagePos + vec2(page.xy) - vsmMipPageBias(page.z, scene.vsmPageOrigin)) / float(VSM_PAGE_TBL_SIZE);
-  const vec2  sunNdc         = (sunUv * 2.0 - 1.0) * float(1u << page.z);
-  const vec3  brickOriginSun = (scene.viewProject * vec4(brickOrigin, 1.0)).xyz;
-  const mat3  brickToSun     = mat3(scene.viewProject) * basis;
-  if(abs(determinant(brickToSun)) < 1e-18)
+  // Lamps keep the perspective path. Sun pages have returned above.
+  if(abs(determinant(basis)) < 1e-18)
     discard;
-  const mat3 invBrickToSun = inverse(brickToSun);
-  const vec3 rayOrigB      = invBrickToSun * (vec3(sunNdc, 1.0) - brickOriginSun);
-  const vec3 rayDirB       = -invBrickToSun[2];
-
+  const mat3        invBasis  = inverse(basis);
+  const uvec2       light     = unpackLightId(data);
+  const LightSource lx        = lights[light.x];
+  const float       sRange    = max(lx.shadowRange > 0.0 ? lx.shadowRange : lx.range, 1e-4);
+  const vec2        faceNdc   = (localPagePos / vec2(sz)) * 2.0 - 1.0;
+  const vec3        faceDir   = vsmFaceToDir(vec3(faceNdc, 1.0), light.y);
+  const float       zNearDist = max(0.03 * sRange, scene.vsmLampNear);
+  const vec3        rayStartW = lx.pos + faceDir * zNearDist;
+  const vec3        rayDirW   = faceDir * max(sRange - zNearDist, 1e-4);
+  const vec3        rayOrigB  = invBasis * (rayStartW - brickOrigin);
+  const vec3        rayDirB   = invBasis * rayDirW;
   float tHit;
-  if(!ddaBrickHit(b.occMask, rayOrigB, rayDirB, tHit))
+  if(!(isShootId(cl.y) ? traceField(mask,rayOrigB,rayDirB,1.0,tHit) : ddaBrickHit(surfaceStart,mask,rayOrigB,rayDirB,tHit)))
     discard;
-  const float hitZ = 1.0 - tHit;
+  const vec3  hitW    = rayStartW + rayDirW * tHit;
+  const vec3  facePos = vsmMapDirToFace((hitW - lx.pos) / sRange, light.y);
+  if(facePos.z <= 0.03 || facePos.z < scene.vsmLampNear / sRange)
+    discard;
+  const float hitZ = vsmApplyProjective(facePos.z);
   if(hitZ <= 0.0 || hitZ > 1.0)
     discard;
   gl_FragDepth = min(hitZ, vMaxZ);

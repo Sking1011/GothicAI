@@ -196,11 +196,12 @@ class RpgRoutineRuntime final {
     std::optional<gtime>                       monsterRoutineWindowEnd(const Npc& npc, ScriptFn loop, gtime now) const;
     BodyState                     schemeToBodystate(std::string_view scheme) const noexcept;
 
-    // Built-in state classification for standalone ModGameRules.
-    bool isDeadState(ScriptFn fn) const noexcept;
-    bool isUnconsciousState(ScriptFn fn) const noexcept;
-    bool isTalkState(ScriptFn fn) const noexcept;
-    bool isAttackState(ScriptFn fn) const noexcept;
+    // Every known state by its init function: visit(ScriptFn init, std::string_view upperName).
+    template<class F>
+    void forEachState(F&& visit) const {
+      for(const auto& [init, state] : aiStateByInit)
+        visit(ScriptFn(init), std::string_view(state->mname));
+      }
 
     // Executes a compiled routine schedule (populates Npc::addRoutine rows).
     bool applyRoutineToNpc(World& world, Npc& npc, ScriptFn routineId) const;
@@ -253,10 +254,6 @@ class RpgRoutineRuntime final {
 
     std::unordered_map<std::string, BodyState>                          schemeBodystates;  // UPPER scheme -> BodyState
 
-    uint32_t deadInitPtr              = 0;
-    uint32_t unconsciousInitPtr       = 0;
-    uint32_t talkInitPtr              = 0;
-    uint32_t attackInitPtr            = 0;
     uint32_t monsterSchedulerInitPtr  = 0;
 
     // Retains previous rebuild storage so live Npc::activityEvents.activity and Npc::aiState.hint

@@ -20,6 +20,7 @@
 #include "commandline.h"
 #include "gamemusic.h"
 #include "game/constants.h"
+#include "game/gamehost.h"
 #include "game/gamerules.h"
 #include "modkit/rpg_story_programs.h"
 #include "game/gamesession.h"
@@ -44,6 +45,8 @@
 
 #include <Tempest/MemReader>
 #include <Tempest/MemWriter>
+
+#include "storygraph/expr.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -72,6 +75,32 @@ void reportFail(const char* expr, const char* file, int line) {
     if(!(expr))                              \
       reportFail(#expr, __FILE__, __LINE__); \
     } while(false)
+
+struct DialogChosenRecorder final {
+  IStoryScriptHost* host = nullptr;
+  int               calls = 0;
+  std::string       node;
+  uint32_t          infoSymbol = 0;
+  uint32_t          scriptFn = 0;
+  uint32_t          infoFn = 0;
+
+  void on(const ::DlgChoice& dlg, Npc&, Npc&) {
+    ++calls;
+    infoSymbol = dlg.infoSymbol;
+    scriptFn = dlg.scriptFn;
+    infoFn = dlg.infoFn;
+    node.clear();
+    if(!dlg.external.empty()) {
+      node = dlg.external;
+      return;
+      }
+    if(host == nullptr)
+      return;
+    const auto symbol = dlg.scriptFn == dlg.infoFn ? host->storyDialogName(dlg.infoSymbol)
+                                                   : host->storyProgramName(dlg.scriptFn);
+    node = storygraph::ident(symbol);
+    }
+  };
 
 void setEnvVar(const char* name, const char* val) {
 #if defined(_WIN32)
@@ -278,7 +307,7 @@ void testPartA1SchemasAndRuntime() {
     "triggers": [
       {
         "id": "demo:enter_ruin",
-        "vob_function": "ENTER_RUIN_TRIGGER",
+        "handler": "ENTER_RUIN_TRIGGER",
         "world": "MEADOW.ZEN",
         "once": true,
         "requires_chapter_min": 1,
@@ -315,13 +344,13 @@ void testPartA1SchemasAndRuntime() {
     TriggerDef foreignTr;
     foreignTr.id          = "demo:foreign_trig";
     foreignTr.ownerMod    = "intruder";
-    foreignTr.vobFunction = "FOREIGN_FN";
+    foreignTr.handler = "FOREIGN_FN";
     CHECK(!reg.registerTrigger(foreignTr, badErr));
 
     TriggerDef dupTr;
     dupTr.id          = "demo:enter_ruin";
     dupTr.ownerMod    = "demo";
-    dupTr.vobFunction = "ENTER_RUIN_TRIGGER";
+    dupTr.handler = "ENTER_RUIN_TRIGGER";
     CHECK(!reg.registerTrigger(dupTr, badErr));
   }
 
@@ -342,7 +371,7 @@ void testPartA1SchemasAndRuntime() {
   CHECK(reg.findQuest("demo:find_relic")->title == "The Lost Relic (Patched)");
   CHECK(reg.findDialog("demo:elder_intro")->trade == true);
   CHECK(reg.findChapterByNumber(2)->subtitle == "Shadows Rise");
-  CHECK(reg.triggersForFunction("enter_ruin_trigger").size() == 1);
+  CHECK(reg.resolveTriggers("enter_ruin_trigger").size() == 1);
 
   // Exercise RpgStoryRuntime directly
   ModStateStore state;
@@ -429,7 +458,7 @@ void testPartA1SchemasAndRuntime() {
     ContentRegistry bad;
     std::string badErr;
     const bool loaded = bad.loadDataJson("bad", R"JSON({
-      "triggers": [{ "id": "bad:t0", "vob_function": "" }]
+      "triggers": [{ "id": "bad:t0", "handler": "" }]
     })JSON", badErr);
     CHECK(!loaded || !bad.freeze(badErr));
   }
@@ -458,7 +487,7 @@ void testPartA2ModHostStoryHooks(const fs::path& tmpRoot) {
   writeTextFile(modDir / "mod.json", R"JSON({
     "id": "story_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "data": ["data/story.json"],
     "scripts": ["scripts/main.luau"]
   })JSON");
@@ -483,7 +512,7 @@ void testPartA2ModHostStoryHooks(const fs::path& tmpRoot) {
       { "id": "story_mod:ch2", "chapter": 2, "title": "Act II", "close_quests": ["story_mod:q1"] }
     ],
     "triggers": [
-      { "id": "story_mod:t_gate", "vob_function": "GATE_TRIGGER", "once": false }
+      { "id": "story_mod:t_gate", "handler": "GATE_TRIGGER", "once": false }
     ],
     "strings": [
       { "id": "story_mod:banner", "category": "ui", "text": { "default": "Halt!" } }
@@ -656,9 +685,9 @@ void testPartA2ModHostStoryHooks(const fs::path& tmpRoot) {
   CHECK(RpgStoryRuntime::flag(host.stateStore(), "trigger_hook_runs") == 1);
   }
 
-// --- Part A.3: Standalone GameSession (0 Gothic II files) + QuestLog + storyHost + v59 save/load ---
+// --- Part A.3: Standalone GameSession (0 Gothic II files) + QuestLog + storyHost + save/load ---
 void testPartA3StandaloneSession(const fs::path& tmpRoot) {
-  std::printf("[M5d A.3] Standalone GameSession (QuestLog, sub-choices, triggers, strings, storyHost, v59)...\n");
+  std::printf("[M5d A.3] Standalone GameSession (QuestLog, sub-choices, triggers, strings, storyHost, save/load)...\n");
   const fs::path repoRoot(MODKIT_REPO_ROOT);
   const fs::path gameDir = tmpRoot / "a3_story_game";
   fs::remove_all(gameDir);
@@ -670,7 +699,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
     "version": "1.0.0",
     "kind": "game",
     "title": "M5d Story RPG",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5d Story RPG",
       "entry_world": "meadow.zen",
@@ -683,8 +712,9 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
 
   writeTextFile(gameDir / "scripts" / "main.luau", R"LUAU(
     hooks.register("trigger.fire", "story_rpg:multi_b", function(ctx)
+      assert(ctx.trigger_id == "story_rpg:multi_b" and ctx.handler == "STORY_MULTI_TRIG")
       world.transaction(function(tx)
-        tx:set_flag("multi_b_hooked", 1)
+        tx:set_flag("multi_b_hooked", 1 + query.flag("multi_a_ran"))
       end)
       return { cancel = true }
     end)
@@ -750,7 +780,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
     "triggers": [
       {
         "id": "story_rpg:ridge_trigger",
-        "vob_function": "RIDGE_DISCOVERED",
+        "handler": "RIDGE_DISCOVERED",
         "once": true,
         "requires_flags": ["asked_details"],
         "actions": [
@@ -761,7 +791,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
       },
       {
         "id": "story_rpg:multi_a",
-        "vob_function": "STORY_MULTI_TRIG",
+        "handler": "STORY_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "multi_a_ran", "value": 1 }
@@ -769,7 +799,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
       },
       {
         "id": "story_rpg:multi_b",
-        "vob_function": "STORY_MULTI_TRIG",
+        "handler": "STORY_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "multi_b_ran", "value": 1 }
@@ -868,13 +898,16 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
 
       // #2173 item 4 (standalone): multiple TriggerDefs sharing STORY_MULTI_TRIG dispatch ID-filtered
       // trigger.fire hook for the 2nd trigger (multi_b) and cancel only multi_b while multi_a runs
+      rules->invokeWorldTrigger("story_rpg:multi_b");
+      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_a_ran") == 0);
+      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_hooked") == 1);
       rules->invokeWorldTrigger("STORY_MULTI_TRIG");
       CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_a_ran") == 1);
-      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_hooked") == 1);
+      CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_hooked") == 2);
       CHECK(modkit::RpgStoryRuntime::flag(session->modHost().stateStore(), "multi_b_ran") == 0);
       CHECK(!modkit::RpgStoryRuntime::hasTriggerFired(session->modHost().stateStore(), "story_rpg:multi_b"));
 
-      // Save v59 standalone snapshot
+      // Save standalone snapshot
       Tempest::MemWriter writer(savedBytes);
       Serialize fout(writer);
       Tempest::Pixmap thumb(1, 1, Tempest::TextureFormat::RGBA8);
@@ -883,7 +916,7 @@ void testPartA3StandaloneSession(const fs::path& tmpRoot) {
       }
   }
 
-  // Reload v59 standalone snapshot -> verify chapter, flags, triggers, and QuestLog restored
+  // Reload standalone snapshot -> verify chapter, flags, triggers, and QuestLog restored
   CHECK(!savedBytes.empty());
   if(!savedBytes.empty()) {
     Tempest::MemReader reader(savedBytes.data(), savedBytes.size());
@@ -917,7 +950,7 @@ void testPartA4M7bModGameRulesFoundation(const fs::path& tmpRoot) {
     "id": "m7b_game",
     "version": "1.0.0",
     "kind": "game",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M7b Foundation",
       "entry_world": "meadow.zen",
@@ -1084,7 +1117,7 @@ void testPartA5M7cEffectsSpellsTrophiesParity(const fs::path& tmpRoot) {
     "id": "m7c_game",
     "version": "1.0.0",
     "kind": "game",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M7c Parity",
       "entry_world": "meadow.zen",
@@ -1138,8 +1171,6 @@ void testPartA5M7cEffectsSpellsTrophiesParity(const fs::path& tmpRoot) {
     }
 
   // RpgHeroControls pure helpers
-  const auto pen = modkit::RpgHeroControls::computeBeliarPenalty(100, reg.rules());
-  CHECK(pen.nextHp == 80 && pen.lostHp == 20);
   const auto loot1 = modkit::RpgHeroControls::selectEmptyLootKeys(10, reg.rules());
   const auto loot3 = modkit::RpgHeroControls::selectEmptyLootKeys(95, reg.rules());
   CHECK(loot1.messageKey == "PRINT_NOTHINGTOGET");
@@ -1192,7 +1223,7 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
     "id": "m7e_game",
     "version": "1.0.0",
     "kind": "game",
-    "sdk_api": "^3.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M7e Combat Game",
       "entry_world": "meadow.zen",
@@ -1596,7 +1627,7 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
     writeTextFile(shDir / "mod.json", R"JSON({
       "id": "m7e2_story_hooks",
       "version": "1.0.0",
-      "sdk_api": "^3.0",
+      "sdk_api": "^4.0",
       "scripts": ["scripts/story_hooks.luau"]
     })JSON");
     writeTextFile(shDir / "scripts" / "story_hooks.luau", R"LUAU(
@@ -1627,11 +1658,10 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
           world.transaction(function(tx) tx:set_flag("RAVENISDEAD", 1) end)
         end
       end)
-      hooks.register("chapter.enter", function(ctx)
-        if ctx.chapter == 6 and query.flag("STARTUP_DRAGONISLAND_ENTERED") == 0 then
+      events.on("modkit:chapter_changed", function(ev)
+        if ev.chapter == 6 and query.flag("STARTUP_DRAGONISLAND_ENTERED") == 0 then
           world.transaction(function(tx) tx:set_flag("STARTUP_DRAGONISLAND_ENTERED", 1) end)
         end
-        return nil
       end)
     )LUAU");
 
@@ -1655,11 +1685,7 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
     shHost.dispatchNpcDeath(hwa, sheep->entityId(), "base_gothic:dragon_fire",  hero->entityId(), "PC_HERO");
     shHost.dispatchNpcDeath(hwa, sheep->entityId(), "base_gothic:dragon_ice",   hero->entityId(), "PC_HERO");
     shHost.dispatchNpcDeath(hwa, guard->entityId(), "base_gothic:bdt_1090_addon_raven", hero->entityId(), "PC_HERO");
-    modkit::ChapterEnterHookInput cin;
-    cin.hero = hero->entityId();
-    cin.chapter = 6;
-    cin.chapterId = "base_gothic:chapter_6";
-    shHost.evaluateChapterEnter(hwa, cin);
+    shHost.emitEvent(hwa, modkit::ModEvent{"modkit:chapter_changed", {{"chapter", int64_t(6)}}});
 
     CHECK(modkit::RpgStoryRuntime::flag(shHost.stateStore(), "MIS_KILLEDDRAGONS") == 4);
     CHECK(modkit::RpgStoryRuntime::flag(shHost.stateStore(), "MIS_ALLDRAGONSDEAD") == 1);
@@ -1669,9 +1695,9 @@ void testPartA6M7eCrimePerceptionsCombatFsm(const fs::path& tmpRoot) {
   }
   }
 
-// --- Part B: Live Gothic II base_gothic story export + 0-C++-edit mod overlay + v59 save/load ---
+// --- Part B: Live Gothic II base_gothic story export + 0-C++-edit mod overlay + save/load ---
 void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot) {
-  std::printf("[M5d B] Live Gothic II base_gothic story export + 0-C++-edit overlay + v59 save/load...\n");
+  std::printf("[M5d B] Live Gothic II base_gothic story export + 0-C++-edit overlay + save/load...\n");
   const fs::path repoRoot(MODKIT_REPO_ROOT);
 
   fs::path gothicDir = "/Volumes/DevSSD/Dev/games/Gothic II";
@@ -1688,7 +1714,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
   writeTextFile(modDir / "mod.json", R"JSON({
     "id": "m5d_overlay_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic"],
     "data": ["data/story.json"],
     "patches": ["patches/m5d.json"],
@@ -1749,7 +1775,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
     "triggers": [
       {
         "id": "m5d_overlay_mod:secret_shrine",
-        "vob_function": "M5D_SECRET_SHRINE_TRIGGER",
+        "handler": "M5D_SECRET_SHRINE_TRIGGER",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "shrine_blessed", "value": 1 },
@@ -1758,7 +1784,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       },
       {
         "id": "m5d_overlay_mod:nested_shrine",
-        "vob_function": "M5D_NESTED_TRIGGER",
+        "handler": "M5D_NESTED_TRIGGER",
         "once": false,
         "actions": [
           { "kind": "set_flag", "target": "nested_default_ran", "value": 1 }
@@ -1766,7 +1792,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       },
       {
         "id": "m5d_overlay_mod:g2_multi_1",
-        "vob_function": "M5D_G2_MULTI_TRIG",
+        "handler": "M5D_G2_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "g2_multi_1_ran", "value": 1 }
@@ -1774,7 +1800,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       },
       {
         "id": "m5d_overlay_mod:g2_multi_2",
-        "vob_function": "M5D_G2_MULTI_TRIG",
+        "handler": "M5D_G2_MULTI_TRIG",
         "once": true,
         "actions": [
           { "kind": "set_flag", "target": "g2_multi_2_ran", "value": 1 }
@@ -1857,6 +1883,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
     hooks.register("chapter.enter", function(ctx)
       world.transaction(function(tx)
         tx:set_flag("stock_ch_enter_seen", ctx.chapter)
+        tx:add_flag("stock_ch_attempts", 1)
       end)
       if query.flag("block_stock_ch") == 1 then
         return { cancel = true }
@@ -1924,7 +1951,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
 
     const auto* ch2 = reg.findChapterByNumber(2);
     CHECK(ch2 != nullptr && ch2->subtitle == "Return to the Valley (M5d)");
-    CHECK(!reg.triggersForFunction("ENTER_OLDWORLD_FIRSTTIME_TRIGGER").empty());
+    CHECK(!reg.resolveTriggers("ENTER_OLDWORLD_FIRSTTIME_TRIGGER").empty());
 
     // 2. Verify mod-added dialog + nested sub-choices (declarative + Luau hook) on live Bosper
     Npc* hero = world->player();
@@ -2115,6 +2142,52 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
           hero->handle().guild = savedGuild;
           sp->setGlobalInt("KAPITEL", 2);
           }
+
+        // #2215: report exactly one dialog_chosen per native parent and answer.
+        const auto lobartOpt = reg.runtimeIdOfNpc("base_gothic:bau_950_lobart");
+        Npc* lobart = lobartOpt ? world->findNpcByInstance(*lobartOpt, 0) : nullptr;
+        CHECK(lobart != nullptr);
+        const auto parentId = sp->symbolIndex("DIA_LOBART_WORKNOW");
+        CHECK(parentId.has_value() && *parentId > 0);
+        if(lobart != nullptr && parentId && *parentId > 0) {
+          auto* info = sp->findInfo(uint32_t(*parentId));
+          CHECK(info != nullptr);
+          if(info != nullptr) {
+            ::DlgChoice parent;
+            parent.title      = info->description;
+            parent.scriptFn   = uint32_t(info->information);
+            parent.infoSymbol = info->symbol_index();
+            parent.infoFn     = uint32_t(info->information);
+            parent.handle     = info;
+
+            DialogChosenRecorder recorder;
+            recorder.host = gs->storyHost();
+            gothic.onDialogChosen.bind(&recorder, &DialogChosenRecorder::on);
+
+            // The parent program adds its answer choices while running.
+            session->dialogExec(parent, *hero, *lobart);
+            CHECK(recorder.calls == 1);
+            CHECK(recorder.node == "DIA_LOBART_WORKNOW");
+            CHECK(recorder.infoSymbol == parent.infoSymbol);
+            CHECK(recorder.scriptFn == parent.scriptFn && recorder.scriptFn == recorder.infoFn);
+
+            auto choices = session->updateDialog(parent, *hero, *lobart);
+            auto acceptIt = std::find_if(choices.begin(), choices.end(), [&](const DlgChoice& c) {
+              return c.handle == info && c.infoSymbol == parent.infoSymbol &&
+                     c.scriptFn != c.infoFn && sp->programName(c.scriptFn) == "DIA_LOBART_WORKNOW_OK";
+              });
+            CHECK(acceptIt != choices.end());
+            if(acceptIt != choices.end()) {
+              session->dialogExec(*acceptIt, *hero, *lobart);
+              CHECK(recorder.calls == 2);
+              CHECK(recorder.node == "DIA_LOBART_WORKNOW_OK");
+              CHECK(recorder.infoSymbol == parent.infoSymbol);
+              CHECK(recorder.scriptFn != recorder.infoFn);
+              }
+
+            gothic.onDialogChosen.ubind(&recorder, &DialogChosenRecorder::on);
+            }
+          }
         }
 
       // 3. Fire mod-added once world trigger twice on live GameScript:
@@ -2133,8 +2206,9 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       CHECK(modkit::RpgStoryRuntime::flag(host.stateStore(), "g2_multi_2_ran") == 0);
 
       // #2173 item 2: stock Gothic::introducechapter invokes chapter.enter hook (both cancel & allow)
-      if(auto* gs = dynamic_cast<modkit::ModGameRules*>(session->rules());
-         gs != nullptr && gs->storyPrograms() != nullptr && gs->storyPrograms()->isLoaded()) {
+      auto* gs = dynamic_cast<modkit::ModGameRules*>(session->rules());
+      CHECK(gs != nullptr && gs->storyPrograms() != nullptr && gs->storyPrograms()->isLoaded());
+      if(gs != nullptr && gs->storyPrograms() != nullptr && gs->storyPrograms()->isLoaded()) {
         auto* sp = gs->storyPrograms();
         gothic.setGame(std::move(session));
         auto* liveSession = gothic.gameSession();
@@ -2149,16 +2223,78 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
         CHECK(gs->storyChapterValue() == 2);
         CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 2);
 
-        modkit::RpgStoryRuntime::setFlag(liveHost.stateStore(), "block_stock_ch", 0);
-        sp->setGlobalInt("KAPITEL", 3);
+        // Restoring 2 must not turn a repeated banner into a transition back to 3.
         CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
-              {std::string("Chapter 3"), std::string("Allowed"), std::string(""), std::string(""), int32_t(5000)}).ok);
+              {std::string("Chapter 2"), std::string("Repeat"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(modkit::RpgStoryRuntime::flag(liveHost.stateStore(), "stock_ch_enter_seen") == 2);
+        CHECK(gs->storyChapterValue() == 2);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 2);
+
+        // World loading runs with the session detached from Gothic. Use the actual
+        // NEWWORLD hook and stock chapter script, including its one-shot effects.
+        session = gothic.clearGame();
+        auto& store = liveHost.stateStore();
+        auto* bridge = gs->symbolBridge();
+        CHECK(bridge->getInt("B_CHAPTER3_ONETIME").value_or(0) == 0);
+        CHECK(bridge->setInt("MIS_READYFORCHAPTER3", 1));
+        modkit::RealWorldAdapter adapter(*world);
+        adapter.setSymbolBridge(bridge);
+        modkit::WorldEnterHookInput enter;
+        enter.hero = hero->entityId();
+        enter.worldId = "NEWWORLD.ZEN";
+        enter.worldStem = "NEWWORLD";
+        enter.chapter = 2;
+        const auto attempts = modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts");
+        CHECK(liveHost.evaluateWorldEnter(adapter, enter).handled);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts") == attempts + 1);
+        CHECK(gs->storyChapterValue() == 2);
+        CHECK(modkit::RpgStoryRuntime::chapter(store) == 2);
+        CHECK(bridge->getInt("B_CHAPTER3_ONETIME").value_or(0) == 0);
+        CHECK(bridge->getInt("ENTERNW_KAPITEL3").value_or(-1) == 0);
+
+        modkit::RpgStoryRuntime::setFlag(store, "block_stock_ch", 0);
+        CHECK(liveHost.evaluateWorldEnter(adapter, enter).handled);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts") == attempts + 2);
+        CHECK(bridge->getInt("B_CHAPTER3_ONETIME").value_or(0) == 1);
+        CHECK(bridge->getInt("ENTERNW_KAPITEL3").value_or(0) == 1);
+        enter.chapter = 3;
+        CHECK(liveHost.evaluateWorldEnter(adapter, enter).handled);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_attempts") == attempts + 2);
+        gothic.setGame(std::move(session));
         CHECK(gs->storyChapterValue() == 3);
         CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+
+        // A veto after a successful introduction must keep the accepted chapter.
+        modkit::RpgStoryRuntime::setFlag(liveHost.stateStore(), "block_stock_ch", 1);
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 3"), std::string("Repeat"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(gs->storyChapterValue() == 3);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+
+        // Stock programs write through NativeExecutionHost, independently of setGlobalInt.
+        auto nativeHost = sp->makeHost(hero, hero, true);
+        std::string writeError;
+        const storygraph::NativeSlot chapterSlot{storygraph::NativeSlot::Variable, "KAPITEL"};
+        CHECK(nativeHost->write(chapterSlot, storygraph::NativeValue::integer(4), writeError));
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 4);
+        CHECK(sp->setGlobalInt("KAPITEL", 4));
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 4"), std::string("Blocked"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "stock_ch_enter_seen") == 4);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "B_CHAPTER4_ONETIME") == 0);
+        CHECK(gs->storyChapterValue() == 3);
+        CHECK(modkit::RpgStoryRuntime::chapter(liveHost.stateStore()) == 3);
+        modkit::RpgStoryRuntime::setFlag(store, "block_stock_ch", 0);
+        CHECK(sp->setGlobalInt("KAPITEL", 4));
+        CHECK(sp->callStoryFunction("INTRODUCECHAPTER", hero, hero,
+              {std::string("Chapter 4"), std::string("Allowed"), std::string(""), std::string(""), int32_t(5000)}).ok);
+        CHECK(gs->storyChapterValue() == 4);
+        CHECK(modkit::RpgStoryRuntime::chapter(store) == 4);
+        CHECK(modkit::RpgStoryRuntime::flag(store, "B_CHAPTER4_ONETIME") == 1);
         session = gothic.clearGame();
         }
 
-      // 4. Advance one simulation tick and save v59 snapshot
+      // 4. Advance one simulation tick and save snapshot
       session->tick(50);
       Tempest::MemWriter writer(savedBytes);
       Serialize fout(writer);
@@ -2168,7 +2304,7 @@ void testPartBLiveGothic2(const fs::path& explicitBase, const fs::path& tmpRoot)
       }
   }
 
-  // 5. Reload v59 snapshot and verify story flags & quest persisted
+  // 5. Reload snapshot and verify story flags & quest persisted
   CHECK(!savedBytes.empty());
   if(!savedBytes.empty()) {
     Tempest::MemReader reader(savedBytes.data(), savedBytes.size());

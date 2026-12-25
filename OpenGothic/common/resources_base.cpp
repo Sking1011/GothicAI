@@ -1,4 +1,6 @@
 #include "resources.h"
+#include "graphics/mesh/submesh/packedmesh.h"
+#include "loadprobe.h"
 #include "physics/worldcollisionbundle.h"
 #include "physics/worldcollisionmesh.h"
 #include "resources_internal.h"
@@ -227,6 +229,12 @@ std::map<std::string,std::filesystem::path> Resources::meshReplacementFiles() {
   return ownMeshes;
   }
 
+std::vector<asset::LightPreset> Resources::loadLightPresets() {
+  WorldData::ZenFile base;
+  loadBaseZen("LIGHTPRESETS.ZEN","light_presets",base);
+  return std::move(base.light_presets);
+  }
+
 bool Resources::loadBaseZen(std::string_view name, std::string_view kind, WorldData::ZenFile& out) {
   const auto& index = inst->baseZen;
   const auto separator = name.find_last_of("/\\");
@@ -239,10 +247,6 @@ bool Resources::loadBaseZen(std::string_view name, std::string_view kind, WorldD
     auto data = WorldData::readZen(index.dir/found->second);
     if(data.kind!=kind || data.source.world!=key)
       throw std::runtime_error("ZEN kind or source name differs from index");
-    if(kind=="cameras")
-      for(const auto& camera:data.vobs)
-        if(!std::dynamic_pointer_cast<asset::VCutsceneCamera>(camera))
-          throw std::runtime_error("invalid dialog camera class");
     out = std::move(data);
     if(inst->census)
       inst->census->replaced(key,"base/zen/"+found->second);
@@ -301,6 +305,9 @@ void Resources::indexBaseContent() {
   baseTextures.load(content,"textures");
   baseMeshes.load(content,"meshes");
   baseZen.load(content,"zen");
+  // Keep the original tracks for importer verification only. A bundle name
+  // supplied by an item or a mod must not materialize the camera archive.
+  baseZen.files.erase("DIALOGCAMS.ZEN");
   baseModels.load(content,"models");
   indexContentModels();
   baseFonts.load(content,"fonts");
@@ -309,6 +316,19 @@ void Resources::indexBaseContent() {
   baseAudio = AudioData::readIndex(content/"audio");
   baseMusic = MusicData::readIndex(content/"music");
   baseWorlds.clear();
+  packedMeshCache.reset();
+  packedAssetDigests.clear();
+  if(const auto* path=std::getenv("OPENGOTHIC_PACKED_MESHES"); path && *path) {
+    try {
+      const auto start=std::chrono::steady_clock::now();
+      packedMeshCache=PackedMesh::openCache(FileUtil::pathFromUtf8(path));
+      if(LoadProbe::enabled())
+        Log::i("[static-cache] init_ns=",std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count());
+      }
+    catch(const std::exception& e) {
+      Log::e("PackedMesh: ",e.what(),", using source");
+      }
+    }
   std::ifstream manifestFile(root/"base-files.json",std::ios::binary);
   const std::string text{std::istreambuf_iterator<char>(manifestFile),std::istreambuf_iterator<char>()};
   rapidjson::Document manifest;
@@ -317,6 +337,10 @@ void Resources::indexBaseContent() {
     throw std::runtime_error("invalid base file manifest");
   for(const auto& entry:manifest["files"].GetArray()) {
     const std::filesystem::path file(entry["path"].GetString());
+    if(packedMeshCache && entry.HasMember("sha256") && entry["sha256"].IsString() &&
+       ((file.parent_path()=="content/meshes" && file.extension()==".glb") ||
+        (file.parent_path()=="content/textures" && file.extension()==".dds")))
+      packedAssetDigests.emplace(file.filename().string(),entry["sha256"].GetString());
     const auto parentParent = file.parent_path().parent_path();
     if((parentParent=="content/worlds" || parentParent=="worlds") && file.filename()=="world.json")
       baseWorlds.emplace(file.parent_path().filename().string());
@@ -509,6 +533,7 @@ void Resources::setExtraContentDirs(std::vector<std::filesystem::path> dirs) {
       storage.push_back(std::move(d));
     }
   if(inst!=nullptr) {
+    inst->speech.clear();
     inst->meshOverrides.clear();
     inst->characterHeads.clear();
     inst->animLibCache.clear();

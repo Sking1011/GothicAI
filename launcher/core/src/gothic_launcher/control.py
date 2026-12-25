@@ -68,6 +68,7 @@ from .catalog import fetch_catalog, install_from_catalog
 from .commands import (
     GAME_HOME,
     LOG_ROOT,
+    SLOT_DIRECTORY,
     LaunchError,
     Layout,
     Ports,
@@ -90,6 +91,7 @@ from .mods import (
     install_from_url,
     installed_games,
     remove_mod,
+    resolve_game_profile,
     toggle_mod,
 )
 from .settings import CONFIG_DIR, Config, Secrets, Settings
@@ -223,19 +225,7 @@ class Control:
             assert self._state_layout is not None
             problems, game_home, last_save = self._state_layout
         else:
-            try:
-                layout = find_layout(config)
-                problems: list[str] = []
-                game_home, save = checks.game_saves(layout)
-            except LaunchError as err:
-                problems = str(err).splitlines()
-                game_home = config.settings.paths.game_home or GAME_HOME
-                save = None
-            last_save = None
-            if save is not None:
-                with contextlib.suppress(FileNotFoundError):
-                    last_save = {"slot": save, "time": (game_home / f"save_slot_{save}.sav").stat().st_mtime}
-            self._state_layout = problems, game_home, last_save
+            problems, game_home, last_save = self._inspect_game_layout(config)
         configured = (
             config.settings.game.dir is not None or bool(config.settings.game.profile)
         ) and not problems
@@ -256,6 +246,23 @@ class Control:
                 "mods": str(effective_mods_dir(config.settings.mods.dir)),
             },
         }
+
+    def _inspect_game_layout(self, config: Config) -> tuple[list[str], Path, dict[str, Any] | None]:
+        try:
+            layout = find_layout(config)
+            problems: list[str] = []
+            game_home, save = checks.game_saves(layout)
+        except LaunchError as err:
+            problems = str(err).splitlines()
+            game_home = config.settings.paths.game_home or GAME_HOME
+            save = None
+        last_save = None
+        if save is not None:
+            with contextlib.suppress(FileNotFoundError):
+                path = game_home / SLOT_DIRECTORY / f"save_slot_{save}.sav"
+                last_save = {"slot": save, "time": path.stat().st_mtime}
+        self._state_layout = problems, game_home, last_save
+        return problems, game_home, last_save
 
     async def schema(self) -> dict[str, Any]:
         return {"settings": Settings.model_json_schema(), "secrets": Secrets.model_json_schema()}
@@ -285,9 +292,16 @@ class Control:
 
     # --- mods ----------------------------------------------------------------------------------
 
-    async def mods_list(self) -> dict[str, Any]:
+    def _mods_context(self) -> tuple[Config, Path]:
         config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
+        return config, effective_mods_dir(config.settings.mods.dir)
+
+    @staticmethod
+    def _catalog_source(config: Config, url: str | None) -> str:
+        return url if (url is not None and str(url).strip()) else config.settings.mods.catalog_url
+
+    async def mods_list(self) -> dict[str, Any]:
+        config, mods_dir = self._mods_context()
         active_game_dir: Path | None = None
         if config.settings.game.profile:
             try:
@@ -316,30 +330,26 @@ class Control:
         return await self.mods_list()
 
     async def mods_install(self, path: str, sha256: str | None = None) -> dict[str, Any]:
-        config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
+        _, mods_dir = self._mods_context()
         installed = await asyncio.to_thread(install_archive, Path(path), mods_dir, expected_sha256=sha256)
         return {"installed": installed.plain(), "inventory": await self.mods_list()}
 
     async def mods_install_url(self, url: str, sha256: str | None = None) -> dict[str, Any]:
-        config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
+        _, mods_dir = self._mods_context()
         installed, digest = await asyncio.to_thread(
             install_from_url, url, mods_dir, expected_sha256=sha256
         )
         return {"installed": installed.plain(), "sha256": digest, "inventory": await self.mods_list()}
 
     async def mods_catalog(self, url: str | None = None) -> dict[str, Any]:
-        config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
-        source = url if (url is not None and str(url).strip()) else config.settings.mods.catalog_url
+        config, mods_dir = self._mods_context()
+        source = self._catalog_source(config, url)
         view = await asyncio.to_thread(fetch_catalog, source, mods_dir, config.settings.mods.disabled)
         return view.plain()
 
     async def mods_install_catalog(self, id: str, url: str | None = None) -> dict[str, Any]:  # noqa: A002
-        config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
-        source = url if (url is not None and str(url).strip()) else config.settings.mods.catalog_url
+        config, mods_dir = self._mods_context()
+        source = self._catalog_source(config, url)
         installed, view = await asyncio.to_thread(
             install_from_catalog, source, id, mods_dir, config.settings.mods.disabled
         )
@@ -350,14 +360,12 @@ class Control:
         }
 
     async def mods_export(self, id: str, path: str) -> dict[str, Any]:  # noqa: A002
-        config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
+        _, mods_dir = self._mods_context()
         result = await asyncio.to_thread(export_mod, id, mods_dir, Path(path))
         return result.plain()
 
     async def mods_remove(self, id: str) -> dict[str, Any]:  # noqa: A002
-        config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
+        config, mods_dir = self._mods_context()
         await asyncio.to_thread(remove_mod, id, mods_dir)
         if id in config.settings.mods.disabled:
             toggle_mod(config, id, True)
@@ -367,8 +375,7 @@ class Control:
         return await self.mods_list()
 
     async def mods_ensure_dir(self) -> dict[str, str]:
-        config = self._config()
-        mods_dir = effective_mods_dir(config.settings.mods.dir)
+        _, mods_dir = self._mods_context()
         created = await asyncio.to_thread(ensure_mods_dir, mods_dir)
         return {"dir": str(created)}
 
@@ -446,10 +453,14 @@ class Control:
         out: list[str] = []
         async with self._service_for_test(config, layout, ports, "tts"):
             await _run("speech-test", argv, stdout=out.append)
+        return self._parse_helper_json(out, "speech-test")
+
+    @staticmethod
+    def _parse_helper_json(out: list[str], command: str) -> dict[str, Any]:
         try:
             result = json.loads(out[-1])
         except (IndexError, ValueError):
-            raise RequestError("Проверка не удалась: speech-test ничего не ответил") from None
+            raise RequestError(f"Проверка не удалась: {command} ничего не ответил") from None
         if "error" in result:
             raise RequestError(result["error"])
         return result
@@ -512,13 +523,7 @@ class Control:
         out: list[str] = []
         async with self._helper():
             await _run("llm-test", argv, env=env, stdout=out.append)
-        try:
-            result = json.loads(out[-1])
-        except (IndexError, ValueError):
-            raise RequestError("Проверка не удалась: llm-test ничего не ответил") from None
-        if "error" in result:
-            raise RequestError(result["error"])
-        return result
+        return self._parse_helper_json(out, "llm-test")
 
     # --- the session ---------------------------------------------------------------------------
 
@@ -559,44 +564,7 @@ class Control:
             "code": None,
         }
         try:
-            if sys.platform == "linux" and not self.admitted:
-                queued = LinuxSession(
-                    layout,
-                    self.config_dir,
-                    log_dir,
-                    mode,
-                    smoke,
-                    self._on_linux_message,
-                    self._on_event,
-                    lock,
-                )
-                try:
-                    from .cli import _require_credentials
-
-                    if not queued.microphone:
-                        config.settings.voice.enabled = False
-                    _require_credentials(config)
-                except Exception:
-                    queued.lock.close()
-                    raise
-                self.supervisor = queued
-                self.session["state"] = "waiting"
-                self.session["services"]["queue"] = {"state": "waiting", "detail": "Ожидаем допуска gq"}
-            else:
-                game_proc = game(config, layout, ports, save=save, new=mode == "new")
-                self.supervisor = Supervisor(
-                    services(config, layout, ports, cwd=log_dir),
-                    game_proc,
-                    log_dir,
-                    self._on_event,
-                    session=lock,
-                    preparation=preparation(layout.game_bin, layout.game_dir, log_dir, game_proc.env),
-                    continue_after_prepare=mode == "continue" and layout.standalone_game is None,
-                )
-                if sys.platform == "linux":
-                    self.session["voice_enabled"] = config.settings.voice.enabled
-                    self.session["tts_enabled"] = config.settings.tts.enabled
-                    self.session["health_url"] = f"http://127.0.0.1:{ports.server}/health"
+            self.supervisor = self._build_supervisor(config, layout, ports, log_dir, mode, save, smoke, lock)
         except Exception:
             lock.release()
             self.session = None
@@ -606,6 +574,57 @@ class Control:
         self.task = asyncio.create_task(self._run(self.supervisor, lock))
         self.write({"event": "session", "data": self.session})
         return self.session
+
+    def _build_supervisor(
+        self,
+        config: Config,
+        layout: Layout,
+        ports: Ports,
+        log_dir: Path,
+        mode: str,
+        save: str | None,
+        smoke: bool,
+        lock: SessionFile,
+    ) -> Supervisor | LinuxSession:
+        assert self.session is not None
+        if sys.platform == "linux" and not self.admitted:
+            queued = LinuxSession(
+                layout,
+                self.config_dir,
+                log_dir,
+                mode,
+                smoke,
+                self._on_linux_message,
+                self._on_event,
+                lock,
+            )
+            try:
+                from .cli import _require_credentials
+
+                if not queued.microphone:
+                    config.settings.voice.enabled = False
+                _require_credentials(config)
+            except Exception:
+                queued.lock.close()
+                raise
+            self.session["state"] = "waiting"
+            self.session["services"]["queue"] = {"state": "waiting", "detail": "Ожидаем допуска gq"}
+            return queued
+        game_proc = game(config, layout, ports, save=save, new=mode == "new")
+        sup = Supervisor(
+            services(config, layout, ports, cwd=log_dir),
+            game_proc,
+            log_dir,
+            self._on_event,
+            session=lock,
+            preparation=preparation(layout.game_bin, layout.game_dir, log_dir, game_proc.env),
+            continue_after_prepare=mode == "continue" and layout.standalone_game is None,
+        )
+        if sys.platform == "linux":
+            self.session["voice_enabled"] = config.settings.voice.enabled
+            self.session["tts_enabled"] = config.settings.tts.enabled
+            self.session["health_url"] = f"http://127.0.0.1:{ports.server}/health"
+        return sup
 
     async def session_stop(self) -> dict[str, Any] | None:
         await self.shutdown()
@@ -748,57 +767,68 @@ class Control:
         except (OSError, ValueError):
             return None, 0
 
+    async def _wait_update_active_state(self) -> str:
+        show = ("systemctl", "--user", "show", "-p", "ActiveState", "--value", UPDATE_UNIT)
+        failures = 0
+        while True:
+            try:
+                active = (await _output(*show)).strip()
+                if not active:
+                    raise RuntimeError("systemctl returned no ActiveState")
+                return active
+            except (OSError, TimeoutError, RuntimeError) as err:
+                failures += 1
+                log.warning("Cannot read update service state (%s/5): %s", failures, err)
+                if failures == 5:
+                    raise RuntimeError(
+                        "Cannot read update service state after 5 consecutive polls: "
+                        f"{str(err) or type(err).__name__}"
+                    ) from err
+            await asyncio.sleep(UPDATE_POLL_S)
+
+    async def _poll_update_once(
+        self, started: float, report_after: float, seen_active: bool,
+    ) -> tuple[bool, bool, dict[str, Any] | None]:
+        assert self.updating is not None
+        await asyncio.sleep(UPDATE_POLL_S)
+        active = await self._wait_update_active_state()
+        try:
+            journal = await _output(
+                "journalctl", "--user", "-u", UPDATE_UNIT, "--since", f"@{started}",
+                "-n", "1", "-o", "cat", "--no-pager",
+            )
+        except (OSError, TimeoutError, RuntimeError) as err:
+            log.warning("Cannot read update service journal: %s", err)
+        else:
+            detail = next(
+                (line.strip() for line in reversed(journal.splitlines()) if line.strip()), "",
+            )
+            if detail and detail != self.updating["detail"]:
+                self._update_progress(detail=detail)
+        report, modified = self._update_report()
+        if active in ("inactive", "failed"):
+            if seen_active or modified >= report_after:
+                return True, seen_active, report
+        else:
+            seen_active = True
+        return False, seen_active, report
+
     async def _run_update(self, released: float) -> None:
         assert self.updating is not None
         started = self.updating["started"]
-        show = ("systemctl", "--user", "show", "-p", "ActiveState", "--value", UPDATE_UNIT)
-
-        async def active_state() -> str:
-            failures = 0
-            while True:
-                try:
-                    active = (await _output(*show)).strip()
-                    if not active:
-                        raise RuntimeError("systemctl returned no ActiveState")
-                    return active
-                except (OSError, TimeoutError, RuntimeError) as err:
-                    failures += 1
-                    log.warning("Cannot read update service state (%s/5): %s", failures, err)
-                    if failures == 5:
-                        raise RuntimeError(
-                            "Cannot read update service state after 5 consecutive polls: "
-                            f"{str(err) or type(err).__name__}"
-                        ) from err
-                await asyncio.sleep(UPDATE_POLL_S)
-
         try:
+            report: dict[str, Any] | None = None
             for attempt in range(2):
                 # A timer's busy run may finish between start --no-block and the first poll.
-                seen_active = await active_state() not in ("inactive", "failed")
+                seen_active = await self._wait_update_active_state() not in ("inactive", "failed")
                 report_after = started if attempt == 0 else time.time()
                 await _output("systemctl", "--user", "start", "--no-block", UPDATE_UNIT)
                 while True:
-                    await asyncio.sleep(UPDATE_POLL_S)
-                    active = await active_state()
-                    try:
-                        journal = await _output(
-                            "journalctl", "--user", "-u", UPDATE_UNIT, "--since", f"@{started}",
-                            "-n", "1", "-o", "cat", "--no-pager",
-                        )
-                    except (OSError, TimeoutError, RuntimeError) as err:
-                        log.warning("Cannot read update service journal: %s", err)
-                    else:
-                        detail = next(
-                            (line.strip() for line in reversed(journal.splitlines()) if line.strip()), "",
-                        )
-                        if detail and detail != self.updating["detail"]:
-                            self._update_progress(detail=detail)
-                    report, modified = self._update_report()
-                    if active in ("inactive", "failed"):
-                        if seen_active or modified >= report_after:
-                            break
-                    else:
-                        seen_active = True
+                    done, seen_active, report = await self._poll_update_once(
+                        started, report_after, seen_active,
+                    )
+                    if done:
+                        break
                 report_time = (report or {}).get("time", "")
                 if (
                     attempt == 0 and report is not None and report.get("result") == "busy"

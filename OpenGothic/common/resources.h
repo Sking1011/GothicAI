@@ -7,6 +7,7 @@
 #include <Tempest/SoundDevice>
 
 #include "asset/staticmesh.h"
+#include "engineconstants.h"
 #include "asset/modeltypes.h"
 #include "utils/gthfont.h"
 #include "basestore.h"
@@ -15,6 +16,8 @@
 #include "asset/worldtypes.h"
 
 #include <tuple>
+#include <optional>
+#include <span>
 #include <string_view>
 #include <map>
 #include <set>
@@ -27,11 +30,14 @@
 
 #include "graphics/material.h"
 #include "sound/soundfx.h"
+#include "sound/speechloader.h"
 #include "texturebudget.h"
 #include "textureflow.h"
 
 class StaticMesh;
 class ProtoMesh;
+class PackedMesh;
+class PackedMeshCache;
 struct GltfHeadMesh;
 class HairAsset;
 class Skeleton;
@@ -47,9 +53,9 @@ struct GltfAnimationLibrary;
 class MotionMatchBank;
 
 namespace XsomaSidecar { struct ManifestIndex; }
-namespace asset { struct WorldMesh; }
+namespace asset { struct WorldMesh; struct LightPreset; }
 
-namespace WorldData { struct Data; struct ZenFile; }
+namespace WorldData { struct Data; struct ZenFile; struct AttachmentGroup; }
 namespace VideoData { class Reader; }
 
 class Resources final {
@@ -77,8 +83,8 @@ class Resources final {
       ShadowLayers      = 2,
       };
 
-    static const size_t MAX_NUM_SKELETAL_NODES = 255;
-    static const size_t MAX_MORPH_LAYERS       = 4;
+    static constexpr size_t MAX_NUM_SKELETAL_NODES = MaxSkeletalNodes;
+    static constexpr size_t MAX_MORPH_LAYERS       = MaxMorphLayers;
 
     struct Vertex {
       float    pos[3];
@@ -107,7 +113,6 @@ class Resources final {
       Tempest::Vec3 color;
       };
 
-    using VobTree = std::vector<std::shared_ptr<asset::VirtualObject>>;
 
     static Tempest::Device&          device();
     static bool                      hasGraphicsDevice() { return inst!=nullptr && inst->dev!=nullptr; }
@@ -180,6 +185,7 @@ class Resources final {
       };
     static MaterialMaps              loadMaterialMaps(std::string_view name);
     static const Tempest::Texture2d* loadMaterialAlbedo(std::string_view name);
+    static const Tempest::Texture2d* loadMaterialAlbedo(std::string_view name,const MaterialMaps& maps);
     static bool                      hasWaterMaterial(std::string_view name);
     static bool                      isWaterfallMaterial(std::string_view name);
     // Loads a custom PBR decal texture (.dds/.png/.tga) relative to content/decals/ or content/materials/.
@@ -297,6 +303,13 @@ class Resources final {
       };
     static void                      textureDemand(const Material& material, TextureCategory category, bool add, uint32_t distance = TextureAlwaysFull);
     static void                      textureDemand(const Material& material, TextureCategory category, bool add, const TextureNeed& need);
+    struct TextureChange {
+      const Material* material;
+      TextureCategory category;
+      std::optional<TextureNeed> from, to;
+      uint32_t owners;
+      };
+    static void                      textureDemand(std::span<const TextureChange> changes);
     // One owner's need changes from `from` to `to`, in one pass over its textures.
     static void                      textureDemand(const Material& material, TextureCategory category,
                                                    const TextureNeed& from, const TextureNeed& to);
@@ -320,6 +333,9 @@ class Resources final {
 
     static const AttachBinder*       bindMesh       (const ProtoMesh& anim, const Skeleton& s);
     static const ProtoMesh*          loadMesh       (std::string_view name);
+    static const ProtoMesh*          loadStaticVisual(std::string_view name, const asset::StaticMeshSource* prepared=nullptr);
+    static std::shared_ptr<ProtoMesh> publishStaticVisual(std::string_view name, const asset::StaticMeshSource& source,
+                                                          PackedMesh& packed);
     static const ProtoMesh*          loadCharacterHead(std::string_view instance);
     // the strands of that head (characters.json "groom"), nullptr without them
     static const ProtoMesh*          loadCharacterGroom(std::string_view instance);
@@ -329,6 +345,8 @@ class Resources final {
     static const HairAsset*          loadHairAsset(const std::filesystem::path& path,
                                                    const GltfHeadMesh* headForAutoBind = nullptr);
     // All static visual readers share the selected base and content overrides.
+    static std::unique_ptr<PackedMesh> prepareStaticMesh(std::string_view name,asset::StaticMeshSource& source,
+                                                         const char* phase,const std::atomic_bool* cancelled=nullptr);
     static asset::StaticMesh loadVisualMesh(std::string_view name, bool* replaced = nullptr);
     struct MeshReplacementSource {
       std::filesystem::path file;
@@ -349,14 +367,21 @@ class Resources final {
     static const Animation*          loadAnimation  (std::string_view name);
     static bool                      loadAnimationData(std::string_view name, asset::ModelAnimation& out);
     static asset::MorphMesh           loadMorphData(std::string_view name);
+    static bool                      prepareSoundBuffers(const std::vector<std::string_view>& names);
+    static std::function<Tempest::Sound()> soundReader(std::string name);
     static Tempest::Sound            loadSoundBuffer(std::string_view name);
+    // Starts to load a recorded line on the thread of the loader (sound/speechloader.h); true: it is here
+    static bool                      requestSpeech(std::string_view name);
+    // The line if it is here, else it is loaded in place (as the voice of the bridge always is)
+    static std::shared_ptr<const SpeechLoader::Line> loadSpeech(std::string_view name, bool lips = true);
 
     static std::unique_ptr<VideoData::Reader> loadVideo(std::string_view name);
     static void                      startVideoBase();
     static void                      videoFrameRead(std::string_view name);
     static const ProtoMesh*          decalMesh(const asset::VisualDecal& decal);
 
-    static const VobTree*            loadVobBundle(std::string_view name, bool (*readLayer)(VobTree&,std::string_view));
+    static std::shared_ptr<const WorldData::AttachmentGroup> loadAttachments(std::string_view name,
+        bool (*readLayer)(WorldData::AttachmentGroup&,std::string_view));
 
     template<class V>
     static Tempest::VertexBuffer<V>  vbo(const V* data,size_t sz){ return device().vbo(data,sz); }
@@ -380,6 +405,12 @@ class Resources final {
     static void resetRecycled(uint8_t fId);
     // Tag the calling thread's recycles with a frame slot (the recording thread); -1 restores the main slot.
     static void setRecycleFrame(int fId);
+    // The frame in flight on the recording thread (MainWindow, OPENGOTHIC_RENDER_PIPELINE). waitRecord() returns when
+    // it is recorded and submitted; waitIdle() waits for the GPU after that. Call one of them on the main thread before
+    // a session, a view or render settings change outside a frame. On the recording thread itself they do not join.
+    static void setRecordWait(std::function<void()> wait);
+    static void waitRecord();
+    static void waitIdle();
     static void recycle(Tempest::DescriptorArray&& arr);
     static void recycle(Tempest::StorageBuffer&& ssbo);
     static void recycle(Tempest::StorageImage&& img);
@@ -426,7 +457,7 @@ class Resources final {
     static const std::vector<std::pair<std::string,uintmax_t>>& baseArchiveFiles();
     static std::map<std::string,std::filesystem::path> meshReplacementFiles();
     static std::filesystem::path      worldContentDir(const std::filesystem::path& root, std::string_view world);
-    static bool                      loadBaseZen(std::string_view name, std::string_view kind, WorldData::ZenFile& out);
+    static std::vector<asset::LightPreset> loadLightPresets();
     static bool                      writeCensus();
     static bool                      writeAnimCoverage();
 
@@ -437,6 +468,7 @@ class Resources final {
     friend struct WorldDataContract;
     friend struct AssetDigest;
     static Resources* inst;
+    static bool loadBaseZen(std::string_view name, std::string_view kind, WorldData::ZenFile& out);
     static std::atomic<uint64_t> instGeneration;
     void initCensus();
 
@@ -451,9 +483,15 @@ class Resources final {
       void validate(const std::vector<std::pair<std::string,uintmax_t>>& mounted);
       };
     BaseIndex baseTextures, baseMeshes, baseZen, baseModels, baseFonts;
+    std::shared_ptr<PackedMeshCache> packedMeshCache;
+    std::map<std::string,std::string> packedAssetDigests;
     std::map<std::string,std::filesystem::path> contentModels;
     std::unique_ptr<RenderRigIndex> renderRigs;
     AudioData::Index baseAudio;
+    using AudioBatch = std::map<std::string,std::vector<uint8_t>>;
+    std::string pendingAudioPayload;
+    std::future<AudioBatch> pendingAudio;
+    AudioBatch preparedAudio;
     MusicData::Index baseMusic;
     std::vector<std::pair<std::string,uintmax_t>> baseArchives;
     std::set<std::string> baseWorlds;
@@ -505,7 +543,7 @@ class Resources final {
     void                  indexMeshOverrides();
     void                  indexCharacterHeads();
     enum class TextureKind : uint8_t { Color, Normal, Orm, WaterVat };
-    const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind);
+    const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind, bool strandRamp = false);
     Tempest::Texture2d*   implLoadTexture(std::string_view cname, bool forceMips, bool pinned);
     Tempest::Texture2d    implLoadTextureUncached(std::string_view name, bool forceMips);
     TextureData          implDecodeTexture(std::string_view name, bool forceMips, uint32_t skipMips = 0);
@@ -566,7 +604,7 @@ class Resources final {
     // unqueues every record, applies `change` to the rules, queues them again
     void                 requeueTextures(const std::function<void()>& change);
     void                 implTextureDemand(const Material& material, TextureCategory category, const TextureNeed* release,
-                                           const TextureNeed* add);
+                                           const TextureNeed* add, uint32_t owners=1);
     std::tuple<uint64_t,uint64_t,uintptr_t> textureDemotionKey(const TextureRecord& record) const;
     void                 startTextureLoad(TextureRecord& record, uint8_t level, bool lowering);
     // The first level to read a texture at when it is loaded: 0 for the whole chain
@@ -579,15 +617,24 @@ class Resources final {
     void                 closeTextureJump(bool reached);
     bool                 hasTexture(std::string_view name) const;
     ProtoMesh*            implLoadMesh(std::string_view name);
-    std::unique_ptr<ProtoMesh> implLoadMeshMain(std::string name);
+    std::unique_ptr<ProtoMesh> implLoadMeshMain(std::string name, bool collision=true,
+                                                 const asset::StaticMeshSource* prepared=nullptr, PackedMesh* packed=nullptr);
     bool                  replaceModelMesh(asset::ModelMesh& mesh, std::unique_ptr<Skeleton>& skeleton,
                                            std::string_view visual, std::string_view meshFile);
     std::unique_ptr<Animation> implLoadAnimation(std::string name);
     ProtoMesh*            implDecalMesh(const asset::VisualDecal& decal);
     Tempest::Sound        implLoadSoundBuffer(std::string_view name);
+    // Where the sound lies: a file of the content or an entry of the base; neither: there is no such sound
+    struct SoundSource final {
+      std::filesystem::path   file;
+      const AudioData::Sound* base = nullptr;
+      };
+    SoundSource           locateSound(std::string_view name) const;
+    // Any thread: `buffer` is of the caller
+    Tempest::Sound        readSound(std::string_view name, const SoundSource& source, std::vector<uint8_t>& buffer);
+    static Tempest::Sound decodeSound(std::string_view name, const std::vector<uint8_t>& bytes);
     GthFont&              implLoadFont(std::string_view fname, FontType type, const float scale);
     PfxEmitterMesh*       implLoadEmiterMesh(std::string_view name);
-    const VobTree*        implLoadVobBundle(std::string_view name, bool (*readLayer)(VobTree&,std::string_view));
 
     Tempest::VertexBuffer<Vertex> sphere(int passCount, float R);
 
@@ -626,6 +673,7 @@ class Resources final {
     std::unique_ptr<ContentCensus>     census;
 
     std::vector<uint8_t>              fBuff;
+    SpeechLoader                      speech;
     Tempest::IndexBuffer<uint16_t>    cube;
 
     struct DeleteQueue {
@@ -850,6 +898,7 @@ class Resources final {
     std::unordered_map<std::string,std::unique_ptr<HairAsset>>       hairAssetCache;
     std::map<Tempest::Color,std::unique_ptr<Tempest::Texture2d>,Less> pixCache;
     std::unordered_map<std::string,std::unique_ptr<ProtoMesh>>        aniMeshCache;
+    std::unordered_map<std::string,std::unique_ptr<ProtoMesh>>        staticVisuals;
     std::unordered_map<DecalK,std::unique_ptr<ProtoMesh>,Hash>        decalMeshCache;
     std::unordered_map<std::string,std::unique_ptr<Skeleton>>         skeletonCache;
     std::unordered_map<std::string,std::unique_ptr<Animation>>        animCache;
@@ -865,7 +914,7 @@ class Resources final {
     std::filesystem::path                                                 defaultHumanoidAnimLibrary(bool preferUe65 = false) const;
     std::unordered_map<BindK,std::unique_ptr<AttachBinder>,Hash>      bindCache;
     std::unordered_map<std::string,std::unique_ptr<PfxEmitterMesh>>   emiMeshCache;
-    std::unordered_map<std::string,std::unique_ptr<VobTree>>          zenCache;
+    std::unordered_map<std::string,std::shared_ptr<const WorldData::AttachmentGroup>> attachmentCache;
 
     std::recursive_mutex                                              syncFont;
     std::unordered_map<FontK,std::unique_ptr<GthFont>,Hash>           gothicFnt;

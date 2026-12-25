@@ -381,6 +381,8 @@ class GpuParticles final {
     void clear();
 
     void tick(uint64_t tickCount);
+    // Takes the spawns and the time of the frame; the recording after it reads only these, so a tick may go on
+    void prepare(uint8_t fId);
     void simulate(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
     void drawTranslucent(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);
 
@@ -412,6 +414,17 @@ class GpuParticles final {
 
     std::vector<GpuPfx::SpawnCmdGpu> pendingCmds;
     uint32_t                         pendingSpawns = 0u;
+    struct Frame final {
+      uint32_t cmdCount = 0u;
+      uint32_t spawns   = 0u;
+      float    dtSec    = 0.f;
+      float    timeSec  = 0.f;
+      uint32_t seed     = 0u;
+      bool     init     = false;
+      bool     active   = false;
+      };
+    Frame                            frame;
+    std::vector<GpuPfx::SpawnCmdGpu> frameCmds;
     std::vector<BenchEmitter>        benchEmitters;
 
     Tempest::StorageBuffer pool;

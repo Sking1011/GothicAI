@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
 #include "physics/dynamicworld.h"
 
@@ -13,11 +14,15 @@
 class World;
 class Item;
 class Npc;
+class Serialize;
 
 class Bullet final : public DynamicWorld::BulletCallback {
   public:
     Bullet()=default;
     Bullet(World &owner, const Item &itm, const Tempest::Vec3& pos);
+    Bullet(World& owner, Serialize& in);
+    void save(Serialize& out) const;
+    void updateStreaming(const Tempest::Vec3& focus,uint64_t dt);
     Bullet(Bullet&&)=default;
     ~Bullet() override;
     Bullet& operator=(Bullet&&)=default;
@@ -47,6 +52,7 @@ class Bullet final : public DynamicWorld::BulletCallback {
     Npc*     origin() const override;
 
     void     setTarget(const Npc* n);
+    void     forgetTarget(const Npc& npc);
 
     Flg      flags()     const { return flg;  }
     ItemMaterial itemMaterial() const;
@@ -85,6 +91,19 @@ class Bullet final : public DynamicWorld::BulletCallback {
     DynamicWorld::BulletBody* obj=nullptr;
     World*                    wrld=nullptr;
     Npc*                      ow=nullptr;
+    std::weak_ptr<NpcRecord>  intended;
+    uint32_t                  itemClass=0;
+
+    // Outside the player disk this is only flight data. It is not registered
+    // with the world's projectile list or tested by moving NPCs.
+    std::unique_ptr<DynamicWorld::BulletBody> remote;
+    float elapsed=0, flightMs=0;
+    float clearSpellPath=0; // Verified distance along this straight flight, in cm.
+    bool aimed=false;
+    Tempest::Vec3 aimPosition={},aimContact={};
+    uint8_t aimZone=HitZones::None;
+    Npc* destination() const;
+    void setRemote(bool value);
 
     Damage  dmg        = {};
     float                     hitCh      = 1.f;

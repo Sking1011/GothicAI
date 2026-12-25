@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/ai/gates.schema.json",
+  "title": "GothicAI WorldPack: ai/gates.json",
+  "type": "object",
+  "properties": {
+    "community": {
+      "type": "string"
+    },
+    "keepers": {
+      "type": "object"
+    },
+    "city_gate_npcs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "upper_gate_npcs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "guards": {
+      "type": "object"
+    },
+    "city_entry_suffixes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "apprentices": {
+      "type": "object"
+    },
+    "grounds": {
+      "type": "object"
+    }
+  }
+}

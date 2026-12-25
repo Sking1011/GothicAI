@@ -10,20 +10,12 @@
 #include "graphics/mesh/flinch.h"
 #include "graphics/mesh/lipsync.h"
 #include "graphics/mesh/talkgestures.h"
-#include "graphics/mesh/eyeblink.h"
-#include "graphics/mesh/facerig.h"
-#include "graphics/mesh/eyes.h"
-#include "graphics/mesh/gaze.h"
-#include "graphics/mesh/listenface.h"
-#include "graphics/mesh/speechbrows.h"
 #include "graphics/mesh/speechcues.h"
 #include "graphics/mesh/speechface.h"
 #include "graphics/mesh/quiver.h"
-#include "graphics/mesh/renderrig.h"
 #include "graphics/mesh/anim_coverage.h"
 #include "game/rpgvocabulary.h"
 #include "meshobjects.h"
-#include "hair/hairrenderer.h"
 #include "effect.h"
 #include "itemview.h"
 
@@ -35,6 +27,8 @@ struct NpcLogicalState;
 class Item;
 class WorldView;
 struct GltfHeadMesh;
+struct FaceProfile;
+class RenderRig;
 enum class NpcFlag : uint32_t;
 namespace TestBench { bool ragdollBodyDrawable(const Npc& npc); }
 
@@ -188,7 +182,7 @@ class MdlVisual final {
                                                     bool pausePose=false);
     bool                           updateFootIk(Npc& npc, World& world, uint64_t dt, bool alignedToGround);
     bool                           hasQuadrupedIk() const;
-    bool                           hasGaze() const { return Gaze::isEnabled() && gazeValid; }
+    bool                           hasGaze() const;
     bool                           updateLean(Npc& npc, uint64_t dt);
     bool                           updateAim(Npc& npc, uint64_t dt);
     bool                           updateFlinch(Npc& npc, uint64_t dt);
@@ -383,6 +377,8 @@ class MdlVisual final {
     // the skin's matrices from Gothic's world ones bones[n]: the rig's solved into rig, else bones; count - their count
     const Tempest::Matrix4x4* skinOf(const Tempest::Matrix4x4* bones, size_t n, std::vector<Tempest::Matrix4x4>& rig,
                                      size_t& count) const;
+    void collectHitZoneShapes(std::vector<HitZones::Shape>& shape, std::vector<std::vector<Tempest::Vec3>>& byNode,
+                              bool zeroHands) const;
     void setSlotAttachment(MeshObjects::Mesh&& itm, std::string_view bone);
 
     void bind(MeshAttach& slot, MeshObjects::Mesh&&   itm, std::string_view bone);
@@ -473,6 +469,9 @@ class MdlVisual final {
     std::unique_ptr<Effect>        hnpcVisual;
 
     const Skeleton*                skeleton=nullptr;
+    size_t                         rightHandBoneId = size_t(-1);
+    size_t                         leftHandBoneId  = size_t(-1);
+    size_t                         rootBoneId      = size_t(-1);
     HitZones                       hitZones;
     bool                           stringByHand = false; // the bow's string was set by the hand last frame
     uint64_t                       looseAt      = 0;     // when the hand let the string go (a shot)
@@ -495,4 +494,5 @@ class MdlVisual final {
     friend bool TestBench::ragdollBodyDrawable(const Npc& npc);
     friend struct MeshGltfTest;
     friend struct NpcDefinitionContract;
+    friend struct HitZonesSharedCacheContract;
   };

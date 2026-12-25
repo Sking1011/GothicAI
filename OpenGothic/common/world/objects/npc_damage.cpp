@@ -5,6 +5,7 @@
 #include "graphics/visualfx.h"
 #include "graphics/effect.h"
 #include "game/gamerules.h"
+#include "modkit/contentregistry.h"
 #include "game/bodyimpact.h"
 #include "game/herodeed.h"
 #include "game/bodyobservations.h"
@@ -32,6 +33,22 @@ using namespace Tempest;
 // Damage, hit reactions, melee posture and body impacts of Npc. Moved from npc.cpp unchanged.
 
 namespace {
+
+// An off-screen lunge can shorten the previously clear segment. Compare
+// feet in XZ because the logical step retains its own floor height.
+bool onSwingPath(const Vec3& from,const Vec3& to,const Vec3& feet) {
+  const auto step=feet-from;
+  if(step.quadLength()<1.f)
+    return true;
+  const Vec3 line(to.x-from.x,0.f,to.z-from.z);
+  const float along=Vec3::dotProduct(line,step);
+  const float length2=line.quadLength();
+  if(along<=0.f || along>=length2 || std::abs(step.y)>=1.f)
+    return false;
+  // Match the movement solver's two-centimetre horizontal tolerance.
+  const float lateral=step.x*line.z-step.z*line.x;
+  return lateral*lateral<=4.f*length2;
+  }
 
 struct CombatHitEval {
   DamageValue                            result{};
@@ -209,9 +226,14 @@ bool Npc::meleeDestructionBlow(MeleeDestructionBlow& blow) const {
 void Npc::commitDamage() {
   if(isLiveRagdollFall())
     return;
+  if(meleeShadow && meleeShadow->detached) {
+    if(meleeShadow->contactConsumed)
+      return;
+    meleeShadow->contactConsumed=true;
+    }
   auto* shadow = meleeShadow && meleeShadow->window ? meleeShadow.get() : nullptr;
   MeleeDestructionBlow blow;
-  if(owner.physic()->destructionEnabled() && meleeDestructionBlow(blow)) {
+  if(!logicalPhysics() && owner.physic()->destructionEnabled() && meleeDestructionBlow(blow)) {
     const float angle=rotationRad();
     // A body this swing's blade already struck when it stopped is not struck again.
     const size_t affected=owner.physic()->meleeMovableVobs(collosionCenter(),{std::cos(angle),0,std::sin(angle)},
@@ -220,7 +242,9 @@ void Npc::commitDamage() {
     if(Bench::isActive())
       Bench::destructionMeleeHit(*this,affected,blow.weaponDamage+blow.strength);
     }
-  const bool physicsHits = isHuman() && (shadow!=nullptr ? shadow->physicsHits :
+  const bool physicsHits = isHuman() && !(meleeShadow && meleeShadow->detached) &&
+      (!currentTarget || !currentTarget->logicalPhysics() || (shadow && (shadow->contactConsumed || shadow->stopped))) &&
+      (shadow!=nullptr ? shadow->physicsHits :
       MeleeFighter::physicsHits(Settings::physicsFlags().meleePhysicsHits,isPlayer(),
                                !isPlayer() && mvAlgo.characterVirtualReady()));
   const auto hitTrace = [&](const char* result) {
@@ -247,6 +271,20 @@ void Npc::commitDamage() {
   if(!fghAlgo.isInFocusAngle(*this,*currentTarget)) {
     hitTrace("out_of_focus");
     return;
+    }
+  if(logicalPhysics() || currentTarget->logicalPhysics()) {
+    // Only the original stationary victim can receive this pending swing.
+    // Live geometry always takes precedence over the stored sight segment.
+    const auto* swing=meleeShadow.get();
+    const bool savedSight=swing && swing->detached && swing->visibleTarget && !currentTarget->inTransit() &&
+                          swing->visibleTarget==currentTarget->entityId() &&
+                          onSwingPath(swing->sightFrom,swing->sightTo,position()) &&
+                          (swing->sightTo-currentTarget->position()).quadLength()<1.f &&
+                          !owner.physic()->terrainReady(position(),currentTarget->position());
+    if(!savedSight && !canSeeNpc(*currentTarget,true)) {
+      hitTrace("occluded");
+      return;
+      }
     }
   hitTrace("applied");
   auto* shadowTarget = shadow!=nullptr ? currentTarget : nullptr;
@@ -313,6 +351,8 @@ bool Npc::knockDownMelee(Npc& attacker, const Vec3& impulse, std::string_view re
   const auto hazards = ragdollQuestReturn.armed ? ragdollQuestReturn.hazards : uint8_t(0);
   ragdollQuestReturn.armed = !isPlayer() && Settings::physicsFlags().questGuard && ragdollQuestReturn.hasAnchor;
   ragdollQuestReturn.hazards = ragdollQuestReturn.armed ? hazards : 0;
+  if(ragdollQuestReturn.armed)
+    owner.noteNpcRagdollPrepare(*this);
   meleeSavePosition = position();
   living.reset();
   finishMeleeShadowSwing(true);
@@ -502,6 +542,8 @@ bool Npc::tickMeleePosture(uint64_t dt) {
   }
 
 void Npc::takeDamage(Npc &other, const Bullet* b, bool ignoreDefence, float meleeScale, const MeleeBladeContact* contact) {
+  if(inTransit())
+    return;
   if(walkInterval)
     wakeSociety();
   if(isDown())
@@ -552,6 +594,8 @@ void Npc::takeDamage(Npc &other, const Bullet* b, bool ignoreDefence, float mele
   }
 
 void Npc::takeDamage(Npc& other, const Bullet* b, const VisualFx* vfx, int32_t splId) {
+  if(inTransit())
+    return;
   if(walkInterval)
     wakeSociety();
   if(isDown())
@@ -605,11 +649,13 @@ void Npc::takeDamage(Npc& other, const Bullet* b, const VisualFx* vfx, int32_t s
   }
 
 void Npc::takeDamage(Npc& other, const Bullet* b, const CollideMask bMask, int32_t splId, bool isSpell, float meleeScale, const MeleeBladeContact* contact) {
+  if(inTransit())
+    return;
   if(walkInterval)
     wakeSociety();
   if(other.walkInterval)
     other.wakeSociety();
-  if(simTickState.idleParked)
+  if(actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   const int32_t traceHpBefore = attribute(ATR_HITPOINTS);
   const bool traceKnockdownBefore = meleeKnockdown;
@@ -892,6 +938,7 @@ bool Npc::queueMeleeReaction(const Npc& other, const Vec3& at, const MeleeBladeC
   // the blow pushes the struck chain on the living rig like an arrow does, its motors bring it back
   if(!Settings::physicsFlags().meleeReactions || !living || !isHuman())
     return false;
+  owner.noteNpcRagdollPrepare(*this);
   size_t bone = contact!=nullptr ? contact->bone : size_t(-1);
   if(bone>=visual.pose().boneCount()) {
     const auto& transform = visual.transform();

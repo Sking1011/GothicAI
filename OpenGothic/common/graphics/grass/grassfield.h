@@ -27,7 +27,7 @@
 #include "asset/worldmesh.h"
 #include "graphics/grass/grassborder.h"
 #include "graphics/grass/grassdiag.h"
-#include "graphics/grass/grasspack.h"
+#include "graphics/grass/grassfloramesh.h"
 #include "graphics/grass/grassplace.h"
 #include "graphics/grass/grassplots.h"
 #include "graphics/grass/grasswaste.h"
@@ -169,6 +169,7 @@ class GrassField final {
       uint16_t    slot      = 0;
       uint8_t     kind      = 0;
       uint8_t     links     = 0;
+      uint8_t     mesh      = 0;
       uint32_t    count     = 0;
       uint32_t    table     = 0;
       uint32_t    instances = 0;
@@ -263,9 +264,8 @@ class GrassField final {
     const Tempest::Texture2d*           floraMeshNormal = nullptr;
     const Tempest::Texture2d*           floraMeshOrm    = nullptr;
     Tempest::StorageBuffer              floraMeshVertsGpu;
-    Tempest::StorageBuffer              floraMeshIdxGpu;
-    uint32_t                            floraMeshLod0Verts = 0;
-    uint32_t                            floraMeshLod1Verts = 0;
+    Grass::FloraMeshIndices             floraIndices;
+    bool                                floraHasLod1 = false;
     bool                                floraMeshTextured  = false;
     struct CullFrame final {
       Tempest::DescriptorArray                   cells;

@@ -1,12 +1,15 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "world/objects/pfxemitter.h"
-#include "world/objects/vobbundle.h"
 #include "physics/physicmesh.h"
 #include "graphics/mdlvisual.h"
 #include "graphics/streamedvisual.h"
 
 class Npc;
+class AttachmentGroup;
+namespace WorldEntities { class ComponentStream; struct Model; struct Key; }
 class World;
 class ClothVisual;
 class WorldView;
@@ -28,8 +31,13 @@ class ObjVisual : public StreamedVisual {
     void setVisual(const ItemRecord& item, World& world, bool staticDraw);
     // an item lying in the world: its view (graphics/itemview), its mesh with its effect, streamed with its chunk
     void setWorldItem(const ItemRecord& item, World& world, const Tempest::Matrix4x4& matrix);
-    void setVisual(const asset::VirtualObject& visual, World& world, bool staticDraw, bool enablePhysics = true);
+    void setVisual(const WorldEntities::SceneEntry& visual, World& world, bool staticDraw, bool enablePhysics = true,
+                   std::string_view placement = {});
+    void setComponent(WorldView& view, const WorldEntities::Key& key, const WorldEntities::Model& model,
+                      const Tempest::Matrix4x4& transform, WorldEntities::ComponentStream* stream=nullptr);
     void setObjMatrix(const Tempest::Matrix4x4& obj);
+    void setRenderMatrix(const Tempest::Matrix4x4& obj);
+    void setCollisionMatrix(const Tempest::Matrix4x4& obj);
     // MeshObjects::Mesh::setTextureOwner of its view: how far it may move before a call can change its demand
     float setTextureOwner(const Tempest::Vec3& position, bool spatial);
     // Preload the cached cut surfaces and their draw instances before impacts.
@@ -54,6 +62,7 @@ class ObjVisual : public StreamedVisual {
     void syncPhysics();
 
     const ProtoMesh* protoMesh() const;
+    bool             hasModel() const noexcept { return type==M_Mdl; }
     const Tempest::Matrix4x4& bone(size_t i) const;
     std::string animNames() const;
 
@@ -63,7 +72,7 @@ class ObjVisual : public StreamedVisual {
       M_Mdl,
       M_Mesh,
       M_Pfx,
-      M_Bundle,
+      M_Group,
       };
 
     struct Mdl {
@@ -71,7 +80,6 @@ class ObjVisual : public StreamedVisual {
       std::unique_ptr<MdlVisual> view;
       const ProtoMesh*           proto = nullptr;
       bool staticBody = false;
-      bool published = false;
       };
 
     struct Mesh {
@@ -79,19 +87,22 @@ class ObjVisual : public StreamedVisual {
       MeshObjects::Mesh         view;
       const ProtoMesh*          proto = nullptr;
       std::unique_ptr<ItemView> item;  // worldItem: the item's view in place of view
-      asset::AnimationType      windMode = asset::AnimationType::NONE;
-      float windStrength = 0;
-      bool published = false;
-      bool worldItem = false;
+      WorldEntities::ComponentStream* stream = nullptr;
+      const WorldEntities::Model* component = nullptr; // stable StaticObjects registration
       };
 
     union {
       Mdl                         mdl;
       Mesh                        mesh;
       std::unique_ptr<PfxEmitter> pfx;
-      VobBundle                   bundle;
+      std::unique_ptr<AttachmentGroup> group;
       };
+    // Pack view state alongside the tag so streamed models don't grow every Item.
     Type type = M_None;
+    asset::AnimationType windMode = asset::AnimationType::NONE;
+    bool worldItem = false;
+    bool published = false;
+    float windStrength = 0;
 
     struct FractureView;
     std::shared_ptr<FractureView> fracture;
@@ -100,8 +111,8 @@ class ObjVisual : public StreamedVisual {
 
     void cleanup();
     void setType(Type t);
-    void createView() override;
-    void releaseView() override;
+    bool createView(bool required) override;
+    void releaseView(bool keepModel) override;
     bool isViewPublished() const override;
     bool isViewMissing() const override;
     size_t viewNodesCount() const override;

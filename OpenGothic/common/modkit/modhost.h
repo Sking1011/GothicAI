@@ -30,6 +30,10 @@ struct lua_State;
 
 namespace modkit {
 
+struct ComponentType;
+struct ComponentCall;
+struct ComponentUpdate;
+
 struct ModHostConfig final {
   size_t   memoryLimitBytes       = 8u * 1024u * 1024u; // 8 MiB per mod
   uint32_t cpuBudgetUs            = 2000u;              // 2.0 ms per callback
@@ -70,6 +74,8 @@ struct ItemEquipHookInput final {
   std::string scriptFn;
   bool        equip    = true;
   bool        isPlayer = false;
+  int32_t     failedAttribute = -1;
+  int32_t     requiredValue = 0;
   };
 
 struct SpellManaHookInput final {
@@ -170,7 +176,7 @@ struct ChapterEnterHookResult final {
 struct TriggerFireHookInput final {
   EntityId    hero{};
   std::string triggerId;
-  std::string vobFunction;
+  std::string handler;
   std::string world;
   };
 
@@ -283,6 +289,14 @@ class ModHost final {
 
     // Discovers `*/mod.json` under `modsRoot`, resolves deterministic load order,
     // runs Data Stage Pass 1 + Pass 2 into `registry`, freezes `registry`, and loads Luau scripts.
+    // The slot preflight and runtime share both data passes. No script is initialized here.
+    static bool populateRegistryFromManifests(const std::vector<ModManifest>& manifests,
+                                       const std::map<std::string, std::filesystem::path>& dirByMod,
+                                       ContentRegistry& registry,
+                                       bool registerGothicStockBase,
+                                       std::vector<std::string>& warnings,
+                                       std::string& error);
+
     // Callers may pre-populate `registry` with stock items (`registerStockItem`) before calling.
     bool loadFromDirectory(const std::filesystem::path& modsRoot,
                            ContentRegistry& registry,
@@ -315,6 +329,9 @@ class ModHost final {
     std::string_view             activeGameId() const noexcept { return gameId; }
     const std::filesystem::path& activeGameDir() const noexcept { return activeGamePath; }
     std::filesystem::path        activeAiPackDir() const;
+
+    std::vector<std::shared_ptr<const ComponentType>> componentTypes() const;
+    bool invokeComponent(const ComponentCall& call, ComponentUpdate& update, std::string& error);
 
     bool hasMods() const noexcept { return !mods.empty(); }
     bool hasSavedNpcRemap() const noexcept { return savedNpcRemapPresent; }
@@ -380,12 +397,9 @@ class ModHost final {
     bool setModEnabled(std::string_view modId, bool enabled);
     bool reloadScripts(std::string& report);
     bool reloadData(ContentRegistry& registry,
-                    const std::filesystem::path& gameDir,
                     const std::filesystem::path& modsRoot,
-                    bool registerGothicStockBaseFallback,
                     std::vector<std::string>& warnings,
                     std::string& report,
-                    std::function<void(ContentRegistry&)> stockRegistrar = {},
                     bool* requiresFullReload = nullptr);
     void setOnScriptsReloaded(std::function<void()> cb) { scriptsReloadedCb = std::move(cb); }
 
@@ -408,6 +422,8 @@ class ModHost final {
     void                 collectDialogSubChoices(IWorldAdapter& world, std::string_view dialogId,
                                                  EntityId player, EntityId npc, std::string_view npcSymbol,
                                                  std::vector<ModDialogChoice>& out);
+    bool                 enterStockChapter(IWorldAdapter& world, int32_t previous, int32_t next,
+                                           const std::function<bool()>& apply);
     bool                 advanceStoryChapter(IWorldAdapter& world, int32_t newChapter);
     bool                 execDialog(IWorldAdapter& world, std::string_view dialogId,
                                     EntityId player, EntityId npc, std::string_view npcSymbol);
@@ -513,12 +529,16 @@ class ModHost final {
 
     struct Watchdog final {
       std::thread             worker;
-      std::mutex              mtx;
-      std::condition_variable cv;
-      bool                    stop     = false;
-      bool                    armed    = false;
-      lua_State*              targetL  = nullptr;
-      std::chrono::steady_clock::time_point deadline{};
+      std::mutex              wakeMtx;
+      std::condition_variable wakeCv;
+      std::atomic<bool>       stop{false};
+      std::atomic<bool>       sleeping{false};
+      std::atomic<bool>       firing{false};
+      std::atomic<uint64_t>   activeEpoch{0};
+      std::atomic<lua_State*> targetL{nullptr};
+      std::atomic<int64_t>    deadlineNs{0};
+      uint64_t                nextEpoch  = 0;
+      uint64_t                armedEpoch = 0;
 
       void start();
       void shutdown();
@@ -538,18 +558,16 @@ class ModHost final {
     static void* boundedAlloc(void* ud, void* ptr, size_t osize, size_t nsize);
     static void  watchdogInterrupt(lua_State* L, int gc);
 
-    bool populateRegistryFromManifests(const std::vector<ModManifest>& manifests,
-                                       const std::map<std::string, std::filesystem::path>& dirByMod,
-                                       ContentRegistry& registry,
-                                       bool registerGothicStockBase,
-                                       std::vector<std::string>& warnings,
-                                       std::string& error) const;
     bool loadResolvedMods(const std::map<std::string, std::filesystem::path>& dirByMod,
                           ContentRegistry& registry,
                           bool registerGothicStockBase,
                           std::vector<std::string>& warnings,
                           std::string& error);
     void closeModLua(ModRuntime& mod);
+    struct ComponentFrame;
+    ComponentFrame* componentFrame = nullptr;
+    void bindComponents(ModRuntime& mod, lua_State* L);
+    static int componentTransaction(lua_State* L);
     void bindSdkGlobals(ModRuntime& mod, lua_State* L);
     void bindPhase4QueryGlobals(ModRuntime& mod, lua_State* L);
     void bindV2QueryGlobals(ModRuntime& mod, lua_State* L);
@@ -659,6 +677,7 @@ class ModHost final {
     TxPlan*                                   currentTx      = nullptr;
     bool                                      inReadOnlyHook       = false;
     bool                                      inChapterEnterHook   = false;
+    int32_t                                   enteringStockChapter = 0;
     bool                                      savedNpcRemapPresent = false;
     std::function<void()>                     scriptsReloadedCb;
   };

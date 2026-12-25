@@ -3,9 +3,12 @@
 #include <Tempest/Vec>
 #include "asset/modeltypes.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "animation.h"
@@ -75,7 +78,19 @@ class AnimBlend final {
     static bool    setParam(std::string_view name, float v);
     static const Params& params();
 
+    AnimBlend() = default;
+    ~AnimBlend() = default;
+    AnimBlend(const AnimBlend&) = default;
+    AnimBlend& operator=(const AnimBlend&) = default;
+    AnimBlend(AnimBlend&&) noexcept = default;
+    AnimBlend& operator=(AnimBlend&&) noexcept = default;
+
     void           reset(size_t numBones);
+    void           clear() noexcept;
+    size_t         boneCount() const noexcept { return slab.count; }
+    size_t         slabBytes() const noexcept { return slab.byteSize(); }
+    size_t         offsetCapacity() const noexcept { return off.capacity(); }
+    bool           hasOffsetsAllocated() const noexcept { return off.capacity() > 0; }
     void           setLog(bool l) { log = l; }  // switches to the log (the hero, OPENGOTHIC_ANIBLEND_LOG=1)
     // the body holds a weapon (its skeleton has the slot): its blows switch in blowTime at most
     void           setWeaponBody(bool w) { weaponBody = w; }
@@ -84,12 +99,16 @@ class AnimBlend final {
     void           easeOut(const Animation::Sequence* seq) { easeSeq = seq; steadySeq = nullptr; }
 
     bool           isSteadySingleLayer(const Animation::Sequence* seq, uint64_t sAnim, uint64_t now) const {
+      const bool extDone = !externalDriven ||
+                           (!externalClockPending && drivenCount==slab.count && externalWeight(now)<=0.f);
       return steadySeq!=nullptr && steadySeq==seq && steadyOrigin==sAnim &&
-             !dirtyDrivers && activeOffsets==0 && external.empty() && !externalDriven &&
+             !dirtyDrivers && activeOffsets==0 && external.empty() && extDone &&
              easeSeq==nullptr && now>=outTime;
       }
-    void           markSteadySingleLayer(const Animation::Sequence* seq, uint64_t sAnim) {
-      if(seq!=nullptr && !dirtyDrivers && activeOffsets==0 && external.empty() && !externalDriven && easeSeq==nullptr) {
+    void           markSteadySingleLayer(const Animation::Sequence* seq, uint64_t sAnim, uint64_t now=0) {
+      const bool extDone = !externalDriven ||
+                           (!externalClockPending && drivenCount==slab.count && now>0 && externalWeight(now)<=0.f);
+      if(seq!=nullptr && !dirtyDrivers && activeOffsets==0 && external.empty() && extDone && easeSeq==nullptr) {
         steadySeq    = seq;
         steadyOrigin = sAnim;
         } else {
@@ -97,6 +116,20 @@ class AnimBlend final {
         }
       }
     void           clearSteadySingleLayer() { steadySeq = nullptr; }
+    void           rebindSequence(const Animation::Sequence* from, const Animation::Sequence* to) noexcept {
+      if(from == nullptr || from == to)
+        return;
+      for(size_t i=0; i<slab.count; ++i) {
+        if(slab.cur[i].seq == from)
+          slab.cur[i].seq = to;
+        if(slab.drv[i].seq == from)
+          slab.drv[i].seq = to;
+        }
+      if(steadySeq == from)
+        steadySeq = to;
+      if(easeSeq == from)
+        easeSeq = to;
+      }
 
     static constexpr uint64_t UseSeqBlend = std::numeric_limits<uint64_t>::max();
 
@@ -108,8 +141,8 @@ class AnimBlend final {
                          const Sample& a, const Sample& b, float fpsRate,
                          const Sample* before=nullptr, const Sample* after=nullptr, float t=0, bool smooth=false,
                          uint64_t blendInOverrideMs=UseSeqBlend, uint64_t blendOutOverrideMs=UseSeqBlend) {
-      auto& d = cur[bone];
-      const auto& p = drv[bone];
+      auto& d = slab.cur[bone];
+      const auto& p = slab.drv[bone];
       if(d.seq==&seq && d.sAnim==sAnim && p.seq==&seq && p.sAnim==sAnim && !externalDriven)
         return;
       if(d.seq==nullptr) {
@@ -152,6 +185,9 @@ class AnimBlend final {
     void           probe(Probe& p);
 
   private:
+    friend struct AnimBlendLazyContract;
+    friend class PoseAnimBlendLazyContract;
+
     struct Driver final {
       const Animation::Sequence* seq   = nullptr;
       uint64_t                   sAnim = 0;
@@ -164,6 +200,39 @@ class AnimBlend final {
       const Sample*              after  = nullptr;
       float                      t      = 0;
       bool                       smooth = false;
+      };
+
+    struct PrevDriver final {
+      const Animation::Sequence* seq   = nullptr;
+      uint64_t                   sAnim = 0;
+      uint64_t                   out   = 0;
+      };
+
+    struct BlendSlab final {
+      static constexpr size_t Align =
+        std::max<size_t>({size_t(16), alignof(Driver), alignof(PrevDriver), alignof(Sample)});
+
+      BlendSlab() = default;
+      ~BlendSlab();
+      BlendSlab(const BlendSlab& other);
+      BlendSlab& operator=(const BlendSlab& other);
+      BlendSlab(BlendSlab&& other) noexcept;
+      BlendSlab& operator=(BlendSlab&& other) noexcept;
+
+      void   clear() noexcept;
+      void   reset(size_t newCount);
+      size_t byteSize() const noexcept { return bytes; }
+
+      size_t      count    = 0;
+      size_t      capacity = 0;
+      size_t      bytes    = 0;
+      void*       storage  = nullptr;
+      Driver*     cur      = nullptr;
+      PrevDriver* drv      = nullptr;
+      Sample*     last     = nullptr;
+
+    private:
+      void allocate(size_t cap);
       };
 
     // x(t) from x0 with velocity v0 to 0 at t1, zero velocity and acceleration there
@@ -196,19 +265,12 @@ class AnimBlend final {
       bool          ease  = false;  // out of an animation stopped at ease
       };
 
+    void           ensureOffsets();
     void           prepare(size_t bone, const Sample& target, const Sample& shown, float dtShown, float dtNow);
     void           begin(uint64_t now);
 
-    struct PrevDriver final {
-      const Animation::Sequence* seq   = nullptr;
-      uint64_t                   sAnim = 0;
-      uint64_t                   out   = 0;
-      };
-
-    std::vector<Driver>     cur;    // this frame
-    std::vector<PrevDriver> drv;    // the frame before
+    BlendSlab               slab;   // cur, drv, last
     std::vector<Offset>     off;
-    std::vector<Sample>     last;   // shown at lastTime
     std::vector<Switch>     pend;   // switches of this frame
     std::vector<Sample>     external;
     std::vector<Sample>     externalPrevious;

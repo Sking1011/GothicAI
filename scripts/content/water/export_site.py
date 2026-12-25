@@ -19,6 +19,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scene_records import placements  # noqa: E402
+
 import numpy as np
 
 WORLD_DIR = Path(__file__).resolve().parents[1] / "world"
@@ -74,34 +77,29 @@ def gothic_m_from_gltf_cm(gltf_cm: np.ndarray) -> np.ndarray:
 def find_decals(vobs_path: Path, box: tuple[float, float, float, float, float, float]) -> list[dict]:
     if not vobs_path.is_file():
         return []
-    doc = json.loads(vobs_path.read_text())
     x0, y0, z0, x1, y1, z1 = box
     found = []
 
-    def walk(nodes):
-        for n in nodes:
-            pos = n.get("position")
-            vis = n.get("visual")
-            if pos and isinstance(vis, dict) and vis.get("type") == "DECAL":
-                gx, gy, gz = [c / 100.0 for c in pos]
-                if x0 <= gx <= x1 and y0 <= gy <= y1 and z0 <= gz <= z1:
-                    if "WFALL" in str(vis.get("name", "")).upper():
-                        found.append({
-                            "id": n.get("object_id"),
-                            "name": vis.get("name"),
-                            "gothic_m": [round(gx, 3), round(gy, 3), round(gz, 3)],
-                            "dimension_cm": vis.get("dimension"),
-                        })
-            if n.get("children"):
-                walk(n["children"])
-
-    walk(doc.get("vobs", []))
+    for n in placements(vobs_path):
+        pos = n.get("position")
+        vis = n.get("model")
+        if pos and isinstance(vis, dict) and vis.get("type") == "DECAL":
+            gx, gy, gz = [c / 100.0 for c in pos]
+            if x0 <= gx <= x1 and y0 <= gy <= y1 and z0 <= gz <= z1:
+                if "WFALL" in str(vis.get("name", "")).upper():
+                    found.append({
+                        "key": n["key"],
+                        "name": vis.get("name"),
+                        "gothic_m": [round(gx, 3), round(gy, 3), round(gz, 3)],
+                        "dimension_cm": vis.get("dimension"),
+                    })
     return found
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--world", default="NEWWORLD")
+    ap.add_argument("--site-id", help="Identifier for an additional waterfall in the same world")
     ap.add_argument("--chunks", required=True, help="Comma-separated chunk names, e.g. 4_-4,5_-4")
     ap.add_argument("--box", required=True, help="Gothic metres x0,y0,z0,x1,y1,z1")
     ap.add_argument("--waterfall-mat", default="OWODWFALL_WATERFALL_01")
@@ -129,6 +127,12 @@ def main() -> int:
             mask = ((cent[:, 0] >= x0) & (cent[:, 0] <= x1) &
                     (cent[:, 1] >= y0) & (cent[:, 1] <= y1) &
                     (cent[:, 2] >= z0) & (cent[:, 2] <= z1))
+            # A large lake face can span the whole grid while its centre
+            # belongs to another part of the pond. Keep intersecting faces
+            # for the wet mask, without expanding the rock or fall selection.
+            if rec.get("name") == args.pool_mat:
+                mask = ((gm.max(axis=1) >= (x0, y0, z0)).all(axis=1) &
+                        (gm.min(axis=1) <= (x1, y1, z1)).all(axis=1))
             if not mask.any():
                 continue
             bm = to_blender_m(pos[mask])
@@ -155,7 +159,13 @@ def main() -> int:
 
     # Shift origin to waterfall XY centre and pool Z level
     wf_pts = all_wfall.reshape(-1, 3)
-    pool_z = float(np.median(all_pool[:, :, 2])) if len(all_pool) else float(wf_pts[:, 2].min())
+    # A sloping feeder and the lower lake can share the same material.
+    foot = float(wf_pts[:, 2].min())
+    if len(all_pool):
+        levels = np.median(all_pool[:, :, 2], axis=1)
+        nearest = levels[np.argmin(abs(levels - foot))]
+        all_pool = all_pool[abs(levels - nearest) < 0.75]
+    pool_z = float(np.median(all_pool[:, :, 2])) if len(all_pool) else foot
     origin = np.array([
         float(0.5 * (wf_pts[:, 0].min() + wf_pts[:, 0].max())),
         float(0.5 * (wf_pts[:, 1].min() + wf_pts[:, 1].max())),
@@ -181,13 +191,20 @@ def main() -> int:
     top_center = top_pts.mean(axis=0)
     bot_center = bot_pts.mean(axis=0)
     horiz_dir = bot_center[:2] - top_center[:2]
+    # Across a wide lip, different tessellation at the top and bottom can
+    # bias the inferred direction along the ridge. Remove that component.
+    if args.site_id and len(top_pts) > 2:
+        values, axes = np.linalg.eigh(np.cov(top_pts[:, :2].T))
+        if values[1] > 4 * values[0]:
+            horiz_dir = axes[:, 0] * np.sign(axes[:, 0] @ horiz_dir)
     horiz_norm = float(np.linalg.norm(horiz_dir))
     flow_dir_xy = (horiz_dir / horiz_norm).tolist() if horiz_norm > 1e-4 else [0.0, -1.0]
 
-    decals = find_decals(base / "worlds" / args.world / "vobs.json", (x0, y0, z0, x1, y1, z1))
+    decals = find_decals(base / "worlds" / args.world / "scene.json", (x0, y0, z0, x1, y1, z1))
 
     meta = {
         "world": args.world,
+        **({"site_id": args.site_id} if args.site_id else {}),
         "chunks": sorted(chunks),
         "base": str(base),
         "box_gothic_m": [x0, y0, z0, x1, y1, z1],
@@ -218,7 +235,7 @@ def main() -> int:
     print(f"  collider_rock: {nf_r} tris, orig_waterfall: {nf_w} tris (drop {meta['drop_height_m']} m), orig_pool: {nf_p} tris")
     print(f"  origin_blender_m: {meta['origin_blender_m']}, flow_dir_xy: {meta['flow_dir_blender_xy']}")
     print(f"  crest_local_bbox: {meta['crest_local_bbox']}")
-    print(f"  legacy_decals: {len(decals)} ({[d['id'] for d in decals]})")
+    print(f"  legacy_decals: {len(decals)} ({[d['key'] for d in decals]})")
     return 0
 
 

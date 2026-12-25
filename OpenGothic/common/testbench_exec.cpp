@@ -1,3 +1,4 @@
+#include "savearchive.h"
 #include "testbench_internal.h"
 #include "testbench.h"
 #include "world/benchhooks.h"
@@ -9,6 +10,7 @@
 #include "navbench.h"
 #include "navdemos.h"
 #include "game/gamerules.h"
+#include "modkit/contentregistry.h"
 #include "game/definitions/sounddefinitions.h"
 #include "game/archerai.h"
 #include "game/playercontrol.h"
@@ -322,7 +324,7 @@ void exec(const std::string& line, World& w, Npc& pl, PlayerControl& ctrl) {
   else dispatched=false;
   if(dispatched) return;
   dispatched=true;
-  if((c=="world" || c=="world-check" || c=="perf" || c=="streaming" || c=="deterministic") && worldCommand(worldContext(),line,a,w,pl,ctrl)) return;
+  if((c=="teleport" || c=="world" || c=="world-check" || c=="perf" || c=="streaming" || c=="deterministic") && worldCommand(worldContext(),line,a,w,pl,ctrl)) return;
   else if((c=="wait" || c=="waitarrive" || c=="say" || c=="log" || c=="label" || c=="goto" || c=="route" || c=="walkto" || c=="near" || c=="approach" || c=="walkmode" || c=="face" || c=="turn" || c=="wheel" || c=="press" || c=="release" || c=="tap" || c=="hold") && controlCommand(controlContext(),line,a,w,pl,ctrl)) return;
   else if(cameraCommand(cameraContext(),line,a,w,pl,ctrl)) return;
   else if(overlayCommand(overlayContext(),a)) return;
@@ -476,8 +478,17 @@ void exec(const std::string& line, World& w, Npc& pl, PlayerControl& ctrl) {
          (st.find("count=")==std::string::npos || st.find("count=0")!=std::string::npos))
         arenaAbort("modui hud-status: expected active mod HUD widgets (" + st + ")");
       }
+    else if(sub=="reject-load" && a.size()==3) {
+      auto& game=Gothic::inst();
+      const auto* before=game.gameSession();
+      const auto slot=uint32_t(std::stoul(a[2]));
+      if(slot==0) game.quickLoad(); else game.load(SaveArchive::slotPath(slot));
+      if(!before || before!=game.gameSession() || game.checkLoading()!=Gothic::LoadState::Idle)
+        arenaAbort("incompatible slot replaced the current session");
+      else say("modui reject-load: current session preserved");
+      }
     else if(sub=="save" && a.size()>2) {
-      const std::string fname = "save_slot_" + a[2] + ".sav";
+      const std::string fname = SaveArchive::slotPath(uint32_t(std::stoul(a[2])));
       Gothic::inst().save(fname, "modkit_ui_test");
       say("modui save " + fname);
       }

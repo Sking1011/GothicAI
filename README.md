@@ -18,7 +18,7 @@ The engine connects what characters perceive to what happens in the physical wor
 
 The [visual overhaul](docs/remaster-pipeline.md) aims to preserve the atmosphere of Gothic while rebuilding environments and characters with modern materials, lighting and animation. [World streaming](docs/world-streaming.md) and levels of detail let the renderer concentrate work on the parts of the landscape closest to the player.
 
-The project also develops tools for other RPGs. Authors can use data files and Luau scripts to change game rules, write quests and build interfaces. Standalone games can supply their own worlds and characters and run without Gothic II data.
+Our [architecture](docs/architecture.md) separates the engine, its public Mod Kit and the games built with it. Gothic II is one such game. Our goal is to support any genre. Today the SDK focuses on action RPGs. Authors can use data files and Luau scripts to change game rules, write quests and build interfaces. Standalone games can supply their own worlds and characters and run without Gothic II data.
 
 ## How the systems fit together
 
@@ -38,7 +38,7 @@ Gothic AI is experimental. Features vary by build, hardware and configured servi
 
 - **Play Gothic II.** You need your own copy of Gothic II Gold with Night of the Raven. The current source supports the Russian and Polish Steam editions. The default voice setup uses external services that may incur charges. For packaged builds, follow the instructions for your [release](https://github.com/kaifaty/GothicAI/releases).
 - **Build from source.** The [build guide](CONTRIBUTING.md#build-and-run-the-game) covers Windows, macOS and Linux, including how to check startup without a model provider account.
-- **Create a mod or game.** Start with the [English SDK v3 guide](sdk/v3/llms.txt), [API reference](sdk/v3/api.md), [JSON Schemas](sdk/v3/schemas/index.json) and [examples](mods/examples/).
+- **Create a mod or game.** Start with the [English SDK v4 guide](sdk/v4/llms.txt), [API reference](sdk/v4/api.md), [JSON Schemas](sdk/v4/schemas/index.json) and [examples](mods/examples/).
 - **Contribute.** Read the [contributor guide](CONTRIBUTING.md), browse [good first issues](https://github.com/kaifaty/GothicAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or see [where help is needed](https://github.com/kaifaty/GothicAI/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22). You can run many checks without the game or paid services.
 
 ## License and credits

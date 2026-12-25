@@ -1,8 +1,10 @@
 #include "modtransaction.h"
+#include "component.h"
 
 #include "contentregistry.h"
 #include "rpg_story.h"
 
+#include <cmath>
 #include <map>
 #include <set>
 #include <tuple>
@@ -368,6 +370,48 @@ void TxPlan::addMarkDialogKnown(std::string npcSymbol, std::string dialogId) {
   ops.push_back(std::move(op));
   }
 
+void TxPlan::addOpenDoor() {
+  ops.emplace_back().kind=OpKind::OpenDoor;
+  }
+
+void TxPlan::addComponentTimer(std::string event, uint32_t delay, std::string value) {
+  auto& op=ops.emplace_back();
+  op.kind=OpKind::ComponentTimer;
+  op.strA=std::move(event);
+  op.strB=std::move(value);
+  op.count=delay;
+  }
+
+// Component callbacks have no world adapter. Validate the entire plan and
+// retain it until the outer protected call has also returned successfully.
+bool TxPlan::stageComponent(const ComponentType& type, ComponentUpdate& result, std::string& error) const {
+  if(type.owner!=ownerMod || ops.size()>64) {
+    error="invalid component owner or too many commands";
+    return false;
+    }
+  ComponentUpdate staged;
+  for(const auto& op:ops) {
+    if(op.kind==OpKind::SetState) {
+      auto field=type.state.find(op.strA);
+      if(field==type.state.end() || field->second.index()!=op.stateVal.index()) {
+        error="unknown component field or wrong type: "+op.strA;
+        return false;
+        }
+      staged.fields[op.strA]=op.stateVal;
+      }
+    else if(op.kind==OpKind::OpenDoor && type.openDoor)
+      staged.openDoor=true;
+    else if(op.kind==OpKind::ComponentTimer && type.schedule && type.events.contains(op.strA))
+      staged.timers.push_back({op.strA,op.strB,op.count});
+    else {
+      error="undeclared component command or event";
+      return false;
+      }
+    }
+  result=std::move(staged);
+  return true;
+  }
+
 void TxPlan::addFireTrigger(std::string triggerFn) {
   Op op;
   op.kind = OpKind::FireTrigger;
@@ -673,6 +717,10 @@ bool TxPlan::validate(const IWorldAdapter& world, const ContentRegistry& registr
           error = "teleport: requires position or waypoint";
           return false;
           }
+        if((op.yaw && !std::isfinite(*op.yaw)) || !world.canTeleport(op.entity,op.pos,op.strA)) {
+          error = "teleport: destination unavailable for synchronous transaction";
+          return false;
+          }
         break;
         }
       case OpKind::SetTime: {
@@ -821,6 +869,10 @@ bool TxPlan::validate(const IWorldAdapter& world, const ContentRegistry& registr
           }
         break;
         }
+      case OpKind::OpenDoor:
+      case OpKind::ComponentTimer:
+        error="component command outside a component handler";
+        return false;
       case OpKind::FireTrigger: {
         if(op.strA.empty()) {
           error = "fire_trigger: trigger function/id cannot be empty";
@@ -1145,6 +1197,9 @@ bool TxPlan::commit(IWorldAdapter& world, const ContentRegistry& registry, ModSt
       case OpKind::MarkDialogKnown:
         RpgStoryRuntime::markDialogKnown(state, op.strA, op.strB, ownerMod);
         break;
+      case OpKind::OpenDoor:
+      case OpKind::ComponentTimer:
+        return false; // Rejected by validation.
       case OpKind::FireTrigger:
         world.fireTrigger(op.strA);
         break;

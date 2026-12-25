@@ -553,10 +553,11 @@ void testSettledStanceFloor(const Fixture& fixture) {
 void testReloadRootStaysLocal(const Fixture& fixture) {
   for(const char* name:{BowDraw::ReloadAnim,BowDraw::CBowReloadAnim}) {
     Animation::Sequence reload;
-    reload.name    = name;
-    reload.layer   = 1;
-    reload.animCls = Animation::Transition;
-    reload.data    = std::make_shared<Animation::AnimData>();
+    reload.name       = name;
+    reload.layer      = 1;
+    reload.animCls    = Animation::Transition;
+    reload.reloadAnim = true;
+    reload.data       = std::make_shared<Animation::AnimData>();
     auto& data     = *reload.data;
     data.numFrames = 29;
     data.fpsRate   = 25.f;

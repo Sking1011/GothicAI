@@ -3,6 +3,9 @@
 #include "world/objects/npc.h"
 #include "world/world.h"
 #include "worldchunkmanifest.h"
+#include "game/bodyobservations.h"
+#include "physics/terrainwindow.h"
+#include "settings.h"
 #include "frameprofile.h"
 
 #include <algorithm>
@@ -15,11 +18,17 @@ void WorldObjects::invalidateNpcOrder() {
   ++npcOrderGeneration;
   heroCache = nullptr;
   npcDispatchDirty = true;
+  poseDispatchDirty = true;
+  nativePoseOrderDirty = false;
   npcCellsDirty = true;
   npcSortDirty = true;
   idleCadenceInvalid = true;
   npcBodyCandidatesDirty = true;
+  ragdollPrepareOrderDirty = true;
+  activeRagdollsOrderDirty = true;
   latePosesDirty = true;
+  if(activeSaveNpcIndex!=nullptr)
+    activeSaveNpcIndex->invalidate();
   }
 
 void WorldObjects::noteNpcTierChange(Npc& npc) {
@@ -92,9 +101,12 @@ void WorldObjects::updateNpcCell(Npc& npc) {
   const auto override = npc.simTierOverride();
   const auto policy = npc.processPolicy();
   const bool combat = !npc.farOpponent && npc.target()!=nullptr;
-  const bool bodyCandidate = !npc.farOpponent && (npc.hasCampfireActivity() || npc.bodySuspended() ||
+  const bool bodyCandidate = !npc.farOpponent && !npc.logicalPhysics() && (npc.hasCampfireActivity() || npc.bodySuspended() ||
       (AnimationLod::config().enabled && NpcSimTiers::mode()==NpcSimTiers::Mode::Auto && npc.hasRestingBodyActivity()));
-  if(!hasPrevious || prevKey!=key || npc.npcCellTierOverride!=override)
+  const bool needsTierUpdate = npcPhysicsFocus && npc.npcCellPosition!=position &&
+    (npc.logicalPhysics()!=(npc.simTier()==NpcSimTier::Simplified) ||
+     NpcSimTiers::inPhysicsRange(*npcPhysicsFocus,position)==npc.logicalPhysics());
+  if(!hasPrevious || prevKey!=key || npc.npcCellTierOverride!=override || needsTierUpdate)
     noteNpcTierChange(npc);
   if(hasPrevious && (npc.npcCellPosition!=position || npc.npcCellPolicy!=policy)) {
     const auto step=position-npc.npcCellPosition;
@@ -123,7 +135,8 @@ void WorldObjects::updateNpcCell(Npc& npc) {
     } else if(npc.bodySuspended() && (!hasPrevious || npc.npcCellPosition!=position || npc.npcCellPolicy!=policy)) {
     bodyCheckDirty = true;
     }
-  const bool deferred = npc.hasDeferredAnimation() || npc.societyWalkOwned();
+  const bool deferred = npc.hasDeferredAnimation() || npc.societyWalkOwned() ||
+                        (npc.farOpponent && npc.logicalPhysics());
   Tempest::Vec3 lo = position, hi = position;
   if(deferred) {
     AnimationLod::View::bodyBounds(npc,lo,hi);
@@ -269,7 +282,8 @@ const std::vector<Npc*>& WorldObjects::collectLatePoses(const AnimationLod::View
     if(!cell.couldSee)
       continue;
     for(auto* npc:cell.actors)
-      if(npc->societyWalkOwned() || (npc->hasDeferredAnimation() && !npc->hasSocietyAnimationDebt()))
+      if(npc->societyWalkOwned() || (npc->farOpponent && npc->logicalPhysics()) ||
+         (npc->hasDeferredAnimation() && !npc->hasSocietyAnimationDebt()))
         cachedLatePoses.push_back(npc);
     }
   // Society can resume a pose for an interaction outside the view.
@@ -312,12 +326,16 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
       FrameProfile::Scope sorting(FrameProfile::Zone::NpcSort);
       invalidateNpcOrder();
       std::sort(npcArr.begin(),npcArr.end(),less);
+      for(size_t i=0; i<npcArr.size(); ++i)
+        npcArr[i]->npcOrderSeq = uint64_t(i);
+      nextNpcOrderSeq = uint64_t(npcArr.size());
       }
     npcSortDirty = false;
     }
   refreshNpcCells();
-  const auto  mode      = NpcSimTiers::mode();
-  const auto* residency = owner.chunkResidency();
+  const bool  physics   = owner.npcPhysicsStreaming();
+  const auto  mode      = physics ? NpcSimTiers::Mode::Physics : NpcSimTiers::mode();
+  const auto* residency = physics ? nullptr : owner.chunkResidency();
   const auto* pl        = owner.player();
   const bool  fixture   = npcSimulationFixtureActive();
   std::optional<std::pair<ChunkId,ChunkId>> focus;
@@ -333,6 +351,43 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
     };
   const bool recount = npcTiersRebuild;
   const bool all = recount || !beforeTick || fixture || npcTierFixture || npcTierHero!=pl;
+  if(physics && pl) {
+    const auto at=owner.physicsFocus();
+    // Visit only the old and new neighbourhoods. A jump must not enumerate
+    // the intervening world or instantiate anyone from ResidentDistrict.
+    if(!all && npcPhysicsFocus && (at.x!=npcPhysicsFocus->x || at.z!=npcPhysicsFocus->z)) {
+      const auto before=World::terrainDemand(*npcPhysicsFocus,NpcSimTiers::PhysicsRadius,0,0,0);
+      const auto after=World::terrainDemand(at,NpcSimTiers::PhysicsRadius,0,0,0);
+      const auto visit=[&](const TerrainDemand& demand,bool skipOverlap) {
+        for(int64_t x=demand.requiredLo.x;x<=demand.requiredHi.x;++x)
+          for(int64_t z=demand.requiredLo.z;z<=demand.requiredHi.z;++z) {
+            if(skipOverlap && x>=before.requiredLo.x && x<=before.requiredHi.x &&
+               z>=before.requiredLo.z && z<=before.requiredHi.z)
+              continue;
+            const auto cell=npcCells.find({int32_t(x),int32_t(z)});
+            if(cell==npcCells.end()) continue;
+            for(auto* actor:cell->second.actors)
+              if(actor->logicalPhysics()==NpcSimTiers::inPhysicsRange(at,actor->position()))
+                noteNpcTierChange(*actor);
+            }
+        };
+      visit(before,false);
+      visit(after,true);
+      }
+    npcPhysicsFocus=at;
+    }
+  else
+    npcPhysicsFocus.reset();
+  const auto actorTier=[&](const Npc& npc) {
+    if(!pl || &npc==pl || npc.isPlayer())
+      return NpcSimTier::Full;
+    // The transition fixture can drop an actor's body early. An override
+    // must never force a body into an unprepared cell.
+    if(npc.simTierOverride()==NpcSimTier::Simplified)
+      return NpcSimTier::Simplified;
+    return (fixture && keepsFullSimulation(npc)) || NpcSimTiers::inPhysicsRange(*npcPhysicsFocus,npc.position()) ?
+           NpcSimTier::Full : NpcSimTier::Simplified;
+    };
   if(npcTierFocus!=focus || npcTierResidency!=residency) {
     // Only Near matters to simulation. Far and Outside can change within a
     // focus cell without changing either tier outcome.
@@ -378,7 +433,7 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
     const bool hero = (&npc==pl || npc.isPlayer());
     const bool keep = fixture && keepsFullSimulation(npc);
     const auto prev = npc.simTier();
-    const auto next = hero || keep ? NpcSimTier::Full :
+    const auto next = physics ? actorTier(npc) : hero || keep ? NpcSimTier::Full :
                       npc.simTierOverride().value_or((*cell.tiers)[size_t(prev)]);
     if(npc.hasSimTier() && next!=prev) {
       if(next==NpcSimTier::Full)
@@ -388,13 +443,13 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
       }
     if(!recount && npc.hasSimTier())
       full -= size_t(prev==NpcSimTier::Full);
-    npc.applySimTier(next);
+    npc.publishSimTier(next,physics);
     full += size_t(next==NpcSimTier::Full);
     if(npc.farOpponent)
       continue;
     if(beforeTick && npc.target()!=nullptr)
       npc.refreshMeleeFighter();
-    if(!npc.inNpcBodyCandidates)
+    if(physics || !npc.inNpcBodyCandidates)
       continue;
     bool suspend = false;
     bool resting = false;
@@ -423,9 +478,11 @@ void WorldObjects::updateSimTiers(bool beforeTick) {
     const auto pos  = npc.position();
     const bool hero = &npc==pl || npc.isPlayer();
     const bool keep = keepsFullSimulation(npc);
-    const auto expected = !hero && !keep && npc.simTierOverride() ? *npc.simTierOverride() :
+    const auto expected = physics ? actorTier(npc) : !hero && !keep && npc.simTierOverride() ? *npc.simTierOverride() :
                           NpcSimTiers::desired(mode,hero,keep,residency,ChunkId::fromPosition(pos.x,pos.z),npc.simTier());
     assert(npc.simTier()==expected);
+    assert(!physics || (npc.logicalPhysics()==(expected==NpcSimTier::Simplified || npc.inTransit()) &&
+                        (!npc.logicalPhysics() || (npc.bodySuspended() && !npc.ragdoll && !npc.living))));
     }
 #endif
   simTiers.mode                = mode;
@@ -527,10 +584,75 @@ void WorldObjects::noteNpcRagdoll(Npc& npc, bool active) {
   if(active==npc.inActiveRagdolls)
     return;
   npc.inActiveRagdolls = active;
-  if(active)
+  if(active) {
     activeRagdolls.push_back(&npc);
-  else
+    activeRagdollsOrderDirty = true;
+    } else {
     std::erase(activeRagdolls,&npc);
+    }
+  }
+
+void WorldObjects::noteNpcRagdollPrepare(Npc& npc) {
+  if(!npc.inNpcArr || npc.societySleeping || npc.walkInterval || npc.farOpponent!=nullptr ||
+     npc.ragdollPrepareIdx!=uint32_t(-1))
+    return;
+  npc.ragdollPrepareIdx = uint32_t(ragdollPrepareNpcs.size());
+  ragdollPrepareNpcs.push_back(&npc);
+  ragdollPrepareOrderDirty = true;
+  }
+
+void WorldObjects::removeNpcRagdollPrepare(Npc& npc) {
+  const uint32_t idx = npc.ragdollPrepareIdx;
+  if(idx==uint32_t(-1))
+    return;
+  if(idx<ragdollPrepareNpcs.size() && ragdollPrepareNpcs[idx]==&npc) {
+    const size_t last = ragdollPrepareNpcs.size()-1;
+    if(idx!=last) {
+      Npc* moved = ragdollPrepareNpcs[last];
+      ragdollPrepareNpcs[idx] = moved;
+      moved->ragdollPrepareIdx = idx;
+      ragdollPrepareOrderDirty = true;
+      }
+    ragdollPrepareNpcs.pop_back();
+    }
+  npc.ragdollPrepareIdx = uint32_t(-1);
+  }
+
+uint32_t WorldObjects::currentRagdollPreparePolicyStamp() const {
+  const auto& flags = Settings::physicsFlags();
+  uint32_t stamp = 0;
+  if(flags.ragdoll)                      stamp |= 1u << 0;
+  if(flags.livingBodies)                 stamp |= 1u << 1;
+  if(flags.spellPhysics)                 stamp |= 1u << 2;
+  if(flags.arrowPhysics)                 stamp |= 1u << 3;
+  if(flags.arrowSticking)                stamp |= 1u << 4;
+  if(flags.questGuard)                   stamp |= 1u << 5;
+  if(flags.meleeReactions)               stamp |= 1u << 6;
+  if(Npc::simplifiedMovementEnabled())   stamp |= 1u << 7;
+  if(BodyObservations::watchedCount()!=0) stamp |= 1u << 8;
+  if(npcSimulationFixtureActive())       stamp |= 1u << 9;
+  if(flags.highFallRagdoll)              stamp |= 1u << 10;
+  return stamp;
+  }
+
+void WorldObjects::resyncRagdollPrepareCandidates() {
+  for(Npc* npc : ragdollPrepareNpcs)
+    if(npc!=nullptr)
+      npc->ragdollPrepareIdx = uint32_t(-1);
+  ragdollPrepareNpcs.clear();
+  for(size_t word=0; word<nativeNpcMask.size(); ++word) {
+    uint64_t bits = nativeNpcMask[word];
+    while(bits!=0) {
+      const auto idx = word*64 + size_t(std::countr_zero(bits));
+      bits &= bits-1;
+      auto& npc = *npcArr[idx];
+      if(!npc.canParkRagdollPrepare()) {
+        npc.ragdollPrepareIdx = uint32_t(ragdollPrepareNpcs.size());
+        ragdollPrepareNpcs.push_back(&npc);
+        }
+      }
+    }
+  ragdollPrepareOrderDirty = false;
   }
 
 void WorldObjects::noteNpcMeleeWindow(Npc& npc, bool active) {
@@ -563,29 +685,54 @@ void WorldObjects::noteNpcCombat(Npc& npc) {
 
 void WorldObjects::prepareRagdolls() {
   refreshSocietyDispatch();
-  for(size_t word=0; word<nativeNpcMask.size(); ++word) {
-    uint64_t bits = nativeNpcMask[word];
-    while(bits!=0) {
-      const auto idx = word*64 + size_t(std::countr_zero(bits));
-      bits &= bits-1;
-      npcArr[idx]->prepareRagdollAndLiving();
-      }
+  const uint32_t stamp = currentRagdollPreparePolicyStamp();
+  if(stamp!=ragdollPreparePolicyStamp) {
+    ragdollPreparePolicyStamp = stamp;
+    resyncRagdollPrepareCandidates();
     }
+  if(ragdollPrepareNpcs.empty()) {
+    lastRagdollPrepareVisitedCount = 0;
+    return;
+    }
+  if(ragdollPrepareOrderDirty && ragdollPrepareNpcs.size()>1) {
+    std::sort(ragdollPrepareNpcs.begin(),ragdollPrepareNpcs.end(),[](const Npc* a,const Npc* b) {
+      return a->societyDispatchIndex<b->societyDispatchIndex;
+      });
+    for(size_t k=0; k<ragdollPrepareNpcs.size(); ++k)
+      ragdollPrepareNpcs[k]->ragdollPrepareIdx = uint32_t(k);
+    }
+  ragdollPrepareOrderDirty = false;
+  ragdollPrepareScratch.assign(ragdollPrepareNpcs.begin(),ragdollPrepareNpcs.end());
+  size_t visited = 0;
+  for(Npc* npc : ragdollPrepareScratch) {
+    if(!npc->inNpcArr || npc->societySleeping || npc->walkInterval || npc->farOpponent!=nullptr) {
+      removeNpcRagdollPrepare(*npc);
+      continue;
+      }
+    ++visited;
+    npc->prepareRagdollAndLiving();
+    if(npc->canParkRagdollPrepare())
+      removeNpcRagdollPrepare(*npc);
+    }
+  ragdollPrepareScratch.clear();
+  lastRagdollPrepareVisitedCount = visited;
   }
 
 void WorldObjects::syncRagdolls() {
   if(activeRagdolls.empty())
     return;
-  if(activeRagdolls.size()>1) {
-    refreshSocietyDispatch();
+  refreshSocietyDispatch();
+  if(activeRagdollsOrderDirty && activeRagdolls.size()>1) {
     std::sort(activeRagdolls.begin(),activeRagdolls.end(),[](const Npc* a,const Npc* b) {
       return a->societyDispatchIndex<b->societyDispatchIndex;
       });
     }
-  const auto snapshot = activeRagdolls;
-  for(auto* npc:snapshot)
+  activeRagdollsOrderDirty = false;
+  ragdollSyncScratch.assign(activeRagdolls.begin(),activeRagdolls.end());
+  for(auto* npc:ragdollSyncScratch)
     if(!npc->farOpponent && npc->hasRagdoll())
       npc->syncRagdoll();
+  ragdollSyncScratch.clear();
   }
 
 void WorldObjects::pinAnimationLodTargets() {
@@ -599,7 +746,7 @@ void WorldObjects::pinAnimationLodTargets() {
   if(npcCellsDirty)
     refreshNpcCells();
   Npc* pl = owner.player();
-  const bool playerArmed = pl!=nullptr && !pl->isDead() && pl->weaponState()!=WeaponState::NoWeapon;
+  const bool playerArmed = pl!=nullptr && !pl->inTransit() && !pl->isDead() && pl->weaponState()!=WeaponState::NoWeapon;
   if(npcCombat.empty() && activeMeleeWindows.empty() && !playerArmed)
     return;
   refreshSocietyDispatch();
@@ -666,7 +813,8 @@ void WorldObjects::pinAnimationLodTargets() {
   }
 
 void WorldObjects::detectNpc(const float x, const float y, const float z,
-                             const float r, const std::function<void(Npc&)>& f) {
+                             const float r, const std::function<void(Npc&)>& visit) {
+  const auto f=[&](Npc& npc) { if(!npc.inTransit()) visit(npc); };
   const float maxDist = r*r;
   if(!(maxDist>0.f) || npcArr.empty())
     return;

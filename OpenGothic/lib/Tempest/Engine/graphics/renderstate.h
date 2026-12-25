@@ -82,6 +82,10 @@ class RenderState final {
     CullMode  cullFaceMode() const { return cull; }
     void      setCullFaceMode(CullMode use) { cull=use; }
 
+    enum class ShadingRate : uint8_t { Full, Block2x2, Block4x2 };
+    void        setShadingRate(ShadingRate value) { rate = value; }
+    ShadingRate shadingRate() const { return rate; }
+
     // Channels written to a color attachment (ColorMask bits); attachments 0..7, all channels by default.
     void      setColorWriteMask(size_t attachment, uint8_t mask) {
       const uint32_t sh = uint32_t(attachment*4);
@@ -97,6 +101,7 @@ class RenderState final {
     ZTestMode zmode    = ZTestMode::Always;
     CullMode  cull     = CullMode::Back;
     bool      discard  = false;
+    ShadingRate rate = ShadingRate::Full;
     bool      zdiscard = false;
     uint32_t  wmask    = 0xFFFFFFFFu;
   };

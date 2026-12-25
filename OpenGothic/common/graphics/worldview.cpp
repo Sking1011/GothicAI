@@ -1,16 +1,22 @@
 #include "worldview.h"
 
+#include "componentqueue.h"
+#include "worldentities.h"
+
 #include <Tempest/Application>
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 #include <deque>
 #include <mutex>
 #include <numeric>
 #include <stdexcept>
 #include <thread>
+#include <unordered_map>
+#include <utility>
 
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "graphics/clusterpagepool.h"
@@ -35,22 +41,43 @@
 using namespace Tempest;
 
 struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
+  using Queue=WorldEntities::ComponentQueue;
+  Queue* runtime=nullptr;
+  LoadProbe::Publication publication;
   struct Chunk {
+    Queue::Ticket ticket=0;
+    // A component cell queues immutable keys. Resolve the current instance
+    // only when the camera actually publishes or releases it.
+    std::vector<std::string_view> components;
     std::vector<StreamedVisual*> visuals;
+    size_t size() const { return components.size()+visuals.size(); }
     ChunkResidency::State state = ChunkResidency::State::Outside;
     size_t cursor = 0;
     size_t unpublished = 0, missing = 0;
-    bool queued = false;
+    bool queued = false, keepModels = false;
     };
-  using Key = std::pair<int32_t,int32_t>;
+  struct Key {
+    int32_t first, second;
+    bool component=false;
+    auto operator<=>(const Key&) const = default;
+    };
+  static Key key(ChunkId id,const StreamedVisual& visual) {
+    return {id.x,id.z,!visual.entityKey.empty()};
+    }
   ChunkResidency& residency;
+  VisualObjects& visuals;
   std::map<Key,Chunk> chunks;
+  std::unordered_map<std::string_view,StreamedVisual*> entities;
+  StreamedVisual& resolve(const Chunk& chunk,size_t i) const {
+    return chunk.components.empty() ? *chunk.visuals[i] : *entities.at(chunk.components[i]);
+    }
   std::vector<Key> pending;
-  uint64_t subscription = 0;
+  uint64_t subscription = 0, cameraSubscription = 0;
   bool enabled = true, workQueued = false, started = false, firstUpdate = true;
+  bool preparingArrival=false;
   ChunkResidency::Clock::time_point firstUpdateTime, previousUpdate;
 
-  explicit VobStreaming(ChunkResidency& residency):residency(residency) {
+  VobStreaming(ChunkResidency& residency,VisualObjects& visuals):residency(residency),visuals(visuals) {
     const auto* flag=std::getenv("OPENGOTHIC_VOB_STREAMING");
     enabled=flag==nullptr || std::strcmp(flag,"0")!=0;
     subscription=residency.subscribe([this](ChunkId id, ChunkResidency::State, ChunkResidency::State) {
@@ -62,17 +89,47 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
 
   ~VobStreaming() {
     residency.unsubscribe(subscription);
+    if(cameraSubscription) residency.unsubscribe(cameraSubscription);
     for(auto& [id,chunk]:chunks)
-      for(auto* visual:chunk.visuals)
-        visual->streamView=nullptr;
+      for(size_t i=0;i<chunk.size();++i)
+        resolve(chunk,i).streamView=nullptr;
     }
 
-  void publish(Chunk& chunk, StreamedVisual& visual) {
+  ChunkResidency::State desired(Key id,ChunkResidency::State previous) const {
+    // Arrival is an explicit demand for the destination even while the
+    // camera is still displaying the departure effect.
+    const ChunkId cell{id.first,id.second};
+    return id.component && !preparingArrival ? residency.cameraDesired(cell,previous) : residency.desired(cell,previous);
+    }
+
+  void watchCamera() {
+    if(cameraSubscription) return;
+    cameraSubscription=residency.subscribeView([this] {
+      for(auto& [id,chunk]:chunks) {
+        if(!id.component) continue;
+        const auto next=desired(id,chunk.state);
+        // Camera demand can stay Outside while the hero walks away.
+        if(next!=chunk.state || (chunk.keepModels && !keepModels(id,next)))
+          transition(id,chunk,next);
+        }
+      });
+    }
+
+  bool keepModels(Key id,ChunkResidency::State next) const {
+    // Use the existing Near window, including its exit margin. Never load a
+    // model for the hero alone or keep a draw in a cell outside the view.
+    using State=ChunkResidency::State;
+    return runtime && id.component && next==State::Outside &&
+           residency.desired({id.first,id.second},State::Outside)==State::Near;
+    }
+
+  bool publish(Chunk& chunk, StreamedVisual& visual,bool required=true) {
     if(visual.isViewPublished())
-      return;
+      return true;
+    LoadProbe::Publication::Bind bind(publication);
     const bool wasMissing=visual.isViewMissing();
     const auto before=ChunkResidency::Clock::now();
-    visual.createView();
+    if(!visual.createView(required)) return false;
     chunk.unpublished-=visual.isViewPublished();
     chunk.missing-=wasMissing && !visual.isViewMissing();
     auto& stats=residency.vobStats();
@@ -81,16 +138,64 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     stats.vobDrawInstances+=visual.viewNodesCount();
     stats.vobPublicationMs+=ms;
     stats.vobCreateMs+=ms;
+    return true;
     }
 
-  void release(Chunk& chunk, StreamedVisual& visual) {
-    if(!visual.isViewPublished())
+  void release(Chunk& chunk, StreamedVisual& visual,bool keepModel=false) {
+    if(!visual.isViewPublished()) {
+      if(!keepModel && !visual.entityKey.empty()) visual.releaseView(false);
       return;
+      }
     const bool wasMissing=visual.isViewMissing();
-    visual.releaseView();
+    visual.releaseView(keepModel);
     chunk.missing+=!wasMissing && visual.isViewMissing();
     ++chunk.unpublished;
     ++residency.vobStats().vobReleased;
+    }
+
+  bool publishCell(Chunk& chunk,Queue::Time deadline) {
+    // Ordinary slices keep their per-object deadline. Group required
+    // placements only, and include activation in the publication timer.
+    if(deadline==Queue::Time::max() && chunk.state!=ChunkResidency::State::Outside &&
+       !chunk.components.empty() && chunk.size()-chunk.cursor>=2) {
+      VisualObjects::StaticBatch batch(visuals,chunk.size()-chunk.cursor);
+      const bool done=advanceCell(chunk,deadline);
+      const auto before=ChunkResidency::Clock::now();
+      LoadProbe::Publication::Bind bind(publication);
+      batch.activate();
+      const double ms=std::chrono::duration<double,std::milli>(ChunkResidency::Clock::now()-before).count();
+      residency.vobStats().vobPublicationMs+=ms;
+      residency.vobStats().vobCreateMs+=ms;
+      return done;
+      }
+    return advanceCell(chunk,deadline);
+    }
+
+  bool advanceCell(Chunk& chunk,Queue::Time deadline) {
+    while(chunk.cursor<chunk.size() && Queue::Clock::now()<deadline) {
+      auto& visual=resolve(chunk,chunk.cursor);
+      if(chunk.state==ChunkResidency::State::Outside)
+        release(chunk,visual,chunk.keepModels);
+      else if(!publish(chunk,visual,deadline==Queue::Time::max()))
+        return false;
+      ++chunk.cursor;
+      }
+    if(chunk.cursor<chunk.size()) return false;
+    chunk.ticket=0;
+    chunk.queued=false;
+    return true;
+    }
+
+  void submit(Key id,Chunk& chunk) {
+    using State=ChunkResidency::State;
+    const auto reason=chunk.state==State::Near ? Queue::Reason::NearView : Queue::Reason::View;
+    const int priority=chunk.state==State::Outside ? INT32_MIN : -int(std::min<uint32_t>(
+                         residency.textureDistance({id.first,id.second}),INT32_MAX));
+    chunk.ticket=runtime->schedule(WorldEntities::Kind::Model,reason,priority,
+      [weak=weak_from_this(),id](Queue::Time deadline) {
+        auto self=weak.lock();
+        return !self || self->publishCell(self->chunks.at(id),deadline);
+        });
     }
 
   void queue(Key id, Chunk& chunk) {
@@ -98,26 +203,35 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     if(chunk.queued)
       return;
     chunk.queued=true;
-    pending.push_back(id);
+    if(runtime) submit(id,chunk);
+    else pending.push_back(id);
     }
 
   void transition(Key id, Chunk& chunk, ChunkResidency::State next) {
     chunk.state=next;
     if(!enabled)
       return;
-    const bool immediate = firstUpdate || residency.viewJumped();
+    if(runtime) {
+      chunk.keepModels=keepModels(id,next);
+      if(chunk.ticket) runtime->cancel(chunk.ticket);
+      chunk.ticket=0;
+      chunk.queued=false;
+      if(chunk.size()) queue(id,chunk);
+      return;
+      }
+    const bool immediate = !preparingArrival && (firstUpdate || residency.viewJumped());
     if(next==ChunkResidency::State::Near) {
       if(immediate) {
-        for(auto* visual:chunk.visuals)
-          publish(chunk,*visual);
+        for(size_t i=0;i<chunk.size();++i)
+          publish(chunk,resolve(chunk,i));
         } else {
         queue(id,chunk);
         }
       }
     else if(next==ChunkResidency::State::Outside) {
       if(immediate) {
-        for(auto* visual:chunk.visuals)
-          release(chunk,*visual);
+        for(size_t i=0;i<chunk.size();++i)
+          release(chunk,resolve(chunk,i));
         } else {
         queue(id,chunk);
         }
@@ -176,19 +290,8 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
           continue;
           }
         auto& chunk = found->second;
-        if(chunk.state==ChunkResidency::State::Near || chunk.state==ChunkResidency::State::Far) {
-          while(chunk.cursor<chunk.visuals.size() && ChunkResidency::Clock::now()<deadline)
-            self->publish(chunk,*chunk.visuals[chunk.cursor++]);
-          if(chunk.cursor<chunk.visuals.size())
-            break;
-          }
-        else if(chunk.state==ChunkResidency::State::Outside) {
-          while(chunk.cursor<chunk.visuals.size() && ChunkResidency::Clock::now()<deadline)
-            self->release(chunk,*chunk.visuals[chunk.cursor++]);
-          if(chunk.cursor<chunk.visuals.size())
-            break;
-          }
-        chunk.queued=false;
+        if(!self->publishCell(chunk,deadline))
+          break;
         self->pending[idx] = self->pending.back();
         self->pending.pop_back();
         }
@@ -206,13 +309,14 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     auto& stats=residency.vobStats();
     stats.vobNear=stats.vobFar=stats.vobOutside=stats.vobPending=stats.vobNearMissing=0;
     for(auto& [key,chunk]:chunks) {
-      const auto next=residency.desired({key.first,key.second},chunk.state);
+      const auto next=desired(key,chunk.state);
       if(next!=chunk.state)
         transition(key,chunk,next);
+      if(runtime && chunk.queued && !chunk.ticket) submit(key,chunk);
       switch(chunk.state) {
-        case ChunkResidency::State::Near: stats.vobNear+=chunk.visuals.size(); break;
-        case ChunkResidency::State::Far: stats.vobFar+=chunk.visuals.size(); break;
-        case ChunkResidency::State::Outside: stats.vobOutside+=chunk.visuals.size(); break;
+        case ChunkResidency::State::Near: stats.vobNear+=chunk.size(); break;
+        case ChunkResidency::State::Far: stats.vobFar+=chunk.size(); break;
+        case ChunkResidency::State::Outside: stats.vobOutside+=chunk.size(); break;
         }
       if(chunk.state==ChunkResidency::State::Outside)
         continue;
@@ -220,6 +324,7 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
       if(chunk.state==ChunkResidency::State::Near)
         stats.vobNearMissing+=chunk.missing;
       }
+    if(LoadProbe::enabled()) publication.flush(stats.vobPublicationMs);
     stats.vobNearMissingSeconds+=double(stats.vobNearMissing)*std::chrono::duration<double>(now-previousUpdate).count();
     previousUpdate=now;
     if(stats.vobPending==0 && stats.vobReadyMs<0)
@@ -227,10 +332,14 @@ struct WorldView::VobStreaming : std::enable_shared_from_this<VobStreaming> {
     firstUpdate=false;
     }
 
-  bool ready() const { return residency.stats().vobPending==0 && !workQueued && pending.empty(); }
+  size_t waiting() const {
+    if(!runtime) return pending.size();
+    return size_t(std::count_if(chunks.begin(),chunks.end(),[](const auto& entry){ return entry.second.queued; }));
+    }
+  bool ready() const { return residency.stats().vobPending==0 && !workQueued && waiting()==0; }
   std::string waitState() const {
     return "pending="+std::to_string(residency.stats().vobPending)+" queued="+std::to_string(int(workQueued))+
-           " cells="+std::to_string(pending.size());
+           " cells="+std::to_string(waiting());
     }
   };
 
@@ -281,7 +390,7 @@ struct WorldView::LandscapeStreaming {
   size_t activePackers=0;
   size_t releasedSourceBytes=0;
   bool stopping=false;
-  bool firstUpdate=true;
+  bool firstUpdate=true, preparingArrival=false;
   bool wasPending=true;
   double preloadMs=0;
   double initialPackMs=0;
@@ -314,7 +423,7 @@ struct WorldView::LandscapeStreaming {
       if(i==size_t(-1) || cellManagedByFarTile(i))
         return;
       auto& chunk=chunks[i];
-      const bool immediate=firstUpdate || this->residency.viewJumped();
+      const bool immediate=!preparingArrival && (firstUpdate || this->residency.viewJumped());
       if(next==ChunkResidency::State::Outside) {
         {
         std::lock_guard guard(mutex);
@@ -501,7 +610,7 @@ struct WorldView::LandscapeStreaming {
     }
 
   void reconcileFarTiles() {
-    const bool immediate = firstUpdate || residency.viewJumped();
+    const bool immediate = !preparingArrival && (firstUpdate || residency.viewJumped());
     for(size_t ti=0; ti<farTiles->tileCount(); ++ti) {
       auto& tile = farTiles->tile(ti);
       const auto nextMode = farTiles->evaluate(ti,residency);
@@ -933,6 +1042,9 @@ struct WorldView::LandscapeStreaming {
     const auto& mesh = *packed.mesh;
     chunks[i].gpu=std::make_unique<Landscape>(view.visuals,mesh,pages,texturePosition,&view.landscapeSeams,&id,
                                               &packed.seams,immediateSeamCommit);
+    // The GPU mesh and page pool now own their data. Drop the source's full
+    // WCB file while keeping the cell resident and any in-flight readers alive.
+    source->cooked().evictHierarchy(i);
     chunks[i].meshlets=mesh.meshletBounds.size();
     chunks[i].legacyMeshlets=mesh.clusterLevels.empty() ? mesh.meshletBounds.size() : mesh.legacyLandscapeMeshlets;
     if(farTiles) {
@@ -1260,7 +1372,8 @@ WorldView::WorldView(std::pair<Vec3,Vec3> bounds, std::string_view skyPreset)
     return float(open) / 3.f;
     });
   sGlobal.setHouses(houses.houses());
-  sGlobal.setWetZones(WetZones::load(worldContent));
+  wetZones=WetZones::load(worldContent);
+  sGlobal.setWetZones(wetZones);
   if(!decals.empty())
     Log::i("decals: ", decals.size(), " entries");
   // A scene without a single lamp still binds the (empty) light buffer: VSM visibility reads it unconditionally
@@ -1274,7 +1387,7 @@ void WorldView::setWorldDecals(std::vector<WorldDecalData::Decal> list) {
 
 WorldView::~WorldView() {
   // cmd buffers must not be in use
-  Resources::device().waitIdle();
+  Resources::waitIdle();
   aquatic.clear();
   forest.clear();
   streaming.reset();
@@ -1390,61 +1503,111 @@ void WorldView::startLandscapeStreaming(asset::WorldMesh&& mesh, ChunkResidency&
   }
 
 void WorldView::startVobStreaming(ChunkResidency& residency) {
-  vobStreaming=std::make_shared<VobStreaming>(residency);
+  vobStreaming=std::make_shared<VobStreaming>(residency,visuals);
+  }
+
+void WorldView::retireStatic(std::shared_ptr<ProtoMesh> model) {
+  for(const auto& mesh:model->attach) {
+    visuals.invalidate(mesh);
+    if(Shaders::options().doRtScene) sGlobal.rtScene.forget(mesh);
+    }
+  // Recording has joined. GPU work from previous frames may still own the
+  // vertex buffers, BLAS, impostor textures and tree pages.
+  Resources::recycle(std::move(model));
+  }
+
+void WorldView::setComponentQueue(WorldEntities::ComponentQueue* queue) {
+  if(vobStreaming) vobStreaming->runtime=queue;
   }
 
 void WorldView::addVob(StreamedVisual& visual, ChunkId id) {
   if(!vobStreaming)
     return;
+  if(!visual.entityKey.empty() && !vobStreaming->entities.emplace(visual.entityKey,&visual).second)
+    throw std::runtime_error("duplicate static visual: "+std::string(visual.entityKey));
   visual.streamView=this;
   visual.streamCell=id;
   auto& streaming=*vobStreaming;
-  auto& chunk=streaming.chunks[{id.x,id.z}];
-  chunk.visuals.push_back(&visual);
+  const auto key=VobStreaming::key(id,visual);
+  if(key.component) streaming.watchCamera();
+  auto& chunk=streaming.chunks[key];
+  if(key.component) chunk.components.push_back(visual.entityKey);
+  else chunk.visuals.push_back(&visual);
   chunk.unpublished+=!visual.isViewPublished();
   chunk.missing+=visual.isViewMissing();
   chunk.cursor=0;
-  chunk.state=streaming.residency.desired(id,chunk.state);
+  const auto next=streaming.desired(key,chunk.state);
+  if(streaming.runtime && streaming.enabled) {
+    if(chunk.state!=next)
+      streaming.transition(key,chunk,next);
+    else if((next!=ChunkResidency::State::Outside)!=visual.isViewPublished())
+      streaming.queue(key,chunk);
+    else if(key.component && next==ChunkResidency::State::Outside && !chunk.keepModels)
+      visual.releaseView(false);
+    return;
+    }
+  chunk.state=next;
   if(!streaming.enabled || chunk.state==ChunkResidency::State::Near)
     streaming.publish(chunk,visual);
   else if(chunk.state==ChunkResidency::State::Far)
-    streaming.queue({id.x,id.z},chunk);
+    streaming.queue(key,chunk);
   }
 
 void WorldView::removeVob(StreamedVisual& visual, bool release) {
   auto& streaming=*vobStreaming;
-  auto& chunk=streaming.chunks.at({visual.streamCell.x,visual.streamCell.z});
+  auto& chunk=streaming.chunks.at(VobStreaming::key(visual.streamCell,visual));
   if(release)
     streaming.release(chunk,visual);
   chunk.unpublished-=!visual.isViewPublished();
   chunk.missing-=visual.isViewMissing();
-  const auto found=std::find(chunk.visuals.begin(),chunk.visuals.end(),&visual);
-  *found=chunk.visuals.back();
-  chunk.visuals.pop_back();
+  auto erase=[](auto& entries,auto value) {
+    auto it=std::find(entries.begin(),entries.end(),value);
+    *it=entries.back();
+    entries.pop_back();
+    };
+  if(visual.entityKey.empty()) erase(chunk.visuals,&visual);
+  else {
+    erase(chunk.components,visual.entityKey);
+    streaming.entities.erase(visual.entityKey);
+    }
   chunk.cursor=0;
+  if(streaming.runtime && !chunk.size()) {
+    if(chunk.ticket) streaming.runtime->cancel(chunk.ticket);
+    chunk.ticket=0;
+    chunk.queued=false;
+    }
   visual.streamView=nullptr;
   }
 
 void WorldView::moveVob(StreamedVisual& visual, ChunkId id) {
   removeVob(visual,false);
   addVob(visual,id);
-  if(vobStreaming->enabled && vobStreaming->chunks.at({id.x,id.z}).state==ChunkResidency::State::Outside)
-    vobStreaming->release(vobStreaming->chunks.at({id.x,id.z}),visual);
+  auto& chunk=vobStreaming->chunks.at(VobStreaming::key(id,visual));
+  if(!vobStreaming->runtime && vobStreaming->enabled && chunk.state==ChunkResidency::State::Outside)
+    vobStreaming->release(chunk,visual);
   }
 
 void WorldView::replaceVob(StreamedVisual& previous, StreamedVisual& next) {
-  auto& chunk=vobStreaming->chunks.at({previous.streamCell.x,previous.streamCell.z});
-  *std::find(chunk.visuals.begin(),chunk.visuals.end(),&previous)=&next;
+  auto& chunk=vobStreaming->chunks.at(VobStreaming::key(previous.streamCell,previous));
+  if(previous.entityKey.empty())
+    *std::find(chunk.visuals.begin(),chunk.visuals.end(),&previous)=&next;
   next.streamView=this;
   next.streamCell=previous.streamCell;
+  next.entityKey=std::exchange(previous.entityKey,{});
+  if(!next.entityKey.empty())
+    vobStreaming->entities.at(next.entityKey)=&next;
   previous.streamView=nullptr;
   }
 
-void WorldView::prepareLandscapeWork() {
-  if(streaming)
+void WorldView::prepareLandscapeWork(bool preparingArrival) {
+  if(streaming) {
+    streaming->preparingArrival=preparingArrival;
     streaming->prepare();
-  if(vobStreaming)
+    }
+  if(vobStreaming) {
+    vobStreaming->preparingArrival=preparingArrival;
     vobStreaming->prepare();
+    }
   }
 
 void WorldView::finishLandscapeUpdate() {
@@ -1452,6 +1615,45 @@ void WorldView::finishLandscapeUpdate() {
     streaming->finish();
   if(vobStreaming)
     vobStreaming->finish();
+  }
+
+WorldView::Arrival WorldView::arrivalView(const Tempest::Vec3& at) const {
+  if(!streaming && !vobStreaming)
+    return Arrival::Ready;
+  auto& cells=streaming ? streaming->residency : vobStreaming->residency;
+  const auto center=ChunkId::fromPosition(at.x,at.z);
+  const auto nearby=[&](ChunkId id) {
+    return std::abs(int64_t(id.x)-center.x)<=ChunkResidency::NearRadius &&
+           std::abs(int64_t(id.z)-center.z)<=ChunkResidency::NearRadius;
+    };
+  if(!cells.viewKnown() || ChunkId::fromPosition(cells.viewHero().x,cells.viewHero().z)!=center)
+    return Arrival::Pending;
+  if(streaming) {
+    std::lock_guard guard(streaming->mutex);
+    for(size_t i=0;i<streaming->chunks.size();++i) {
+      const auto& cell=cells.table().entries[i];
+      if(cell.triangleCount==0 || !nearby(cell.id))
+        continue;
+      const auto& chunk=streaming->chunks[i];
+      if(chunk.nearFailed)
+        return Arrival::Failed;
+      if(!chunk.gpu || chunk.hiddenForSwap)
+        return Arrival::Pending;
+      }
+    }
+  if(vobStreaming && vobStreaming->enabled) {
+    for(auto& [key,chunk]:vobStreaming->chunks) {
+      if(!nearby({key.first,key.second}))
+        continue;
+      if(chunk.queued)
+        return Arrival::Pending;
+      if(chunk.unpublished || chunk.missing)
+        return Arrival::Failed;
+      }
+    }
+  // Near geometry is published with usable base mips. The global texture
+  // queue also includes distant decorations and optional quality upgrades.
+  return Arrival::Ready;
   }
 
 bool WorldView::landscapeReady() const {
@@ -1493,8 +1695,13 @@ void WorldView::preFrameUpdate(const Camera& camera, uint64_t tickCount, uint8_t
 
   sGlobal.setViewProject(camera.view(),camera.projective(),camera.zNear(),camera.zFar(),shadow);
   sGlobal.setViewLwc(camera.viewLwc(),camera.projective(),shadowLwc);
-  const auto vsmSun = camera.vsmSunView(ldir);
-  sGlobal.setViewVsm(vsmSun.view, vsmSun.viewLwc, vsmSun.pageOrigin);
+  // OPENGOTHIC_VSM_SUN_ANCHOR=0: the light's space turns about the world's origin
+  static const bool sunAnchor = [] {
+    const char* v = std::getenv("OPENGOTHIC_VSM_SUN_ANCHOR");
+    return v==nullptr || std::string_view(v)!="0";
+    }();
+  const auto vsmSun = camera.vsmSunView(ldir, sunAnchor ? vsmSunAnchor.follow(camera.originLwc(), ldir) : VsmSunGrid::Vec3d());
+  sGlobal.setViewVsm(vsmSun.view, vsmSun.viewLwc, vsmSun.pageOrigin, vsmSun.depthAnchor);
   sGlobal.originLwc = camera.originLwc();
   sGlobal.setUnderWater(camera.isInWater());
   sGlobal.setSky(gSky);
@@ -1631,6 +1838,18 @@ void WorldView::preFrameUpdate(const Camera& camera, uint64_t tickCount, uint8_t
       gpuPfx->tick(tickCount);
     { FrameProfile::Scope z(FrameProfile::Zone::LightsTick); gLights.tick(tickCount);  }
     }
+  // The fixed shader budget applies to visible zones, not to the world.
+  if(wetZones.size()>WetZones::MaxZones) {
+    const auto eye=camera.originLwc();
+    std::partial_sort(wetZones.begin(),wetZones.begin()+WetZones::MaxZones,wetZones.end(),
+                      [&](const auto& a,const auto& b) {
+      return (eye-a.center).quadLength()<(eye-b.center).quadLength();
+      });
+    sGlobal.setWetZones(wetZones);
+    }
+  const bool gpuStreams=!streamSys->empty() && !Shaders::inst().waterfallExpand.isEmpty();
+  streamSys->prepare(camera.originLwc(),fId,gpuStreams,sGlobal.viewProject());
+  sGlobal.plungeWaves = streamSys->waves();
   sGlobal.setTime(tickCount);
   if(grass) {
     FrameProfile::Scope z(FrameProfile::Zone::GrassUpdate);
@@ -1744,6 +1963,10 @@ bool WorldView::hasPagedVisBufferInstances(uint32_t hiddenTypes) const {
   return ClusterPagePool::inst().hasVisBufferInstances(&visuals, hiddenTypes);
   }
 
+bool WorldView::hasSkinnedVisBufferCmds(uint32_t hiddenTypes) const {
+  return visuals.treeHistoryCommands().hasSkinnedVisCmds(hiddenTypes);
+  }
+
 void WorldView::visibilityStats(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId) {
   visuals.visibilityStats(cmd, fId);
   }
@@ -1766,7 +1989,7 @@ void WorldView::drawShadow(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, ui
   visuals.drawShadow(cmd,layer);
   if(hair)
     hair->drawShadow(cmd,fId,layer);
-  if(clothGpu && !clothGpu->empty())
+  if(clothGpu)
     clothGpu->drawShadow(cmd,fId,layer);
   pfxGroup.drawShadow(cmd,fId,layer);
   }
@@ -1784,6 +2007,16 @@ void WorldView::prepareGrassCpu(uint8_t fId) {
 void WorldView::prepareHair(uint8_t fId) {
   if(hair)
     hair->prepare(fId);
+  }
+
+void WorldView::prepareClothGpu(uint8_t fId) {
+  if(clothGpu)
+    clothGpu->prepare(fId);
+  }
+
+void WorldView::prepareGpuParticles(uint8_t fId) {
+  if(gpuPfx)
+    gpuPfx->prepare(fId);
   }
 
 void WorldView::simulateHair(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId) {
@@ -1851,22 +2084,23 @@ void WorldView::prepareGrass(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, 
   }
 
 void WorldView::drawGBuffer(Tempest::Encoder<CommandBuffer>& cmd, uint8_t fId, bool landscapeOnly,
-                            DrawCommands::HistoryDraw history) {
+                            DrawCommands::HistoryDraw history, uint32_t skipSkinnedVisBeforeCmdId) {
   // The blades go first: the ground under them then fails the depth test before its layers are shaded
   // (reports/engine/2026-11-17-grass-cost). Their own marker gives them a row of their own in the pass timings
   if(grass && !landscapeOnly && (!EncodeBatchOpt::isBatchEnabled() || grass->hasDraws())) {
     cmd.setDebugMarker("Grass");
     { FrameProfile::Scope z(FrameProfile::Zone::EncodeGrassDraw, EncodeBatchOpt::isProfileMarkersEnabled());
       grass->draw(cmd,fId,history!=DrawCommands::HistoryDraw::Off); }
-    cmd.setDebugMarker("GBuffer");
     }
-  visuals.drawGBuffer(cmd, fId, history);
+  // Without grass the previous marker can still be VisBuffer-Resolve.
+  cmd.setDebugMarker("GBuffer");
+  visuals.drawGBuffer(cmd, fId, history, skipSkinnedVisBeforeCmdId);
   if(hair && !landscapeOnly && !hair->empty()) {
     cmd.setDebugMarker("Hair");
     hair->drawGBuffer(cmd, fId, history!=DrawCommands::HistoryDraw::Off);
     cmd.setDebugMarker("GBuffer");
     }
-  if(clothGpu && !landscapeOnly && !clothGpu->empty()) {
+  if(clothGpu && !landscapeOnly && clothGpu->hasDraws()) {
     cmd.setDebugMarker("ClothGpu");
     clothGpu->drawGBuffer(cmd, fId, history!=DrawCommands::HistoryDraw::Off);
     cmd.setDebugMarker("GBuffer");
@@ -1938,9 +2172,9 @@ MeshObjects::Mesh WorldView::addAtachView(const ProtoMesh::Attach& visual, const
   return MeshObjects::Mesh(objGroup,visual,version,false);
   }
 
-MeshObjects::Mesh WorldView::addStaticView(const ProtoMesh* mesh, bool staticDraw) {
+MeshObjects::Mesh WorldView::addStaticView(const ProtoMesh* mesh, bool staticDraw, const Matrix4x4* placement) {
   if(mesh!=nullptr)
-    return MeshObjects::Mesh(objGroup,*mesh,0,0,0,staticDraw);
+    return MeshObjects::Mesh(objGroup,*mesh,0,0,0,staticDraw,placement);
   return MeshObjects::Mesh();
   }
 
@@ -1954,12 +2188,6 @@ MeshObjects::Mesh WorldView::addDecalView(const asset::VisualDecal& vob) {
   if(auto mesh=Resources::decalMesh(vob))
     return MeshObjects::Mesh(objGroup,*mesh,0,0,0,true);
   return MeshObjects::Mesh();
-  }
-
-LightGroup::Light WorldView::addLight(const asset::VLight& vob, const uint64_t timeOffset) {
-  auto l = gLights.add(vob);
-  l.setTimeOffset(timeOffset);
-  return l;
   }
 
 LightGroup::Light WorldView::addLight(const asset::LightPreset& preset, const uint64_t timeOffset) {
@@ -2017,7 +2245,7 @@ void WorldView::probeMemory(std::string_view stage) const {
     }
   if(vobStreaming)
     for(const auto& [key,chunk]:vobStreaming->chunks)
-      for(const auto* visual:chunk.visuals) physics+=visual->probePhysicsBytes();
+      for(size_t i=0;i<chunk.size();++i) physics+=vobStreaming->resolve(chunk,i).probePhysicsBytes();
   Tempest::Log::i("[loadprobe-owner] stage=",stage," name=world_source_cpu bytes=",source);
   Tempest::Log::i("[loadprobe-owner] stage=",stage," name=physicmesh_items_cpu bytes=",physics);
   }

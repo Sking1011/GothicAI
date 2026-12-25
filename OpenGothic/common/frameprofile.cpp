@@ -37,7 +37,11 @@ const char* names[]={"tick","finish_step","camera","observations","bench","fence
   "visibility_cpu","lighting_prep","gbuffer_record","sky_prepare",
   "encode_record","bucket_publish","pfx_tick",
   "encode_hiz","encode_vsm","encode_visbuffer","encode_gbuffer_draws","encode_grass_draw","encode_pfx_draw",
-  "encode_pre_shadow","encode_lighting_inner"};
+  "encode_pre_shadow","encode_lighting_inner",
+  "falls_skin","falls_wait","falls_miss","falls_discard","falls_allocate",
+  "falls_upload","falls_wake","shore_map","river_map","npc_faces",
+  "record_join","landscape_update","pipe_prepare","pipe_submit","pipe_present",
+  "water_setup","water_record","water_contacts","water_prepare","water_visual","water_foam"};
 static_assert(sizeof(names)/sizeof(names[0])==Zones,"FrameProfile::Zone names mismatch");
 const char* amountNames[Amounts]={"palette_calls","palette_bytes","identical_calls","identical_bytes",
   "patch_calls","patch_bytes","patch_blocks","grow_bytes","upload_execution_bytes","draw_calls","dispatch_calls",
@@ -61,12 +65,27 @@ const char* amountNames[Amounts]={"palette_calls","palette_bytes","identical_cal
   "wind_computed","wind_skipped",
   "interactive_parked",
   "objects_levels_n","objects_tree_n","tree_fade_computed","tree_fade_skipped","levels_computed","levels_skipped",
-  "lod_cache_mismatch","storage_growths","levels_verified","buckets_total","buckets_refreshed"};
+  "lod_cache_mismatch","storage_growths","levels_verified","buckets_total","buckets_refreshed",
+  "physics_demand_queries","physics_demand_outside","physics_demand_wakes","physics_demand_elapsed_ns",
+  "falls_read_ns","falls_check_ns","falls_bytes","falls_site_mask","falls_phase",
+  "falls_phase_extra","falls_detail_mask","falls_resident_bytes",
+  "falls_slot","pipe_frame","npc_far_tiny","npc_far_small","npc_far_large",
+  "npc_far_pinned","water_steps","water_hits","water_flying","water_task_ns"};
 uint64_t ns() {
   return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
   }
-struct Counter {
-  std::atomic<uint64_t> sum{0}, calls{0}, first{0}, last{0};
+struct ZoneCounter {
+  // Offsets from the attempt's start, in ns. Zero is a valid offset.
+  std::atomic<uint32_t> sum{0}, calls{0};
+  // Low half is the earliest start, high half the latest end. Publish
+  // both together so a single scope takes just one compare/exchange.
+  std::atomic<uint64_t> bounds{UINT32_MAX};
+  };
+struct WideZone {
+  uint64_t sum=0, calls=0, first=UINT64_MAX, last=0;
+  };
+struct AnimationCounter {
+  std::atomic<uint64_t> sum{0}, calls{0};
   };
 struct TextureRecord {
   std::atomic<uint64_t> begin{0}, end{0};
@@ -78,15 +97,62 @@ struct Record {
   uint32_t flags=0;
   FrameProfile::Outcome outcome=FrameProfile::Outcome::Unfinished;
   char segment[64]={};
-  Counter zones[Zones];
-  Counter npcAnimation[16];
+  ZoneCounter zones[Zones];
+  AnimationCounter npcAnimation[16];
   std::atomic<uint64_t> amounts[Amounts]{};
   std::atomic<uint64_t> gpuNs{0};
   std::atomic<uint32_t> gpuBuffers{0}, gpuCompleted{0}, gpuValid{0};
   std::atomic<uint64_t> triangles{0};
   std::atomic<uint32_t> geometryBuffers{0}, geometryCompleted{0}, geometryValid{0};
-  std::mutex gpuPassMutex;
+  std::mutex detailMutex;
+  std::unique_ptr<WideZone[]> wide;
   std::vector<FrameProfile::GpuPass> gpuPasses;
+
+  void addZone(size_t index,uint64_t start,uint64_t stop) {
+    auto& z=zones[index];
+    const auto elapsed=stop-start;
+    const auto sum=elapsed+z.sum.fetch_add(uint32_t(elapsed),std::memory_order_relaxed);
+    const auto calls=z.calls.fetch_add(1,std::memory_order_relaxed);
+    if(stop-begin<UINT32_MAX) {
+      const auto a=uint32_t(start-begin), b=uint32_t(stop-begin);
+      auto bounds=z.bounds.load(std::memory_order_relaxed);
+      for(;;) {
+        const auto first=std::min(a,uint32_t(bounds));
+        const auto last=std::max(b,uint32_t(bounds>>32));
+        const auto next=(uint64_t(last)<<32)|first;
+        if(next==bounds || z.bounds.compare_exchange_weak(bounds,next,std::memory_order_relaxed))
+          break;
+        }
+      if(sum<=UINT32_MAX && calls!=UINT32_MAX)
+        return;
+      }
+    // Slow frames and overlapping worker sums can exceed 2^32 ns. Keep
+    // the carries and full timestamps only for attempts that need them.
+    std::lock_guard guard(detailMutex);
+    if(!wide)
+      wide=std::make_unique<WideZone[]>(Zones);
+    auto& w=wide[index];
+    w.sum+=sum-uint32_t(sum);
+    if(calls==UINT32_MAX)
+      w.calls+=uint64_t(1)<<32;
+    w.first=std::min(w.first,start);
+    w.last=std::max(w.last,stop);
+    }
+
+  WideZone zoneAt(size_t index) const {
+    auto value=wide ? wide[index] : WideZone{};
+    const auto& z=zones[index];
+    value.sum+=z.sum.load();
+    value.calls+=z.calls.load();
+    const auto bounds=z.bounds.load();
+    const auto first=uint32_t(bounds);
+    if(first!=UINT32_MAX) {
+      value.first=std::min(value.first,begin+first);
+      value.last=std::max(value.last,begin+(bounds>>32));
+      }
+    if(value.first==UINT64_MAX) value.first=0;
+    return value;
+    }
   };
 struct Recorder {
   std::string path;
@@ -125,12 +191,18 @@ struct Recorder {
             std::fprintf(file,",npc_anim_%s_%s_%s_n,npc_anim_%s_%s_%s_ns",tier,policy,visible,tier,policy,visible);
       std::fprintf(file,",gpu_ns,gpu_done,gpu_buffers,triangles,geometry_done\n");
       for(size_t i=0;i<count;++i) {
-        const auto& r=recordAt(i);
+        auto& r=recordAt(i);
         std::fprintf(file,"%zu,%u,%llu,%s,%llu,%llu,%llu,%llu,%u,%u,%zu",i,unsigned(r.commandId),
           (unsigned long long)r.dt,r.segment,(unsigned long long)r.frame,(unsigned long long)r.begin,
           (unsigned long long)r.observer,(unsigned long long)r.end,unsigned(r.outcome),r.flags,overflow);
-        for(const auto& z:r.zones) std::fprintf(file,",%llu,%llu,%llu,%llu",(unsigned long long)z.sum.load(),
-          (unsigned long long)z.calls.load(),(unsigned long long)z.first.load(),(unsigned long long)z.last.load());
+        {
+          std::lock_guard guard(r.detailMutex);
+          for(size_t j=0;j<Zones;++j) {
+            const auto z=r.zoneAt(j);
+            std::fprintf(file,",%llu,%llu,%llu,%llu",(unsigned long long)z.sum,
+              (unsigned long long)z.calls,(unsigned long long)z.first,(unsigned long long)z.last);
+            }
+        }
         for(const auto& amount:r.amounts) std::fprintf(file,",%llu",(unsigned long long)amount.load());
         for(const auto& cell:r.npcAnimation)
           std::fprintf(file,",%llu,%llu",(unsigned long long)cell.calls.load(),(unsigned long long)cell.sum.load());
@@ -168,7 +240,7 @@ struct Recorder {
       std::fprintf(file,"attempt,cmd_id,segment,frame,encoder,type,labels,gpu_ns,vertex_ns,fragment_ns,draw_calls,dispatch_calls,valid\n");
       for(size_t i=0;i<count;++i) {
         auto& r=recordAt(i);
-        std::lock_guard guard(r.gpuPassMutex);
+        std::lock_guard guard(r.detailMutex);
         for(size_t j=0;j<r.gpuPasses.size();++j) {
           const auto& p=r.gpuPasses[j];
           std::fprintf(file,"%zu,%u,%s,%llu,%zu,%s,\"",i,unsigned(r.commandId),r.segment,(unsigned long long)r.frame,j,p.type.c_str());
@@ -256,12 +328,7 @@ FrameProfile::Scope::~Scope() {
   }
 void FrameProfile::Scope::finish() {
   if(record==nullptr) return;
-  const auto end=ns(); auto& counter=static_cast<Record*>(record)->zones[size_t(zone)];
-  counter.sum.fetch_add(end-begin,std::memory_order_relaxed); counter.calls.fetch_add(1,std::memory_order_relaxed);
-  auto first=counter.first.load(std::memory_order_relaxed);
-  while((first==0 || begin<first) && !counter.first.compare_exchange_weak(first,begin,std::memory_order_relaxed)) {}
-  auto last=counter.last.load(std::memory_order_relaxed);
-  while(end>last && !counter.last.compare_exchange_weak(last,end,std::memory_order_relaxed)) {}
+  static_cast<Record*>(record)->addZone(size_t(zone),begin,ns());
   if(inActor) { --actorDepth; inActor=false; }
   record=nullptr;
   }
@@ -368,7 +435,7 @@ void* FrameProfile::gpuPassesSubmitted() {
 void FrameProfile::gpuPassesCompleted(void* record, std::vector<GpuPass>&& passes) {
   if(record==nullptr) return;
   auto& r=*static_cast<Record*>(record);
-  std::lock_guard guard(r.gpuPassMutex);
+  std::lock_guard guard(r.detailMutex);
   if(r.gpuPasses.empty())
     r.gpuPasses=std::move(passes);
   else

@@ -1,6 +1,9 @@
 #pragma once
 
 #include <Tempest/Matrix4x4>
+#include <algorithm>
+#include <cstddef>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -17,16 +20,21 @@
 #include "quiverhand.h"
 #include "flinch.h"
 #include "reach.h"
-#include "resources.h"
 
 class Skeleton;
 class SaveArchive;
 class AnimationSolver;
 class RenderRig;
+class BowDrawContract;
 
 class Pose final {
   public:
     Pose();
+    ~Pose();
+    Pose(const Pose&);
+    Pose& operator=(const Pose&);
+    Pose(Pose&&) noexcept;
+    Pose& operator=(Pose&&) noexcept;
 
     struct LogicEventObserver final {
       void* context = nullptr;
@@ -142,8 +150,17 @@ class Pose final {
     const Gaze&        gazeIk() const { return gaze; }
     bool               updateGaze(const Gaze::Input& in);
     Lean&              leanIk() { return lean; }
-    Aim&               aimIk() { return aim; }
-    const Aim&         aimIk() const { return aim; }
+    const Aim&         aimIk() const;
+    bool               isAimValid() const;
+    void               setAimTrackMetrics(bool v);
+    void               probeAim(Aim::Probe& p) const;
+    Tempest::Vec3      aimHeadAt(const Tempest::Vec3& origin, const Tempest::Vec3& facing,
+                                 const Tempest::Vec3& dir, float angle) const;
+    Tempest::Vec3      aimArrowAt(const Tempest::Vec3& origin, const Tempest::Vec3& facing,
+                                  const Tempest::Vec3& dir, float angle) const;
+    Aim::LeanResult    aimLeanNeeded(const DynamicWorld* physics, const Tempest::Vec3& origin, float rotation,
+                                     const Tempest::Vec3& lookDirection, const Tempest::Vec3& shotDirection,
+                                     float down, const Aim::LeanEdge& edge) const;
     bool               updateAim(const Aim::Input& in);
     // How far the animation of that name has played, 0..1; -1: it does not play
     float              animProgress(std::string_view name, uint64_t tickCount) const;
@@ -162,13 +179,19 @@ class Pose final {
     // their events, windows and root motion hold with them. Then the rest of a one-off animation
     // plays a little faster and ends when it would have without the hold
     void               hitStop(uint64_t until, float k);
-    BowDraw&           bowDrawIk() { return bowDraw; }
-    AimWalk&           aimWalk() { return walk; }
-    const AimWalk&     aimWalk() const { return walk; }
+    const BowDraw&     bowDrawIk() const;
+    bool               isBowDrawValid() const;
+    void               setBowDrawTrackMetrics(bool v);
+    void               probeBowDraw(BowDraw::Probe& p) const;
+    const AimWalk&     aimWalk() const;
+    bool               isAimWalkValid() const;
+    void               probeAimWalk(AimWalk::Probe& p) const;
     bool               updateAimWalk(const AimWalk::Input& in);
     bool               updateBowDraw(const BowDraw::Input& in);
-    const QuiverHand&  quiverHandIk() const { return qhand; }
+    const QuiverHand&  quiverHandIk() const;
+    bool               isQuiverHandValid() const;
     bool               updateQuiverHand(const QuiverHand::Input& in);
+    bool               hasArcheryIkAllocated() const { return bool(archery); }
     Flinch&            flinchIk() { return flinch; }
     bool               updateFlinch(const Flinch::Input& in);
     Reach&             reachIk() { return reach; }
@@ -184,8 +207,14 @@ class Pose final {
     bool               setRagdollPose(const Skeleton* expected, const std::vector<Tempest::Matrix4x4>& worldBones,
                                      const std::vector<size_t>& physicalBones, float weight=1.f);
     void               clearRagdollPose(bool blendFromPhysical=false, uint64_t tickCount=0);
-    bool               hasRagdollPose() const { return !physical.empty(); }
-    bool               isRagdollBlending() const { return physicalReturning; }
+    bool               hasRagdollPose() const;
+    bool               isRagdollBlending() const;
+    bool               hasRagdollStateAllocated() const { return bool(ragdoll); }
+    bool               hasBlendAllocated() const noexcept { return bool(blend); }
+    bool               isBlendPrepared() const noexcept { return blend.prepared; }
+    size_t             boneSlabBytes() const { return bones.byteSize(); }
+    size_t             blendSlabBytes() const noexcept { return blend ? blend->slabBytes() : 0; }
+    size_t             blendOffsetCapacity() const noexcept { return blend ? blend->offsetCapacity() : 0; }
     void               saveRagdollRecovery(SaveArchive& fout) const;
     void               loadRagdollRecovery(SaveArchive& fin);
     void               setAnimRotate(const AnimationSolver &solver, WalkBit walkMode, uint64_t tickCount, WeaponState fightMode, AnimationSolver::TurnType turn, int dir);
@@ -204,12 +233,12 @@ class Pose final {
       bool            valid    = false;
       const Skeleton* skeleton = nullptr;
       size_t          numBones = 0;
-      Tempest::Vec3   joint[Resources::MAX_NUM_SKELETAL_NODES] = {};
+      Tempest::Vec3   joint[MaxSkeletalNodes] = {};
       std::string     layers;  // the playing animations, 'name:blendIn/blendOut' (ms), '+' between layers
       AnimBlend::Probe blend;
       };
     void               probe(Probe& p);
-    void               setBlendLog(bool l) { blend.setLog(l); }
+    void               setBlendLog(bool l) { blend.log = l; if(blend) blend->setLog(l); }
     static Probe       playerProbe;   // filled every frame for the hero, on the test bench
     static Probe       subjectProbe;  // and for the npc the test bench watches
     static const void* probeNpc;
@@ -225,6 +254,8 @@ class Pose final {
       BodyState state = BS_NONE;
       };
     auto               combatLayers(uint64_t tickCount) const -> std::vector<CombatLayer>;
+    size_t             combatLayerCount() const noexcept { return lay.size(); }
+    CombatLayer        combatLayer(size_t index, uint64_t tickCount) const;
     size_t             logicalLayerCount() const { return lay.size(); }
     bool               isRotationLayer(const Animation::Sequence* sequence) const { return sequence!=nullptr && rotation==sequence; }
     CombatLayer        logicalLayer(size_t index) const;
@@ -260,15 +291,16 @@ class Pose final {
 
   private:
     friend class PoseOriginReplayContract;
+    friend class BowDrawContract;
+    friend class PoseAnimBlendLazyContract;
     // This tag is intentionally not defaulted: the ordinary public copy constructor
     // still copies the complete animation/recovery state.
     struct OriginReplayTag {};
     Pose(const Pose& source, OriginReplayTag);
+    void copyOriginReplayFrom(const Pose& source);
 
-    // S_Old is only in old saves: AnimBlend does the blending now
     enum SampleStatus : uint8_t {
       S_None  = 0,
-      S_Old   = 1,
       S_Valid = 2,
       };
 
@@ -310,7 +342,7 @@ class Pose final {
     void implMkSkeleton(const Tempest::Matrix4x4 &mt);
     void implMkSkeleton(const Tempest::Matrix4x4 &mt, size_t parent);
     void applyRagdollPose();
-    void applyRagdollPose(size_t bone, const Tempest::Matrix4x4* animated, bool* done);
+    void applyRagdollPose(size_t bone, const Tempest::Matrix4x4* animated, uint8_t* done);
     void applyRagdollReturn();
 
     // sOrigin names the play for AnimBlend: a speed change moves sTime, it is no switch
@@ -347,6 +379,8 @@ class Pose final {
     const RenderRig*                xsomaShadowRig=nullptr;
     const Skeleton*                 xsomaShadowSkel=nullptr;
     bool                            useXsomaSidecars=false;
+    bool                            trackAimMetrics=true;
+    bool                            trackBowDrawMetrics=true;
     std::vector<Layer>              lay;
     const Animation::Sequence*      rotation=nullptr;
     int32_t                         itemUseSt     = 0;
@@ -388,39 +422,113 @@ class Pose final {
     Tempest::Vec3                   rootShift;           // shown: the pose's root off the body, x and z
     Tempest::Vec3                   rootCarry;           // what is left of the last root's shift after a switch
     uint64_t                        rootCarryStart = 0;
+    struct BlendPtr final {
+      std::unique_ptr<AnimBlend> ptr;
+      bool                       prepared   = false;
+      bool                       log        = false;
+      bool                       weaponBody = false;
+
+      BlendPtr() = default;
+      ~BlendPtr();
+      BlendPtr(const BlendPtr& other);
+      BlendPtr& operator=(const BlendPtr& other);
+      BlendPtr(BlendPtr&& other) noexcept;
+      BlendPtr& operator=(BlendPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      AnimBlend* get() const noexcept { return ptr.get(); }
+      AnimBlend* operator->() const noexcept { return ptr.get(); }
+      AnimBlend& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      AnimBlend& ensure();
+      };
+
+    AnimBlend& ensureBlend();
+
     FootIk                          ik;
     Gaze                            gaze;
     Lean                            lean;
-    AnimBlend                       blend;
-    Aim                             aim;
-    AimWalk                         walk;
-    BowDraw                         bowDraw;
-    QuiverHand                      qhand;
+    BlendPtr                        blend;
     Flinch                          flinch;
     Reach                           reach;
     const Animation::Sequence*      haltSeq = nullptr;
     float                           haltK   = 0;
 
-    std::vector<Tempest::Matrix4x4> physical;
-    std::vector<uint8_t>            physicalMask;
-    float                          physicalWeight = 1.f;
-    AnimBlend                      physicalBlend;
-    std::vector<asset::AnimationSample> physicalRaw;
-    std::vector<asset::AnimationSample> physicalShown;
-    std::vector<asset::AnimationSample> physicalTargetNext;
-    std::vector<Tempest::Matrix4x4> physicalStretchFrom;
-    std::vector<Tempest::Matrix4x4> physicalStretchTarget;
-    bool                           physicalReturning = false;
-    std::vector<Tempest::Matrix4x4> physicalPreviousWorld;
-    std::vector<Tempest::Matrix4x4> physicalCurrentWorld;
-    uint64_t                       physicalPreviousTime = 0;
-    uint64_t                       physicalCurrentTime = 0;
+    struct ArcheryIkState;
+    struct ArcheryIkPtr final {
+      std::unique_ptr<ArcheryIkState> ptr;
+
+      ArcheryIkPtr() = default;
+      ~ArcheryIkPtr();
+      ArcheryIkPtr(const ArcheryIkPtr& other);
+      ArcheryIkPtr& operator=(const ArcheryIkPtr& other);
+      ArcheryIkPtr(ArcheryIkPtr&& other) noexcept;
+      ArcheryIkPtr& operator=(ArcheryIkPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      ArcheryIkState* get() const noexcept { return ptr.get(); }
+      ArcheryIkState* operator->() const noexcept { return ptr.get(); }
+      ArcheryIkState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      ArcheryIkState& ensure();
+      };
+
+    ArcheryIkState& ensureArchery();
+    BowDraw&        mutableBowDrawForContract();
+
+    struct RagdollState;
+    struct RagdollPtr final {
+      std::unique_ptr<RagdollState> ptr;
+
+      RagdollPtr() = default;
+      ~RagdollPtr();
+      RagdollPtr(const RagdollPtr& other);
+      RagdollPtr& operator=(const RagdollPtr& other);
+      RagdollPtr(RagdollPtr&& other) noexcept;
+      RagdollPtr& operator=(RagdollPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      RagdollState* get() const noexcept { return ptr.get(); }
+      RagdollState* operator->() const noexcept { return ptr.get(); }
+      RagdollState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      RagdollState& ensure();
+      };
+
+    struct BoneSlab final {
+      static constexpr size_t Align = std::max<size_t>(size_t(16), alignof(Tempest::Matrix4x4));
+
+      BoneSlab() = default;
+      ~BoneSlab();
+      BoneSlab(const BoneSlab& other);
+      BoneSlab& operator=(const BoneSlab& other);
+      BoneSlab(BoneSlab&& other) noexcept;
+      BoneSlab& operator=(BoneSlab&& other) noexcept;
+
+      void   clear() noexcept;
+      void   reset(size_t newCount);
+      void   growPreserve(size_t newCount);
+      void   copyOriginReplayFrom(const BoneSlab& other);
+      size_t byteSize() const noexcept { return bytes; }
+
+      size_t                  count      = 0;
+      size_t                  capacity   = 0;
+      size_t                  bytes      = 0;
+      void*                   storage    = nullptr;
+      Tempest::Matrix4x4*     tr         = nullptr;
+      asset::AnimationSample* base       = nullptr;
+      asset::AnimationSample* raw        = nullptr;
+      SampleStatus*           hasSamples = nullptr;
+
+    private:
+      void allocate(size_t cap);
+      };
+
+    ArcheryIkPtr                    archery;
+    RagdollPtr                      ragdoll;
 
     size_t                          numBones = 0;
-    SampleStatus                    hasSamples[Resources::MAX_NUM_SKELETAL_NODES] = {};
-    asset::AnimationSample         base      [Resources::MAX_NUM_SKELETAL_NODES] = {};  // shown: raw blended by AnimBlend
-    asset::AnimationSample         raw       [Resources::MAX_NUM_SKELETAL_NODES] = {};  // what the animations give
-    Tempest::Matrix4x4              tr        [Resources::MAX_NUM_SKELETAL_NODES] = {};
+    BoneSlab                        bones;
     uint64_t                        trRevision = 0;
     Tempest::Matrix4x4              pos;
   };

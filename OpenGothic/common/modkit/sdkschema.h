@@ -5,18 +5,20 @@
 
 namespace modkit {
 
-// Single source of truth for the public GothicAI Modkit SDK v3 contract.
+// Single source of truth for the public GothicAI Modkit SDK v4 contract.
 // `gothic-mod-runner --export-sdk <dir>` emits `gothic_sdk.d.luau` and `api.md`
 // from these definitions so C++ bindings, Luau types, and docs stay in lockstep.
 struct SdkSchema final {
-  static constexpr std::string_view ApiVersion = "3.0.0";
+  static constexpr std::string_view ApiVersion = "4.0.0";
 
   static std::string generateLuauDefinitions() {
     std::string out = R"(--!strict
--- GothicAI Modkit SDK v3.0.0 (auto-generated from OpenGothic/common/modkit/sdkschema.h)
+-- GothicAI Modkit SDK v4.0.0 (auto-generated from OpenGothic/common/modkit/sdkschema.h)
 
 export type EntityId = number
 export type ItemUid = number
+export type PlacementComponents = { model: string?, collision: string?, mass_kg: number? }
+export type EntityPlacement = { id: string, kind: "entity", world_id: string, pos: { number }, components: PlacementComponents }
 export type PropScalar = number | boolean | string
 export type Vec3 = { x: number, y: number, z: number }
 export type EntityPose = { x: number, y: number, z: number, yaw: number }
@@ -211,6 +213,36 @@ export type StatusApplyOutcome =
   "applied" | "refreshed" | "stacked" | "replaced" |
   "blocked" | "unknown_def" | "invalid_target" | "no_world"
 
+export type ComponentEvent = {
+  entity: string, -- exact decimal entity ID
+  component: string,
+  event: string,
+  value: string,
+  emitter: string,
+  reverse: boolean,
+  time_ms: number,
+  config: { [string]: PropScalar },
+  state: { [string]: PropScalar },
+}
+
+declare components: {
+  define: (id: string, schema: {
+    version: number,
+    config: { [string]: PropScalar }?,
+    state: { [string]: PropScalar }?,
+    commands: { open_door: boolean?, after: boolean? }?,
+    events: { [string]: (ctx: ComponentEvent) -> () },
+    placements: { [string]: { [string]: PropScalar } },
+  }) -> (),
+}
+
+export type ComponentTxContext = {
+  -- Only these three methods are available during a component event.
+  set_field: (self: ComponentTxContext, field: string, value: PropScalar) -> (),
+  open_door: (self: ComponentTxContext) -> (),
+  after: (self: ComponentTxContext, event: string, delay_ms: number, value: string?) -> (),
+}
+
 export type TxContext = {
   consume_item: (self: TxContext, entity: EntityId, item_id: string, count: number, min_quality: number?, min_temperature: number?) -> boolean,
   give_item: (self: TxContext, entity: EntityId, item_id: string, count: number, props: ItemInstanceProps?) -> boolean,
@@ -257,7 +289,7 @@ export type TxContext = {
   add_flag: (self: TxContext, flag_name: string, delta: number) -> boolean,
   set_chapter: (self: TxContext, chapter: number) -> boolean,
   mark_dialog_known: (self: TxContext, npc_symbol: string, dialog_id: string) -> boolean,
-  fire_trigger: (self: TxContext, trigger_fn: string) -> boolean,
+  fire_trigger: (self: TxContext, key: string) -> boolean,
   play_dialog_line: (self: TxContext, player: EntityId, npc: EntityId, text: string, hero: boolean?, audio: string?, anim: string?) -> boolean,
   spawn_item_at: (self: TxContext, item_id: string, waypoint: string, count: number?) -> boolean,
   play_video: (self: TxContext, video_name: string) -> boolean,
@@ -290,6 +322,15 @@ export type ItemUseEffectCtx = {
   script_fn: string?,
   state_index: number,
   is_player: boolean,
+}
+
+export type ItemEquipRejectedCtx = {
+  actor: EntityId,
+  item_id: string,
+  is_player: boolean,
+  reason: "attribute",
+  attribute: number,
+  required: number,
 }
 
 export type ItemEquipCtx = {
@@ -485,7 +526,7 @@ export type ChapterEnterResult = {
 export type TriggerFireCtx = {
   hero: EntityId,
   trigger_id: string,
-  vob_function: string,
+  handler: string,
   world: string,
 }
 
@@ -596,7 +637,7 @@ declare events: {
 }
 
 declare hooks: {
-  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", filter_id: string, fn: (...any) -> ...any) -> ()),
+  register: ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.equip_rejected" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", fn: (...any) -> ...any, filter_id: string?) -> ()) & ((hook_name: "trade.quote" | "item.use" | "item.use_effect" | "item.equip" | "item.equip_rejected" | "item.unequip" | "item.tooltip" | "recipe.can_craft" | "recipe.compute_props" | "loot.roll" | "dialog.can_show" | "dialog.choices" | "dialog.exec" | "chapter.enter" | "trigger.fire" | "world.enter" | "world.leave" | "perception.assess" | "ai_state.enter" | "ai_state.exit" | "crime.report" | "combat.dodge" | "ai.tool_call" | "damage.calculate" | "spell.mana" | "spell.cast" | "spell.execute" | "combat.formula" | "level.up" | "routine.enter" | "routine.exit", filter_id: string, fn: (...any) -> ...any) -> ()),
 }
 
 declare timers: {
@@ -617,7 +658,7 @@ declare status: {
 }
 
 declare world: {
-  transaction: (fn: (tx: TxContext) -> ()) -> (boolean, string?),
+  transaction: ((fn: (tx: TxContext) -> ()) -> (boolean, string?)) & ((fn: (tx: ComponentTxContext) -> ()) -> (boolean, string?)),
 }
 
 declare state: {
@@ -683,7 +724,7 @@ declare ui: {
     }
 
   static std::string generateMarkdownReference() {
-    std::string out = R"(# GothicAI Modkit SDK v3.0.0
+    std::string out = R"(# GothicAI Modkit SDK v4.0.0
 
 Auto-generated from `OpenGothic/common/modkit/sdkschema.h`.
 
@@ -691,7 +732,7 @@ Auto-generated from `OpenGothic/common/modkit/sdkschema.h`.
 
 ```text
 <mod_id>/
-  mod.json                # manifest: id, version, kind ("mod"|"game"), game?, sdk_api ("^3.0"; compatible with 1.x/2.x/3.x), state_schema, dependencies, load_after, conflicts, data, ui, patches, scripts
+  mod.json                # manifest: id, version, kind ("mod"|"game"), game?, sdk_api ("^4.0"; required), state_schema, dependencies, load_after, conflicts, data, ui, patches, scripts
   data/*.json             # Data Stage Pass 1: items, recipes, quests, dialogs, factions (+ guild_config, guilds, attitudes, monster_attitudes), worlds, npcs, mobs, spells, statuses, rules (combat_formula, progression, trade, crime, transfer), routines, chapters, triggers, strings
   ui/*.json               # Declarative HUD and system-screen layouts (load-order overlay)
   patches/*.json          # Data Stage Pass 2: merge/set/remove/array_add/array_remove/add_ingredient/remove_ingredient patches across all domains
@@ -709,6 +750,34 @@ Auto-generated from `OpenGothic/common/modkit/sdkschema.h`.
 - **Fault isolation:** Exceptions, budget aborts, or attempting `world.transaction`/`state.set`/`status.register`/`status.apply`/`status.remove`/`status.dispel`/`timers.*`/`bridge.set_int` inside a read-only synchronous hook roll back any active plan and increment the mod's fault counter.
 
 ## Global API
+
+### `components.define(id, schema)`
+
+An SDK 4 entity in `data/placements.json` declares `kind = "entity"`, a durable package-local `id` such as `ashvale_demo:forge_crate`, `world_id`, `pos` in cm and `components`. Model and collision assets are independent. Set `mass_kg` on a collision to request a dynamic body with an absolute mass. Omit mass for a static shape. Classification rules in `physics_rules` use a multiplier only for automatically classified shapes.
+
+Component simulation packages declare types at script initialization. The ID must be unique and belong to the package. A positive integer `version` identifies the schema. Keys in `placements` resolve against the world catalogue. A component instance receives its own mutable state and immutable settings. Defaults define the field types (integer, fractional number, boolean or UTF-8 string).
+
+```luau
+components.define("ruins:rune_lock", {
+  version = 1,
+  config = { code = "231" },
+  state = { progress = 0 },
+  commands = { open_door = true, after = true },
+  placements = { ["KEEP/fixture/leaf"] = {code = "312"}, ["KEEP/fixture/south"] = {} },
+  events = {
+    rune = function(ctx)
+      local n = ctx.state.progress + 1
+      if string.sub(ctx.config.code, n, n) ~= ctx.value then return end
+      world.transaction(function(tx)
+        tx:set_field("progress", n)
+        if n == #ctx.config.code then tx:open_door() end
+      end)
+    end,
+  },
+})
+```
+
+The event carries an exact decimal `entity` ID, `component`, `event`, string `value`, `emitter`, `reverse`, game `time_ms`, `config` and `state`. During the callback, use at most one `world.transaction` with at most 64 commands. It stages changes until the handler returns successfully within budget. Only `tx:set_field(name, value)`, `tx:open_door()` and `tx:after(event, delay_ms, value?)` are available. The latter two require declared permissions. The door and any named timer belong to the receiving entity. Timer delays are positive 32-bit milliseconds. Strings and payloads are limited to 4096 bytes. Saving records the event name, deadline and ordering. Removing the entity cancels its timers.
 
 ### `world.transaction(fn)`
 Executes an atomic world mutation plan (`TxContext`). All checks run before commit; if any step fails or `fn` errors/times out, **nothing** is committed (no items consumed, no XP granted, no `state` changed, no events emitted).
@@ -758,7 +827,7 @@ Executes an atomic world mutation plan (`TxContext`). All checks run before comm
 - `tx:add_flag(flag_name, delta) -> boolean` — increments a persistent story flag by `delta`
 - `tx:set_chapter(chapter) -> boolean` — advances the active story chapter and runs declarative chapter rules / `chapter.enter` hooks
 - `tx:mark_dialog_known(npc_symbol, dialog_id) -> boolean` — records a dialog as known for `npc_symbol`
-- `tx:fire_trigger(trigger_fn) -> boolean` — dispatches a declarative world trigger and `trigger.fire` hooks
+- `tx:fire_trigger(key) -> boolean` — selects one canonical trigger ID or all targets of a bare handler name in registration order
 - `tx:play_dialog_line(player, npc, text [, hero [, audio [, anim]]]) -> boolean` — queues a spoken/subtitled dialog line between `player` and `npc`
 - `tx:spawn_item_at(item_id, waypoint [, count]) -> boolean` — spawns a ground item stack at a named waypoint
 - `tx:play_video(video_name) -> boolean` — plays a named cutscene video
@@ -776,6 +845,7 @@ Subscribes to engine events:
 - `"item.use"`: `fn(ctx: ItemUseCtx) -> boolean?` — pre-animation intercept; return `true` if handled (suppresses default stock use).
 - `"item.use_effect"`: `fn(ctx: ItemUseEffectCtx) -> boolean?` — post-animation item effect hook executed inside `onUseItem` (preserves animation, food pool, and auto-consume; supports optional per-ID filter).
 - `"item.equip"`: `fn(ctx: ItemEquipCtx) -> boolean?` — invoked when equipping an item (supports optional per-ID filter).
+- `"item.equip_rejected"`: `fn(ctx: ItemEquipRejectedCtx) -> boolean?` — once on a failed attribute check before slot assignment. Supports an item ID filter and transactions. The context includes `actor`, `item_id`, `is_player`, `reason = "attribute"`, numeric attribute index and `required` value. Return true to suppress the default notice. The rejection stands. Forced equips, successful equips and magic circle checks skip this hook.
 - `"item.unequip"`: `fn(ctx: ItemEquipCtx) -> boolean?` — invoked when unequipping an item (supports optional per-ID filter).
 - `"item.tooltip"` *(read-only, <=0.25 ms)*: `fn(ctx: TooltipHookCtx) -> { { label: string, value: string? } }?` — appends dynamic rows to `InventoryMenu` item tooltips.
 - `"recipe.can_craft"`: `fn(ctx: CraftHookCtx) -> (boolean, string?)` — return `false, reason` to block crafting.
@@ -784,7 +854,7 @@ Subscribes to engine events:
 - `"dialog.choices"` *(read-only, <=0.25 ms)*: `fn(ctx: DialogChoicesCtx) -> { DialogSubChoiceItem }?` — appends dynamic sub-choices (`id`, `title`, `nr?`, `is_trade?`) inside a dialog.
 - `"dialog.exec"`: `fn(ctx: DialogExecCtx) -> boolean | DialogExecResult?` — executes transactional dialog logic (`handled?`, `open_trade?`, `end_dialog?`).
 - `"chapter.enter"`: `fn(ctx: ChapterEnterCtx) -> boolean | ChapterEnterResult?` — runs when entering a story chapter (supports `chapter_id` or chapter number filter; return `false` or `{ cancel = true }` to cancel).
-- `"trigger.fire"`: `fn(ctx: TriggerFireCtx) -> boolean | TriggerFireResult?` — runs when a world trigger fires (supports `trigger_id` or `vob_function` filter; return `false` or `{ cancel = true }` to cancel).
+- `"trigger.fire"`: `fn(ctx: TriggerFireCtx) -> boolean | TriggerFireResult?` — runs when a world trigger fires (supports `trigger_id` or `handler` filter. A canonical target ID selects one receiver, a bare handler key selects its group. Return `false` or `{ cancel = true }` to cancel).
 - `"world.enter"`: `fn(ctx: WorldEnterCtx) -> boolean | WorldEnterResult?` — transactional hook invoked when entering a world (supports `world` filter; replaces hardcoded world-transition logic).
 - `"world.leave"`: `fn(ctx: WorldLeaveCtx) -> ()` — transactional hook invoked before leaving a world (supports `world` filter).
 - `"perception.assess"` *(read-only, <=0.25 ms)*: `fn(ctx: PerceptionAssessCtx) -> boolean | PerceptionAssessResult?` — fast-flag gated perception intercept (supports `perception` or `npc_symbol` filter).
@@ -814,9 +884,11 @@ Runtime status-effect API (backed by `StatusEffectSystem` and declarative `data/
 - `status.modifiers(entity) -> StatusModSummary` — read-only aggregated combat/movement modifiers (`damage_outgoing_scale`, `damage_incoming_scale`, `move_speed_scale`, `stamina_regen_scale`, `armor_flat`)
 
 ### `state.get(key)` / `state.set(key, value)`
-Reads/writes persistent scalar mod state saved under `mods/state/<mod_id>.json` in v58 saves.
+Reads/writes persistent scalar mod state saved under `mods/state/<mod_id>.json` in component saves.
 
 ### `query.*`
+For compatibility with imported Gothic rules, `query.rules().crime.beliar_penalty` exposes the patched `hp_num`, `hp_den`, `min_hp` and `vfx` settings.
+
 Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `query.gold(entity)`, `query.attr(entity, attr_name)`, `query.item_props(entity, item_uid)`, `query.item_id(entity, item_uid)`, `query.active_weapon(entity)`, `query.quest_status(quest_id)`, `query.reputation(faction_id)`, `query.has_fact(fact_id)`, `query.npc_by_symbol(symbol)`, `query.npc_symbol(entity)`, `query.entity_pos(entity)`, `query.entities_in_radius(x, y, z, radius)`, `query.time_of_day()`, `query.world_id()`, `query.level(entity)`, `query.rules()`, `query.spell(id)`, `query.npc_archetype(id)`, `query.guild(entity)`, `query.is_player(entity)`, `query.is_dead(entity)`, `query.is_unconscious(entity)`, `query.talent(entity, talent_name)`, `query.npc_flag(entity [, flag_name])` (`boolean` for named flag, integer bitmask if omitted), `query.has_transform(entity)`, `query.chapter()`, `query.flag(flag_name)`, `query.knows_dialog([npc_symbol,] dialog_id)`, `query.string(id)`, `query.story_const(name)`, `query.npc_alive(symbol)`.
 
 ### `bridge.*` (Optional G2 Coexistence Bridge)
@@ -831,7 +903,7 @@ Read-only queries: `query.hero_id()`, `query.item_count(entity, item_id)`, `quer
 Registers a user-facing panel entry in the built-in **In-Game Mod Hub** (`F11` / `Alt+M`, up to `8` panels per mod / `48` total). Optional `icon_item` renders a live rotating 3D item preview in the Mod Hub detail card. Selecting the entry and pressing **Open Panel** emits `modkit:open_panel` with `{ panel_id, player }`.
 
 ### `ui.register_setting(spec)` & `ui.get_setting(id)`
-Registers a persistent per-mod setting (`toggle`, `slider`, or `choice`, up to `16` per mod / `96` total) stored in `ModState` (`cfg:<id>`) across v58 saves and hot reloads. Edited in the **Settings & Keys** tab of Mod Hub; changes emit `modkit:setting_changed` (`{ mod_id, setting_id, key, value }`).
+Registers a persistent per-mod setting (`toggle`, `slider`, or `choice`, up to `16` per mod / `96` total) stored in `ModState` (`cfg:<id>`) across component saves and hot reloads. Edited in the **Settings & Keys** tab of Mod Hub; changes emit `modkit:setting_changed` (`{ mod_id, setting_id, key, value }`).
 
 ### `ui.register_hotkey(spec)`
 Registers a user-rebindable hotkey (`F6`–`F10`, `Alt+1`–`Alt+9`, or conflict-free `Alt+<letter>`, up to `6` per mod / `24` total) persisted in `ModState` (`hotkey:<id>`). Pressing the key emits `modkit:hotkey` (`{ hotkey_id, mod_id, key, player }`) and automatically toggles `panel_id` if provided.

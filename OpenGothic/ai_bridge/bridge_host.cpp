@@ -55,7 +55,7 @@ void AiBridge::Impl::bindHost() {
     return world!=nullptr &&
            (beasts.intercept(*world,self,other,victim,perc) ||
             (connected && observer.intercept(*world,self,other,victim,perc,deed,
-                                             deed!=nullptr ? session.branch+"/deed-"+std::to_string(deed->id) : "")));
+                                             deed!=nullptr ? session.makeDeedId(deed->id) : "")));
     };
   host.interceptSvm = [this](Npc& npc, std::string_view svm, std::string_view line, Npc* target, bool overlay) {
     return onSvmLine(npc,svm,line,target,overlay);
@@ -64,29 +64,17 @@ void AiBridge::Impl::bindHost() {
     return onConsoleCommand(cmd,reply);
     };
   host.externalMessageFn = [this](std::string_view id, std::string_view& text, uint32_t& time) {
-    if(lines.lookup(id,text,time))
-      return true;
-    if(!originalLines.empty())
-      onOriginalLine(id);
-    return false;
+    return speech.lookupExternalMessage(id,text,time);
     };
   GameServices::inst().externalSoundFn = [this](std::string_view file, std::vector<uint8_t>& wav) {
-    return lines.sound(file,wav);
+    return speech.lookupExternalSound(file,wav);
     };
   // both run on the loading thread
   host.saveExtFn = [this](Serialize& fout) {
-    std::lock_guard<std::mutex> guard(saveSync);
-    fout.setEntry(BridgeHost::SaveEntry);
-    fout.write(saveRecord);
+    session.writeSaveEntry(fout);
     };
   host.sessionStartFn = [this](Serialize* fin) {
-    std::string rec;
-    if(fin!=nullptr && fin->setEntry(BridgeHost::SaveEntry))
-      fin->read(rec);
-    std::lock_guard<std::mutex> guard(saveSync);
-    pendingSession  = true;
-    pendingFromSave = fin!=nullptr;
-    pendingRecord   = std::move(rec);
+    session.onSessionStart(fin);
     };
   debugTimer.timeout.bind(this,&AiBridge::Impl::runDebug);
   bodyTimer.timeout.bind(this,&AiBridge::Impl::pumpBodyControl);
@@ -119,16 +107,8 @@ void AiBridge::Impl::bindHost() {
       };
   if(Bench::isActive())
     Bench::aiBusy = [this]() {
-      for(auto& v:voices)
-        if(v.drainedAt==0)
-          return true;
-      // still thinking of the answer: the "Хм..." said at once was not it
-      if(auto w = GameHost::inst().activeWorld(); w!=nullptr && !thinker.empty() &&
-         w->tickCount()<thinkUntil && thinkUntil<=w->tickCount()+AiBridge::Impl::ThinkMax)
-        return true;
-      return lines.pending();
+      return speech.isBusy();
       };
-  lines.onStart = [this](const LineLibrary::Line& l) { onLineStarted(l); };
   graph.chosen  = [this](Npc& npc, const std::string& node) {
     if(auto world = GameHost::inst().activeWorld())
       triggers.onDialog(*world,npc,node);
@@ -168,31 +148,12 @@ void AiBridge::Impl::unbindHost() {
   }
 
 void AiBridge::Impl::onStartLoading() {
-  playerVoice.finish();
-  if(GameHost::inst().loadState()==GameHost::LoadState::Saving) {
-    // the same session continues after saving: npc's stay attached
-    saving = true;
+  if(session.beginStartLoading()) {
+    speech.finishPlayerVoice();
     return;
     }
-  saving = false;
-  // Deliver cancellation with the old identity before reset invalidates and clears its
-  // bounded event stream. The loading notification follows it on the same transport.
-  BodyController::cancelPending("loading");
-  if(connected)
-    send(BodyController::drainJson());
-  resetBodyObservations();
-  if(chat!=nullptr) {
-    chat->closeInput();
-    chat->hideDeal("");
-    }
-  voices.clear();  // the world and its sound device are about to go
-  lastLine.clear();
-  originalLines.clear();
-  lines.clear();
-  listener.clear();
-  thinker.clear();
-  pttHeld = false;
-  listenUntil = thinkUntil = 0;
+  body.onStartLoading(connected,[this](std::string&& s) { send(std::move(s)); });
+  speech.onStartLoading();
   if(auto world = GameHost::inst().activeWorld())
     observer.cancelDeeds(*world);
   observer.clear();
@@ -204,6 +165,8 @@ void AiBridge::Impl::onStartLoading() {
   triggers.clearWorld();
   runtime.clear();
   story.clear();
+  deathScan.clear();
+  nextDeathScan = 0;
   necro.clear();
   fate.clear();
   if(auto world = GameHost::inst().activeWorld()) {
@@ -217,12 +180,10 @@ void AiBridge::Impl::onStartLoading() {
   }
 
 void AiBridge::Impl::onWorldLoaded() {
-  if(saving) {
-    saving = false;
-    send(JsonWriter("saved").str("branch",session.branch).integer("seq",session.seq).finish());
+  if(session.finishSaved([this](std::string&& s) { send(std::move(s)); }))
     return;
-    }
-  const bool newGame = takePendingSession();
+  const bool newGame = session.takePending([this](std::string&& s) { send(std::move(s)); },
+                                           [this]() { refreshChronicle(); });
   if(newGame && !CommandLine::inst().doIntro() && GameHost::inst().activeWorld()!=nullptr)
     skipIntro(*GameHost::inst().activeWorld());
   sendWorld("world_loaded",GameHost::inst().activeWorld());
@@ -267,68 +228,6 @@ void AiBridge::Impl::skipIntro(World& world) {
   Log::i("[ai] no intro: the important dialogs of ",near," npc's around the hero count as told");
   }
 
-bool AiBridge::Impl::takePendingSession() {
-  bool        pending  = false;
-  bool        fromSave = false;
-  std::string rec;
-  {
-    std::lock_guard<std::mutex> guard(saveSync);
-    std::swap(pending,pendingSession);
-    fromSave = pendingFromSave;
-    rec      = std::move(pendingRecord);
-  }
-  if(!pending) {
-    // a world change: same line of play
-    if(!session.branch.empty())
-      return false;
-    startBranch("",0,"new_game");
-    return true;
-    }
-  std::string parent;
-  int64_t     parentSeq = 0;
-  if(fromSave && !rec.empty()) {
-    rapidjson::Document doc;
-    doc.Parse(rec.c_str(),rec.size());
-    if(!doc.HasParseError() && doc.IsObject()) {
-      parent    = std::string(JsonRead::str(doc,"branch"));
-      parentSeq = JsonRead::integer(doc,"seq",0);
-      }
-    }
-  startBranch(std::move(parent),parentSeq,fromSave ? "load" : "new_game");
-  return !fromSave;
-  }
-
-void AiBridge::Impl::startBranch(std::string parent, int64_t parentSeq, std::string_view reason) {
-  session.branch    = BridgeHost::newBranchId();
-  session.parent    = std::move(parent);
-  session.parentSeq = session.parent.empty() ? 0 : parentSeq;
-  session.seq       = session.parentSeq;
-  session.reason    = std::string(reason);
-  updateSaveRecord();
-  if(session.parent.empty())
-    Log::i("[ai] session ",session.branch," (",reason,")"); else
-    Log::i("[ai] session ",session.branch," (",reason," from ",session.parent,"@",session.parentSeq,")");
-  sendSession();
-  refreshChronicle();
-  }
-
-void AiBridge::Impl::sendSession() {
-  if(session.branch.empty())
-    return;
-  JsonWriter j("session");
-  j.str("branch",session.branch);
-  if(!session.parent.empty())
-    j.str("parent",session.parent).integer("parent_seq",session.parentSeq);
-  j.str("reason",session.reason);
-  send(j.finish());
-  }
-
-void AiBridge::Impl::updateSaveRecord() {
-  auto rec = JsonWriter("ai_session").str("branch",session.branch).integer("seq",session.seq).finish();
-  std::lock_guard<std::mutex> guard(saveSync);
-  saveRecord = std::move(rec);
-  }
-
 void AiBridge::Impl::onPerception(Npc& self, Npc& other, Npc* victim, PercType perc) {
   if(auto world = GameHost::inst().activeWorld())
     ctrl.perception(*world,self,other,victim,perc);
@@ -349,7 +248,7 @@ void AiBridge::Impl::onHeroDeed(const HeroDeed& d) {
   if(npcDeed)
     j.str("culprit",d.culprit.npc).integer("culprit_guild",d.culprit.guild)
      .integer("culprit_npctype",d.culprit.npctype);
-  j.str("id",session.branch+"/deed-"+std::to_string(d.id))
+  j.str("id",session.makeDeedId(d.id))
    .str("kind",d.kind).str("item",d.item).integer("count",int64_t(d.count))
    .str("owner",d.owner.npc).integer("owner_guild",d.ownerGuild)
    .integer("owner_npc_guild",d.owner.guild).integer("owner_npctype",d.owner.npctype)

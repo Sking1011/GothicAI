@@ -1,10 +1,10 @@
 """Feat pictures in the approved style (docs/achievements.md#изображение).
 
 The chronicler's `emblem` goes into a fixed prompt (the style block from assets/feats/style.json plus two
-style anchors); headless `codex exec` makes one image_gen call in an empty repository and replies with the
-path. Code then removes the generator's spread: the subject is cropped to its content and re-centred with
-one margin, colours are pulled to the fixed palette (ink, parchment, one accent), the parchment gets the
-same grain everywhere, and the icon gets the common frame.
+style anchors); headless `codex exec` makes one image_gen call in an empty repository and stages the PNG
+produced for its thread. Code then removes the generator's spread: the subject is cropped to its content
+and re-centred with one margin, colours are pulled to the fixed palette (ink, parchment, one accent),
+the parchment gets the same grain everywhere, and the icon gets the common frame.
 
     uv run python -m gothic_ai.feat_art gen OUT.png "EMBLEM"     # raw picture
     uv run python -m gothic_ai.feat_art process RAW.png OUT_DIR  # engraving.jpg (512) and icon.png (128)
@@ -18,12 +18,12 @@ import hashlib
 import json
 import logging
 import os
-import re
 import shutil
 import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import UUID
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -31,7 +31,7 @@ from PIL import Image, ImageDraw, ImageFilter
 log = logging.getLogger(__name__)
 
 KIT = Path(__file__).resolve().parent / "assets/feats"
-STYLE = json.loads((KIT / "style.json").read_text())
+STYLE = json.loads((KIT / "style.json").read_text(encoding="utf-8"))
 STYLE_VERSION: int = STYLE["version"]
 INK, PARCH, ACCENT = (np.array(STYLE["palette"][k], float) for k in ("ink", "parchment", "accent"))
 DATA = Path(os.environ.get("GOTHIC_AI_DATA", Path.home() / ".local" / "share" / "gothic-ai"))
@@ -47,7 +47,7 @@ ACCENT_MAX = 0.08  # the red accent stays on one detail
 
 WRAP = (
     "Use your image generation tool exactly once with the prompt below and the attached images. Do not "
-    "view, judge or edit the result. Reply with only the absolute path of the generated file.\n\nPrompt:\n"
+    "view, judge or edit the result.\n\nPrompt:\n"
 )
 
 
@@ -201,7 +201,7 @@ class Artist:
                 return None
         images = [arg for a in STYLE["anchors"] for arg in ("-i", str(KIT / a))]
         proc = await asyncio.create_subprocess_exec(
-            str(self.codex), "exec", "--skip-git-repo-check", "-s", "read-only", *images, "-",
+            str(self.codex), "exec", "--skip-git-repo-check", "-s", "read-only", "--json", *images, "-",
             cwd=tmp, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
         )
@@ -215,8 +215,45 @@ class Artist:
             if proc.returncode is None:  # timed out or cancelled: the call must not outlive the feat
                 proc.kill()
                 await proc.wait()
-        paths = re.findall(r"(/\S+\.png)", stdout.decode(errors="replace"))
-        return Path(paths[-1]) if proc.returncode == 0 and paths else None
+        return _stage_generated_png(tmp, stdout) if proc.returncode == 0 else None
+
+
+def _stage_generated_png(tmp: Path, events: bytes) -> Path | None:
+    """Stage a PNG from this invocation, never an arbitrary path in an agent reply."""
+    thread_ids: list[str] = []
+    for line in events.splitlines():
+        try:
+            event = json.loads(line)
+            if isinstance(event, dict) and event.get("type") == "thread.started":
+                thread_ids.append(str(UUID(event["thread_id"])))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    if len(thread_ids) != 1:
+        return None
+
+    # Codex normally uses its home directory; executor-backed releases can
+    # instead save images in the invocation's own working directory.
+    codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
+    tmp = tmp.resolve()
+    roots = (tmp / "generated_images", codex_home / "generated_images" / thread_ids[0])
+    candidates = []
+    for root in roots:
+        try:
+            if root.resolve(strict=True) != root:
+                continue
+            candidates.extend(
+                path for path in root.iterdir()
+                if path.suffix.lower() == ".png"
+                and path.resolve(strict=True) == path and path.is_file()
+            )
+        except (OSError, RuntimeError):
+            continue
+    if len(candidates) != 1:
+        return None
+    target = tmp / "result.png"
+    with candidates[0].open("rb") as source, target.open("xb") as dest:
+        shutil.copyfileobj(source, dest)
+    return target
 
 
 def _store(raw: Path, out: Path, emblem: str) -> tuple[Picture | None, dict]:
@@ -226,7 +263,7 @@ def _store(raw: Path, out: Path, emblem: str) -> tuple[Picture | None, dict]:
     stats = process(out / "raw.png", out)
     if not stats["ok"]:
         return None, stats
-    (out / "prompt.txt").write_text(prompt(emblem))
+    (out / "prompt.txt").write_text(prompt(emblem), encoding="utf-8")
     digest = hashlib.sha256((out / "engraving.jpg").read_bytes()).hexdigest()[:16]
     return Picture(out, out / "engraving.jpg", out / "icon.png", digest, STYLE_VERSION), stats
 
@@ -241,7 +278,7 @@ def main(argv: list[str]) -> int:
                     if raw:
                         Path(out).parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy(raw, out)
-                        Path(out).with_suffix(".txt").write_text(prompt(emblem))
+                        Path(out).with_suffix(".txt").write_text(prompt(emblem), encoding="utf-8")
                     return raw
             return 0 if asyncio.run(gen()) else 1
         case ["process", raw, out_dir]:

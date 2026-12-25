@@ -9,6 +9,8 @@
 
 #include "physics/physics.h"
 #include "resources.h"
+#include <Jolt/Core/UnorderedMap.h>
+#include <Jolt/Geometry/IndexedTriangle.h>
 
 class PackedMesh;
 
@@ -16,11 +18,29 @@ class PhysicVbo final {
   public:
     using Vertex = Resources::Vertex;
 
+    struct SplitBuffers {
+      struct Triangle {
+        // Jolt's material index is always zero. Add it only in the child mesh.
+        JPH::IndexedTriangleNoMaterial triangle;
+        uint32_t sourceId;
+        uint32_t order;
+        };
+      static_assert(sizeof(Triangle)==5*sizeof(uint32_t));
+      std::vector<Triangle> triangles;
+      std::vector<JPH::Vec3> vertices;
+      JPH::UnorderedMap<uint64_t,uint32_t> vertexMap;
+      };
+
     PhysicVbo(PackedMesh&& packed);
+    PhysicVbo(const PackedMesh& packed, std::vector<uint32_t>&& indices);
     PhysicVbo(const std::vector<JPH::Vec3>* v);
 
     PhysicVbo(const PhysicVbo&)=delete;
     PhysicVbo(PhysicVbo&&)=delete;
+
+    void reserveTriangles(size_t count,size_t runs) { id.reserve(3*count); segments.reserve(runs); }
+    // Drop all triangle and shape state before refilling a retired terrain mesh.
+    void clearTriangles();
 
     void                    addIndex(const std::vector<uint32_t>& index, size_t iboOff, size_t iboLen, asset::MaterialGroup material);
     void                    addIndex(const std::vector<uint32_t>& index, size_t iboOff, size_t iboLen, asset::MaterialGroup material, const char* sector);
@@ -36,6 +56,7 @@ class PhysicVbo final {
                                               bool backfaces=false) const;
     bool                    isEmpty() const;
     JPH::ShapeRefC          shape(bool splitLargeTriangles = false) const;
+    JPH::ShapeRefC          shape(SplitBuffers& buffers) const;
     // Exact source geometry, before Jolt's triangle BVH quantization.
     void                    appendVertices(std::vector<JPH::Vec3>& points, const Tempest::Matrix4x4& transform) const;
     size_t                  vertexCount() const { return vert.size(); }
@@ -52,13 +73,16 @@ class PhysicVbo final {
 
   private:
     friend class DynamicWorld;
+    friend class TerrainQueries;
     friend class CollisionCache;
     friend class StaticCollision;
     friend struct BaseContentContract;
     friend struct AssetDigest;
     PhysicVbo(const std::vector<Vertex>& v);
 
+    JPH::ShapeRefC buildShape(bool splitLargeTriangles, SplitBuffers& buffers) const;
     void addSegment(size_t indexSize,size_t offset, asset::MaterialGroup material, const char* sector);
+    void invalidateTriangles();
     void prepareTriangleData() const;
     // The collision cache's data (collisioncache.h): the index list and segments as addIndex left them and the ray
     // duplicate groups prepareTriangleData found; the rest of the triangle data follows from them.

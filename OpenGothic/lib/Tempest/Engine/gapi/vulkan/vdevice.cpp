@@ -21,6 +21,41 @@
 using namespace Tempest;
 using namespace Tempest::Detail;
 
+namespace {
+struct MeshUpload {
+  VDevice& device;
+  std::unique_ptr<VDevice::DataMgr::Commands> cmd;
+  };
+thread_local MeshUpload* activeMesh = nullptr;
+}
+
+void VDevice::uploadMesh(const std::function<void()>& record) {
+  MeshUpload batch{*this, nullptr};
+  {
+    struct Restore {
+      MeshUpload* previous = activeMesh;
+      ~Restore() { activeMesh = previous; }
+      } restore;
+    activeMesh = &batch;
+    record();
+    }
+  if(batch.cmd) {
+    batch.cmd->end();
+    dataMgr().submit(std::move(batch.cmd));
+    }
+  }
+
+VDevice::DataMgr::Commands* VDevice::meshCommands() {
+  if(activeMesh==nullptr || &activeMesh->device!=this)
+    return nullptr;
+  auto& cmd = activeMesh->cmd;
+  if(!cmd) {
+    cmd = dataMgr().get();
+    cmd->begin(SyncHint::NoPendingReads);
+    }
+  return cmd.get();
+  }
+
 template<class T, class ... Args>
 T min(T t, Args... args) {
   T ax[] = {t, args...};
@@ -116,10 +151,23 @@ VDevice::VDevice(VkInstance instance, const bool hasDeviceFeatures2, VkPhysicalD
     descAlloc.setDevice(*this);
   samplers.setDevice(*this);
   data.reset(new DataMgr(*this));
+
+#if defined(TEMPEST_BUILD_DLSS)
+  if(dlssExtensions)
+    dlss = VDlss::create(*this);
+  if(dlss!=nullptr) {
+    props.temporalUpscale        = true;
+    props.temporalUpscaleDynamic = true;
+    props.temporalUpscaleName    = "dlss";
+    }
+#endif
   }
 
 VDevice::~VDevice() {
   vkDeviceWaitIdle(device.impl);
+#if defined(TEMPEST_BUILD_DLSS)
+  dlss.reset();
+#endif
   data.reset();
 
   if(asyncGfxTimeline!=VK_NULL_HANDLE)
@@ -200,6 +248,8 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
   if(props.hasDynRendering) {
     rqExt.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
     }
+  if(props.hasCoarseShading)
+    rqExt.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
   if(props.hasBarycentrics) {
     rqExt.push_back(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
     }
@@ -232,6 +282,11 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
     rqExt.push_back(VK_KHR_SHADER_ATOMIC_INT64_EXTENSION_NAME);
     }
 
+#if defined(TEMPEST_BUILD_DLSS)
+  const auto supportedExt = extensionsList(pdev); // rqExt points into it
+  dlssExtensions = VDlss::deviceExtensions(instance,pdev,supportedExt,rqExt);
+#endif
+
   VkPhysicalDeviceFeatures supportedFeatures={};
   vkGetPhysicalDeviceFeatures(pdev,&supportedFeatures);
 
@@ -244,6 +299,7 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
 #if defined(OPENGOTHIC_ENABLE_FRAME_PROFILE) && OPENGOTHIC_ENABLE_FRAME_PROFILE
   deviceFeatures.pipelineStatisticsQuery = supportedFeatures.pipelineStatisticsQuery;
   profilePipelineStatistics = supportedFeatures.pipelineStatisticsQuery;
+#endif
   {
     VkPhysicalDeviceProperties devProps={};
     vkGetPhysicalDeviceProperties(pdev,&devProps);
@@ -252,10 +308,9 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
     std::vector<VkQueueFamilyProperties> families(familyCount);
     vkGetPhysicalDeviceQueueFamilyProperties(pdev,&familyCount,families.data());
     if(props.graphicsFamily<familyCount && devProps.limits.timestampPeriod>0)
-      profileTimestampBits=families[props.graphicsFamily].timestampValidBits;
-    profileTimestampPeriod=devProps.limits.timestampPeriod;
+      timestampBits=families[props.graphicsFamily].timestampValidBits;
+    timestampPeriod=devProps.limits.timestampPeriod;
     }
-#endif
 
   deviceFeatures.vertexPipelineStoresAndAtomics = supportedFeatures.vertexPipelineStoresAndAtomics;
   deviceFeatures.fragmentStoresAndAtomics       = supportedFeatures.fragmentStoresAndAtomics;
@@ -348,6 +403,12 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
       indexingFeatures.pNext = features.pNext;
       features.pNext = &indexingFeatures;
       }
+    VkPhysicalDeviceFragmentShadingRateFeaturesKHR rate = {};
+    if(props.hasCoarseShading) {
+      rate.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR;
+      rate.pNext = features.pNext;
+      features.pNext = &rate;
+      }
     if(props.hasBarycentrics) {
       barycentricsFeatures.pNext = features.pNext;
       features.pNext = &barycentricsFeatures;
@@ -375,6 +436,9 @@ void VDevice::createLogicalDevice(VkPhysicalDevice pdev) {
     auto vkGetPhysicalDeviceFeatures2 = PFN_vkGetPhysicalDeviceFeatures2(vkGetInstanceProcAddr(instance,"vkGetPhysicalDeviceFeatures2KHR"));
 
     vkGetPhysicalDeviceFeatures2(pdev, &features);
+    rate.primitiveFragmentShadingRate  = VK_FALSE;
+    rate.attachmentFragmentShadingRate = VK_FALSE;
+    props.hasCoarseShading = rate.pipelineFragmentShadingRate==VK_TRUE;
     bdaFeatures.bufferDeviceAddressCaptureReplay  = VK_FALSE;
     bdaFeatures.bufferDeviceAddressMultiDevice    = VK_FALSE;
     asFeatures.accelerationStructureCaptureReplay = VK_FALSE;
@@ -564,6 +628,24 @@ void VDevice::deviceProps(VkInstance instance, const bool hasDeviceFeatures2, Vk
 
   VkPhysicalDeviceProperties prop = {};
   vkGetPhysicalDeviceProperties(physicalDevice, &prop);
+  // Vulkan 1.2 supplies the render-pass dependencies of KHR_fragment_shading_rate.
+  if(hasDeviceFeatures2 && prop.apiVersion>=VK_API_VERSION_1_2 &&
+     extensionSupport(ext,VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)) {
+    auto rates = PFN_vkGetPhysicalDeviceFragmentShadingRatesKHR(vkGetInstanceProcAddr(instance,"vkGetPhysicalDeviceFragmentShadingRatesKHR"));
+    uint32_t count = 0;
+    if(rates!=nullptr && rates(physicalDevice,&count,nullptr)==VK_SUCCESS && count>0) {
+      std::vector<VkPhysicalDeviceFragmentShadingRateKHR> sizes(count);
+      for(auto& s:sizes)
+        s.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_KHR;
+      if(rates(physicalDevice,&count,sizes.data())==VK_SUCCESS)
+        for(const auto& s:sizes) {
+          if(s.fragmentSize.height!=2 || (s.sampleCounts & VK_SAMPLE_COUNT_1_BIT)==0)
+            continue;
+          props.hasCoarseShading |= s.fragmentSize.width==2;
+          props.hasWideShading   |= s.fragmentSize.width==4;
+          }
+      }
+    }
   props.nonCoherentAtomSize = size_t(prop.limits.nonCoherentAtomSize);
   if(props.nonCoherentAtomSize==0)
     props.nonCoherentAtomSize=1;
@@ -1258,6 +1340,22 @@ VkResult VDevice::waitFence(VFence& t, uint64_t timeout) {
     }
   }
 
+AbstractGraphicsApi::GpuTime VDevice::lastGpuTime() {
+  AbstractGraphicsApi::GpuTime ret;
+  ret.serial = gpuTimeSerial.load(std::memory_order_acquire);
+  ret.ns     = gpuTimeNs    .load(std::memory_order_relaxed);
+  return ret;
+  }
+
+void VDevice::keepImageMemory(bool keep) {
+  allocator.keepImageMemory(keep);
+  }
+
+AbstractGraphicsApi::ImageMemory VDevice::keptImageMemory() {
+  const auto u = allocator.keptImageMemory();
+  return {u.pages, u.held, u.used};
+  }
+
 AbstractGraphicsApi::MemoryBudget VDevice::memoryBudget() {
   AbstractGraphicsApi::MemoryBudget ret;
   ret.shared = props.type==DeviceType::Integrated;
@@ -1367,6 +1465,9 @@ std::shared_ptr<VFence> VDevice::submit(VCommandBuffer& cmd) {
     throw DeviceLostException();
 
   VkFence fence = pfence->fence;
+
+  // The buffers before the first one that draws to the screen go without waiting for its image
+  const uint32_t freeChunks = waitCnt>0 ? std::min(cmd.swapchainFirstChunk, uint32_t(cmd.chunks.size())) : 0;
 #if defined(OPENGOTHIC_ENABLE_FRAME_PROFILE) && OPENGOTHIC_ENABLE_FRAME_PROFILE
   if(cmd.profileQueries!=nullptr) {
     auto& query=*cmd.profileQueries;
@@ -1405,14 +1506,18 @@ std::shared_ptr<VFence> VDevice::submit(VCommandBuffer& cmd) {
                           computeQueue!=nullptr &&
                           asyncGfxTimeline!=VK_NULL_HANDLE && asyncComputeTimeline!=VK_NULL_HANDLE;
     if(!hasAsync) {
-      VkSubmitInfo2KHR submitInfo = {};
-      submitInfo.sType                  = VK_STRUCTURE_TYPE_SUBMIT_INFO_2_KHR;
-      submitInfo.commandBufferInfoCount = totalChunks;
-      submitInfo.pCommandBufferInfos    = flat.get();
-      submitInfo.waitSemaphoreInfoCount = uint32_t(waitCnt);
-      submitInfo.pWaitSemaphoreInfos    = wait2.get();
+      VkSubmitInfo2KHR submitInfo[2] = {};
+      submitInfo[0].sType                  = VK_STRUCTURE_TYPE_SUBMIT_INFO_2_KHR;
+      submitInfo[0].commandBufferInfoCount = freeChunks;
+      submitInfo[0].pCommandBufferInfos    = flat.get();
+      submitInfo[1].sType                  = VK_STRUCTURE_TYPE_SUBMIT_INFO_2_KHR;
+      submitInfo[1].commandBufferInfoCount = totalChunks-freeChunks;
+      submitInfo[1].pCommandBufferInfos    = flat.get()+freeChunks;
+      submitInfo[1].waitSemaphoreInfoCount = uint32_t(waitCnt);
+      submitInfo[1].pWaitSemaphoreInfos    = wait2.get();
 
-      graphicsQueue->submit(1,&submitInfo,fence,vkQueueSubmit2);
+      const uint32_t first = freeChunks>0 ? 0 : 1;
+      graphicsQueue->submit(2-first,submitInfo+first,fence,vkQueueSubmit2);
       return pfence;
       }
 
@@ -1519,7 +1624,14 @@ std::shared_ptr<VFence> VDevice::submit(VCommandBuffer& cmd) {
       pendingWaitVal = cmpVal;
       }
 
-    // 4) Final graphics batch: waits for async compute cmpVal (and swapchain acquire if not yet waited), signals frame fence.
+    // 4) The rest of the graphics that does not draw to the screen: waits for async compute cmpVal only.
+    if(!swapchainWaited && freeChunks>cursor) {
+      submitGraphicsSlice(cursor, freeChunks, pendingWaitVal, 0, false, VK_NULL_HANDLE);
+      pendingWaitVal = 0;
+      cursor         = freeChunks;
+      }
+
+    // 5) Final graphics batch: waits for swapchain acquire if not yet waited, signals frame fence.
     submitGraphicsSlice(cursor, totalChunks, pendingWaitVal, 0, true, fence);
     } else {
     SmallArray<VkPipelineStageFlags, 32> waitStages(waitCnt);
@@ -1535,15 +1647,19 @@ std::shared_ptr<VFence> VDevice::submit(VCommandBuffer& cmd) {
       if((i+1)%cmd.chunks.chunkSize==0)
         node = node->next;
       }
-    VkSubmitInfo submitInfo = {};
-    submitInfo.sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submitInfo.commandBufferCount = uint32_t(cmd.chunks.size());
-    submitInfo.pCommandBuffers    = flat.get();
-    submitInfo.waitSemaphoreCount = uint32_t(waitCnt);
-    submitInfo.pWaitSemaphores    = wait.get();
-    submitInfo.pWaitDstStageMask  = waitStages.get();
+    VkSubmitInfo submitInfo[2] = {};
+    submitInfo[0].sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo[0].commandBufferCount = freeChunks;
+    submitInfo[0].pCommandBuffers    = flat.get();
+    submitInfo[1].sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo[1].commandBufferCount = uint32_t(cmd.chunks.size())-freeChunks;
+    submitInfo[1].pCommandBuffers    = flat.get()+freeChunks;
+    submitInfo[1].waitSemaphoreCount = uint32_t(waitCnt);
+    submitInfo[1].pWaitSemaphores    = wait.get();
+    submitInfo[1].pWaitDstStageMask  = waitStages.get();
 
-    graphicsQueue->submit(1,&submitInfo,fence);
+    const uint32_t first = freeChunks>0 ? 0 : 1;
+    graphicsQueue->submit(2-first,submitInfo+first,fence);
     }
   return pfence;
   }

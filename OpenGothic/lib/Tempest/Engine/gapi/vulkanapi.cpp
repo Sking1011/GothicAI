@@ -132,6 +132,10 @@ struct Tempest::VulkanApi::Impl {
       hasDeviceFeatures2 = true;
       }
 
+#if defined(TEMPEST_BUILD_DLSS)
+    VDlss::instanceExtensions(ext, rqExt);
+#endif
+
     createInfo.enabledExtensionCount   = uint32_t(rqExt.size());
     createInfo.ppEnabledExtensionNames = rqExt.data();
 
@@ -320,6 +324,13 @@ AbstractGraphicsApi::PBuffer VulkanApi::createBuffer(AbstractGraphicsApi::Device
     }
 
   DSharedPtr<Buffer*> pbuf(new VBuffer(std::move(buf)));
+  if(size%4==0 && !static_cast<VBuffer*>(pbuf.handler)->isHostVisible()) {
+    if(auto* cmd = dx.meshCommands()) {
+      cmd->hold(pbuf);
+      cmd->copy(*pbuf.handler, 0, mem, size);
+      return pbuf;
+      }
+    }
   pbuf.handler->update(mem,0,size);
   return PBuffer(pbuf.handler);
   }

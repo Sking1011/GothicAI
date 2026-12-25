@@ -5,6 +5,7 @@
 #include "world/objects/item.h"
 #include "world/objects/interactive.h"
 #include "world/world.h"
+#include "modkit/contentregistry.h"
 #include "physics/dynamicworld.h"
 #include "game/meleecharge.h"
 #include "camera.h"
@@ -128,6 +129,10 @@ void PlayerControl::onKeyPressed(KeyCodec::Action a, Tempest::KeyEvent::KeyType 
   auto       ws   = pl ? pl->weaponState() : WeaponState::NoWeapon;
   uint8_t    slot = pl ? pl->inventory().currentSpellSlot() : Item::NSLOT;
 
+  if(w && w->teleporting()) {
+    clearInput();
+    return;
+    }
   if(w!=nullptr && w->isCutsceneLock())
     return;
   if(pl!=nullptr && pl->isLiveRagdollFall() && (c==nullptr || !c->isFree())) {
@@ -325,7 +330,7 @@ void PlayerControl::onKeyReleased(KeyCodec::Action a, KeyCodec::Mapping mapping)
 
   auto w  = GameServices::inst().world();
   auto pl = w ? w->player() : nullptr;
-  if(pl!=nullptr && pl->isLiveRagdollFall()) {
+  if(pl!=nullptr && (pl->inTransit() || pl->isLiveRagdollFall())) {
     clearInput();
     return;
     }
@@ -421,7 +426,7 @@ void PlayerControl::drawVobRay(DbgPainter& p) const {
 
 void PlayerControl::tickFocus() {
   auto w = GameServices::inst().world();
-  if(auto pl = w!=nullptr ? w->player() : nullptr; pl!=nullptr && pl->isLiveRagdollFall()) {
+  if(auto pl = w!=nullptr ? w->player() : nullptr; pl!=nullptr && (pl->inTransit() || pl->isLiveRagdollFall())) {
     clearFocus();
     return;
     }
@@ -761,6 +766,12 @@ bool PlayerControl::tickMove(uint64_t dt) {
   Npc*  pl     = w->player();
   auto  camera = GameServices::inst().camera();
 
+  if(w->teleporting()) {
+    clearInput();
+    rotMouse = rotMouseY = 0;
+    clearFocus();
+    return false;
+    }
   if(w->isCutsceneLock())
     clearInput();
 

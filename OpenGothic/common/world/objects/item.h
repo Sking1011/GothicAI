@@ -6,7 +6,7 @@
 #include "modkit/entityid.h"
 #include "modkit/itemprops.h"
 #include "physics/dynamicworld.h"
-#include "vob.h"
+#include "placedobject.h"
 
 #include <memory>
 #include <optional>
@@ -17,7 +17,7 @@ class Serialize;
 class WorldObjects;
 class InventoryRenderer;
 
-class Item : public Vob {
+class Item : public PlacedObject {
   public:
     enum { MAX_UI_ROWS=6, NSLOT=255 };
 
@@ -134,6 +134,10 @@ class Item : public Vob {
   private:
     friend class WorldObjects;
     friend struct NpcDefinitionContract;
+    friend struct WorldItemRemovedContract;
+    friend struct WorldPlacedItemsLoadContract;
+    friend struct WorldTakeItemContract;
+    void                bindPhysicsEntity();
     void                savePhysics(Serialize& fout) const;
     void                restorePhysics(const Tempest::Matrix4x4& matrix, const Tempest::Vec3& velocity,
                                        const Tempest::Vec3& angular, bool sleeping);
@@ -147,6 +151,7 @@ class Item : public Vob {
     uint8_t                        equipped = 0;
     uint8_t                        itSlot   = NSLOT;
     uint32_t                       placedZenId = uint32_t(-1);
+    uint32_t                       itemArrIdx  = uint32_t(-1);
     bool                           placedAllowed = true;
     bool                           inPlacedDynamic = false;
     bool                           inWorldItems = false;

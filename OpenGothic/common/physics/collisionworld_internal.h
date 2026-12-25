@@ -144,6 +144,8 @@ namespace CollisionWorldInternal {
 
   CollisionWorld::NativeTriangle traceTriangle(const JPH::Body& body, JPH::SubShapeID subShape,
                                                 JPH::Vec3Arg normal);
+  CollisionWorld::NativeTriangle traceTriangle(const JPH::TransformedShape& shape, JPH::SubShapeID subShape,
+                                                JPH::Vec3Arg normal);
   int workerCount();
   bool waterThing(int category);
   }
@@ -556,6 +558,8 @@ struct CollisionWorld::Impl final : JPH::ContactListener, JPH::PhysicsStepListen
     return false;
     }
   bool     broadphaseNeedsMaintenance = true;
+  uint64_t probedInstall = 0;
+  bool     probeFixedStep = false;
   bool     readOnlyQueries = false;
   bool     parallelReadOnlyQueries = false;
   uint32_t readOnlyQueryDepth = 0;

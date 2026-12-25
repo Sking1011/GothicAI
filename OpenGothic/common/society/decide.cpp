@@ -1578,9 +1578,11 @@ void applyChoices(Sim& sim, std::span<const Choice> choices) {
     const auto& c = choices[r];
     if(c.npc!=b.npc[r])
       throw std::logic_error("society core: choice "+std::to_string(r)+" is for another NPC than its row");
-    if(c.option>=b.count[r] || b.mask[r*K+c.option]==0)
-      throw std::logic_error("society core: the choice of "+sim.world->npcs.key[c.npc]+", option "+
+    if(c.option>=b.count[r] || b.mask[r*K+c.option]==0) {
+      const std::string who = isGuest(sim,c.npc) ? ("guest#"+std::to_string(c.npc)) : sim.world->npcs.key[c.npc];
+      throw std::logic_error("society core: the choice of "+who+", option "+
                              std::to_string(c.option)+", is out of its mask");
+      }
     }
   thread_local DecisionBatch rows;
   rows.clear();

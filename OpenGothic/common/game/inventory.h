@@ -22,8 +22,8 @@ class Serialize;
 class Inventory final {
   public:
     Inventory();
-    Inventory(Inventory&&)=default;
-    Inventory& operator = (Inventory&&)=default;
+    Inventory(Inventory&&) noexcept = default;
+    Inventory& operator = (Inventory&&) noexcept;
     ~Inventory();
 
     bool         isEmpty() const;
@@ -122,12 +122,12 @@ class Inventory final {
     void   switchActiveWeapon(Npc &owner, uint8_t slot);
     void   switchActiveSpell (int32_t spell, Npc &owner);
 
-    Item*  currentArmor()          { return armor;      }
-    Item*  currentMeleeWeapon()    { return melee;      }
-    Item*  currentRangedWeapon()   { return range;      }
-    Item*  currentShield()         { return shield;     }
-    Item*  currentSpell(uint8_t s) { return numslot[s]; }
-    const Item*  currentSpell(uint8_t s) const { return numslot[s]; }
+    Item*  currentArmor()          { return equipState ? equipState->armor  : nullptr; }
+    Item*  currentMeleeWeapon()    { return equipState ? equipState->melee  : nullptr; }
+    Item*  currentRangedWeapon()   { return equipState ? equipState->range  : nullptr; }
+    Item*  currentShield()         { return equipState ? equipState->shield : nullptr; }
+    Item*  currentSpell(uint8_t s) { return (equipState && equipState->extra) ? equipState->extra->numslot[s] : nullptr; }
+    const Item*  currentSpell(uint8_t s) const { return (equipState && equipState->extra) ? equipState->extra->numslot[s] : nullptr; }
     Item*  findByFlags(ItmFlags f, uint32_t num) const;
     // the carried item of that class (the arrows of a bow: the quiver shows their mesh); nullptr if none
     Item*  itemOfClass(size_t cls) { return findByClass(cls); }
@@ -135,12 +135,14 @@ class Inventory final {
     uint8_t currentSpellSlot() const;
     bool    hasStateItem() const;
     const Item* slotItem(std::string_view slot) const {
-      for(const auto& i:mdlSlots)
+      if(equipState==nullptr || equipState->extra==nullptr)
+        return nullptr;
+      for(const auto& i:equipState->extra->mdlSlots)
         if(i.slot==slot)return i.item;
       return nullptr;
       }
     // the item the npc holds for its state (a beer, a torch, a broom); nullptr if none
-    const Item* stateSlotItem() const { return stateSlot.item; }
+    const Item* stateSlotItem() const { return (equipState && equipState->extra) ? equipState->extra->stateSlot.item : nullptr; }
 
     void   putCurrentToSlot(Npc& owner, std::string_view slot);
     void   putToSlot       (Npc& owner, size_t cls, std::string_view slot);
@@ -154,10 +156,39 @@ class Inventory final {
     void   setStateItem  (size_t cls);
 
   private:
+    friend struct InventoryLazyContract;
+
     struct MdlSlot final {
       std::string slot;
       Item*       item = nullptr;
       };
+
+    struct ExtraSlots final {
+      Item*                numslot[8] = {};
+      std::vector<MdlSlot> mdlSlots;
+      MdlSlot              ammotSlot;
+      MdlSlot              stateSlot;
+      };
+
+    struct EquipState final {
+      Item*                       armor     = nullptr;
+      Item*                       belt      = nullptr;
+      Item*                       amulet    = nullptr;
+      Item*                       ringL     = nullptr;
+      Item*                       ringR     = nullptr;
+      Item**                      active    = nullptr;
+      Item*                       melee     = nullptr;
+      Item*                       range     = nullptr;
+      Item*                       shield    = nullptr;
+      std::unique_ptr<ExtraSlots> extra;
+      int32_t                     curItem   = 0;
+      int32_t                     stateItem = 0;
+      };
+
+    EquipState& ensureEquip();
+    ExtraSlots& ensureExtra();
+    static bool checkSlotConditions(Item* next, Npc& owner, bool force);
+    bool        setEquipSlot(Item* EquipState::* member, Item* next, Npc& owner, bool force);
 
     void   implLoad(Npc *owner, World &world, Serialize& s);
     void   implPutState(Npc& owner, size_t cls, std::string_view slot);
@@ -184,25 +215,10 @@ class Inventory final {
     static int  orderId(const Item& l);
     uint8_t     slotId (Item*& slt) const;
 
-    mutable std::vector<std::unique_ptr<Item>> items;
-    mutable bool                               sorted=false;
-
     Item*                              readPtr(Serialize& fin);
 
-    Item*                              armor      = nullptr;
-    Item*                              belt       = nullptr;
-    Item*                              amulet     = nullptr;
-    Item*                              ringL      = nullptr;
-    Item*                              ringR      = nullptr;
-
-    Item**                             active     = nullptr;
-    Item*                              melee      = nullptr;
-    Item*                              range      = nullptr;
-    Item*                              shield     = nullptr;
-    Item*                              numslot[8] = {};
-    std::vector<MdlSlot>               mdlSlots;
-    MdlSlot                            ammotSlot, stateSlot;
-    int32_t                            curItem=0;
-    int32_t                            stateItem=0;
-    uint32_t                           changeVersion=1;
+    mutable std::vector<std::unique_ptr<Item>> items;
+    std::unique_ptr<EquipState>                equipState;
+    uint32_t                                   changeVersion = 1;
+    mutable bool                               sorted        = false;
   };

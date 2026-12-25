@@ -10,6 +10,7 @@
 #include <Tempest/Log>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -20,6 +21,7 @@
 #include <stdint.h>
 #define OV_EXCLUDE_STATIC_CALLBACKS
 #include <minivorbis/minivorbis.h>
+#include <opusfile.h>
 #endif
 
 using namespace Tempest;
@@ -61,6 +63,24 @@ struct StreamMusicProvider::TrackStream {
   bool        finished         = false;
   float       volume           = 1.0f;
   std::string key;
+
+  // Count output, not source reads. The resampler can read ahead of the mix.
+  uint64_t played = 0;
+  std::vector<uint64_t> phraseEnds;
+
+  uint64_t nextPhrase(uint16_t rate) const {
+    // Ignore brief visits. Map the confirmation time into the current loop.
+    const uint64_t earliest = played + rate*750u/1000u;
+    const uint64_t start = loopStartFrame*rate/srcRate;
+    const uint64_t end   = loopEndFrame*rate/srcRate;
+    if(!loop || end<=start)
+      return played;
+    const uint64_t length = end-start;
+    const uint64_t repeats = earliest<end ? 0 : (earliest-start)/length;
+    const uint64_t offset = repeats*length;
+    auto it = std::lower_bound(phraseEnds.begin(),phraseEnds.end(),earliest-offset);
+    return offset + (it==phraseEnds.end() ? end : *it);
+    }
 
   // Resampler state when srcRate != outRate
   double               phase = 0.0;
@@ -333,6 +353,53 @@ struct WavStream final : StreamMusicProvider::TrackStream {
   };
 
 #ifdef TEMPEST_BUILD_AUDIO
+struct OpusStream final : StreamMusicProvider::TrackStream {
+  std::unique_ptr<OggOpusFile, decltype(&op_free)> file{nullptr, op_free};
+  // The mixer resamples one source frame at a time. Decode a block per call to opusfile.
+  std::array<int16_t, 960*2> pcm;
+  size_t next = 0, count = 0;
+
+  static std::unique_ptr<OpusStream> open(const std::filesystem::path& path) {
+    auto s = std::make_unique<OpusStream>();
+    s->file.reset(op_open_file(FileUtil::pathToUtf8(path).c_str(), nullptr));
+    if(!s->file)
+      return nullptr;
+    const auto frames = op_pcm_total(s->file.get(), -1);
+    if(frames <= 0)
+      return nullptr;
+    op_set_dither_enabled(s->file.get(), 0);
+    s->srcRate = 48000;
+    s->totalSrcFrames = uint64_t(frames);
+    return s;
+    }
+
+  bool seekSourceFrame(uint64_t frame) override {
+    next = count = 0;
+    return op_pcm_seek(file.get(), ogg_int64_t(frame)) == 0;
+    }
+
+  size_t readSourceFrames(int16_t* stereoOut, size_t maxFrames) override {
+    size_t written = 0;
+    while(written < maxFrames) {
+      if(next == count) {
+        const int frames = op_read_stereo(file.get(), pcm.data(), int(pcm.size()));
+        if(frames <= 0) {
+          if(frames < 0)
+            finished = true;
+          break;
+          }
+        next = 0;
+        count = size_t(frames);
+        }
+      const size_t n = std::min(maxFrames - written, count - next);
+      std::copy_n(pcm.data() + next*2, n*2, stereoOut + written*2);
+      written += n;
+      next += n;
+      }
+    return written;
+    }
+  };
+
 struct OggStream final : StreamMusicProvider::TrackStream {
   std::ifstream  file;
   OggVorbis_File vf{};
@@ -448,7 +515,9 @@ std::unique_ptr<StreamMusicProvider::TrackStream> openMusicStream(const std::fil
   std::unique_ptr<StreamMusicProvider::TrackStream> stream;
   if(hasMagic(path, "OggS")) {
 #ifdef TEMPEST_BUILD_AUDIO
-    stream = OggStream::open(path);
+    stream = OpusStream::open(path);
+    if(!stream)
+      stream = OggStream::open(path);
 #else
     Log::e("music: .ogg playback requires TEMPEST_BUILD_AUDIO: ", FileUtil::pathToUtf8(path));
     return nullptr;
@@ -542,17 +611,32 @@ void StreamMusicProvider::cancelTheme() {
   pauseTheme();
   }
 
+void StreamMusicProvider::playStartup(const std::filesystem::path& path) {
+  auto stream = openMusicStream(path, 1.f, false, 0, 0);
+  if(!stream) {
+    Log::e("music: unable to decode startup cue ", FileUtil::pathToUtf8(path));
+    return;
+    }
+  if(Bench::isActive())
+    Log::i("Stream music: ", FileUtil::pathToUtf8(path.filename()));
+  std::lock_guard<std::mutex> guard(pendingSync);
+  pendingStartup = std::move(stream);
+  }
+
 void StreamMusicProvider::playTheme(const Def::MusicTheme& theme,
                                     GameMusic::Tags tags,
                                     uint64_t loopStartMs,
                                     uint64_t loopEndMs) {
   std::lock_guard<std::mutex> guard(pendingSync);
+  // Loading screens can request the same theme every frame while startup plays.
   if(pendingMusic && pendingMusic->file == theme.file &&
      pendingLoopStartMs == loopStartMs && pendingLoopEndMs == loopEndMs &&
      pendingMusic->vol == theme.vol && pendingMusic->loop == theme.loop &&
-     appliedVersion == requestVersion)
+     pendingTags == tags && pendingMusic->transsubtype == theme.transsubtype)
     return;
   pendingMusic       = theme;
+  const auto* defs = GameHost::inst().musicDefinitions();
+  pendingPhraseEnds = defs ? defs->phraseEnds(theme.file) : std::vector<uint32_t>{};
   pendingTags        = tags;
   pendingLoopStartMs = loopStartMs;
   pendingLoopEndMs   = loopEndMs;
@@ -621,6 +705,12 @@ void StreamMusicProvider::prepareTheme(const ThemeRequest& request) {
   if(!stream)
     throw std::runtime_error("unable to decode music asset: " + FileUtil::pathToUtf8(path));
 
+  for(auto ms : request.phraseEndsMs) {
+    if(uint64_t(ms)*stream->srcRate > stream->loopEndFrame*1000u)
+      throw std::runtime_error("phrase beyond loop end: " + request.theme.file);
+    stream->phraseEnds.push_back(uint64_t(ms)*sampleRate/1000u);
+    }
+
   const std::string key = FileUtil::pathToUtf8(path.generic_string());
   stream->key = key;
 
@@ -660,7 +750,7 @@ void StreamMusicProvider::loaderMain() {
     if(quitting)
       return;
 
-    ThemeRequest request{*pendingMusic, pendingTags, pendingLoopStartMs, pendingLoopEndMs, requestVersion};
+    ThemeRequest request{*pendingMusic, pendingTags, pendingLoopStartMs, pendingLoopEndMs, requestVersion, pendingPhraseEnds};
     hasPending = false;
     guard.unlock();
     try {
@@ -687,6 +777,22 @@ void StreamMusicProvider::renderSound(int16_t* out, size_t n) {
 
   {
   std::unique_lock<std::mutex> guard(pendingSync, std::try_to_lock);
+  if(guard && pendingStartup)
+    startup = std::move(pendingStartup);
+  // Keep the latest theme queued at frame zero until the one-shot ends.
+  if(startup && isEnabled()) {
+    if(guard)
+      guard.unlock();
+    const size_t count = startup->renderStereo(out, n, sampleRate);
+    if(count==n)
+      return;
+    startup.reset();
+    // On contention, keep the silence renderStereo wrote after the last sample.
+    if(!guard.try_lock())
+      return;
+    out += count*2;
+    n -= count;
+    }
   if(guard) {
     if(stopPending) {
       active.reset();
@@ -698,7 +804,16 @@ void StreamMusicProvider::renderSound(int16_t* out, size_t n) {
       fadeLen = 0;
       stopPending = false;
       }
-    if(ready && ready->version == requestVersion && ready->version != appliedVersion && isEnabled()) {
+    bool apply = ready && ready->version == requestVersion && ready->version != appliedVersion && isEnabled();
+    if(apply && !ready->sameFile && active && !active->finished &&
+       !active->phraseEnds.empty() && !ready->stream->phraseEnds.empty() &&
+       ((currentTags | ready->tags) & (GameMusic::Fgt | GameMusic::Thr))==0) {
+      if(!ready->switchFrame)
+        ready->switchFrame = active->nextPhrase(sampleRate);
+      apply = active->played + n/2 >= *ready->switchFrame;
+      }
+    if(apply) {
+      currentTags = ready->tags;
       if(ready->sameFile && active && !active->finished) {
         active->volume = ready->volume;
         active->loop   = ready->stream->loop;
@@ -727,7 +842,6 @@ void StreamMusicProvider::renderSound(int16_t* out, size_t n) {
           benchmarkTheme = ready->name;
           pendingChanged.notify_one();
           }
-        currentTags    = ready->tags;
         appliedVersion = ready->version;
         ready.reset();
         }
@@ -747,7 +861,7 @@ void StreamMusicProvider::renderSound(int16_t* out, size_t n) {
     scratchB.resize(n * 2u);
 
   if(active)
-    active->renderStereo(scratchA.data(), n, sampleRate);
+    active->played += active->renderStereo(scratchA.data(), n, sampleRate);
   else
     std::memset(scratchA.data(), 0, n * 2u * sizeof(int16_t));
 
@@ -817,6 +931,11 @@ void GameMusic::setEnabled(bool e) {
 
 bool GameMusic::isEnabled() const {
   return impl != nullptr ? impl->isEnabled() : silentEnabled;
+  }
+
+void GameMusic::playStartup(const std::filesystem::path& path) {
+  if(impl!=nullptr)
+    impl->playStartup(path);
   }
 
 void GameMusic::setMusic(GameMusic::Music m) {

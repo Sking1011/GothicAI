@@ -32,7 +32,7 @@ bool Npc::implSetPosition(const Tempest::Vec3& pos, bool keepBodySuspended) {
   if(x==ix && y==iy && z==iz)
     return false;
   if(farOpponent || monsterRestSleeping || societyWalkOwnedValue || restingBody ||
-     simTickState.idleParked || simTickState.walkScheduled || societySleeping)
+     actorSimulation.clock.idleParked || actorSimulation.clock.walkScheduled || societySleeping)
     wakeSociety();
   const auto displacement = position()-pos;
   if(parkourActive && displacement.quadLength()>100.f*100.f)
@@ -103,6 +103,13 @@ bool Npc::implSetPosition(const Tempest::Vec3& pos, bool keepBodySuspended) {
     }
   if(syncMovedBody)
     syncRagdoll();
+  // AI_Teleport can run after tier selection but before a shot or ragdoll
+  // support query. Both directions must take effect in that same step.
+  const auto* hero=owner.player();
+  if(!keepBodySuspended && hero && hero!=this && !isPlayer() && owner.npcPhysicsStreaming()) {
+    const bool nearHero=NpcSimTiers::inPhysicsRange(owner.physicsFocus(),pos);
+    setLogicalPhysics(!nearHero && !SimHooks::navDemosFullSimulation(*this) && !SimHooks::arenaIsActor(*this));
+    }
   return true;
   }
 
@@ -114,11 +121,13 @@ void Npc::setViewPosition(const Tempest::Vec3& pos) {
     if(isPlayer())
       owner.clearWalkIntervals();
     if(farOpponent || monsterRestSleeping || societyWalkOwnedValue || restingBody ||
-       simTickState.idleParked || simTickState.walkScheduled || societySleeping)
+       actorSimulation.clock.idleParked || actorSimulation.clock.walkScheduled || societySleeping)
       wakeSociety();
     }
   // Routine legacy alignment must not move the frozen physical pose. Explicit
   // teleports use setPosition and translate the dormant state there.
+  if(moved && physic.isLogical() && !hasRagdollDormant())
+    physic.setPosition(pos,true);
   x = pos.x;
   y = pos.y;
   z = pos.z;
@@ -355,7 +364,7 @@ bool Npc::rotateTo(float dx, float dz, float step, AnimationSolver::TurnType ani
   step *= (float(dt)/1000.f);
 
   if(dx==0.f && dz==0.f) {
-    if(!usesSimplifiedMovement() || !nativeBodyAction())
+    if(!usesGraphMovement() || !nativeBodyAction())
       setAnimRotate(0);
     return false;
     }
@@ -363,7 +372,7 @@ bool Npc::rotateTo(float dx, float dz, float step, AnimationSolver::TurnType ani
   if(!isRotationAllowed())
     return false;
 
-  if(usesSimplifiedMovement()) {
+  if(usesGraphMovement()) {
     const float target = angleDir(dx,dz);
     const float delta = std::remainder(target-angle,360.f);
     if(!nativeBodyAction())

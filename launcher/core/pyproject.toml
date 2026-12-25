@@ -7,6 +7,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "gothic-common",
     "httpx>=0.28.1",
     "pydantic>=2.14.0",
     "tomli-w>=1.2.0",
@@ -14,6 +15,9 @@ dependencies = [
 
 [project.scripts]
 gothic-launcher = "gothic_launcher.cli:main"
+
+[tool.uv.sources]
+gothic-common = { path = "../../libs/gothic-common", editable = true }
 
 [tool.uv.build-backend]
 module-name = "gothic_launcher"

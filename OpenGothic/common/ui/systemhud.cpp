@@ -94,8 +94,11 @@ void SystemHud::paint(Painter& p, const Widget& owner, int w, int h,
       }
     }
 
-  if(world != nullptr)
+  if(world != nullptr) {
     world->globalFx()->scrBlend(p, Rect(0, 0, w, h));
+    if(world->teleporting())
+      return;
+    }
 
   if(st != GameHost::LoadState::Idle && st != GameHost::LoadState::Finalize) {
     if(st == GameHost::LoadState::Saving) {

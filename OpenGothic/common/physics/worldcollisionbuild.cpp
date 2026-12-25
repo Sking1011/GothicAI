@@ -6,7 +6,9 @@
 #include "physics/worldclothbundle.h"
 #include "physics/worldcollisionbundle.h"
 #include "physics/worldcollisionmesh.h"
+#include "physics/worldcollisionpages.h"
 #include "worldchunkcook.h"
+#include "worldchunkcookedsource.h"
 #include "worldchunksruntime.h"
 
 #include <meshoptimizer.h>
@@ -855,6 +857,12 @@ CookedCollisionStats cookCollisionBundle(const fs::path& dir,
   const auto indexBytes = gothicglb::readFile(indexPath);
   const auto cooked     = readCookedWorld(dir,overrideDir,outDir);
   const auto cloth      = ClothBundle::read(clothPath);
+  CookedSet set;
+  set.index = indexPath;
+  set.indexSha256 = sha256Bytes(indexBytes);
+  set.source = cooked.manifest.source;
+  set.cells = cooked.cells.size();
+  checkClothBundle(cloth,set);
   const auto postCloth  = assembleCollisionMesh(cooked,cloth);
   auto built            = buildWorldCollisionMesh(postCloth,opts);
 
@@ -866,7 +874,7 @@ CookedCollisionStats cookCollisionBundle(const fs::path& dir,
   data.header.clothAlgorithm = WorldCloth::Algorithm;
   data.header.targetErrorCm  = opts.simplify ? opts.targetErrorCm : 0.f;
   data.header.maxErrorCm     = built.maxErrorCm;
-  data.header.indexSha256    = sha256Bytes(indexBytes);
+  data.header.indexSha256    = set.indexSha256;
   data.header.rulesSha256    = WorldCloth::rulesSha256();
   data.mesh                  = std::move(built.mesh);
 
@@ -874,6 +882,9 @@ CookedCollisionStats cookCollisionBundle(const fs::path& dir,
   CookedCollisionStats stats;
   stats.written         = writeCookedFile(colPath,encoded);
   stats.bytes           = encoded.size();
+  stats.sourceSha256    = sha256Bytes(encoded);
+  stats.pagesWritten    = CollisionPages::cook(set,data.mesh,stats.sourceSha256);
+  stats.pagesBytes      = fs::file_size(indexPath.parent_path()/CollisionPages::FileName);
   stats.inputTriangles  = built.inputTriangles;
   stats.outputTriangles = built.outputTriangles;
   stats.inputVertices   = built.inputVertices;

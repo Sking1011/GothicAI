@@ -534,7 +534,8 @@ def rendered_series(args: argparse.Namespace, manifest: dict[str, Any]) -> dict[
     workdir = output / "run"
     workdir.mkdir()
     (workdir / "Gothic.ini").write_bytes((args.reference / "run/Gothic.ini").read_bytes())
-    (workdir / "save_slot_1.sav").write_bytes(args.save.read_bytes())
+    (workdir / "world-components").mkdir(exist_ok=True)
+    (workdir / "world-components/save_slot_1.sav").write_bytes(args.save.read_bytes())
     environment = rng_environment("isolated")
     environment.pop("DISPLAY", None)
     environment.pop("WAYLAND_DISPLAY", None)

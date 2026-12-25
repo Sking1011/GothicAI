@@ -95,7 +95,26 @@ def main() -> None:
         sys.exit(1)
     if args.set_config:
         launcher = [sys.executable, '-c', 'from gothic_launcher.cli import main; main()']
-        subprocess.run([*launcher, 'config', 'set', 'game.dir', str(target)], check=True)
+        child_env = {**os.environ, 'PYTHONUTF8': '1'}
+        try:
+            result = subprocess.run(
+                [*launcher, 'config', 'set', 'game.dir', str(target)],
+                env=child_env,
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+            )
+        except OSError as error:
+            print(f'error: failed to run launcher: {error}', file=sys.stderr)
+            sys.exit(1)
+        if result.returncode != 0:
+            detail = result.stderr.strip() or result.stdout.strip()
+            message = f'failed to set game.dir via launcher (exit {result.returncode})'
+            if detail:
+                message = f'{message}: {detail}'
+            print(f'error: {message}', file=sys.stderr)
+            sys.exit(result.returncode if result.returncode > 0 else 1)
     print(json.dumps({'game_dir': str(target), 'original_files_unchanged': True}, ensure_ascii=False))
 
 

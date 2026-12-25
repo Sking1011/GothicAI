@@ -104,7 +104,10 @@ const size_t       Workers::taskPerStep    = 16;
 thread_local bool  Workers::inWorkerThread = false;
 
 Workers::Workers() {
-  numWorkers = std::max<uint32_t>(1u, uint32_t(maxThreads()));
+  // Caller thread participates in every dispatch, so spawn maxThreads()-1 background workers
+  // (at least 1 so pool tests on single-core VMs still have a live worker).
+  const uint32_t hw = uint32_t(maxThreads());
+  numWorkers = hw>1u ? hw-1u : 1u;
   for(uint32_t id=0; id<numWorkers; ++id) {
     th[id] = std::thread([this,id]() noexcept {
       threadFunc(id);
@@ -259,7 +262,8 @@ void Workers::execWork(uint32_t& minElts, size_t grainOverride) {
       const char* v = std::getenv("OPENGOTHIC_WORKERS_GRAIN");
       return v!=nullptr && v[0]!='\0';
       }();
-    const size_t grain = (!envGrainSet && grainOverride>=minGrain && grainOverride<=maxGrain) ? grainOverride : taskGrain();
+    const bool hasExplicitGrain = !envGrainSet && grainOverride>=minGrain && grainOverride<=maxGrain;
+    const size_t grain = hasExplicitGrain ? grainOverride : taskGrain();
     taskCount = poolTasks(workSize,grain,maxThreads());
 
     if(taskCount==1) {
@@ -267,12 +271,14 @@ void Workers::execWork(uint32_t& minElts, size_t grainOverride) {
       return;
       }
 
-    minElts = std::max<uint32_t>(minElts, uint32_t(serialElements));
-    if(workSize<=minElts) {
-      workFn(workCtx,workSet,workSize);
-      if(minElts > workSize*2)
-        minElts = 0;
-      return;
+    if(!hasExplicitGrain) {
+      minElts = std::max<uint32_t>(minElts, uint32_t(serialElements));
+      if(workSize<=minElts) {
+        workFn(workCtx,workSet,workSize);
+        if(minElts > workSize*2)
+          minElts = 0;
+        return;
+        }
       }
     active = std::min<uint32_t>(taskCount,numWorkers);
     } else {
@@ -290,13 +296,13 @@ void Workers::execWork(uint32_t& minElts, size_t grainOverride) {
     completedWorkers.store(0,std::memory_order_relaxed);
     activeWorkers = active;
     workTbd       = int32_t(active);
+    if(active>=numWorkers) {
+      workWait.notify_all();
+      } else {
+      for(uint32_t i=0; i<active; ++i)
+        workWait.notify_one();
+      }
   }
-  if(active>=numWorkers) {
-    workWait.notify_all();
-    } else {
-    for(uint32_t i=0; i<active; ++i)
-      workWait.notify_one();
-    }
 
   // Caller participates alongside worker threads for both parallelFor and parallelTasks.
   if(workSet==nullptr)

@@ -659,7 +659,13 @@ void writeVideo(const OverlayContext& ctx,const Pixmap& pm) {
                   "\"%s\" -loglevel error -y -f rawvideo -pix_fmt rgba -s %ux%u -framerate %d -i - "
                   "%s -pix_fmt yuv420p \"%s/%s.mp4\"",
                   ff,ctx.overlay.videoW,ctx.overlay.videoH,Fps,enc,outDir.c_str(),ctx.camera.recName.c_str());
+#ifdef _WIN32
+    // cmd /c consumes the outer pair of quotes. Keep both paths quoted
+    // and disable CRLF expansion in the raw RGBA stream.
+    std::FILE* f = popen(("\"" + std::string(cmd) + "\"").c_str(),"wb");
+#else
     std::FILE* f = popen(cmd,"w");
+#endif
     if(f==nullptr) {
       say("can not start ffmpeg");
       ctx.camera.recVideo = false;

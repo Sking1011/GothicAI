@@ -60,6 +60,8 @@ NpcSteal::Target NpcSteal::resolve(World& world, Npc& npc, const rapidjson::Valu
     error = "theft item not found: " + name;
     return target;
     }
+  target.chestId = target.chest!=nullptr ? target.chest->entityId() : modkit::EntityId{};
+  target.itemId  = target.item->entityId();
   target.count = std::min(target.item->count(),size_t(std::max<int64_t>(1,JsonRead::integer(args,"count",1))));
   target.mission = target.item->isMission();
   target.owner = ownerOf(npc,target);
@@ -88,32 +90,37 @@ bool NpcSteal::begin(World& world, Npc& npc, const rapidjson::Value& args, Activ
     error = "steal requires deed:true";
     return false;
     }
-  active.target = resolve(world,npc,args,error);
+  Target target = resolve(world,npc,args,error);
   if(!error.empty()) return false;
-  if(active.target.mission) {
+  if(target.mission) {
     error = "a mission item cannot be stolen";
     return false;
     }
   const auto expectedItem = AiNpc::upper(JsonRead::str(args,"expected_item"));
-  if(!expectedItem.empty() && AiNpc::findItemInstance(world,expectedItem)!=active.target.instance) {
+  if(!expectedItem.empty() && AiNpc::findItemInstance(world,expectedItem)!=target.instance) {
     error = "theft item changed since preflight";
     return false;
     }
   const auto expected = JsonRead::str(args,"expected_owner");
-  if(args.HasMember("expected_owner") && expected!=active.target.owner) {
+  if(args.HasMember("expected_owner") && expected!=target.owner) {
     error = "theft owner changed since preflight";
     return false;
     }
-  active.expectedOwner = active.target.owner;
-  active.before = npc.inventory().itemCount(active.target.instance);
-  active.active = true;
+  active.fromChest     = target.chest!=nullptr;
+  active.chestId       = target.chestId;
+  active.itemId        = target.itemId;
+  active.instance      = target.instance;
+  active.count         = target.count;
+  active.expectedOwner = target.owner;
+  active.before        = npc.inventory().itemCount(active.instance);
+  active.active        = true;
   npc.stopPhysicsInvestigation(false);
   npc.stopListening();
   npc.clearAiQueue();
   npc.clearState(true);
   npc.setExternalControl(true);
-  npc.setServerDeed("take_item",nullptr,active.target.count,active.expectedOwner);
-  if(auto* chest = active.target.chest) {
+  npc.setServerDeed("take_item",nullptr,active.count,active.expectedOwner);
+  if(auto* chest = target.chest) {
     if(chest->needToLockpick(npc)) {
       chest->setAsCracked(true);
       active.relock = true;
@@ -124,31 +131,31 @@ bool NpcSteal::begin(World& world, Npc& npc, const rapidjson::Value& args, Activ
         npc.aiPush(AiQueue::aiGoToPoint(*waypoint));
     npc.aiPush(AiQueue::aiUseMob(chest->schemeName(),1));
     } else {
-    npc.aiPush(AiQueue::aiGotoItem(*active.target.item));
-    npc.aiPush(AiQueue::aiTakeItem(*active.target.item));
+    npc.aiPush(AiQueue::aiGotoItem(*target.item));
+    npc.aiPush(AiQueue::aiTakeItem(*target.item));
     }
   return true;
   }
 
 NpcSteal::Progress NpcSteal::tick(World& world, Npc& npc, Active& active, std::string& detail) {
-  const bool transferred = active.target.chest!=nullptr ? active.opened :
-                           npc.inventory().itemCount(active.target.instance)>active.before;
+  const bool transferred = active.fromChest ? active.opened :
+                           npc.inventory().itemCount(active.instance)>active.before;
   if(!transferred)
     if(const auto* reason = npc.serverDeedSimulationError()) {
       detail = reason;
       return Progress::Failed;
       }
-  auto* chest = active.target.chest;
-  if(chest==nullptr && npc.inventory().itemCount(active.target.instance)<=active.before) {
+  Interactive* chest = active.fromChest ? world.findInteractiveByEntityId(active.chestId) : nullptr;
+  if(active.fromChest && chest==nullptr) {
+    detail = "the theft chest is gone";
+    return Progress::Failed;
+    }
+  if(!active.fromChest && npc.inventory().itemCount(active.instance)<=active.before) {
     // AI_GotoItem uses a ground position, while its generic arrival test uses
     // the NPC's elevated skeleton root. Admit the native pickup at arm's reach
     // rather than requiring its fallback to land within one horizontal cm.
-    Item* item = nullptr;
-    world.detectItem(npc.position(),TakeRange,[&](Item& candidate) {
-      if(&candidate==active.target.item)
-        item = &candidate;
-      });
-    if(item==nullptr) {
+    Item* item = world.findItemByEntityId(active.itemId);
+    if(item==nullptr || npc.qDistTo(item->position())>TakeRange*TakeRange) {
       detail = "the world theft item is gone or beyond pickup range";
       return Progress::Failed;
       }
@@ -156,8 +163,10 @@ NpcSteal::Progress NpcSteal::tick(World& world, Npc& npc, Active& active, std::s
     const auto delta = item->position()-npc.position();
     if(goal.active && goal.kind=="item" && delta.x*delta.x+delta.z*delta.z<=PickupNear*PickupNear &&
        std::abs(delta.y)<=PickupHeight) {
-      auto current = active.target;
+      Target current;
       current.item = item;
+      current.instance = active.instance;
+      current.count = active.count;
       if(item->isMission() || ownerOf(npc,current)!=active.expectedOwner) {
         detail = "the world theft target changed before pickup";
         return Progress::Failed;
@@ -171,21 +180,24 @@ NpcSteal::Progress NpcSteal::tick(World& world, Npc& npc, Active& active, std::s
       detail = "could not open the requested chest";
       return Progress::Failed;
       }
-    auto* item = chest->inventory().getItem(active.target.instance);
-    auto current = active.target;
+    auto* item = chest->inventory().getItem(active.instance);
+    Target current;
+    current.chest = chest;
     current.item = item;
+    current.instance = active.instance;
+    current.count = active.count;
     if(item==nullptr || item->isMission() || ownerOf(npc,current)!=active.expectedOwner) {
       detail = "theft target changed before transfer";
       return Progress::Failed;
       }
-    npc.addItem(active.target.instance,*chest,active.target.count);
+    npc.addItem(active.instance,*chest,active.count);
     active.opened = true;
     npc.aiPush(AiQueue::aiUseMob(chest->schemeName(),-1));
     // Once the item changes hands native self-defence may interrupt closing.
     npc.setExternalControl(false);
     return Progress::Running;
     }
-  if(npc.inventory().itemCount(active.target.instance)<=active.before) {
+  if(npc.inventory().itemCount(active.instance)<=active.before) {
     detail = "the stolen item did not reach its inventory";
     return Progress::Failed;
     }
@@ -194,14 +206,15 @@ NpcSteal::Progress NpcSteal::tick(World& world, Npc& npc, Active& active, std::s
 
 void NpcSteal::finish(Npc& npc, Active& active) {
   if(!active.active) return;
+  Interactive* chest = active.fromChest ? npc.world().findInteractiveByEntityId(active.chestId) : nullptr;
   // A disconnect/preemption before transfer must not leave a queued native
   // pickup behind after the command's deed mark has been removed.
   if(!npc.isDown() && (npc.isExternalControl() ||
-                      (active.target.chest!=nullptr && npc.interactive()==active.target.chest))) {
+                      (chest!=nullptr && npc.interactive()==chest))) {
     npc.clearAiQueue();
     npc.clearGoTo();
     }
-  if(auto* chest = active.target.chest) {
+  if(chest!=nullptr) {
     if(npc.interactive()==chest) npc.setInteraction(nullptr,true);
     if(active.relock) chest->setAsCracked(false);
     }

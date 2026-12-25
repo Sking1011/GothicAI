@@ -1,10 +1,12 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "abstracttrigger.h"
 
 class MoverControler : public AbstractTrigger {
   public:
-    MoverControler(Vob* parent, World& world, const asset::VMoverController& data, Flags flags);
+    MoverControler(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& data, Flags flags);
 
   private:
     void onTrigger(const TriggerEvent& evt) override;

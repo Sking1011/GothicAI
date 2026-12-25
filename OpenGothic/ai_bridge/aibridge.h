@@ -1,9 +1,10 @@
 #pragma once
 
-#include "chronicledata.h"
+#include "game/chronicle.h"
 
 #include <functional>
 #include <memory>
+#include <string>
 
 class StuckLogger;
 

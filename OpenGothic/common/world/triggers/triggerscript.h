@@ -1,12 +1,14 @@
 #pragma once
 
+#include "sceneinstance.h"
+
 #include "abstracttrigger.h"
 
 class World;
 
 class TriggerScript : public AbstractTrigger {
   public:
-    TriggerScript(Vob* parent, World& world, const asset::VTriggerScript& data, Flags flags);
+    TriggerScript(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& data, Flags flags);
 
     void onTrigger(const TriggerEvent& evt) override;
 

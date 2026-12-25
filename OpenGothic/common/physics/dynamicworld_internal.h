@@ -5,6 +5,8 @@
 #include "convexparts.h"
 #include "npccontactgrid.h"
 #include "npcwalkcursor.h"
+#include "terrainobjects.h"
+#include "elementalfield.h"
 
 #include <Tempest/Log>
 
@@ -19,6 +21,7 @@
 #include <cstdlib>
 #include <cstddef>
 #include <list>
+#include <map>
 #include <locale>
 #include <sstream>
 #include <unordered_map>
@@ -84,7 +87,8 @@ std::unique_ptr<CollisionWorld::DynamicBody> addFragmentBody(CollisionWorld& wor
                                                              const Tempest::Matrix4x4& matrix, float parentMass,
                                                              asset::MaterialGroup parentMaterial, float parentFriction,
                                                              const std::string& visual, const JPH::GroupFilter* filter,
-                                                             uint32_t breakGroup, uint32_t group, void* parent);
+                                                             uint32_t breakGroup, uint32_t group, void* parent,
+                                                             bool suspended=false);
 // The motion of a new body of a break: the old body's motion at its centre of mass (`center` is the
 // old one's), and the blow by point 6 of the bonds note: a single piece also gets the spin and,
 // with `outward`, the push from the centre; a joined group only the decaying blow by its own centre
@@ -122,6 +126,9 @@ struct DynamicWorld::MovableVobs {
   std::unordered_map<std::string,std::shared_ptr<Shape>> shapes;
   std::vector<BodyData*> bodies;
   std::vector<BodyData*> tracked;
+  std::map<std::string,BodyData*,std::less<>> entities,platforms;
+  std::set<BodyData*> riders;
+  std::set<BodyData*> loose;
   uint64_t nextOrderIndex = 1;
   std::vector<MovableVobContacts> census;
   const FractureMotion fractureMotion = FractureMotion::load();
@@ -135,8 +142,51 @@ struct DynamicWorld::MovableVobs {
   void untrack(BodyData& obj);
   };
 
+struct DynamicWorld::Stream {
+  struct Entry {
+    Stream* owner;
+    BodyData& obj;
+    uint64_t order;
+    ChunkId lo{},hi{};
+    JPH::AABox bounds;
+    bool indexed=false;
+    bool refreshBounds=true;
+    uint64_t selection=0;
+    ~Entry();
+    bool update();
+    void unlink();
+    void suspend();
+    void resume();
+    };
+  struct ByOrder {
+    bool operator()(const Entry* a,const Entry* b) const;
+    };
+  using Entries=std::set<Entry*,ByOrder>;
+  explicit Stream(DynamicWorld& scene):scene(scene) {}
+  ~Stream();
+  void changed(BodyData& obj);
+  void refresh();
+  void publish(ChunkId first,ChunkId last,const std::function<void()>& commit);
+  void reset();
+  DynamicWorld& scene;
+  TerrainObjects::Cells<Entry> cells;
+  Entries active;
+  uint64_t nextOrder=0,selection=0;
+  ChunkId lo{},hi{};
+  bool installed=false,dirty=false;
+  };
+
 struct DynamicWorld::BodyData {
+  std::string key;
+  MovableVobs* registry=nullptr;
+  bool platform=false;
+  bool supportChecked=false;
   ~BodyData() {
+    if(registry) {
+      (platform ? registry->platforms : registry->entities).erase(key);
+      registry->riders.erase(this);
+      registry->loose.erase(this);
+      }
     if(movableOwner!=nullptr) {
       movableOwner->untrack(*this);
       auto& bodies = movableOwner->bodies;
@@ -144,6 +194,8 @@ struct DynamicWorld::BodyData {
       }
     }
   std::unique_ptr<CollisionWorld::CollisionBody> body;
+  std::unique_ptr<TerrainObjects::Entry> placement;
+  std::unique_ptr<Stream::Entry> streamed;
   MovableVobs* movableOwner = nullptr;
   uint64_t movableOrderIndex = 0;
   bool inTracked = false;
@@ -153,7 +205,7 @@ struct DynamicWorld::BodyData {
   std::shared_ptr<MovableVobPose> pose = std::make_shared<MovableVobPose>();
   std::string visual, className;
   std::string disposition;
-  float movableMass = 0.f, massMultiplier = 1.f;
+  float movableMass = 0.f, massMultiplier = 1.f, authoredMassKg = 0.f;
   bool blocksWalking = false, legacyCollision = true;
   bool wasSleeping = true;
   Tempest::Vec3 localBounds[2];
@@ -192,6 +244,8 @@ struct DynamicWorld::BodyData {
 inline void DynamicWorld::MovableVobs::track(BodyData& obj) {
   if(obj.inTracked)
     return;
+  if(obj.streamed)
+    obj.streamed->refreshBounds=true;
   obj.inTracked = true;
   tracked.push_back(&obj);
   }
@@ -208,6 +262,9 @@ struct DynamicWorld::BBoxShape {
   };
 
 struct DynamicWorld::ElementalState {
+  std::vector<ElementalField::FrozenCell> frozen;
+  Tempest::Vec3 observer;
+  bool hasObserver=false;
   struct IceSlab {
     std::unique_ptr<CollisionWorld::CollisionBody> body;
     float waterY = 0.f;
@@ -222,8 +279,9 @@ struct DynamicWorld::ElementalState {
   };
 
 struct DynamicWorld::NpcBody {
-  NpcBody(float radius, float height):radius(radius),cylinderHeight(height) {
-    createShape();
+  NpcBody(float radius, float height, bool logical):radius(radius),cylinderHeight(height),suspended(logical),logical(logical) {
+    if(!logical)
+      createShape();
     }
 
   void createShape() {
@@ -272,6 +330,7 @@ struct DynamicWorld::NpcBody {
   float         stepSz   = 0.f;
   bool          enable   = true;
   bool          suspended = false;
+  bool          logical   = false;
   size_t        frozen   = size_t(-1);
   size_t        activeSlot = size_t(-1);
   uint64_t      lastMove = 0;
@@ -335,7 +394,7 @@ struct DynamicWorld::NpcBodyList final {
     frozen.reserve(1024);
     }
 
-  NpcBody* create(const Tempest::Vec3 &min, const Tempest::Vec3 &max) {
+  NpcBody* create(const Tempest::Vec3 &min, const Tempest::Vec3 &max, bool logical) {
     auto  size    = max - min;
     float radius  = std::min(size.y*0.5f, std::min(size.x, size.z))*0.5f; // npc-to-landscape collision size
     float height  = size.y;
@@ -345,7 +404,7 @@ struct DynamicWorld::NpcBodyList final {
     float cHeight      = std::max(height-2.f*radius-ghostPadding, 0.f);
 
     // The custom movement controller queries this capsule without registering a simulated body.
-    NpcBody* obj = new NpcBody(radius, cHeight);
+    NpcBody* obj = new NpcBody(radius, cHeight, logical);
 
     obj->h      = height;
     obj->gPadd  = ghostPadding;
@@ -373,15 +432,15 @@ struct DynamicWorld::NpcBodyList final {
 
     obj->maxR = std::max(obj->maxRXZ, obj->maxRY);
 
-    add(obj);
+    if(!logical)
+      add(obj);
     return obj;
     }
 
   void add(NpcBody* b){
-    if(cells) {
-      b->activeSlot=body.size();
+    b->activeSlot=body.size();
+    if(cells)
       cells->add(b->pos.x,b->pos.z);
-      }
     Record r;
     r.body = b;
     r.x    = b->pos.x;
@@ -389,40 +448,78 @@ struct DynamicWorld::NpcBodyList final {
     }
 
   void removeActive(size_t i) {
-    if(cells) {
+    if(cells)
       cells->eraseSwap(i);
-      body.back().body->activeSlot=i;
-      body[i].body->activeSlot=size_t(-1);
-      }
+    body.back().body->activeSlot=i;
+    body[i].body->activeSlot=size_t(-1);
     body[i]=body.back();
     body.pop_back();
     }
 
-  bool del(void* b) {
-    if(del(b,body,false))
+  bool del(NpcBody* b) {
+    if(b==nullptr)
+      return false;
+    if(b->activeSlot<body.size() && body[b->activeSlot].body==b) {
+      removeActive(b->activeSlot);
       return true;
-    if(del(b,frozen,true))
+      }
+    if(b->frozen<frozen.size() && frozen[b->frozen].body==b) {
+      eraseFrozenAt(b->frozen);
       return true;
+      }
+    // Defensive linear fallback if cached slot indices are ever stale.
+    for(size_t i=0;i<body.size();++i) {
+      if(body[i].body==b) {
+        removeActive(i);
+        return true;
+        }
+      }
+    for(size_t i=0;i<frozen.size();++i) {
+      if(frozen[i].body==b) {
+        eraseFrozenAt(i);
+        return true;
+        }
+      }
     return false;
     }
 
-  bool del(void* b, std::vector<Record>& arr, bool preserveOrder) {
-    for(size_t i=0;i<arr.size();++i){
-      if(arr[i].body!=b)
-        continue;
-      if(preserveOrder) {
-        arr.erase(arr.begin()+ptrdiff_t(i));
-        // Replacing or removing one frozen NPC shifts every later record.
-        // onMove uses this cached index before the next tick can re-sort it.
-        for(size_t j=i;j<arr.size();++j)
-          if(arr[j].body!=nullptr)
-            arr[j].body->frozen=j;
-        } else {
-        removeActive(i);
-        }
-      return true;
+  void eraseFrozenAt(size_t idx) {
+    NpcBody* b = frozen[idx].body;
+    frozen[idx].body = nullptr;
+    if(b!=nullptr)
+      b->frozen = size_t(-1);
+    ++frozenTombstones;
+    frozenDirty = true;
+    if(frozenTombstones==frozen.size()) {
+      frozen.clear();
+      frozenTombstones = 0;
+      frozenSorted     = true;
+      frozenDirty      = false;
       }
-    return false;
+    else if(frozenTombstones>64 && frozenTombstones*2>=frozen.size()) {
+      compactFrozenTombstones();
+      }
+    }
+
+  void compactFrozenTombstones() {
+    size_t w = 0;
+    for(size_t r=0;r<frozen.size();++r) {
+      if(frozen[r].body!=nullptr) {
+        if(w!=r)
+          frozen[w] = frozen[r];
+        frozen[w].body->frozen = w;
+        ++w;
+        }
+      }
+    frozen.resize(w);
+    frozenTombstones = 0;
+    if(w==0) {
+      frozenSorted = true;
+      frozenDirty  = false;
+      }
+    else if(frozenSorted) {
+      frozenDirty = false;
+      }
     }
 
   void syncFrozenX(NpcBody& n) {

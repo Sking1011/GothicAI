@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -45,6 +46,13 @@ bool farMonsterFlagEnabled() {
 struct WorldObjects::FarIdleState final {
   static constexpr uint32_t InvalidHandle = IndexedDeadlineHeap<uint64_t,uint32_t,uint32_t>::InvalidHandle;
 
+  // Sleeping monsters with the same perception deadline share one timer.
+  // Advancing it on world steps preserves the phase even with variable dt.
+  struct PerceptionClock {
+    uint64_t period;
+    uint64_t next;
+    };
+
   struct SleepingActor {
     Npc*                      npc       = nullptr;
     uint64_t                  entered   = 0;
@@ -55,7 +63,7 @@ struct WorldObjects::FarIdleState final {
     uint32_t                  stepHandle        = InvalidHandle;
     uint32_t                  routineHandle     = InvalidHandle;
     std::pair<int32_t,int32_t> cell{};
-    bool                      monster           = false;
+    std::shared_ptr<PerceptionClock> monsterClock;
     };
 
   struct Cell {
@@ -72,7 +80,7 @@ struct WorldObjects::FarIdleState final {
   Tempest::Vec3                                       viewHero{};
   uint64_t                                            viewGeneration = 1;
   uint64_t                                            poseLead = 0;
-  uint64_t                                            lastDt   = 0;
+  std::vector<std::shared_ptr<PerceptionClock>>        monsterClocks;
   size_t                                              monsterSleeping = 0;
   };
 
@@ -89,6 +97,8 @@ void WorldObjects::destroyFarIdle() {
         }
       }
     farIdle.reset();
+    poseDispatchDirty = true;
+    nativePoseOrderDirty = false;
     }
   }
 
@@ -171,17 +181,27 @@ void WorldObjects::sleepFarIdle(Npc& npc, std::optional<gtime> monsterWindowEnd,
   record.npc               = &npc;
   record.entered           = simTickClock;
   record.poseClock         = npcAnimationClock;
-  record.monster           = monsterWindowEnd.has_value();
+  if(monsterWindowEnd) {
+    const auto now=owner.tickCount();
+    const auto period=npc.perceptionTimeClampt();
+    const auto next=npc.aiState.loopNextTime<=now ? now+period : npc.aiState.loopNextTime;
+    auto& clocks=farIdle->monsterClocks;
+    auto it=std::find_if(clocks.begin(),clocks.end(),[&](const auto& clock) {
+      return clock->period==period && clock->next==next;
+      });
+    record.monsterClock=it==clocks.end() ?
+      clocks.emplace_back(std::make_shared<FarIdleState::PerceptionClock>(period,next)) : *it;
+    }
   record.nativeThresholdMs = nativeThresholdMs;
   record.stepAt            = 0;
   record.stepHandle        = FarIdleState::InvalidHandle;
-  record.routineAt         = record.monster ? monsterWindowEnd->toInt() :
+  record.routineAt         = record.monsterClock ? monsterWindowEnd->toInt() :
                              nativeThresholdMs!=0 ? npc.aiState.eTime.toInt() :
                              std::min(npc.aiState.eTime.toInt(),npc.activityEvents.deadline.toInt());
   record.routineHandle     = farIdle->routineDeadlines.push(record.routineAt,seq,seq);
 
   npc.societySleeping      = true;
-  npc.societyPoseSuspended = (record.monster || nativeThresholdMs!=0) ? npc.canPauseDistantPose(0) :
+  npc.societyPoseSuspended = (record.monsterClock || nativeThresholdMs!=0) ? npc.canPauseDistantPose(0) :
                              !npc.societyGestureNeedsPose(farIdle->poseLead);
   updateSocietyDispatch(npc);
 
@@ -202,7 +222,7 @@ void WorldObjects::sleepFarIdle(Npc& npc, std::optional<gtime> monsterWindowEnd,
     }
   cell.actors.push_back(seq);
 
-  if(!record.monster)
+  if(!record.monsterClock)
     scheduleFarIdle(seq,owner.tickCount());
   else
     ++farIdle->monsterSleeping;
@@ -222,14 +242,8 @@ void WorldObjects::wakeFarIdle(Npc& npc) {
   const auto record = found->second;
   resumeFarIdlePose(npc,record.poseClock);
   const auto now = owner.tickCount();
-  if(record.monster && npc.aiState.loopNextTime<=now) {
-    const auto period = npc.perceptionTimeClampt();
-    const auto simPeriod = npc.simTier()==NpcSimTier::Simplified ? NpcSimTick::config().periodMs : uint64_t(0);
-    const auto step   = std::max<uint64_t>({1,farIdle->lastDt,simPeriod});
-    const auto stride = ((period+step-1)/step)*step;
-    const auto gap    = now-npc.aiState.loopNextTime;
-    npc.aiState.loopNextTime += ((gap+stride-1)/stride)*stride;
-    }
+  if(record.monsterClock)
+    npc.aiState.loopNextTime=record.monsterClock->next;
   npc.societySleeping   = false;
   npc.simTick().pending = 0;
   // Dormant actors have no live tags or nutrition. Skip the idle interval on return.
@@ -248,7 +262,7 @@ void WorldObjects::wakeFarIdle(Npc& npc) {
       farIdle->cells.erase(cell);
     }
   farIdle->sleeping.erase(found);
-  if(record.monster && farIdle->monsterSleeping>0)
+  if(record.monsterClock && farIdle->monsterSleeping>0)
     --farIdle->monsterSleeping;
   simTiers.farIdleSleeping    = farIdle->sleeping.size();
   simTiers.farMonsterSleeping = farIdle->monsterSleeping;
@@ -328,7 +342,6 @@ void WorldObjects::prepareFarIdle(uint64_t dt) {
   updateFarIdleInterest();
   if(!farIdle)
     return;
-  farIdle->lastDt = dt;
 
   const auto now     = owner.tickCount();
   const auto gameNow = owner.time().toInt();
@@ -353,6 +366,13 @@ void WorldObjects::prepareFarIdle(uint64_t dt) {
     else
       farIdle->routineDeadlines.pop();
     }
+
+  // A routine ending on this step must see its due beat before we advance
+  // the clocks of the actors that remained asleep.
+  std::erase_if(farIdle->monsterClocks,[](const auto& clock) { return clock.use_count()==1; });
+  for(auto& clock:farIdle->monsterClocks)
+    if(clock->next<=now)
+      clock->next=now+clock->period;
 
   while(!farIdle->deadlines.empty() && farIdle->deadlines.topTime()<=now) {
     const auto seq = farIdle->deadlines.pop().payload;

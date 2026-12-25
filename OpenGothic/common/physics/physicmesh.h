@@ -10,12 +10,14 @@ class AttachBinder;
 class PhysicMesh final {
   public:
     PhysicMesh()=default;
-    PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable);
+    PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable,
+               const Tempest::Matrix4x4& initial=Tempest::Matrix4x4::mkIdentity());
 
     size_t probeCpuBytes() const { return sub.capacity()*sizeof(sub[0]); }
     bool   isEmpty() const;
 
     void   setObjMatrix  (const Tempest::Matrix4x4& m);
+    void   bindPlatform(const std::string& key,const Tempest::Matrix4x4& pose);
     void   setSkeleton   (const Skeleton* sk);
     void   setPose       (const Pose&      p);
     void   setInteractive(Interactive* it);

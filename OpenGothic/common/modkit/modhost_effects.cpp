@@ -1,5 +1,6 @@
 #include "modhost.h"
 #include "modhost_internal.h"
+#include "modkit_text.h"
 #include "modcontent.h"
 #include "rpg_effects.h"
 
@@ -23,6 +24,7 @@ using detail::rawFieldBool;
 using detail::rawFieldNumber;
 using detail::runtimeFromUpvalue;
 using detail::ScopeValue;
+using detail::toLowerAscii;
 
 namespace {
 
@@ -44,14 +46,6 @@ bool readScriptFile(const std::filesystem::path& path, std::string& out, std::st
   ss << in.rdbuf();
   out = ss.str();
   return true;
-  }
-
-std::string toLowerAscii(std::string_view s) {
-  std::string out;
-  out.reserve(s.size());
-  for(char c : s)
-    out.push_back(char(std::tolower(static_cast<unsigned char>(c))));
-  return out;
   }
 
 int32_t parseTalentArg(lua_State* L, int idx) {
@@ -356,6 +350,7 @@ bool ModHost::loadModScripts(ModRuntime& mod, const std::filesystem::path& modRo
   luaL_sandbox(mod.L);
   luaL_sandboxthread(mod.L);
   bindSdkGlobals(mod, mod.L);
+  detail::ScopeValue<bool> defining(mod.definingComponents,true);
 
   Luau::CompileOptions opts;
   opts.optimizationLevel = 2;
@@ -736,7 +731,8 @@ bool ModHost::dispatchItemUseEffect(IWorldAdapter& world, const ItemUseHookInput
   }
 
 bool ModHost::dispatchItemEquip(IWorldAdapter& world, const ItemEquipHookInput& in) {
-  const std::string_view hookName = in.equip ? "item.equip" : "item.unequip";
+  const std::string_view hookName = in.failedAttribute >= 0 ? "item.equip_rejected" :
+                                    in.equip ? "item.equip" : "item.unequip";
   if(!hasMatchingHook(effectsIndex, hookName, in.itemId))
     return false;
 
@@ -763,8 +759,18 @@ bool ModHost::dispatchItemEquip(IWorldAdapter& world, const ItemEquipHookInput& 
         lua_setfield(L, -2, "item_id");
         lua_pushlstring(L, p->scriptFn.data(), p->scriptFn.size());
         lua_setfield(L, -2, "script_fn");
-        lua_pushboolean(L, p->equip ? 1 : 0);
-        lua_setfield(L, -2, "equip");
+        if(p->failedAttribute >= 0) {
+          lua_pushstring(L, "attribute");
+          lua_setfield(L, -2, "reason");
+          lua_pushinteger(L, p->failedAttribute);
+          lua_setfield(L, -2, "attribute");
+          lua_pushinteger(L, p->requiredValue);
+          lua_setfield(L, -2, "required");
+          }
+        else {
+          lua_pushboolean(L, p->equip ? 1 : 0);
+          lua_setfield(L, -2, "equip");
+          }
         lua_pushboolean(L, p->isPlayer ? 1 : 0);
         lua_setfield(L, -2, "is_player");
         return 1;

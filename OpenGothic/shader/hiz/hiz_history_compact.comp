@@ -12,13 +12,13 @@ layout(binding = 1, std430) readonly buffer SourceIndirect { IndirectCmd sourceC
 layout(binding = 2, std430) readonly buffer Status { uint status[]; };
 layout(binding = 3, std430) writeonly buffer TargetPayload { uvec4 target[]; };
 layout(binding = 4, std430) writeonly buffer TargetIndirect { IndirectCmd targetCmd[]; };
-layout(binding = 5, std430) readonly buffer Commands { uvec4 commands[]; }; // first block, block count, flags
-layout(binding = 6, std430) readonly buffer Blocks { uvec2 blocks[]; }; // command, relative start
+layout(binding = 5, std430) readonly buffer Commands { uvec4 commands[]; }; // first block, capacity, flags, group stride
+layout(binding = 6, std430) readonly buffer Blocks { uvec2 blocks[]; }; // command, first relative block
 layout(binding = 7, std430) buffer Scratch { uint scratch[]; }; // four 32-bit selection masks and destination offset
 
 layout(push_constant, std430) uniform Push {
   uint phase;
-  uint blockCount;
+  uint groupCount;
   uint commandCount;
   uint selectEarly;
   } push;
@@ -29,22 +29,18 @@ const uint Stride = 5u;
 shared uint masks[4];
 shared uint prefix[128];
 
-void selectBlock(uint blockId, uint lane) {
-  const uvec2 block = blocks[blockId];
-  const IndirectCmd command = sourceCmd[block.x];
-  const uint word = lane / 32u;
-  if(block.y >= command.instanceCount) {
-    if(lane < 4u)
-      scratch[blockId * Stride + lane] = 0u;
-    return;
-    }
+uint activeBlocks(uvec4 meta, IndirectCmd command) {
+  return min(meta.y, (command.instanceCount + 127u) / 128u);
+  }
 
+void selectBlock(uint blockId, uint base, uint count, uint lane) {
+  const uint word = lane / 32u;
   if(lane < 4u)
     masks[lane] = 0u;
   barrier();
 
-  if(block.y + lane < command.instanceCount) {
-    const uint id = source[command.writeOffset + block.y + lane].w & 0xffffffu;
+  if(lane < count) {
+    const uint id = source[base + lane].w & 0xffffffu;
     const uint flags = id != 0u ? status[id - 1u] : 0u;
     const bool keep = push.selectEarly != 0u ? (flags & Early) != 0u : (flags & Rejected) == 0u;
     if(keep)
@@ -58,7 +54,7 @@ void selectBlock(uint blockId, uint lane) {
 void scanCommand(uint id, uint lane) {
   IndirectCmd command = sourceCmd[id];
   const uvec4 meta = commands[id];
-  const uint blockCount = min(meta.y, (command.instanceCount + 127u) / 128u);
+  const uint blockCount = activeBlocks(meta, command);
   if(blockCount == 0u) {
     if(lane == 0u) {
       if((meta.z & 1u) != 0u)
@@ -110,7 +106,7 @@ void scanCommand(uint id, uint lane) {
     scratch[(meta.x + i) * Stride + 4u] += base;
   }
 
-void scatterBlock(uint blockId, uint lane) {
+void scatterBlock(uint blockId, uint base, uint lane) {
   const uint at = blockId * Stride;
   const uint word = lane / 32u;
   const uint flag = 1u << (lane % 32u);
@@ -121,8 +117,7 @@ void scatterBlock(uint blockId, uint lane) {
   uint offset = scratch[at + 4u] + uint(bitCount(mask & (flag - 1u)));
   for(uint i = 0u; i < word; ++i)
     offset += uint(bitCount(scratch[at + i]));
-  const uvec2 block = blocks[blockId];
-  target[offset] = source[sourceCmd[block.x].writeOffset + block.y + lane];
+  target[offset] = source[base + lane];
   }
 
 void main() {
@@ -133,11 +128,19 @@ void main() {
     return;
     }
 
-  const uint blockId = gl_WorkGroupID.x;
-  if(blockId >= push.blockCount)
+  if(gl_WorkGroupID.x >= push.groupCount)
     return;
-  if(push.phase == 0u)
-    selectBlock(blockId, gl_LocalInvocationID.x);
-  else
-    scatterBlock(blockId, gl_LocalInvocationID.x);
+  const uvec2 job = blocks[gl_WorkGroupID.x];
+  const uvec4 meta = commands[job.x];
+  const IndirectCmd command = sourceCmd[job.x];
+  const uint count = activeBlocks(meta, command);
+  // Both passes use the same visible range as scanCommand. Unused masks
+  // can retain old bits because no later phase reads outside this range.
+  for(uint i = job.y; i < count; i += meta.w) {
+    const uint base = command.writeOffset + i * 128u;
+    if(push.phase == 0u)
+      selectBlock(meta.x + i, base, command.instanceCount - i * 128u, gl_LocalInvocationID.x);
+    else
+      scatterBlock(meta.x + i, base, gl_LocalInvocationID.x);
+    }
   }

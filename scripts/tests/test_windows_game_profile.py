@@ -71,16 +71,59 @@ def test_set_config_selects_the_result_through_the_launcher(game, tmp_path):
     (fake / "cli.py").write_text(
         "import json, os, sys\nfrom pathlib import Path\n"
         "def main():\n"
-        "    Path(os.environ['GOTHIC_TEST_CONFIG_OUT']).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n",
+        "    Path(os.environ['GOTHIC_TEST_CONFIG_OUT']).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
+        "    print(f'{sys.argv[3]} = {sys.argv[4]}')\n",
         encoding="utf-8",
     )
     output = tmp_path / "selected-game.json"
     env = dict(os.environ, PYTHONPATH=str(fake.parent), PYTHONUTF8="1", GOTHIC_TEST_CONFIG_OUT=str(output))
+    expected = {"game_dir": str(game.resolve()), "original_files_unchanged": True}
+
+    plain = subprocess.run(
+        [sys.executable, str(SCRIPT), str(game)],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert json.loads(plain.stdout) == expected
+
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), str(game), "--set-config"], env=env, check=True, capture_output=True
+        [sys.executable, str(SCRIPT), str(game), "--set-config"],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
     )
     assert json.loads(output.read_text(encoding="utf-8")) == ["config", "set", "game.dir", str(game.resolve())]
-    assert json.loads(result.stdout)["game_dir"] == str(game.resolve())
+    assert json.loads(result.stdout) == expected
+
+
+def test_set_config_reports_launcher_failure_without_success_json(game, tmp_path):
+    fake = tmp_path / "fake-launcher" / "gothic_launcher"
+    fake.mkdir(parents=True)
+    (fake / "__init__.py").write_text("", encoding="utf-8")
+    (fake / "cli.py").write_text(
+        "import sys\n"
+        "def main():\n"
+        "    print('settings.toml: permission denied', file=sys.stderr)\n"
+        "    sys.exit(2)\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ, PYTHONPATH=str(fake.parent), PYTHONUTF8="1")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(game), "--set-config"],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "settings.toml: permission denied" in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def test_a_refused_installation_is_a_short_error(game, tmp_path):

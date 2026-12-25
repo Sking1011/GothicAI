@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/media/music.schema.json",
+  "title": "GothicAI Media: Music definitions (data/music.json, content/music.d/*.json)",
+  "$defs": {
+    "Point": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "MusicDef": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "vol": {
+          "type": "number"
+        },
+        "loop": {
+          "type": [
+            "boolean",
+            "integer"
+          ]
+        },
+        "reverbMix": {
+          "type": "number"
+        },
+        "reverbTime": {
+          "type": "number"
+        },
+        "transType": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "transSubType": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ]
+        },
+        "loopStartMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "loopEndMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MusicNamedEntry": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/MusicDef"
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    "MusicCollection": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MusicNamedEntry"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/MusicDef"
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MusicNamedEntry"
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        },
+        "archives": {
+          "type": "array"
+        },
+        "loose_files": {
+          "type": [
+            "array",
+            "object"
+          ]
+        },
+        "tracks": {
+          "type": [
+            "array",
+            "object"
+          ]
+        },
+        "themes": {
+          "$ref": "#/$defs/MusicCollection"
+        },
+        "areas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["world", "tag", "min", "max"],
+            "properties": {
+              "world": { "type": "string", "minLength": 1 },
+              "tag": { "type": "string", "minLength": 1 },
+              "min": { "$ref": "#/$defs/Point" },
+              "max": { "$ref": "#/$defs/Point" }
+            }
+          }
+        },
+        "phraseEndsMs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+          }
+        },
+        "music": {
+          "$ref": "#/$defs/MusicCollection"
+        }
+      },
+      "dependentRequired": {
+        "areas": ["themes"],
+        "phraseEndsMs": ["themes"]
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/MusicDef"
+      }
+    }
+  ]
+}

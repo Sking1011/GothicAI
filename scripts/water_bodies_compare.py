@@ -218,7 +218,7 @@ def reload(saved_directory, loaded_directory):
     archive = one(saved_rows, 'movable_session_save')
     source = saved_directory / archive['archive']
     require(source.stat().st_size == archive['bytes'] and archive['bytes'] > 1000 and
-            source.read_bytes() == (loaded_directory / 'run/save_slot_1.sav').read_bytes(),
+            source.read_bytes() == (loaded_directory / 'run/world-components/save_slot_1.sav').read_bytes(),
             'fresh process did not load the exact complete corpse-water save archive')
     return {'pass': True, 'archive_bytes': archive['bytes'], 'initial': displacement(saved, restored),
             'after_30_seconds': displacement(saved, continued),

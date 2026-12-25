@@ -6,8 +6,29 @@
 //
 // Paged meshletId encoding in payload[].y:
 //   bit 31:     1 (CLUSTER_PAGE_FLAG_BIT)
-//   bits 10..30: poolSlot (21 bits, up to 2,097,151 x 64 KiB slots)
+//   bit 30:     0 for page slots, 1 for a shoot template (shoot_data.glsl)
+//   bits 10..29: poolSlot (the pool is limited to 32,768 x 64 KiB slots)
 //   bits  0..9:  localClusterIndex (0..1023)
+
+#if defined(SHOOT_BINDING)
+#include "materials/shoot_data.glsl"
+
+// Template vertices are in shoot space. Return tree rest space here, before
+// the shared skinning step for the current pose, previous pose and shadows.
+Vertex shootPullVertex(uint id, uint vertex, out uint packedSkin) {
+  const uint placement = shootPlacement(id);
+  const uint at = shootBase(id) + shootWords[shootGroup(id) + 3u] + vertex * 6u;
+  const uint color = shootWords[at + 5u];
+  const uint openness = ((color >> 24u) * (shootWords[placement + 13u]&255u) + 127u) / 255u;
+  packedSkin = shootWords[placement + 12u];
+  Vertex v;
+  v.pos    = shootPoint(placement, shootXYZ(at));
+  v.normal = shootVector(placement, i_octahedral_32(shootWords[at + 3u]));
+  v.uv     = unpackHalf2x16(shootWords[at + 4u]);
+  v.color  = (color & 0x00FFFFFFu) | (openness << 24u);
+  return v;
+  }
+#endif
 
 const uint CLUSTER_PAGE_FLAG_BIT = 0x80000000u;
 const uint CLUSTER_PAGE_WORDS    = 16384u; // 65536 / 4
@@ -60,6 +81,12 @@ uint pagedClusterHeaderWord(const uint meshletId, out uint pageBaseWord) {
   }
 
 uvec2 pagedProcessMeshlet(const uint meshletId) {
+#if defined(SHOOT_BINDING)
+  if(isShootId(meshletId)) {
+    const uint counts = shootWords[shootGroup(meshletId) + 7u];
+    return uvec2(counts, counts >> 8u) & 0xFFu;
+    }
+#endif
   uint pageBaseWord;
   const uint clWord = pagedClusterHeaderWord(meshletId, pageBaseWord);
   const uint materialAndCounts = clusterPageWords[clWord + 7u];
@@ -69,6 +96,15 @@ uvec2 pagedProcessMeshlet(const uint meshletId) {
   }
 
 uvec3 pagedProcessPrimitive(const uint meshletId, const uint primId) {
+#if defined(SHOOT_BINDING)
+  if(isShootId(meshletId)) {
+    const uint group = shootGroup(meshletId);
+    const uint vertices = shootBase(meshletId) + shootWords[group + 3u];
+    const uint indices = vertices + (shootWords[group + 7u] & 0xFFu) * 6u;
+    const uint tri = shootWords[indices + primId];
+    return uvec3(tri, tri >> 8u, tri >> 16u) & 0xFFu;
+    }
+#endif
   uint pageBaseWord;
   const uint clWord = pagedClusterHeaderWord(meshletId, pageBaseWord);
   const uint colorBitsAndStride = clusterPageWords[clWord + 10u];
@@ -85,6 +121,13 @@ uvec3 pagedProcessPrimitive(const uint meshletId, const uint primId) {
 
 #if (MESH_TYPE==T_LANDSCAPE) || (MESH_TYPE==T_OBJ)
 Vertex pagedPullVertexAll(const uint meshletId, const uint vertId, out vec3 smoothNormal, out uint packedSkin) {
+#if defined(SHOOT_BINDING)
+  if(isShootId(meshletId)) {
+    Vertex v = shootPullVertex(meshletId, vertId, packedSkin);
+    smoothNormal = v.normal;
+    return v;
+    }
+#endif
   uint pageBaseWord;
   const uint clWord = pagedClusterHeaderWord(meshletId, pageBaseWord);
 
@@ -172,6 +215,12 @@ Vertex pagedPullVertex(const uint meshletId, const uint vertId) {
 
 // Position-only fast decode for HW/SW VisBuffer rasterization (skips octahedral normal, UV, color, skin).
 vec3 pagedPullPosition(const uint meshletId, const uint vertId) {
+#if defined(SHOOT_BINDING)
+  if(isShootId(meshletId)) {
+    const uint at = shootBase(meshletId) + shootWords[shootGroup(meshletId) + 3u] + vertId * 6u;
+    return shootPoint(shootPlacement(meshletId), shootXYZ(at));
+    }
+#endif
   uint pageBaseWord;
   const uint clWord = pagedClusterHeaderWord(meshletId, pageBaseWord);
   const float posStep = uintBitsToFloat(clusterPageWords[pageBaseWord + 4u]);

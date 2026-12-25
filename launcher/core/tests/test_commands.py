@@ -277,35 +277,37 @@ def test_latest_save(tmp_path):
     assert latest_save(tmp_path) is None
     russian = checks.STOCK_LANGUAGES["gothic2-notr-ru"].game_record
     polish = checks.STOCK_LANGUAGES["gothic2-notr-pl"].game_record
+    directory = tmp_path / "world-components"
+    directory.mkdir()
     slots = [
-        ("1", 60, None),
-        ("0", 60, polish),
-        ("11", 60, russian),
-        ("12", 60, polish + "\n"),
-        ("13", 59, polish),
-        ("14", 61, polish),
+        ("1", 65, None),
+        ("0", 65, polish),
+        ("11", 65, russian),
+        ("12", 65, polish + "\n"),
+        ("13", 64, polish),
+        ("14", 66, polish),
     ]
     for i, (slot, version, program) in enumerate(slots):
-        p = tmp_path / f"save_slot_{slot}.sav"
+        p = directory / f"save_slot_{slot}.sav"
         with ZipFile(p, "w") as archive:
             archive.writestr("header", b"OpenGothic/Save\0" + version.to_bytes(2, "little"))
             if program is not None:
                 archive.writestr("game/stock-program.sha256", program.encode("ascii"))
         os.utime(p, (time.time() + i, time.time() + i))
-    corrupt = tmp_path / "save_slot_15.sav"
+    corrupt = directory / "save_slot_15.sav"
     corrupt.write_bytes(b"broken archive")
     os.utime(corrupt, (time.time() + 10, time.time() + 10))
-    (tmp_path / "save_slot_x.sav").write_bytes(b"")
-    assert latest_save(tmp_path) == "12"
+    (directory / "save_slot_x.sav").write_bytes(b"")
+    assert latest_save(tmp_path) == "1"
     assert latest_save(tmp_path, russian) == "11"
     assert latest_save(tmp_path, polish) == "0"
-    # Unmarked saves predate the Polish program. Standalone games still use only the version.
+    # An old slot in the game home is invisible, even when it is newer.
     v60 = tmp_path / "save_slot_7.sav"
     with ZipFile(v60, "w") as archive:
         archive.writestr("header", b"OpenGothic/Save\0" + (60).to_bytes(2, "little"))
     os.utime(v60, (time.time() + 20, time.time() + 20))
-    assert latest_save(tmp_path) == "7"
-    assert latest_save(tmp_path, russian) == "7"
+    assert latest_save(tmp_path) == "1"
+    assert latest_save(tmp_path, russian) == "11"
     assert latest_save(tmp_path, polish) == "0"
 
 
@@ -646,7 +648,7 @@ def test_standalone_game_profile_layout_and_commands(tmp_path, monkeypatch):
     ash = mods_dir / "ashvale_demo"
     (ash / "ai").mkdir(parents=True)
     (ash / "mod.json").write_text(
-        '{"id":"ashvale_demo","version":"1.0.0","kind":"game","sdk_api":"^2.0",'
+        '{"id":"ashvale_demo","version":"1.0.0","kind":"game","sdk_api":"^4.0",'
         '"title":"Долина Эшвейл","game":{"entry_world":"ASHVALE.ZEN","ai_pack":"ai"}}',
         encoding="utf-8",
     )

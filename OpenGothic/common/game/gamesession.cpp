@@ -12,6 +12,7 @@
 #include <filesystem>
 
 #include "utils/string_frm.h"
+#include "world/entitysimulation.h"
 #include "worldstatestorage.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -145,8 +146,6 @@ static void saveCamera(Serialize& s, const Camera& camera) {
 
 static void loadCamera(Serialize& s, Camera& camera, const CameraTarget* pl) {
   camera.reset(pl);
-  if(s.version()<55)
-    return;
   auto saved = camera.saveState();
   s.read(saved.range, saved.spin, saved.target);
   s.read(saved.interTarget, saved.rotOffset);
@@ -315,6 +314,28 @@ GameSession::GameSession(std::string file, std::unique_ptr<GameRules> customRule
     fn(nullptr);
   }
 
+static WorldEntities::Requirements activeRequirements() {
+  const auto cli=CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
+  const auto& gothic=Gothic::inst();
+  const auto dir=gothic.isStandaloneGame() ? gothic.standaloneGameDir() : Resources::baseDir();
+  return WorldEntities::packageRequirements(modkit::activeModsRoot(cli),dir);
+  }
+
+void GameSession::checkPackages(Serialize& archive) {
+  if(!archive.setEntry("mods/requirements"))
+    throw std::runtime_error("Missing component dependencies");
+  WorldEntities::Requirements required;
+  uint32_t count=0;
+  archive.read(count);
+  if(count>1000000) throw std::runtime_error("Invalid component dependency count");
+  for(uint32_t i=0;i<count;++i) {
+    std::string key, value;
+    archive.read(key,value);
+    if(!required.emplace(key,value).second) throw std::runtime_error("Duplicate component dependency: "+key);
+    }
+  WorldEntities::requireCompatible(required,activeRequirements());
+  }
+
 GameSession::GameSession(Serialize &fin)
   : GameSession(fin, nullptr) {
   }
@@ -322,7 +343,6 @@ GameSession::GameSession(Serialize &fin)
 GameSession::GameSession(Serialize &fin, std::unique_ptr<GameRules> customRules) {
   const auto hdr=SaveGameHeader::load(fin,customRules ? nullptr : &baseStockProfile());
   hdr.requireCompatible();
-  fin.setGlobalVersion(hdr.version);
 
   if(!Resources::isHeadless())
     sound = std::make_unique<Tempest::SoundDevice>();
@@ -350,10 +370,9 @@ GameSession::GameSession(Serialize &fin, std::unique_ptr<GameRules> customRules)
   else
     activeRules = makeGothicModRules();
 
-  if(fin.setEntry("game/modkit-ids")) {
-    if(!modIds.load(fin))
-      Log::e("Invalid game/modkit-ids entry in save; continuing with monotonic fallback");
-    }
+  checkPackages(fin);
+  if(!fin.setEntry("game/modkit-ids") || !modIds.load(fin))
+    throw std::runtime_error("Missing or invalid game/modkit-ids");
 
   initMods();
   if(useModGothic) {
@@ -366,32 +385,7 @@ GameSession::GameSession(Serialize &fin, std::unique_ptr<GameRules> customRules)
       }
     }
   {
-    modkit::SaveModDiff modDiff;
-    hasSavedManifest = (hdr.version >= 58 && fin.setEntry("mods/manifest.json"));
-    if(hasSavedManifest) {
-      std::string manifestJson;
-      try {
-        fin.read(manifestJson);
-        }
-      catch(...) {
-        manifestJson.clear();
-        }
-      std::string savedGameId;
-      if(!manifestJson.empty() && modkit::parseSavedGameId(manifestJson, savedGameId)) {
-        const auto activeGame = modRuntime.activeGameId();
-        const bool g2Alias = (savedGameId == "gothic" && activeGame == "base_gothic") ||
-                             (savedGameId == "base_gothic" && activeGame == "gothic");
-        if(!activeGame.empty() && savedGameId != activeGame && !g2Alias) {
-          Log::e("[modkit] save game_id mismatch: save='", savedGameId, "' active='", activeGame, "'");
-          modLoadWarning = "Save belongs to game '" + savedGameId + "'";
-          }
-        }
-      std::vector<modkit::SavedModEntry> savedMods;
-      std::string parseErr;
-      if(!manifestJson.empty() && modkit::parseSavedModsJson(manifestJson, savedMods, parseErr))
-        modDiff = modkit::compareSaveMods(savedMods, modRuntime.manifests());
-      }
-
+    hasSavedManifest = fin.setEntry("mods/manifest.json");
     std::vector<std::string> missingArchetypes;
     std::string modLoadErr;
     if(!modRuntime.load(fin, savedItemRemap, savedNpcRemap, missingArchetypes, modLoadErr))
@@ -399,13 +393,8 @@ GameSession::GameSession(Serialize &fin, std::unique_ptr<GameRules> customRules)
     hasSavedNpcMap = modRuntime.hasSavedNpcRemap();
     for(const auto& missing : missingArchetypes)
       Log::e("Modkit save references missing archetype: ", missing);
-    if(modDiff.hasWarning()) {
-      const std::string summary = modDiff.shortWarning();
-      Log::e("[modkit] save mod mismatch: ", summary);
-      modLoadWarning = "Save warning: " + summary;
-      } else if(!missingArchetypes.empty()) {
+    if(!missingArchetypes.empty())
       modLoadWarning = "Save warning: " + std::to_string(missingArchetypes.size()) + " missing mod archetype(s)";
-      }
   }
 
   if(true) {
@@ -422,7 +411,7 @@ GameSession::GameSession(Serialize &fin, std::unique_ptr<GameRules> customRules)
       if(fin.setEntry("game/perc"))
         mr->loadPerc(fin);
       if(fin.setEntry("game/quests"))
-        mr->loadQuests(fin, modRuntime.stateStore());
+        mr->loadQuests(fin);
       if(!fin.setEntry(ScriptVars::StateEntry))
         throw std::runtime_error("Missing runtime state in save");
       sp->loadRuntimeState(fin);
@@ -455,7 +444,7 @@ GameSession::~GameSession() {
 
 void GameSession::save(Serialize &fout, std::string_view name, const Pixmap& screen) {
   SaveGameHeader hdr;
-  hdr.version   = Serialize::Version::Current;
+  hdr.version   = Serialize::Current;
   hdr.name      = name;
   hdr.world     = wrld->name();
   {
@@ -497,6 +486,9 @@ void GameSession::save(Serialize &fout, std::string_view name, const Pixmap& scr
   fout.setEntry("game/modkit-ids");
   modIds.save(fout);
 
+  fout.setEntry("mods/requirements");
+  fout.write(uint32_t(requiredPackages.size()));
+  for(const auto& [key,value]:requiredPackages) fout.write(key,value);
   modRuntime.save(fout);
 
   fout.setEntry("game/camera");
@@ -509,6 +501,7 @@ void GameSession::save(Serialize &fout, std::string_view name, const Pixmap& scr
     }
   Gothic::inst().setLoadingProgress(25);
 
+  World::SaveNpcIndexScope saveNpcIndex(*wrld);
   wrld->save(fout);
   wrld->saveSocietyProjection(fout);
   Gothic::inst().setLoadingProgress(60);
@@ -541,6 +534,7 @@ void GameSession::setupSettings() {
   }
 
 void GameSession::initMods() {
+  requiredPackages=activeRequirements();
   const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
   const auto root    = modkit::activeModsRoot(cliMods);
 
@@ -564,6 +558,7 @@ void GameSession::initMods() {
     if(!ok)
       Log::e("Modkit load failed (", root.string(), "): ", err);
     }
+  if(!ok) throw std::runtime_error(err);
   if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
     mr->setContentRegistry(&modRegistry);
     mr->setModHost(&modRuntime);
@@ -599,16 +594,12 @@ void GameSession::initMods() {
       modkit::RealWorldAdapter adapter(*wrld);
       wireModAdapter(adapter, wrld.get(), &modRuntime.stateStore());
       const modkit::EntityId heroId = adapter.heroId();
-      auto matches = modRegistry.triggersForFunction(fnName);
+      auto matches = modRegistry.resolveTriggers(fnName);
       if(matches.empty()) {
-        if(const auto* byId = modRegistry.findTrigger(fnName))
-          matches.push_back(byId);
-        }
-      if(matches.empty()) {
-        if(modRuntime.hasTriggerFireHook()) {
+        if(fnName.find(':')==std::string_view::npos && modRuntime.hasTriggerFireHook()) {
           modkit::TriggerFireHookInput in;
           in.hero        = heroId;
-          in.vobFunction = std::string(fnName);
+          in.handler     = std::string(fnName);
           in.world       = std::string(wrld->name());
           (void)modRuntime.evaluateTriggerFire(adapter, in);
           }
@@ -629,11 +620,11 @@ void GameSession::initMods() {
         }
       modkit::RpgStoryRuntime::TriggerEnterGuard beforeTrigger;
       if(modRuntime.hasTriggerFireHook()) {
-        beforeTrigger = [this, &adapter, heroId, fnName](const modkit::TriggerDef& trig) {
+        beforeTrigger = [this, &adapter, heroId](const modkit::TriggerDef& trig) {
           modkit::TriggerFireHookInput in;
           in.hero        = heroId;
           in.triggerId   = trig.id;
-          in.vobFunction = std::string(fnName);
+          in.handler     = trig.handler;
           in.world       = std::string(wrld->name());
           const auto hr  = modRuntime.evaluateTriggerFire(adapter, in);
           return !(hr.cancel || hr.handled);
@@ -760,38 +751,27 @@ std::string GameSession::takeModLoadWarning() {
   }
 
 bool GameSession::reloadModData(std::string& report) {
-  // Refresh data/package directories only; keep extra content & live animation caches untouched.
-  Gothic::inst().refreshModStackDirs(/*includeContentLayers=*/false);
+  WorldEntities::Requirements staged;
+  try {
+    staged=activeRequirements();
+    Gothic::inst().refreshModStackDirs(/*includeContentLayers=*/false);
+    }
+  catch(const std::exception& e) {
+    report=e.what();
+    return false;
+    }
 
   const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
   const auto root    = modkit::activeModsRoot(cliMods);
 
-  std::filesystem::path                         gameDir;
-  bool                                          registerGothicStockBaseFallback = true;
-  std::function<void(modkit::ContentRegistry&)> stockRegistrar;
-
-  if(Gothic::inst().isStandaloneGame()) {
-    gameDir                         = Gothic::inst().standaloneGameDir();
-    registerGothicStockBaseFallback = true;
-    } else {
-    std::error_code ec;
-    if(std::filesystem::is_regular_file(Resources::baseDir() / "mod.json", ec)) {
-      gameDir                         = Resources::baseDir();
-      registerGothicStockBaseFallback = false;
-      } else {
-      registerGothicStockBaseFallback = true;
-      }
-    }
-
   std::vector<std::string> warnings;
-  bool                     requiresFull = false;
-  const bool ok = modRuntime.reloadData(modRegistry, gameDir, root, registerGothicStockBaseFallback,
-                                        warnings, report, std::move(stockRegistrar), &requiresFull);
+  const bool ok = modRuntime.reloadData(modRegistry, root, warnings, report);
   for(const auto& w : warnings)
     Log::i("[modkit] reload warning: ", w);
   if(!ok)
     return false;
 
+  requiredPackages=std::move(staged);
   if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
     mr->setContentRegistry(&modRegistry);
     mr->setModHost(&modRuntime);
@@ -801,6 +781,7 @@ bool GameSession::reloadModData(std::string& report) {
     }
   syncModRuleCallbacks();
   if(wrld != nullptr) {
+    wrld->refreshAiStateStatus();
     wrld->syncModBindings();
     modkit::RealWorldAdapter adapter(*wrld);
     wireModAdapter(adapter, wrld.get(), &modRuntime.stateStore());
@@ -905,7 +886,14 @@ void GameSession::setTime(gtime t) {
   wrldTime = t;
   }
 
-void GameSession::tick(uint64_t dt) {
+bool GameSession::tick(uint64_t dt) {
+  // A missed terrain deadline pauses the whole step, including fractional
+  // time and script deadlines. Retry on the next frame without catching up.
+  uint64_t installed=0;
+  if(!wrld->preparePhysicsStep(dt,installed))
+    return false;
+  if(wrld->physic()->demand().enabled() && wrld->player()!=nullptr)
+    wrld->physic()->demand().observe(wrld->player()->position());
   wrld->scaleTime(dt);
 
   // apply ztime multiplyer
@@ -921,7 +909,7 @@ void GameSession::tick(uint64_t dt) {
 
   if(activeRules)
     activeRules->tick(dt);
-  wrld->tick(dt);
+  wrld->tick(dt,installed);
   if(modRuntime.hasMods() && wrld!=nullptr) {
     wrld->syncModBindingsIfNeeded();
     modkit::RealWorldAdapter adapter(*wrld);
@@ -934,7 +922,7 @@ void GameSession::tick(uint64_t dt) {
     exitSessionFlg = false;
     Gothic::inst().clearGame();
     Gothic::inst().onSessionExit();
-    return;
+    return true;
     }
 
   if(!chWorld.zen.empty()) {
@@ -962,6 +950,7 @@ void GameSession::tick(uint64_t dt) {
         });
       }
     }
+  return true;
   }
 
 void GameSession::setTimeMultiplyer(float t) {
@@ -1119,8 +1108,13 @@ std::vector<DlgChoice> GameSession::updateDialog(const DlgChoice &dlg, Npc& play
 DlgExecResult GameSession::dialogExec(const DlgChoice &dlg, Npc& player, Npc& npc) {
   if(dlg.handle != nullptr) {
     if(auto* mr = dynamic_cast<modkit::ModGameRules*>(activeRules.get())) {
-      if(auto* sp = mr->storyPrograms(); sp != nullptr && sp->isLoaded())
-        return sp->execDialog(dlg, player, npc);
+      if(auto* sp = mr->storyPrograms(); sp != nullptr && sp->isLoaded()) {
+        auto out = sp->execDialog(dlg, player, npc);
+        // Native dialogs completed by RpgStoryProgramRunner must still report the
+        // chosen parent/choice node once (dialog_chosen) before returning.
+        Gothic::inst().onDialogChosen(dlg, player, npc);
+        return out;
+        }
       }
     }
   DlgExecResult out;

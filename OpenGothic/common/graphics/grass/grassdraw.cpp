@@ -102,6 +102,7 @@ void GrassField::prepare(uint8_t fId) {
     std::array<uint8_t, Grass::MaxLinkModes> byLinkN = {};
     uint16_t curSlot = 0;
     uint8_t  curKind = 0;
+    uint8_t  curMesh = 0;
     bool     hasGroup = false;
     auto flushGroup = [&]() {
       if(!hasGroup)
@@ -114,6 +115,7 @@ void GrassField::prepare(uint8_t fId) {
         dr.cell  = &c;
         dr.slot  = curSlot;
         dr.kind  = curKind;
+        dr.mesh  = curMesh;
         dr.links = l;
         dr.table = uint32_t(spanCpu.size());
         spans.reset();
@@ -126,9 +128,8 @@ void GrassField::prepare(uint8_t fId) {
         st.instances += dr.instances;
         st.drawn     += dr.count;
         st.fine      += dr.fine() ? dr.count : 0;
-        const size_t trisPer = (dr.links == Grass::FloraMeshLod0Link) ? size_t(floraMeshLod0Verts/3u) :
-                               (dr.links == Grass::FloraMeshLod1Link) ? size_t(floraMeshLod1Verts/3u) :
-                                                                         Grass::packTrisPerBlade(dr.links);
+        const size_t trisPer = Grass::isFloraMeshLink(dr.links) ? floraIndices.range(dr.mesh,dr.links,1).count/3u :
+                                                                  Grass::packTrisPerBlade(dr.links);
         st.triangles += size_t(dr.count)*trisPer;
         draws.push_back(dr);
         byLinkN[l-1] = 0;
@@ -136,7 +137,7 @@ void GrassField::prepare(uint8_t fId) {
       hasGroup = false;
       };
     const bool allowFlora    = Grass::floraEnabled();
-    const bool useFloraMesh  = !Grass::floraMeshOff() && !floraMeshVertsGpu.isEmpty() && !floraMeshIdxGpu.isEmpty();
+    const bool useFloraMesh  = !Grass::floraMeshOff() && !floraMeshVertsGpu.isEmpty();
     const bool useFlora3d    = !Grass::flora3dOff() && floraAlbedo!=nullptr;
     const bool clumpFold     = !Grass::clumpFoldOff();
     const bool tight      = !Grass::tightOff();
@@ -197,7 +198,7 @@ void GrassField::prepare(uint8_t fId) {
                    (b.kind==Grass::KindCattail && lodDist<1500.f))) {
         const float lod0Cut = (b.kind==Grass::KindFlower) ? 320.f :
                               (b.kind==Grass::KindFern   ? 420.f : 500.f);
-        links = (lodDist < lod0Cut || floraMeshLod0Verts == floraMeshLod1Verts)
+        links = (lodDist < lod0Cut || !floraHasLod1)
                   ? Grass::FloraMeshLod0Link
                   : Grass::FloraMeshLod1Link;
         } else if(useFlora3d && b.kind==Grass::KindFlower) {
@@ -231,7 +232,7 @@ void GrassField::prepare(uint8_t fId) {
       const auto     count    = uint32_t(std::lower_bound(r0, r0+b.count, rk, [](uint8_t r, size_t lim) { return size_t(r)<lim; }) - r0);
       if(b.slot>=slotTex.size() || slotTex[b.slot]==nullptr || count==0)
         continue;
-      if(hasGroup && (curSlot!=b.slot || curKind!=b.kind))
+      if(hasGroup && (curSlot!=b.slot || curKind!=b.kind || curMesh!=b.mesh))
         flushGroup();
       if(waste && !c.cpu.empty()) {
         Grass::WasteRule rule;
@@ -257,6 +258,7 @@ void GrassField::prepare(uint8_t fId) {
         }
       curSlot  = b.slot;
       curKind  = b.kind;
+      curMesh  = b.mesh;
       hasGroup = true;
       auto& n  = byLinkN[links-1];
       byLink[links-1][n++] = SqRange{b.first, count};
@@ -291,7 +293,7 @@ void GrassField::prepare(uint8_t fId) {
     if(!floraMeshVertsGpu.isEmpty()) {
       auto& fIbo = floraMeshIbo[packSlot];
       if(fIbo.isEmpty())
-        fIbo = device.ibo(Grass::floraMeshIboIndices(std::max(floraMeshLod0Verts, floraMeshLod1Verts), st.pack));
+        fIbo = device.ibo(floraIndices.packed(st.pack));
       drawFloraMeshIbo = &fIbo;
       }
     if(!Grass::gpuCullEnabled()) {
@@ -353,7 +355,6 @@ void GrassField::draw(Encoder<CommandBuffer>& cmd, uint8_t fId, bool historyOwne
         cmd.setBinding(11, bladeOrm   !=nullptr ? *bladeOrm    : Resources::fallbackBlack(), sClamp);
         } else if(mode==2) {
         cmd.setBinding(9,  floraMeshVertsGpu);
-        cmd.setBinding(10, floraMeshIdxGpu);
         cmd.setBinding(11, floraMeshAlbedo!=nullptr ? *floraMeshAlbedo : Resources::fallbackBlack(), sClamp);
         cmd.setBinding(12, floraMeshNormal!=nullptr ? *floraMeshNormal : Resources::fallbackBlack(), sClamp);
         cmd.setBinding(13, floraMeshOrm   !=nullptr ? *floraMeshOrm    : Resources::fallbackBlack(), sClamp);
@@ -385,6 +386,8 @@ void GrassField::draw(Encoder<CommandBuffer>& cmd, uint8_t fId, bool historyOwne
       const bool useFloraMeshTex = (mode==2) && floraMeshTextured && floraMeshAlbedo!=nullptr;
       const uint32_t vBit        = (mode==0 && vBladeOn) ? 0x200u : 0u;
       push.segments     = uint32_t(dr.links) | ((useBladeTex || useFloraTex || useFloraMeshTex) ? 0x100u : 0u) | vBit;
+      if(mode==2)
+        push.segments |= uint32_t(dr.mesh)<<16;
       push.pack         = pack;
       push.kind         = dr.kind;
       push.shape        = Grass::bladeShape(dr.fine(), FineFull);
@@ -402,11 +405,12 @@ void GrassField::draw(Encoder<CommandBuffer>& cmd, uint8_t fId, bool historyOwne
       cmd.setPushData(push);
       if(mode==2) {
         const auto&    fIbo     = *drawFloraMeshIbo;
-        const uint32_t vertsPer = (dr.links == Grass::FloraMeshLod1Link) ? floraMeshLod1Verts : floraMeshLod0Verts;
         if(drawIndirect!=nullptr)
           cmd.drawIndexedIndirect(fIbo, *drawIndirect, i*sizeof(DrawIndexedIndirectCommand));
-        else
-          cmd.draw(nullptr, fIbo, 0, size_t(vertsPer)*pack, 0, dr.instances);
+        else {
+          const auto range = floraIndices.range(dr.mesh,dr.links,pack);
+          cmd.draw(nullptr, fIbo, range.first, range.count, 0, dr.instances);
+          }
         } else if(drawIndirect!=nullptr)
         cmd.drawIndexedIndirect(ibo, *drawIndirect, i*sizeof(DrawIndexedIndirectCommand));
       else

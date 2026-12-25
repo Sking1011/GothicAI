@@ -244,10 +244,10 @@ bool DialogMenu::aiOutput(Npc &npc, std::string_view msg) {
   current.msgTime = GameHost::inst().messageTime(msg);
   current.time    = current.msgTime + (dlgAnimation ? ANIM_TIME*2 : 0);
   const auto cue  = GameHost::inst().messageAudio(msg);
-  auto voice      = Resources::loadSoundBuffer(cue);
-  currentSnd      = soundDevice.load(voice);
+  const auto line = Resources::loadSpeech(cue);
+  currentSnd      = soundDevice.load(line->sound);
   curentIsPl      = (pl==&npc);
-  npc.startSpeech(voice, cue);  // named as WorldSound::addDlgSound names a line
+  npc.startSpeech(line->lips);  // named as WorldSound::addDlgSound names a line
 
   currentSnd.play();
   npc.setAiOutputBarrier(current.msgTime,false);

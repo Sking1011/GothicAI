@@ -177,6 +177,8 @@ class GameLink:
         self.hello: Hello | None = None
         self.world: str | None = None
         self.session: Session | None = None
+        self.world_generation: int = 0
+        self._world_reset_pending: bool = False
         self.snapshots: dict[str, Snapshot] = {}
         self.player: PlayerState | None = None  # the hero, as the latest snapshot of any npc had him
         # the last `party` effect sent to each npc, by anyone: its number and value (orders.py unmarks only
@@ -249,6 +251,7 @@ class GameLink:
         finally:
             self._clear_body_observations()
             self._roster_bodies.clear()
+            self.world_generation += 1
             self.closed.set()
             self._fail_pending(GameDisconnected("game disconnected"))
 
@@ -257,17 +260,26 @@ class GameLink:
             case Hello():
                 self._clear_body_observations()
                 self._roster_bodies.clear()
+                self.world_generation += 1
+                self._world_reset_pending = True
                 self.hello = msg
                 if msg.protocol != PROTOCOL_VERSION:
                     log.warning("protocol mismatch: game %s, server %s", msg.protocol, PROTOCOL_VERSION)
             case WorldLoaded():
+                if self.world is not None and not self._world_reset_pending:
+                    self.world_generation += 1
+                self._world_reset_pending = False
                 self.world = msg.world
                 self._world_ready.set()
             case Session():
+                self.world_generation += 1
+                self._world_reset_pending = True
                 self.session = msg
             case Loading():
                 self._clear_body_observations()
                 self._roster_bodies.clear()
+                self.world_generation += 1
+                self._world_reset_pending = True
                 self.world = None
                 self._world_ready.clear()
                 self.snapshots.clear()

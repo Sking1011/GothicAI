@@ -16,6 +16,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from typing import Iterable
 
@@ -33,35 +34,45 @@ class Group:
 
 LOCKED_PROJECTS = (
     "server", "asr-service", "tts-service", "launcher/core",
-    "libs/chatgpt-auth", "decider-service", "embed-service", "laughter-service",
+    "libs/chatgpt-auth", "libs/gothic-common", "decider-service", "embed-service", "laughter-service",
     "likeness-service", "a2f-service",
 )
 PYTEST = ("pytest", "-q", "-rs", "--timeout=120", "--timeout-method=signal")
-# The pip interface scopes the CPU index to torch; uv run's --index affects all packages.
+
+
+def torch_steps(name: str, *, windows: bool) -> tuple[tuple[str, ...], ...]:
+    # The pip interface scopes the CPU index to torch; uv run's --index affects all packages.
+    python = ".venv/Scripts/python.exe" if windows else ".venv/bin/python"
+    packages = ("--editable", ".")
+    ignores = ()
+    if name == "scripts-torch":
+        packages = ("numpy", "pillow", "matplotlib", "websockets", "--editable", "../body-service",
+                    "../libs/gothic-common", "../launcher/core")
+        ignores = ("--ignore=content", "--ignore=meshes", "--ignore=fracture", "--ignore=convex-parts")
+    return (
+        ("uv", "venv", "--allow-existing", ".venv"),
+        ("uv", "pip", "install", "--python", python, "--torch-backend", "cpu",
+         "--default-index", "https://pypi.org/simple", "torch>=2.5,<3", "pytest", *packages),
+        ("uv", "run", "--no-project", "--python", python, "--with", "pytest-timeout", *PYTEST, *ignores),
+    )
+
+
+def torch_command(name: str) -> tuple[str, ...]:
+    venv, install, run = torch_steps(name, windows=False)
+    script = f'{shlex.join(venv)} && {shlex.join(install)} && exec {shlex.join(run)} "$@"'
+    return ("bash", "-c", script, "pytest")
+
+
 GROUPS = tuple(Group(p, p, ("uv", "run", "--locked", "--with", "pytest-timeout", *PYTEST))
                for p in LOCKED_PROJECTS) + (
-    Group("body-service", "body-service", (
-        "bash", "-c", 'uv venv --allow-existing .venv && '
-        'uv pip install --python .venv/bin/python --torch-backend cpu '
-        '--default-index https://pypi.org/simple "torch>=2.5,<3" pytest --editable . && '
-        'exec uv run --no-project --python .venv/bin/python --with pytest-timeout '
-        'pytest -q -rs --timeout=120 --timeout-method=signal "$@"', "pytest",
-    )),
+    Group("body-service", "body-service", torch_command("body-service")),
     # Shared sources belong to the first group; test membership is split by the import graph.
     Group("scripts", "scripts", (
         "uv", "run", "--no-project", "--with", "pytest-timeout", "--with", "pytest",
         "--with", "numpy", "--with", "pillow", "--with", "matplotlib", "--with", "websockets",
-        "--with", "../launcher/core", "--with-editable", "../server", *PYTEST,
+        "--with", "../libs/gothic-common", "--with", "../launcher/core", "--with-editable", "../server", *PYTEST,
     ), dependencies=("launcher/core", "server", "body-service")),
-    Group("scripts-torch", "scripts", (
-        "bash", "-c", 'uv venv --allow-existing .venv && '
-        'uv pip install --python .venv/bin/python --torch-backend cpu '
-        '--default-index https://pypi.org/simple "torch>=2.5,<3" pytest numpy pillow '
-        'matplotlib websockets --editable ../body-service ../launcher/core && '
-        'exec uv run --no-project --python .venv/bin/python --with pytest-timeout '
-        'pytest -q -rs --timeout=120 --timeout-method=signal '
-        '--ignore=content --ignore=meshes --ignore=fracture --ignore=convex-parts "$@"', "pytest",
-    ), dependencies=("scripts",)),
+    Group("scripts-torch", "scripts", torch_command("scripts-torch"), dependencies=("scripts",)),
     Group("content", "scripts/content", (
         "uv", "run", "--no-project", "--with", "pytest-timeout", "--with", "pytest", "--with", "numpy",
         "--with", "pillow", "--with", "scipy", "--with", "shapely",
@@ -114,6 +125,17 @@ def git_files(root: Path, *, untracked: bool = False) -> list[str]:
     return sorted(set(subprocess.check_output(args, cwd=root).decode().split("\0")) - {""})
 
 
+def link_target(root: Path, path: str) -> Path:
+    """Resolve a Git mode-120000 entry, including a core.symlinks=false checkout."""
+    link = root / path
+    if link.is_symlink() or not link.is_file():
+        return link.resolve()
+    target = (link.parent / link.read_text(encoding="utf-8")).resolve()
+    if not target.is_relative_to(root):
+        raise ValueError(f"Git link outside repository: {path}")
+    return target
+
+
 def owner(path: str, groups: tuple[Group, ...]) -> Group | None:
     matches = [(len(scope), group) for group in groups
                for scope in group.scopes or (group.directory,)
@@ -150,7 +172,7 @@ def dependencies(root: Path, groups: tuple[Group, ...]) -> dict[str, set[str]]:
     for group in groups:
         manifest = root / group.directory / "pyproject.toml"
         if manifest.is_file():
-            data = tomllib.loads(manifest.read_text())
+            data = tomllib.loads(manifest.read_text(encoding="utf-8"))
             sources = data.get("tool", {}).get("uv", {}).get("sources", {})
             for source in sources.values():
                 for entry in source if isinstance(source, list) else [source]:
@@ -214,7 +236,7 @@ def parse_imports(source: str, filename: str) -> dict[str, list[str]]:
 
 def load_import_cache(path: Path) -> dict[str, dict[str, list[str]]]:
     try:
-        cache = json.loads(path.read_text())
+        cache = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     if not isinstance(cache, dict) or cache.get("version") != 1 or not isinstance(cache.get("entries"), dict):
@@ -270,17 +292,21 @@ def import_graph(root: Path, groups: tuple[Group, ...], files: list[str], deps: 
         if not source_layout:
             modules[group.name][PurePosixPath(path).stem].add(path)
 
-    common = Path(subprocess.check_output(["git", "rev-parse", "--git-common-dir"], cwd=root, text=True).strip())
+    common = Path(subprocess.check_output(["git", "rev-parse", "--git-common-dir"], cwd=root,
+                                          encoding="utf-8").strip())
     cache_path = (root / common).resolve() / "gothic-check-cache.json"
     cache = load_import_cache(cache_path)
     staged = subprocess.check_output(["git", "ls-files", "-s", "-z"], cwd=root).decode()
     hashes = {}
+    links = set()
     for record in staged.split("\0"):
         if record:
             metadata, path = record.split("\t", 1)
             mode, blob, stage = metadata.split()
             if stage == "0" and mode.startswith("100"):
                 hashes[path] = blob
+            elif stage == "0" and mode == "120000":
+                links.add(path)
     dirty = subprocess.check_output(["git", "diff", "--name-only", "-z"], cwd=root).decode().split("\0")
     for path in dirty:
         hashes.pop(path, None)
@@ -292,18 +318,21 @@ def import_graph(root: Path, groups: tuple[Group, ...], files: list[str], deps: 
             reverse[path].update(p for p in names if p.startswith(parent)
                                  and PurePosixPath(p).name.startswith("test_"))
     for path, group in owners.items():
-        if (parse_groups is not None and group.name not in parse_groups) or not (root / path).is_file():
+        if parse_groups is not None and group.name not in parse_groups:
+            continue
+        source = link_target(root, path) if path in links else root / path
+        if not source.is_file():
             continue
         blob = hashes.get(path)
         content: bytes | None = None
         if blob is None:
-            content = (root / path).read_bytes()
+            content = source.read_bytes().replace(b"\r\n", b"\n")
             blob = hashlib.sha1(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest()
         entry = cache.get(blob)
         if entry is None:
             if content is None:
-                content = (root / path).read_bytes()
-            entry = parse_imports(content.decode("utf-8"), path)
+                content = source.read_bytes()
+            entry = parse_imports(content.decode("utf-8-sig"), path)
             cache[blob] = new_entries[blob] = entry
         visible = [group.name, *sorted(deps[group.name])]
         package = names[path].split(".")
@@ -388,13 +417,13 @@ def select_groups(root: Path, changed_files: Iterable[str], *, event: str = "pul
     # Legacy tests may import or name a tracked symlink to a changed file.
     staged = subprocess.check_output(["git", "ls-files", "-s", "-z"], cwd=root).decode().split("\0")
     links = (entry.split("\t", 1)[1] for entry in staged if entry.startswith("120000 "))
-    changed = sorted(changed.union(link for link in links if (root / link).resolve() in targets))
+    changed = sorted(changed.union(link for link in links if link_target(root, link) in targets))
     files = git_files(root, untracked=True)
     shared_names = Counter(PurePosixPath(path).name for path in {*files, *changed})
     deps = dependencies(root, groups)
     inventory = discover_tests(root, groups, graph={})
     all_tests = {p for paths in inventory.values() for p in paths}
-    texts = {p: (root / p).read_text() for p in all_tests}
+    texts = {p: (root / p).read_text(encoding="utf-8") for p in all_tests}
     select_all = event == "workflow_dispatch" or any(
         p in {"scripts/check.py", ".github/workflows/tests.yml"} for p in changed)
     roots = {group.name for path in changed
@@ -479,7 +508,7 @@ def select_groups(root: Path, changed_files: Iterable[str], *, event: str = "pul
         # The two scripts groups share a directory, so even a whole group needs its own file list.
         shared_directory = sum(g.directory == group.directory for g in groups) > 1
         arguments = ([] if whole_group and not shared_directory else
-                     [str((root / p).relative_to(directory)) for p in selected])
+                     [(root / p).relative_to(directory).as_posix() for p in selected])
         result.append({"name": group.name, "dir": group.directory,
                        "command": shlex.join([*group.command, *arguments]), "timeout": group.timeout,
                        "platform": group.platform,
@@ -497,6 +526,20 @@ def changed_paths(root: Path, base: str = "origin/main", *, working_tree: bool =
                      ["git", "ls-files", "--others", "--exclude-standard", "-z"]):
             paths.update(subprocess.check_output(args, cwd=root).decode().split("\0"))
     return sorted(paths - {""})
+
+
+def local_commands(group: dict, *, windows: bool) -> list[list[str]]:
+    command = shlex.split(group["command"])
+    if not windows:
+        return [command]
+    setup = []
+    if group["name"] in {"body-service", "scripts-torch"}:
+        venv, install, run = torch_steps(group["name"], windows=True)
+        setup = [list(venv), list(install)]
+        command = [*run, *command[len(torch_command(group["name"])):]]
+    # pytest-timeout's signal backend needs SIGALRM, unavailable on Windows.
+    return [*setup, ["--timeout-method=thread" if arg == "--timeout-method=signal" else arg
+                     for arg in command]]
 
 
 def main() -> int:
@@ -532,7 +575,9 @@ def main() -> int:
         if group["whole_group"]:
             print(f"{group['name']}: whole group: {group['whole_group']}", flush=True)
             continue
-        print(f"{group['name']}: {group['command']}", flush=True)
+        for command in local_commands(group, windows=os.name == "nt"):
+            display = subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+            print(f"{group['name']}: {display}", flush=True)
         for path, reasons in group["reasons"].items():
             print(f"  {path}: {'; '.join(reasons)}", flush=True)
     if not selections:
@@ -548,8 +593,15 @@ def main() -> int:
     if args.mode == "run":
         for group in selections:
             try:
-                subprocess.run(shlex.split(group["command"]), cwd=root / group["dir"],
-                               check=True, timeout=group["timeout"] * 60)
+                deadline = time.monotonic() + group["timeout"] * 60
+                env = os.environ.copy()
+                if os.name == "nt":
+                    env.setdefault("PYTHONUTF8", "1")
+                    # 3.13 uses a high-resolution monotonic clock for asyncio on Windows.
+                    env.setdefault("UV_PYTHON", "3.13")
+                for command in local_commands(group, windows=os.name == "nt"):
+                    subprocess.run(command, cwd=root / group["dir"], env=env,
+                                   check=True, timeout=deadline - time.monotonic())
             except subprocess.CalledProcessError as error:
                 return error.returncode
             except subprocess.TimeoutExpired:

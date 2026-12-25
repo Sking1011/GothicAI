@@ -3,6 +3,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "modkit/entityid.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
 
@@ -20,13 +21,15 @@ class DeathScan final {
       std::vector<Death> ret;
       for(uint32_t i=0; i<world.npcCount(); ++i) {
         Npc* n = world.npcById(i);
-        if(n==nullptr || !n->isDead() || n->isPlayer() || !dead.insert(n).second || !primed)
+        if(n==nullptr || !n->isDead() || n->isPlayer() || !dead.insert(n->entityId()).second || !primed)
           continue;
         ret.push_back(Death{n,n->lastHitBy()});
         }
       primed = true;
       return ret;
       }
+
+    bool isPrimed() const { return primed; }
 
     // a load or a new world: its dead are not news
     void clear() {
@@ -35,6 +38,6 @@ class DeathScan final {
       }
 
   private:
-    std::unordered_set<const Npc*> dead;    // deaths already known
-    bool                           primed = false;
+    std::unordered_set<modkit::EntityId> dead;    // deaths already known (EntityId avoids pointer ABA)
+    bool                                 primed = false;
   };

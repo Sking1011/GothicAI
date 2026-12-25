@@ -19,6 +19,10 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
     return;
   if(queue.size()==0)
     return;
+  struct SyncGuard final {
+    Npc& self;
+    ~SyncGuard() { self.syncWorldItemRefTracking(); }
+    } syncGuard{*this};
   auto act = queue.pop();
   NpcLogicalState::Admission logicalAdmission(*this,act.act);
   switch(act.act) {
@@ -76,7 +80,7 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
         break;
         }
       attachToPoint(nullptr);
-      if(usesSimplifiedMovement() && act.target!=nullptr) {
+      if(usesGraphMovement() && act.target!=nullptr) {
         act.point=owner.findWayPoint(act.target->position(),[](const WayPoint& p) { return p.isConnected(); });
         if(act.point==nullptr) {
           fallbackSimpleMovement("NPC target has no connected waypoint");
@@ -101,7 +105,7 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
       auto fp = act.point!=nullptr ? act.point : owner.findNextFreePoint(*this,act.s0);
       if(fp && (!fp->isGuarded() || currentFpLock.point()==fp)) {
         attachToPoint(fp);
-        if(usesSimplifiedMovement()) {
+        if(usesGraphMovement()) {
           act.point=fp;
           beginSimpleGoTo(std::move(act),*fp);
           break;
@@ -139,14 +143,14 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
         if(claim || guarded)
           break;
         }
-      if(usesSimplifiedMovement() && act.point->isFreePoint()) {
+      if(usesGraphMovement() && act.point->isFreePoint()) {
         act.i0=1;
         const auto* target=act.point;
         beginSimpleGoTo(std::move(act),*target);
         break;
         }
       if(wayPath.last()!=act.point) {
-        wayPath = usesSimplifiedMovement() ? simpleWayTo(*act.point) : owner.wayTo(*this,*act.point);
+        wayPath = usesGraphMovement() ? simpleWayTo(*act.point) : owner.wayTo(*this,*act.point);
         simpleMovement.edgeTo = nullptr;
         auto wpoint = wayPath.pop();
 
@@ -270,7 +274,7 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
         }
       /*
        * Rhademes doesn't quit talk properly
-      if(owner.rules().isTalk(*this)) {
+      if(isTalk()) {
         queue.pushFront(std::move(act));
         break;
         }*/
@@ -336,12 +340,11 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
         }
       break;
     case AI_Teleport: {
-      setPosition (act.point->position() );
-      setDirection(act.point->direction());
-      if(isPlayer()) {
-        updateTransform();
-        if(auto* cam = GameServices::inst().camera())
-          cam->reset(this);
+      if(isPlayer())
+        owner.teleportPlayer(*act.point);
+      else {
+        setPosition(act.point->position());
+        setDirection(act.point->direction());
         }
       }
       break;
@@ -481,7 +484,7 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
     case AI_AlignToFp:{
       if(auto fp = currentFp){
         if(fp->dir.x!=0.f || fp->dir.z!=0.f){
-          if(usesSimplifiedMovement())
+          if(usesGraphMovement())
             prepareTurn();
           if(implTurnTo(fp->dir.x,fp->dir.z,AnimationSolver::TurnType::Std,dt))
             queue.pushFront(std::move(act));
@@ -539,7 +542,7 @@ void Npc::nextAiAction(AiQueue& queue, uint64_t dt) {
       }
     case AI_GotoItem:{
       simpleMovement.nativeItem=act.item;
-      if(usesSimplifiedMovement()) {
+      if(usesGraphMovement()) {
         if(act.item==nullptr && !(act.point!=nullptr && act.i0==1))
           break;
         const auto target=act.item!=nullptr ? act.item->position() : go2.pos;

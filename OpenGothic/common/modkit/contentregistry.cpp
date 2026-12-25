@@ -1,4 +1,5 @@
 #include "contentregistry.h"
+#include "contentregistry_internal.h"
 
 #include "game/rpgvocabulary.h"
 #include "world/records/guildrecord.h"
@@ -8,13 +9,19 @@
 #include <rapidjson/writer.h>
 
 #include <algorithm>
-#include <cctype>
 #include <queue>
 #include <set>
 
 namespace modkit {
 
 namespace {
+
+using detail::categoryItemFlags;
+using detail::categoryMainFlag;
+using detail::findWithAlias;
+using detail::parseAttrCode;
+using detail::parseDamageIndex;
+using detail::parseItemFlagMask;
 
 bool isLowerIdentChar(char c) noexcept {
   return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
@@ -24,309 +31,10 @@ bool isLocalNameChar(char c) noexcept {
   return isLowerIdentChar(c) || c == '-' || c == '.' || c == '/';
   }
 
-int32_t categoryMainFlag(std::string_view cat) noexcept {
-  if(cat == "weapon_1h" || cat == "weapon_2h" || cat == "melee")
-    return int32_t(ITM_CAT_NF);
-  if(cat == "bow" || cat == "crossbow" || cat == "ranged")
-    return int32_t(ITM_CAT_FF);
-  if(cat == "armor")
-    return int32_t(ITM_CAT_ARMOR);
-  if(cat == "food")
-    return int32_t(ITM_CAT_FOOD);
-  if(cat == "potion")
-    return int32_t(ITM_CAT_POTION);
-  if(cat == "magic" || cat == "ring" || cat == "amulet" || cat == "belt")
-    return int32_t(ITM_CAT_MAGIC);
-  if(cat == "rune")
-    return int32_t(ITM_CAT_RUNE);
-  if(cat == "doc" || cat == "document")
-    return int32_t(ITM_CAT_DOCS);
-  return int32_t(ITM_CAT_NONE);
-  }
-
-ItemFlag categoryItemFlags(std::string_view cat) noexcept {
-  if(cat == "weapon_1h") return ItemFlag::SWORD;
-  if(cat == "weapon_2h") return ItemFlag::TWO_HANDED_SWORD;
-  if(cat == "bow")       return ItemFlag::BOW;
-  if(cat == "crossbow")  return ItemFlag::CROSSBOW;
-  if(cat == "ring")      return ItemFlag::RING;
-  if(cat == "amulet")    return ItemFlag::AMULET;
-  if(cat == "belt")      return ItemFlag::BELT;
-  return ItemFlag(0);
-  }
-
-std::string lowerAsciiStr(std::string_view s) {
-  std::string out(s.size(), '\0');
-  for(size_t i = 0; i < s.size(); ++i)
-    out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i])));
-  return out;
-  }
-
-std::string strField(const rapidjson::Value& obj, const char* key, std::string_view fallback = {}) {
-  if(auto it = obj.FindMember(key); it != obj.MemberEnd() && it->value.IsString())
-    return std::string(it->value.GetString(), it->value.GetStringLength());
-  return std::string(fallback);
-  }
-
-bool parseAttrCode(const rapidjson::Value& v, int32_t& out) {
-  if(v.IsInt()) {
-    out = v.GetInt();
-    return true;
-    }
-  if(!v.IsString())
-    return false;
-  const std::string k = lowerAsciiStr(std::string_view(v.GetString(), v.GetStringLength()));
-  if(k == "hp" || k == "hitpoints")                 { out = int32_t(NpcAttribute::HITPOINTS); return true; }
-  if(k == "hp_max" || k == "hitpoints_max")         { out = int32_t(NpcAttribute::HITPOINTS_MAX); return true; }
-  if(k == "mana")                                   { out = int32_t(NpcAttribute::MANA); return true; }
-  if(k == "mana_max")                               { out = int32_t(NpcAttribute::MANA_MAX); return true; }
-  if(k == "str" || k == "strength")                 { out = int32_t(NpcAttribute::STRENGTH); return true; }
-  if(k == "dex" || k == "dexterity")                { out = int32_t(NpcAttribute::DEXTERITY); return true; }
-  if(k == "regen_hp" || k == "regenerate_hp")       { out = int32_t(NpcAttribute::REGENERATE_HP); return true; }
-  if(k == "regen_mana" || k == "regenerate_mana")   { out = int32_t(NpcAttribute::REGENERATE_MANA); return true; }
-  return false;
-  }
-
-bool parseDamageIdx(std::string_view raw, uint32_t& outIdx) {
-  const std::string k = lowerAsciiStr(raw);
-  if(k == "barrier" || k == "0") { outIdx = DamageType::BARRIER; return true; }
-  if(k == "blunt"   || k == "1") { outIdx = DamageType::BLUNT;   return true; }
-  if(k == "edge"    || k == "2") { outIdx = DamageType::EDGE;    return true; }
-  if(k == "fire"    || k == "3") { outIdx = DamageType::FIRE;    return true; }
-  if(k == "fly"     || k == "4") { outIdx = DamageType::FLY;     return true; }
-  if(k == "magic"   || k == "5") { outIdx = DamageType::MAGIC;   return true; }
-  if(k == "point"   || k == "6") { outIdx = DamageType::POINT;   return true; }
-  if(k == "fall"    || k == "7") { outIdx = DamageType::FALL;    return true; }
-  return false;
-  }
-
-uint32_t parseItemFlagMask(const rapidjson::Value& val, bool& ok) {
-  ok = true;
-  if(val.IsUint())
-    return val.GetUint();
-  if(val.IsInt() && val.GetInt() >= 0)
-    return static_cast<uint32_t>(val.GetInt());
-  auto bitFor = [](std::string_view raw) -> uint32_t {
-    std::string k = lowerAsciiStr(raw);
-    if(k.rfind("itm_", 0) == 0)
-      k.erase(0, 4);
-    if(k == "dagger" || k == "dag")                        return uint32_t(ITM_DAG);
-    if(k == "sword" || k == "swd")                         return uint32_t(ITM_SWD);
-    if(k == "axe")                                         return uint32_t(ITM_AXE);
-    if(k == "two_handed_sword" || k == "2hd_swd")          return uint32_t(ITM_2HD_SWD);
-    if(k == "two_handed_axe" || k == "2hd_axe")            return uint32_t(ITM_2HD_AXE);
-    if(k == "shield")                                      return uint32_t(ITM_SHIELD);
-    if(k == "bow")                                         return uint32_t(ITM_BOW);
-    if(k == "crossbow")                                    return uint32_t(ITM_CROSSBOW);
-    if(k == "multi")                                       return uint32_t(ITM_MULTI);
-    if(k == "amulet")                                      return uint32_t(ITM_AMULET);
-    if(k == "ring")                                        return uint32_t(ITM_RING);
-    if(k == "belt")                                        return uint32_t(ITM_BELT);
-    if(k == "mission")                                     return uint32_t(ITM_MISSION);
-    if(k == "torch")                                       return uint32_t(ITM_TORCH);
-    return 0u;
-    };
-  if(val.IsString())
-    return bitFor(std::string_view(val.GetString(), val.GetStringLength()));
-  if(val.IsArray()) {
-    uint32_t mask = 0u;
-    for(const auto& el : val.GetArray()) {
-      if(el.IsString())
-        mask |= bitFor(std::string_view(el.GetString(), el.GetStringLength()));
-      else if(el.IsUint())
-        mask |= el.GetUint();
-      else {
-        ok = false;
-        return 0u;
-        }
-      }
-    return mask;
-    }
-  ok = false;
-  return 0u;
-  }
-
-bool parseUseEffectObj(const rapidjson::Value& obj, ItemUseEffectDef& out, std::string& error) {
-  if(!obj.IsObject()) {
-    error = "Item use_effect entry must be an object";
-    return false;
-    }
-  out.type       = strField(obj, "type");
-  out.stat       = strField(obj, "stat");
-  out.refillStat = strField(obj, "refill_stat");
-  out.statusId   = strField(obj, "status_id");
-  out.tag        = strField(obj, "tag");
-  out.script     = strField(obj, "script");
-  out.hotkeyGroup = strField(obj, "hotkey_group");
-  if(auto it = obj.FindMember("amount"); it != obj.MemberEnd() && it->value.IsInt())
-    out.amount = it->value.GetInt();
-  if(auto it = obj.FindMember("hotkey_priority"); it != obj.MemberEnd() && it->value.IsInt())
-    out.hotkeyPriority = it->value.GetInt();
-  return true;
-  }
-
-bool parseEquipEffectObj(const rapidjson::Value& obj, ItemEquipEffectDef& out, std::string& error) {
-  if(!obj.IsObject()) {
-    error = "Item equip_effect entry must be an object";
-    return false;
-    }
-  out.type = strField(obj, "type");
-  out.stat = strField(obj, "stat");
-  if(out.stat.empty())
-    out.stat = strField(obj, "protection");
-  if(out.stat.empty())
-    out.stat = strField(obj, "talent");
-  if(auto it = obj.FindMember("amount"); it != obj.MemberEnd() && it->value.IsInt())
-    out.amount = it->value.GetInt();
-  if(auto it = obj.FindMember("player_only"); it != obj.MemberEnd() && it->value.IsBool())
-    out.playerOnly = it->value.GetBool();
-  if(auto it = obj.FindMember("direct_write"); it != obj.MemberEnd() && it->value.IsBool())
-    out.directWrite = it->value.GetBool();
-  if(auto it = obj.FindMember("min_value"); it != obj.MemberEnd() && it->value.IsInt())
-    out.minValue = it->value.GetInt();
-  else if(auto it2 = obj.FindMember("minimum"); it2 != obj.MemberEnd() && it2->value.IsInt())
-    out.minValue = it2->value.GetInt();
-  out.flagName = strField(obj, "flag_name");
-  if(auto it = obj.FindMember("flag_value"); it != obj.MemberEnd() && it->value.IsInt())
-    out.flagValue = it->value.GetInt();
-  return true;
-  }
-
-bool parseArmorSetObj(const rapidjson::Value& obj, ItemSetDef& out, std::string& error) {
-  if(!obj.IsObject()) {
-    error = "Item armor_set/item_set must be an object";
-    return false;
-    }
-  out.role             = strField(obj, "role");
-  out.setId            = strField(obj, "set_id");
-  out.armorFlag        = strField(obj, "armor_flag");
-  out.beltFlag         = strField(obj, "belt_flag");
-  out.pieceRole        = strField(obj, "piece_role");
-  out.pieceFlag        = strField(obj, "piece_flag");
-  out.amuletFlag       = strField(obj, "amulet_flag");
-  out.ring1Flag        = strField(obj, "ring1_flag");
-  out.ring2Flag        = strField(obj, "ring2_flag");
-  out.onceEffectFlag   = strField(obj, "once_effect_flag");
-  out.vfx              = strField(obj, "vfx");
-  out.sfx              = strField(obj, "sfx");
-  out.valueSymbol      = strField(obj, "value_symbol");
-  out.oldValueSymbol   = strField(obj, "old_value_symbol");
-  out.newValueSymbol   = strField(obj, "new_value_symbol");
-  out.bonusStat        = strField(obj, "bonus_stat");
-  if(auto it = obj.FindMember("apply_base_before_player_check"); it != obj.MemberEnd() && it->value.IsBool())
-    out.applyBaseBeforePlayerCheck = it->value.GetBool();
-  if(auto it = obj.FindMember("equip_bonus"); it != obj.MemberEnd()) {
-    if(it->value.IsInt())
-      out.equipBonus = it->value.GetInt();
-    else if(it->value.IsString())
-      out.equipBonusSymbol.assign(it->value.GetString(), it->value.GetStringLength());
-    }
-  if(auto it = obj.FindMember("unequip_bonus"); it != obj.MemberEnd()) {
-    if(it->value.IsInt())
-      out.unequipBonus = it->value.GetInt();
-    else if(it->value.IsString())
-      out.unequipBonusSymbol.assign(it->value.GetString(), it->value.GetStringLength());
-    }
-  if(auto it = obj.FindMember("equip_bonus_symbol"); it != obj.MemberEnd() && it->value.IsString())
-    out.equipBonusSymbol.assign(it->value.GetString(), it->value.GetStringLength());
-  if(auto it = obj.FindMember("unequip_bonus_symbol"); it != obj.MemberEnd() && it->value.IsString())
-    out.unequipBonusSymbol.assign(it->value.GetString(), it->value.GetStringLength());
-  if(auto it = obj.FindMember("ring_solo_bonus"); it != obj.MemberEnd() && it->value.IsInt())
-    out.ringSoloBonus = it->value.GetInt();
-  if(auto it = obj.FindMember("ring_double_bonus"); it != obj.MemberEnd() && it->value.IsInt())
-    out.ringDoubleBonus = it->value.GetInt();
-  if(auto it = obj.FindMember("amulet_solo_bonus"); it != obj.MemberEnd() && it->value.IsInt())
-    out.amuletSoloBonus = it->value.GetInt();
-  if(auto it = obj.FindMember("amulet_single_bonus"); it != obj.MemberEnd() && it->value.IsInt())
-    out.amuletSingleBonus = it->value.GetInt();
-  if(auto it = obj.FindMember("amulet_set_bonus"); it != obj.MemberEnd() && it->value.IsInt())
-    out.amuletSetBonus = it->value.GetInt();
-  if(auto it = obj.FindMember("requires_items"); it != obj.MemberEnd() && it->value.IsArray()) {
-    for(const auto& el : it->value.GetArray()) {
-      if(el.IsString())
-        out.requiresItems.emplace_back(el.GetString(), el.GetStringLength());
-      }
-    }
-  if(auto it = obj.FindMember("base_effects"); it != obj.MemberEnd() && it->value.IsArray()) {
-    for(const auto& el : it->value.GetArray()) {
-      ItemEquipEffectDef ef;
-      if(!parseEquipEffectObj(el, ef, error))
-        return false;
-      out.baseEffects.push_back(std::move(ef));
-      }
-    }
-  if(auto it = obj.FindMember("bonus_effects"); it != obj.MemberEnd() && it->value.IsArray()) {
-    for(const auto& el : it->value.GetArray()) {
-      ItemEquipEffectDef ef;
-      if(!parseEquipEffectObj(el, ef, error))
-        return false;
-      out.bonusEffects.push_back(std::move(ef));
-      }
-    }
-  return true;
-  }
-
-bool parseDocumentObj(const rapidjson::Value& obj, ItemDocumentDef& out, std::string& error) {
-  if(!obj.IsObject()) {
-    error = "Item document must be an object";
-    return false;
-    }
-  if(auto it = obj.FindMember("is_map"); it != obj.MemberEnd() && it->value.IsBool())
-    out.isMap = it->value.GetBool();
-  else if(auto it2 = obj.FindMember("map"); it2 != obj.MemberEnd() && it2->value.IsBool())
-    out.isMap = it2->value.GetBool();
-  out.handleSymbol = strField(obj, "handle_symbol");
-  if(out.handleSymbol.empty())
-    out.handleSymbol = strField(obj, "handle");
-  if(auto it = obj.FindMember("calls"); it != obj.MemberEnd()) {
-    if(!it->value.IsArray()) {
-      error = "Item document 'calls' must be an array";
-      return false;
-      }
-    for(const auto& cVal : it->value.GetArray()) {
-      if(!cVal.IsObject()) {
-        error = "Item document call must be an object";
-        return false;
-        }
-      ItemDocumentCallDef call;
-      call.function = strField(cVal, "function");
-      auto argsIt = cVal.FindMember("args");
-      if(argsIt == cVal.MemberEnd())
-        argsIt = cVal.FindMember("arguments");
-      if(argsIt != cVal.MemberEnd()) {
-        if(!argsIt->value.IsArray()) {
-          error = "Item document call 'args' must be an array";
-          return false;
-          }
-        for(const auto& aVal : argsIt->value.GetArray()) {
-          if(aVal.IsInt())
-            call.args.emplace_back(aVal.GetInt());
-          else if(aVal.IsString())
-            call.args.emplace_back(std::string(aVal.GetString(), aVal.GetStringLength()));
-          else {
-            error = "Item document call arg must be int32 or string";
-            return false;
-            }
-          }
-        }
-      out.calls.push_back(std::move(call));
-      }
-    }
-  return true;
-  }
-
-bool parseMapPresetObj(const rapidjson::Value& obj, ItemMapPresetDef& out, std::string& error) {
-  if(!obj.IsObject()) {
-    error = "Item map_preset must be an object";
-    return false;
-    }
-  out.levelName = strField(obj, "level_name");
-  out.worldId   = strField(obj, "world_id");
-  if(auto it = obj.FindMember("player_var"); it != obj.MemberEnd() && it->value.IsString())
-    out.playerVar.assign(it->value.GetString(), it->value.GetStringLength());
-  if(auto it = obj.FindMember("priority"); it != obj.MemberEnd() && it->value.IsInt())
-    out.priority = it->value.GetInt();
-  return true;
+std::string itemKey(std::string_view game, std::string_view idOrSymbol) {
+  if(idOrSymbol.find(':') != std::string_view::npos)
+    return detail::toLowerAscii(idOrSymbol);
+  return std::string(game) + ":" + detail::toLowerAscii(idOrSymbol);
   }
 
 bool parseItemEffectsSection(const rapidjson::Value& src, ItemEffectsDef& effects, std::string& error) {
@@ -337,7 +45,7 @@ bool parseItemEffectsSection(const rapidjson::Value& src, ItemEffectsDef& effect
       }
     for(const auto& el : it->value.GetArray()) {
       ItemUseEffectDef ue;
-      if(!parseUseEffectObj(el, ue, error))
+      if(!detail::parseUseEffectObj(el, ue, false, {}, error))
         return false;
       if(effects.hotkeyGroup.empty() && !ue.hotkeyGroup.empty()) {
         effects.hotkeyGroup    = ue.hotkeyGroup;
@@ -354,7 +62,7 @@ bool parseItemEffectsSection(const rapidjson::Value& src, ItemEffectsDef& effect
         }
       for(const auto& el : it->value.GetArray()) {
         ItemEquipEffectDef ef;
-        if(!parseEquipEffectObj(el, ef, error))
+        if(!detail::parseEquipEffectObj(el, ef, false, {}, error))
           return false;
         dst.push_back(std::move(ef));
         }
@@ -370,19 +78,19 @@ bool parseItemEffectsSection(const rapidjson::Value& src, ItemEffectsDef& effect
     setIt = src.FindMember("item_set");
   if(setIt != src.MemberEnd()) {
     ItemSetDef s;
-    if(!parseArmorSetObj(setIt->value, s, error))
+    if(!detail::parseArmorSetObj(setIt->value, s, false, {}, error))
       return false;
     effects.armorSet = std::move(s);
     }
   if(auto it = src.FindMember("document"); it != src.MemberEnd()) {
     ItemDocumentDef d;
-    if(!parseDocumentObj(it->value, d, error))
+    if(!detail::parseDocumentObj(it->value, d, false, {}, error))
       return false;
     effects.document = std::move(d);
     }
   if(auto it = src.FindMember("map_preset"); it != src.MemberEnd()) {
     ItemMapPresetDef mp;
-    if(!parseMapPresetObj(it->value, mp, error))
+    if(!detail::parseMapPresetObj(it->value, mp, false, {}, error))
       return false;
     effects.mapPreset = std::move(mp);
     }
@@ -513,15 +221,6 @@ bool fieldsConflict(std::string_view a, std::string_view b) noexcept {
          isFieldPrefixConflict(a, b) || isFieldPrefixConflict(b, a);
   }
 
-template<class Map>
-typename Map::const_iterator findWithAlias(const Map& map, std::string_view id) {
-  if(auto it = map.find(id); it != map.end())
-    return it;
-  if(const auto alias = ContentRegistry::canonicalAliasId(id); !alias.empty())
-    return map.find(alias);
-  return map.end();
-  }
-
 } // namespace
 
 std::string ContentRegistry::canonicalAliasId(std::string_view id) {
@@ -595,34 +294,8 @@ bool ContentRegistry::isValidCanonicalId(std::string_view id) noexcept {
   }
 
 bool ContentRegistry::isCompatibleSdkApi(std::string_view sdkApi) noexcept {
-  // Matches ^\^?[123](?:\.\d+){1,2}$ (compatible with SDK 1.x, 2.x, and 3.x).
-  if(sdkApi.empty())
-    return false;
-  size_t i = 0;
-  if(sdkApi[i] == '^') {
-    ++i;
-    if(i >= sdkApi.size())
-      return false;
-    }
-  const char major = sdkApi[i++];
-  if(major != '1' && major != '2' && major != '3')
-    return false;
-
-  auto consumeDotDigits = [&]() noexcept -> bool {
-    if(i >= sdkApi.size() || sdkApi[i] != '.')
-      return false;
-    ++i;
-    const size_t start = i;
-    while(i < sdkApi.size() && sdkApi[i] >= '0' && sdkApi[i] <= '9')
-      ++i;
-    return i > start;
-    };
-
-  if(!consumeDotDigits())
-    return false;
-  if(i < sdkApi.size() && !consumeDotDigits())
-    return false;
-  return i == sdkApi.size();
+  if(sdkApi.starts_with('^')) sdkApi.remove_prefix(1);
+  return sdkApi=="4.0" || sdkApi=="4.0.0";
   }
 
 std::string_view ContentRegistry::namespaceOf(std::string_view id) noexcept {
@@ -706,16 +379,11 @@ bool ContentRegistry::parseManifestJson(std::string_view jsonText, ModManifest& 
       }
     }
 
-  if(auto it = doc.FindMember("sdk_api"); it != doc.MemberEnd()) {
-    if(!it->value.IsString()) {
-      error = "mod.json field 'sdk_api' must be a string";
-      return false;
-      }
-    out.sdkApi.assign(it->value.GetString(), it->value.GetStringLength());
-    if(!isCompatibleSdkApi(out.sdkApi)) {
-      error = "mod.json unsupported 'sdk_api': '" + out.sdkApi + "' (expected 1.x, 2.x, or 3.x)";
-      return false;
-      }
+  if(auto it=doc.FindMember("sdk_api");it!=doc.MemberEnd() && it->value.IsString())
+    out.sdkApi.assign(it->value.GetString(),it->value.GetStringLength());
+  if(!isCompatibleSdkApi(out.sdkApi)) {
+    error = out.id+": unsupported sdk_api '"+(out.sdkApi.empty() ? "missing" : out.sdkApi)+"' (required 4.0)";
+    return false;
     }
   if(auto it = doc.FindMember("state_schema"); it != doc.MemberEnd() && it->value.IsUint())
     out.stateSchema = it->value.GetUint();
@@ -854,7 +522,7 @@ bool ContentRegistry::registerStockItem(std::string canonicalId, uint32_t fixedI
     error = "Duplicate item alias ID: " + canonicalId;
     return false;
     }
-  if(itemIdByRuntime.find(fixedId) != itemIdByRuntime.end()) {
+  if(itemByRuntime.find(fixedId) != itemByRuntime.end()) {
     error = "Duplicate stock item runtime ID: " + std::to_string(fixedId);
     return false;
     }
@@ -863,8 +531,9 @@ bool ContentRegistry::registerStockItem(std::string canonicalId, uint32_t fixedI
   def.runtimeId = fixedId;
   def.record    = std::move(record);
   def.ownerMod  = std::string(namespaceOf(def.id));
-  itemIdByRuntime.emplace(fixedId, def.id);
-  itemsById.emplace(def.id, std::move(def));
+  auto [insIt, inserted] = itemsById.emplace(def.id, std::move(def));
+  if(inserted)
+    itemByRuntime.emplace(fixedId, &insIt->second);
   return true;
   }
 
@@ -897,11 +566,13 @@ bool ContentRegistry::registerItem(ItemArchetype def, std::string& error) {
       def.defaultProps = ItemInstanceProps{};
     def.defaultProps->unique = true;
     }
-  while(itemIdByRuntime.find(nextModItemId) != itemIdByRuntime.end())
+  while(itemByRuntime.find(nextModItemId) != itemByRuntime.end())
     ++nextModItemId;
-  def.runtimeId = nextModItemId++;
-  itemIdByRuntime.emplace(def.runtimeId, def.id);
-  itemsById.emplace(def.id, std::move(def));
+  const uint32_t rtId = nextModItemId++;
+  def.runtimeId = rtId;
+  auto [insIt, inserted] = itemsById.emplace(def.id, std::move(def));
+  if(inserted)
+    itemByRuntime.emplace(rtId, &insIt->second);
   return true;
   }
 
@@ -1011,8 +682,7 @@ bool ContentRegistry::registerDialog(DialogDef def, std::string& error) {
     error = "Dialog '" + def.id + "' missing 'npc'";
     return false;
     }
-  for(char& ch : def.npc)
-    ch = char(std::toupper(static_cast<unsigned char>(ch)));
+  def.npc = detail::toUpperAscii(def.npc);
   if(def.ownerMod.empty())
     def.ownerMod = std::string(ns);
   if(def.title.empty())
@@ -1221,7 +891,7 @@ bool ContentRegistry::loadDataJson(const std::string& modId, std::string_view js
         if(it->value.IsObject()) {
           for(auto m = it->value.MemberBegin(); m != it->value.MemberEnd(); ++m) {
             uint32_t pIdx = 0;
-            if(parseDamageIdx(std::string_view(m->name.GetString(), m->name.GetStringLength()), pIdx) &&
+            if(parseDamageIndex(std::string_view(m->name.GetString(), m->name.GetStringLength()), pIdx) &&
                m->value.IsInt())
               def.record.protection[pIdx] = m->value.GetInt();
             }
@@ -1703,16 +1373,32 @@ bool ContentRegistry::loadDataJson(const std::string& modId, std::string_view js
     if(!mergeGuildRules(cfg, error))
       return false;
     }
-  if(!loadV2DataJson(modId, jsonText, error))
+  if(!loadV2DataDoc(modId, &doc, error))
     return false;
-  if(!loadDomainsJson(modId, jsonText, error))
+  if(!loadDomainsDoc(modId, &doc, error))
     return false;
-  return loadStoryJson(modId, jsonText, error);
+  return loadStoryDoc(modId, &doc, error);
   }
 
 bool ContentRegistry::freeze(std::string& error) {
   if(frozen)
     return true;
+  // Resolve after all data files and patches, before publishing the registry.
+  auto resolveRuleItem = [&](std::string& id, const char* field) {
+    if(id.empty())
+      return true;
+    const auto* item = findItemBySymbolOrId(id);
+    if(item == nullptr || item->disabled) {
+      error = std::string(field) + " references unknown or disabled item '" + id + "'";
+      return false;
+      }
+    id = item->id;
+    return true;
+    };
+  if(!resolveRuleItem(activeRulesDef.trade.currencyItem, "trade.currency_item") ||
+     !resolveRuleItem(activeRulesDef.transfer.defaultLockpickItem, "transfer.default_lockpick_item"))
+    return false;
+
   for(const auto& [id, rec] : recipesById) {
     if(rec.disabled)
       continue;
@@ -1778,19 +1464,98 @@ bool ContentRegistry::freeze(std::string& error) {
         removedItemIds.insert(alias);
       }
     }
+  buildFrozenIndices();
   frozen = true;
   return true;
   }
 
+void ContentRegistry::buildFrozenIndices() {
+  clearFrozenIndices();
+  for(const auto& id:triggerOrder) {
+    const auto& trigger=triggersById.at(id);
+    if(!trigger.disabled)
+      frozenTriggersByHandler[trigger.handler].push_back(&trigger);
+    }
+  for(const auto& [id, arch] : itemsById) {
+    if(arch.disabled)
+      continue;
+    if(!arch.effects.hotkeyGroup.empty())
+      frozenHotkeyItems[arch.effects.hotkeyGroup].push_back(&arch);
+    if(arch.effects.mapPreset.has_value())
+      frozenMapPresetItems.push_back(&arch);
+    }
+  for(auto& [group, vec] : frozenHotkeyItems) {
+    std::sort(vec.begin(), vec.end(), [](const ItemArchetype* a, const ItemArchetype* b) {
+      if(a->effects.hotkeyPriority != b->effects.hotkeyPriority)
+        return a->effects.hotkeyPriority > b->effects.hotkeyPriority;
+      return a->id < b->id;
+      });
+    }
+  std::sort(frozenMapPresetItems.begin(), frozenMapPresetItems.end(),
+            [](const ItemArchetype* a, const ItemArchetype* b) {
+              if(a->effects.mapPreset->priority != b->effects.mapPreset->priority)
+                return a->effects.mapPreset->priority > b->effects.mapPreset->priority;
+              return a->id < b->id;
+              });
+
+  for(const auto& [id, rec] : recipesById) {
+    if(!rec.disabled && !rec.stationScheme.empty())
+      frozenRecipesByStation[detail::toLowerAscii(rec.stationScheme)].push_back(&rec);
+    }
+
+  for(const auto& [id, dlg] : dialogsById) {
+    if(!dlg.disabled && !dlg.npc.empty())
+      frozenDialogsByNpc[dlg.npc].push_back(&dlg);
+    }
+  for(auto& [npcKey, vec] : frozenDialogsByNpc) {
+    std::sort(vec.begin(), vec.end(), [](const DialogDef* a, const DialogDef* b) {
+      if(a->nr != b->nr)
+        return a->nr < b->nr;
+      return a->id < b->id;
+      });
+    }
+
+  auto indexDualKey = [&](auto& indexMap, const auto& srcMap, auto keyFn) {
+    for(const auto& [id, def] : srcMap) {
+      if(def.disabled)
+        continue;
+      const std::string_view raw = keyFn(def);
+      const std::string      low = detail::toLowerAscii(raw);
+      indexMap[low].push_back(&def);
+      const std::string resolved = detail::toLowerAscii(resolveCanonicalId(raw));
+      if(resolved != low)
+        indexMap[resolved].push_back(&def);
+      }
+    };
+  indexDualKey(frozenTradesByTrader,    tradesById,     [](const TradeDef& d)     -> std::string_view { return d.traderId; });
+  indexDualKey(frozenTrophiesByTarget,  trophiesById,   [](const TrophyDef& d)    -> std::string_view { return d.target; });
+  indexDualKey(frozenPlacementsByWorld, placementsById, [](const PlacementDef& d) -> std::string_view { return d.worldId; });
+  indexDualKey(frozenRoutinesByNpc,     routinesById,   [](const RoutineDef& d)   -> std::string_view { return d.npcId; });
+  }
+
+void ContentRegistry::clearFrozenIndices() {
+  frozenHotkeyItems.clear();
+  frozenMapPresetItems.clear();
+  frozenRecipesByStation.clear();
+  frozenDialogsByNpc.clear();
+  frozenTriggersByHandler.clear();
+  frozenTradesByTrader.clear();
+  frozenTrophiesByTarget.clear();
+  frozenPlacementsByWorld.clear();
+  frozenRoutinesByNpc.clear();
+  }
+
 void ContentRegistry::clear() {
   frozen        = false;
+  clearFrozenIndices();
   clearV2();
   clearDomains();
   clearStory();
   clearUi();
+  activeGameIdStr.clear();
   nextModItemId = ModItemIdBase;
   itemsById.clear();
-  itemIdByRuntime.clear();
+  itemByRuntime.clear();
   removedItemIds.clear();
   recipesById.clear();
   questsById.clear();
@@ -1802,6 +1567,7 @@ void ContentRegistry::clear() {
   modAttitudeOverrideList.clear();
   patchProvenance.clear();
   patchHistoryLog.clear();
+  patchHistoryByTarget.clear();
   }
 
 bool ContentRegistry::mergeGuildRules(const GuildRulesConfig& cfg, std::string& error) {
@@ -1876,10 +1642,8 @@ const ItemArchetype* ContentRegistry::findItem(std::string_view canonicalId) con
   }
 
 const ItemArchetype* ContentRegistry::findItemByRuntimeId(uint32_t runtimeId) const {
-  auto it = itemIdByRuntime.find(runtimeId);
-  if(it == itemIdByRuntime.end())
-    return nullptr;
-  return findItem(it->second);
+  auto it = itemByRuntime.find(runtimeId);
+  return it != itemByRuntime.end() ? it->second : nullptr;
   }
 
 std::optional<uint32_t> ContentRegistry::runtimeIdOfItem(std::string_view canonicalId) const {
@@ -1893,13 +1657,15 @@ const ItemArchetype* ContentRegistry::findItemBySymbolOrId(std::string_view idOr
     return nullptr;
   if(const auto* direct = findItem(idOrSymbol))
     return direct;
-  const std::string lower = lowerAsciiStr(idOrSymbol);
-  if(lower.find(':') != std::string::npos)
-    return findItem(lower);
-  return findItem("base_gothic:" + lower);
+  return findItem(itemKey(activeGameNamespace(), idOrSymbol));
   }
 
 std::vector<const ItemArchetype*> ContentRegistry::hotkeyItems(std::string_view group) const {
+  if(frozen) {
+    if(auto it = frozenHotkeyItems.find(group); it != frozenHotkeyItems.end())
+      return it->second;
+    return {};
+    }
   std::vector<const ItemArchetype*> out;
   for(const auto& [id, arch] : itemsById) {
     if(!arch.disabled && arch.effects.hotkeyGroup == group)
@@ -1914,6 +1680,8 @@ std::vector<const ItemArchetype*> ContentRegistry::hotkeyItems(std::string_view 
   }
 
 std::vector<const ItemArchetype*> ContentRegistry::mapPresetItems() const {
+  if(frozen)
+    return frozenMapPresetItems;
   std::vector<const ItemArchetype*> out;
   for(const auto& [id, arch] : itemsById) {
     if(!arch.disabled && arch.effects.mapPreset.has_value())
@@ -1936,11 +1704,7 @@ bool ContentRegistry::isItemDisabled(uint32_t runtimeId) const {
 bool ContentRegistry::isItemDisabled(std::string_view idOrSymbol) const {
   if(idOrSymbol.empty())
     return false;
-  std::string lower;
-  lower.reserve(idOrSymbol.size());
-  for(char c : idOrSymbol)
-    lower.push_back(char(std::tolower(static_cast<unsigned char>(c))));
-  const std::string key = (lower.find(':') != std::string::npos) ? lower : ("base_gothic:" + lower);
+  const auto key = itemKey(activeGameNamespace(), idOrSymbol);
   if(const auto* arch = findItem(key))
     return arch->disabled;
   if(!removedItemIds.empty()) {
@@ -1966,18 +1730,15 @@ const RecipeDef* ContentRegistry::findRecipe(std::string_view canonicalId) const
   }
 
 std::vector<const RecipeDef*> ContentRegistry::recipesForStation(std::string_view stationScheme) const {
-  auto eqIgnoreCase = [](std::string_view a, std::string_view b) noexcept {
-    if(a.size() != b.size())
-      return false;
-    for(size_t i = 0; i < a.size(); ++i) {
-      if(std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
-        return false;
-      }
-    return true;
-    };
+  if(frozen) {
+    const std::string low = detail::toLowerAscii(stationScheme);
+    if(auto it = frozenRecipesByStation.find(low); it != frozenRecipesByStation.end())
+      return it->second;
+    return {};
+    }
   std::vector<const RecipeDef*> out;
   for(const auto& [id, rec] : recipesById) {
-    if(!rec.disabled && eqIgnoreCase(rec.stationScheme, stationScheme))
+    if(!rec.disabled && detail::eqIgnoreCase(rec.stationScheme, stationScheme))
       out.push_back(&rec);
     }
   return out;
@@ -1999,9 +1760,12 @@ const FactionDef* ContentRegistry::findFaction(std::string_view canonicalId) con
   }
 
 std::vector<const DialogDef*> ContentRegistry::dialogsForNpc(std::string_view npcSymbol) const {
-  std::string upperNpc(npcSymbol);
-  for(char& ch : upperNpc)
-    ch = char(std::toupper(static_cast<unsigned char>(ch)));
+  const std::string upperNpc = detail::toUpperAscii(npcSymbol);
+  if(frozen) {
+    if(auto it = frozenDialogsByNpc.find(upperNpc); it != frozenDialogsByNpc.end())
+      return it->second;
+    return {};
+    }
   std::vector<const DialogDef*> out;
   for(const auto& [id, dlg] : dialogsById) {
     if(!dlg.disabled && dlg.npc == upperNpc)
@@ -2029,22 +1793,28 @@ void ContentRegistry::recordPatchField(const std::string& modId, std::string_vie
                                        std::string_view op, std::vector<std::string>& warnings) {
   const auto key = std::make_pair(targetId, field);
   std::string prevMod;
-  for(auto it = patchHistoryLog.rbegin(); it != patchHistoryLog.rend(); ++it) {
-    if(it->domain != domain || it->targetId != targetId || !fieldsConflict(it->field, field))
-      continue;
-    if(it->modId != modId) {
-      prevMod = it->modId;
-      warnings.push_back("Patch conflict on " + targetId + "." + field + ": '" + modId +
-                         "' overwrites '" + prevMod + "'");
-      break;
+  if(auto idxIt = patchHistoryByTarget.find(targetId); idxIt != patchHistoryByTarget.end()) {
+    const auto& indices = idxIt->second;
+    for(auto it = indices.rbegin(); it != indices.rend(); ++it) {
+      const auto& rec = patchHistoryLog[*it];
+      if(rec.domain != domain || !fieldsConflict(rec.field, field))
+        continue;
+      if(rec.modId != modId) {
+        prevMod = rec.modId;
+        warnings.push_back("Patch conflict on " + targetId + "." + field + ": '" + modId +
+                           "' overwrites '" + prevMod + "'");
+        break;
+        }
+      if(rec.field == field || isFieldPrefixConflict(rec.field, field))
+        break;
       }
-    if(it->field == field || isFieldPrefixConflict(it->field, field))
-      break;
     }
   patchProvenance[key] = modId;
+  const size_t newIdx = patchHistoryLog.size();
   patchHistoryLog.push_back(PatchProvenanceRecord{
     std::string(domain), targetId, field, std::string(op),
-    modId, std::move(prevMod), static_cast<uint64_t>(patchHistoryLog.size())});
+    modId, std::move(prevMod), static_cast<uint64_t>(newIdx)});
+  patchHistoryByTarget[targetId].push_back(newIdx);
   }
 
 bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged, DataReloadResult& out) const {
@@ -2128,7 +1898,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         ++out.preservedItems;
         }
       }
-    staged.itemIdByRuntime.clear();
+    staged.itemByRuntime.clear();
     for(auto& [id, arch] : staged.itemsById) {
       if(findWithAlias(itemsById, id) == itemsById.end()) {
         while(arch.runtimeId == 0u || reserved.count(arch.runtimeId) != 0u)
@@ -2137,7 +1907,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         }
       if(arch.runtimeId >= ModItemIdBase && arch.runtimeId >= nextId)
         nextId = arch.runtimeId + 1u;
-      staged.itemIdByRuntime[arch.runtimeId] = id;
+      staged.itemByRuntime[arch.runtimeId] = &arch;
       }
     staged.nextModItemId = nextId;
   }
@@ -2153,7 +1923,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         ++out.preservedNpcs;
         }
       }
-    staged.npcIdByRuntime.clear();
+    staged.npcByRuntime.clear();
     for(auto& [id, npc] : staged.npcsById) {
       if(findWithAlias(npcsById, id) == npcsById.end()) {
         while(npc.runtimeId == 0u || reserved.count(npc.runtimeId) != 0u)
@@ -2162,7 +1932,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         }
       if(npc.runtimeId >= ModNpcIdBase && npc.runtimeId >= nextId)
         nextId = npc.runtimeId + 1u;
-      staged.npcIdByRuntime[npc.runtimeId] = id;
+      staged.npcByRuntime[npc.runtimeId] = &npc;
       }
     staged.nextModNpcId = nextId;
   }
@@ -2178,7 +1948,7 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         ++out.preservedSpells;
         }
       }
-    staged.spellIdByRuntime.clear();
+    staged.spellByRuntime.clear();
     for(auto& [id, sp] : staged.spellsById) {
       if(findWithAlias(spellsById, id) == spellsById.end()) {
         while(reserved.count(sp.runtimeId) != 0u)
@@ -2187,11 +1957,12 @@ bool ContentRegistry::prepareReloadPreservingRuntimeIds(ContentRegistry& staged,
         }
       if(sp.runtimeId >= ModSpellIdBase && sp.runtimeId >= nextId)
         nextId = sp.runtimeId + 1;
-      staged.spellIdByRuntime[sp.runtimeId] = id;
+      staged.spellByRuntime[sp.runtimeId] = &sp;
       }
     staged.nextModSpellId = nextId;
   }
 
+  staged.mobDataRevision = std::max(mobDataRevision, staged.mobDataRevision) + 1;
   out.ok = true;
   return true;
   }

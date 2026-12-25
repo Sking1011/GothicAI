@@ -1,3 +1,4 @@
+#include "savearchive.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -46,7 +47,7 @@ void AiBridge::Impl::onDebug(const rapidjson::Value& msg) {
     }
   debugReq  = std::string(req);
   debugCmd  = std::string(JsonRead::str(msg,"cmd"));
-  debugSlot = "save_slot_" + std::to_string(JsonRead::integer(msg,"slot",0)) + ".sav";
+  debugSlot = SaveArchive::slotPath(uint32_t(JsonRead::integer(msg,"slot",0)));
   debugTimer.start(1);
   }
 
@@ -99,14 +100,13 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
       }
     const float distance = std::sqrt(observer->qDistTo(*target));
     const float extra = std::max(0.f,5000.f-float(observer->handle().senses_range));
-    rapidjson::StringBuffer buf;
-    rapidjson::Writer<rapidjson::StringBuffer> value(buf);
-    value.StartObject();
-    value.Key("distance_cm"); value.Double(distance);
-    value.Key("center_clear"); value.Bool(distance<=5000 && observer->canRayHitPoint(target->centerPosition(),true,extra));
-    value.Key("head_clear"); value.Bool(distance<=5000 && observer->canRayHitPoint(target->mapHeadBone(),true,extra));
-    value.EndObject();
-    sendResult(req,true,"",std::string_view(buf.GetString(),buf.GetSize()));
+    JsonBuilder value;
+    value.startObject()
+         .num("distance_cm",distance)
+         .boolean("center_clear",distance<=5000 && observer->canRayHitPoint(target->centerPosition(),true,extra))
+         .boolean("head_clear",distance<=5000 && observer->canRayHitPoint(target->mapHeadBone(),true,extra))
+         .endObject();
+    sendResult(req,true,"",value.view());
     return;
     }
   if(cmd=="blood") {
@@ -182,9 +182,7 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
     }
   if(cmd=="spawn") {
     // a creature next to an npc (or the player): monsters for tests of threats
-    std::string inst(JsonRead::str(msg,"instance"));
-    for(auto& c:inst)
-      c = GothicText::asciiUpper(c);
+    const std::string inst = AiNpc::upper(JsonRead::str(msg,"instance"));
     const auto   id   = AiNpc::npcInstanceId(*world,inst);
     const auto   near = JsonRead::str(msg,"near");
     Npc*         at   = near.empty() ? pl : npcBySymbol(*world,near);
@@ -306,15 +304,13 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
       return;
       }
     // {npc, index: its symbol, name: as the game shows it}
-    rapidjson::StringBuffer                    buf;
-    rapidjson::Writer<rapidjson::StringBuffer> w(buf);
-    const auto                                 shown = npc->displayName();
-    w.StartObject();
-    w.Key("npc");   w.String(name.data(),rapidjson::SizeType(name.size()));
-    w.Key("index"); w.Uint(*id);
-    w.Key("name");  w.String(shown.data(),rapidjson::SizeType(shown.size()));
-    w.EndObject();
-    sendResult(req,true,"",std::string_view(buf.GetString(),buf.GetSize()));
+    JsonBuilder w;
+    w.startObject()
+     .str("npc",name)
+     .integer("index",int64_t(*id))
+     .str("name",npc->displayName())
+     .endObject();
+    sendResult(req,true,"",w.view());
     return;
     }
   if(cmd=="teleport") {
@@ -397,21 +393,17 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
     }
   if(cmd=="deal") {
     // what the deal window shows
-    sendResult(req,true,"",dealJson());
+    sendResult(req,true,"",speech.dealJson());
     return;
     }
   if(cmd=="deal_accept") {
     // Y as the player presses it
-    ensureChat();
-    const std::string r = chat->canDeal() ? chat->pressDeal() : "blocked";
-    sendResult(req,true,"","\"" + r + "\"");
+    sendResult(req,true,"","\"" + speech.debugPressDeal() + "\"");
     return;
     }
   if(cmd=="deal_decline") {
     // N as the player presses it
-    ensureChat();
-    const std::string r = chat->canDeal() ? chat->declineDeal() : "blocked";
-    sendResult(req,true,"","\"" + r + "\"");
+    sendResult(req,true,"","\"" + speech.debugDeclineDeal() + "\"");
     return;
     }
   if(cmd=="time") {
@@ -471,6 +463,10 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
     // least `distance` cm away from an npc (`near`), or one next to an npc (`to`, `distance` cm off)
     const WayPoint* wp = nullptr;
     if(auto pos = msg.FindMember("pos"); pos!=msg.MemberEnd() && pos->value.IsArray() && pos->value.Size()==3) {
+      if(!pos->value[0].IsNumber() || !pos->value[1].IsNumber() || !pos->value[2].IsNumber()) {
+        sendResult(req,false,"invalid pos coordinates");
+        return;
+        }
       // a point of the world (v21), on the ground there
       Tempest::Vec3 at(float(pos->value[0].GetDouble()),float(pos->value[1].GetDouble()),
                        float(pos->value[2].GetDouble()));
@@ -517,13 +513,13 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
       return;
       }
     sendResult(req,true,"");
-    sendPtt(state=="start" ? "ptt_start" : (state=="stop" ? "ptt_stop" : "ptt_cancel"));
+    speech.sendPtt(state=="start" ? "ptt_start" : (state=="stop" ? "ptt_stop" : "ptt_cancel"));
     return;
     }
   if(cmd=="type") {
     // a line typed into the input line and sent
     sendResult(req,true,"");
-    submitChat(std::string(JsonRead::str(msg,"text")));
+    speech.submitChat(std::string(JsonRead::str(msg,"text")));
     return;
     }
   if(cmd=="waypoints") {
@@ -533,39 +529,42 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
     constexpr float RoofCm   = 2000;
     constexpr float RoofTilt = 0.57f;  // sin of 35°
     const auto*     phys     = world->physic();
-    std::string     out      = "[";
-    char            num[128];
+    JsonBuilder     out;
+    out.startArray();
     world->forEachWayPoint([&](const WayPoint& w) {
       const auto pos = w.position();
       int        roof = 0;
       const auto eye  = pos+Tempest::Vec3(0,50,0);
       const Tempest::Vec3 dirs[] = {{0,1,0},
                                     {RoofTilt,0.82f,0},{-RoofTilt,0.82f,0},{0,0.82f,RoofTilt},{0,0.82f,-RoofTilt}};
-      for(auto& d:dirs)
+      for(const auto& d:dirs)
         if(phys->ray(eye,eye+d*RoofCm).hasCol)
           ++roof;
-      std::snprintf(num,sizeof(num),"\",\"x\":%.0f,\"y\":%.0f,\"z\":%.0f,\"fp\":%s,\"roof\":%d",
-                    double(pos.x),double(pos.y),double(pos.z),w.isFreePoint() ? "true" : "false",roof);
-      out += (out.size()>1 ? ",{\"name\":\"" : "{\"name\":\"") + w.name + num;
+      out.object()
+         .str("name",w.name)
+         .integer("x",int64_t(std::llround(double(pos.x))))
+         .integer("y",int64_t(std::llround(double(pos.y))))
+         .integer("z",int64_t(std::llround(double(pos.z))))
+         .boolean("fp",w.isFreePoint())
+         .integer("roof",roof);
       const auto land = phys->landRay(eye,500);
       if(land.hasCol && land.sector!=nullptr && land.sector[0]!='\0')
-        out += std::string(",\"room\":\"") + land.sector + "\"";
+        out.str("room",land.sector);
       if(!w.connections().empty()) {
-        out += ",\"conn\":[";
-        for(size_t i=0; i<w.connections().size(); ++i)
-          out += (i ? ",\"" : "\"") + w.connections()[i].point->name + "\"";
-        out += "]";
+        out.array("conn");
+        for(const auto& conn : w.connections())
+          out.item(conn.point->name);
+        out.endArray();
         }
-      out += "}";
+      out.end();
       });
-    sendResult(req,true,"",out + "]");
+    out.endArray();
+    sendResult(req,true,"",out.view());
     return;
     }
   if(cmd=="player_equip") {
     // the player gets an item and puts it on (armor of another guild, for the npc's eyes)
-    std::string inst(JsonRead::str(msg,"item"));
-    for(auto& c:inst)
-      c = GothicText::asciiUpper(c);
+    const std::string inst = AiNpc::upper(JsonRead::str(msg,"item"));
     const auto id = AiNpc::findItemInstance(*world,inst);
     if(!id) {
       sendResult(req,false,"unknown item " + inst);
@@ -579,9 +578,7 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
     }
   if(cmd=="player_drop") {
     // the player throws a thing down, as with the game's own key (v22): he is given it first if he has none
-    std::string inst(JsonRead::str(msg,"item"));
-    for(auto& c:inst)
-      c = GothicText::asciiUpper(c);
+    const std::string inst = AiNpc::upper(JsonRead::str(msg,"item"));
     const auto id = AiNpc::findItemInstance(*world,inst);
     if(!id) {
       sendResult(req,false,"unknown item " + inst);
@@ -598,9 +595,7 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
   if(cmd=="spawn_item") {
     // A normal world item, with the script instance's own ownership. In particular, a public item
     // stays unowned; no test-only owner is manufactured here.
-    std::string inst(JsonRead::str(msg,"item"));
-    for(auto& c:inst)
-      c = GothicText::asciiUpper(c);
+    const std::string inst = AiNpc::upper(JsonRead::str(msg,"item"));
     const auto id = AiNpc::findItemInstance(*world,inst);
     if(!id) {
       sendResult(req,false,"unknown item " + inst);
@@ -623,9 +618,7 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
     // The native drop stamps the item's owner with this NPC's script instance. A fixture must use
     // that path too: changing an item's owner in the bridge would conceal ownership bugs.
     Npc* npc = npcBySymbol(*world,JsonRead::str(msg,"npc"));
-    std::string inst(JsonRead::str(msg,"item"));
-    for(auto& c:inst)
-      c = GothicText::asciiUpper(c);
+    const std::string inst = AiNpc::upper(JsonRead::str(msg,"item"));
     const auto id = AiNpc::findItemInstance(*world,inst);
     if(npc==nullptr || npc==pl || npc->isDead() || !id) {
       sendResult(req,false,npc==nullptr ? "unknown npc" : "unknown item or unavailable npc");
@@ -690,23 +683,20 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
     BodyObservations::noteEvent(*by,victim,"applied",gameMs);
     victim->takeDamage(*by,nullptr,true);
     const auto after = victim->attribute(ATR_HITPOINTS);
-    rapidjson::StringBuffer buf;
-    rapidjson::Writer<rapidjson::StringBuffer> value(buf);
-    value.StartObject();
-    value.Key("attacker"); value.String(npcSymbol(*world,*by).c_str());
-    value.Key("victim"); value.String(npcSymbol(*world,*victim).c_str());
-    value.Key("game_ms"); value.Uint64(gameMs);
-    value.Key("hp_before"); value.Int(before);
-    value.Key("hp_after"); value.Int(after);
-    value.EndObject();
-    sendResult(req,after<before,after<before ? "" : "the hit caused no damage",std::string_view(buf.GetString(),buf.GetSize()));
+    JsonBuilder value;
+    value.startObject()
+         .str("attacker",npcSymbol(*world,*by))
+         .str("victim",npcSymbol(*world,*victim))
+         .integer("game_ms",int64_t(gameMs))
+         .integer("hp_before",before)
+         .integer("hp_after",after)
+         .endObject();
+    sendResult(req,after<before,after<before ? "" : "the hit caused no damage",value.view());
     return;
     }
   if(cmd=="player_take") {
     // the hero picks up the nearest such thing lying within `distance` cm (v29), as with the game's own key
-    std::string inst(JsonRead::str(msg,"item"));
-    for(auto& c:inst)
-      c = GothicText::asciiUpper(c);
+    const std::string inst = AiNpc::upper(JsonRead::str(msg,"item"));
     const auto id = AiNpc::findItemInstance(*world,inst);
     if(!id) {
       sendResult(req,false,"unknown item " + inst);
@@ -733,9 +723,7 @@ void AiBridge::Impl::runWorldDebug(const rapidjson::Value& msg) {
   if(cmd=="chest_take") {
     // the hero takes things out of a chest unseen (v28): what its owner remembers is no longer there
     Interactive* chest = NpcChests::find(*world,JsonRead::str(msg,"chest"));
-    std::string  inst(JsonRead::str(msg,"item"));
-    for(auto& c:inst)
-      c = GothicText::asciiUpper(c);
+    const std::string inst = AiNpc::upper(JsonRead::str(msg,"item"));
     const auto id = AiNpc::findItemInstance(*world,inst);
     if(chest==nullptr || !id) {
       sendResult(req,false,chest==nullptr ? "no such chest" : "unknown item " + inst);
@@ -782,14 +770,13 @@ void AiBridge::Impl::onDialogDebug(World* world, const rapidjson::Value& msg) {
     }
   if(cmd=="menu") {
     // the dialog window as the player sees it: what it offers now, none while a line plays
-    rapidjson::StringBuffer                    buf;
-    rapidjson::Writer<rapidjson::StringBuffer> w(buf);
-    w.StartArray();
+    JsonBuilder w;
+    w.startArray();
     if(GameHost::inst().dialogEntriesFn)
       for(const auto& text : GameHost::inst().dialogEntriesFn())
-        w.String(text.data(),rapidjson::SizeType(text.size()));
-    w.EndArray();
-    sendResult(req,true,"",std::string_view(buf.GetString(),buf.GetSize()));
+        w.item(text);
+    w.endArray();
+    sendResult(req,true,"",w.view());
     return;
     }
   if(cmd=="menu_pick") {
@@ -810,13 +797,12 @@ void AiBridge::Impl::onDialogDebug(World* world, const rapidjson::Value& msg) {
     }
   std::string err;
   if(cmd=="dialogs") {
-    rapidjson::StringBuffer                    buf;
-    rapidjson::Writer<rapidjson::StringBuffer> w(buf);
-    w.StartArray();
-    for(auto& id : graph.offered(*world,*npc))
-      w.String(id.data(),rapidjson::SizeType(id.size()));
-    w.EndArray();
-    sendResult(req,true,"",std::string_view(buf.GetString(),buf.GetSize()));
+    JsonBuilder w;
+    w.startArray();
+    for(const auto& id : graph.offered(*world,*npc))
+      w.item(id);
+    w.endArray();
+    sendResult(req,true,"",w.view());
     }
   else if(cmd=="talk") {
     // the hero talks to it, as with the action key: the dialog window opens
@@ -827,17 +813,12 @@ void AiBridge::Impl::onDialogDebug(World* world, const rapidjson::Value& msg) {
     }
   else if(cmd=="choices") {
     // what the dialog menu offers after this dialog's lines: [{id, text}]
-    rapidjson::StringBuffer                    buf;
-    rapidjson::Writer<rapidjson::StringBuffer> w(buf);
-    w.StartArray();
-    for(auto& [id,text] : graph.choices(*world,*npc,JsonRead::str(msg,"node"))) {
-      w.StartObject();
-      w.Key("id");   w.String(id.data(),rapidjson::SizeType(id.size()));
-      w.Key("text"); w.String(text.data(),rapidjson::SizeType(text.size()));
-      w.EndObject();
-      }
-    w.EndArray();
-    sendResult(req,true,"",std::string_view(buf.GetString(),buf.GetSize()));
+    JsonBuilder w;
+    w.startArray();
+    for(const auto& [id,text] : graph.choices(*world,*npc,JsonRead::str(msg,"node")))
+      w.object().str("id",id).str("text",text).end();
+    w.endArray();
+    sendResult(req,true,"",w.view());
     }
   else if(cmd=="choose") {
     const bool ok = graph.choose(*world,*npc,JsonRead::str(msg,"node"),err);

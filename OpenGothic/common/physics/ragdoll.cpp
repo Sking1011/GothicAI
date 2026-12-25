@@ -388,9 +388,11 @@ struct Ragdoll::Impl final {
     result->humanoid=RagdollRig::isHumanoidRig(sk);
     result->axes=RagdollRig::computeBodyAxes(sk,roles);
     std::vector<bool> owners(sk.nodes.size(),false);
-    for(const auto& cap:zones.caps)
+    for(size_t i=0;i<zones.capsuleCount();++i) {
+      const auto cap=zones.capsuleAt(i);
       if(cap.owner<owners.size())
         owners[cap.owner]=true;
+      }
 
     // In v2 humanoid mode, merge distal/accessory bones (clavicles, spine1, fingers, toes, jaw)
     // into their anatomical parent part's compound shape for a clean 15-17 body rig.
@@ -488,7 +490,8 @@ struct Ragdoll::Impl final {
       }
 
     // Third pass: assign HitZones capsules (including merged child capsules) to host parts.
-    for(const auto& cap:zones.caps) {
+    for(size_t i=0;i<zones.capsuleCount();++i) {
+      const auto cap=zones.capsuleAt(i);
       if(cap.owner>=result->boneToPart.size() || cap.a.bone>=sk.tr.size() || cap.b.bone>=sk.tr.size()) continue;
       const int hostIdx=result->boneToPart[cap.owner];
       if(hostIdx<0) continue;
@@ -507,7 +510,7 @@ struct Ragdoll::Impl final {
       auto& part=result->parts[size_t(result->ownPart[root])];
       const auto inverse=part.bind.InversedRotationTranslation();
       // HitZones' trunk thickness (12 cm for a 160 cm human) at this creature's size.
-      const float radius=12.f/160.f*zones.size*.01f;
+      const float radius=12.f/160.f*zones.creatureSize()*.01f;
       for(size_t child:rootChildren) {
         Capsule c {inverse*sourcePoint(sk,root,{}),inverse*sourcePoint(sk,child,{}),radius};
         c.aBone=root; c.bBone=result->ownPart[child]>=0 ? child : root;
@@ -861,7 +864,7 @@ struct Ragdoll::Impl final {
     return object.volumeScale*linear;
     }
 
-  bool ensureMotors(JPH::PhysicsSystem& system) {
+  bool ensureMotors(Ragdoll& owner, JPH::PhysicsSystem& system) {
     if(motorReady) return true;
     // Build outside the broad phase. Reusing the original settings keeps the
     // tested capsule geometry, anatomical limits and COM-local joint anchors.
@@ -879,10 +882,12 @@ struct Ragdoll::Impl final {
       interface.SetLinearAndAngularVelocity(id,interface.GetLinearVelocity(old),interface.GetAngularVelocity(old));
       }
     for(size_t i=0;i<replacement->GetConstraintCount();++i) replacement->GetConstraint(int(i))->SetEnabled(false);
+    world->unregisterRagdollBodies(owner);
     native->RemoveFromPhysicsSystem();
     native=nullptr; // Destroy every retired part before returning to the caller.
     native=std::move(replacement);
     native->AddToPhysicsSystem(JPH::EActivation::DontActivate);
+    world->registerRagdollBodies(owner);
     motorReady=true;
     return true;
     }
@@ -1224,7 +1229,8 @@ Ragdoll::Ragdoll(CollisionWorld& world, const Skeleton& skeleton, const HitZones
       };
     auto capsules=[&](const HitZones& value) {
       w.StartArray();
-      for(const auto& c:value.caps) {
+      for(size_t i=0;i<value.capsuleCount();++i) {
+        const auto c=value.capsuleAt(i);
         w.StartObject(); w.Key("owner"); w.Uint64(c.owner);
         w.Key("a_bone"); w.Uint64(c.a.bone); w.Key("a"); vector(c.a.at);
         w.Key("b_bone"); w.Uint64(c.b.bone); w.Key("b"); vector(c.b.at);
@@ -1236,8 +1242,10 @@ Ragdoll::Ragdoll(CollisionWorld& world, const Skeleton& skeleton, const HitZones
     HitZones canonical;
     canonical.setSkeleton(&skeleton);
     std::vector<size_t> owners;
-    for(const auto& c:canonical.caps)
+    for(size_t i=0;i<canonical.capsuleCount();++i) {
+      const auto c=canonical.capsuleAt(i);
       if(c.owner<skeleton.nodes.size() && std::find(owners.begin(),owners.end(),c.owner)==owners.end()) owners.push_back(c.owner);
+      }
     auto depth=[&](size_t bone) {
       size_t n=0;
       for(size_t p=skeleton.nodes[bone].parent;p<skeleton.nodes.size() && n<skeleton.nodes.size();p=skeleton.nodes[p].parent) ++n;
@@ -1399,6 +1407,7 @@ Ragdoll::Ragdoll(CollisionWorld& world, const Skeleton& skeleton, const HitZones
   impl->initialObject=objectMatrix;
   impl->initialPelvis=JPH::Vec3(world.physicsSystem().GetBodyInterface().GetPosition(impl->native->GetBodyID(0)));
   impl->native->AddToPhysicsSystem(kinematic ? JPH::EActivation::DontActivate : JPH::EActivation::Activate);
+  world.registerRagdollBodies(*this);
   if(!kinematic) impl->startFade(world.physicsSystem());
   resetBuoyancy();
   }
@@ -1413,6 +1422,8 @@ void Ragdoll::detach() {
     impl->benchHand=nullptr;
     }
   if(impl->native!=nullptr) {
+    if(impl->world!=nullptr)
+      impl->world->unregisterRagdollBodies(*this);
     impl->native->RemoveFromPhysicsSystem();
     impl->native=nullptr;
     }
@@ -1615,7 +1626,7 @@ bool Ragdoll::configureBench(BenchMode mode, BenchPelvis pelvis) {
   const bool benchHumanoid=partCount()==24 || (impl->rig!=nullptr && impl->rig->v2 && impl->rig->humanoid);
   if(flag==nullptr || flag[0]==0 || std::string_view(flag)=="0" || !valid() || !impl->kinematic || !benchHumanoid) return false;
   auto& system=impl->world->physicsSystem();
-  if(!impl->ensureMotors(system)) return false;
+  if(!impl->ensureMotors(*this,system)) return false;
   clearBench();
   impl->endReaction(system);
   auto& interface=system.GetBodyInterface();
@@ -1790,9 +1801,9 @@ void Ragdoll::prepareKinematicStep(float deltaSeconds, float targetFraction) {
   if(!valid()) return;
   impl->stepSeconds=deltaSeconds;
   auto& system=impl->world->physicsSystem();
-  auto& interface=system.GetBodyInterface();
+  auto& interface=system.GetBodyInterfaceNoLock();
   if(!impl->hits.empty()) {
-    const bool ready=!impl->kinematic || impl->ensureMotors(system);
+    const bool ready=!impl->kinematic || impl->ensureMotors(*this,system);
     if(ready) {
       for(const auto& hit:impl->hits) {
         const auto point=CollisionWorld::toMeters(hit.pointCm);
@@ -1812,7 +1823,7 @@ void Ragdoll::prepareKinematicStep(float deltaSeconds, float targetFraction) {
       impl->stepPreGetup(deltaSeconds);
       return;
       }
-    if(impl->fall) impl->fall->update(deltaSeconds,*impl->world,*this,*impl->native,impl->world->physicsSystem().GetBodyInterface());
+    if(impl->fall) impl->fall->update(deltaSeconds,*impl->world,*this,*impl->native,interface);
     else if(impl->brace) impl->brace->advance(deltaSeconds);
     impl->stepFade(deltaSeconds);
     return;
@@ -1845,10 +1856,11 @@ void Ragdoll::prepareKinematicStep(float deltaSeconds, float targetFraction) {
   }
 
 void Ragdoll::finishKinematicStep() {
-  if(valid() && impl->fall) impl->fall->afterStep(*impl->native,impl->world->physicsSystem().GetBodyInterface());
-  else if(valid() && impl->brace) impl->brace->afterStep(*impl->native,impl->world->physicsSystem().GetBodyInterface());
-  if(!valid() || !impl->kinematic) return;
-  auto& interface=impl->world->physicsSystem().GetBodyInterface();
+  if(!valid()) return;
+  auto& interface=impl->world->physicsSystem().GetBodyInterfaceNoLock();
+  if(impl->fall) impl->fall->afterStep(*impl->native,interface);
+  else if(impl->brace) impl->brace->afterStep(*impl->native,interface);
+  if(!impl->kinematic) return;
   // MoveKinematic sets velocities rather than a persistent destination. Stop
   // once the fixed step reaches it, including when no new animation arrives.
   // Deactivate stopped kinematic bones so idle substeps hit Jolt's zero-active fast path.
@@ -1890,10 +1902,13 @@ void Ragdoll::finishKinematicStep() {
 size_t Ragdoll::partCount() const { return valid() ? impl->native->GetBodyCount() : 0; }
 size_t Ragdoll::boneForBodyId(uint32_t id) const {
   if(!valid()) return noBone;
-  for(size_t i=0;i<partCount();++i)
-    if(impl->native->GetBodyID(int(i)).GetIndexAndSequenceNumber()==id)
-      return impl->rig->boneIndices[i];
-  return noBone;
+  const auto slot = impl->world->findRagdollBody(JPH::BodyID(id));
+  return slot.rig==this ? size_t(slot.bone) : noBone;
+  }
+uint32_t Ragdoll::partBodyIdRaw(size_t partIndex) const {
+  if(!valid() || partIndex>=partCount())
+    return JPH::BodyID::cInvalidBodyID;
+  return impl->native->GetBodyID(int(partIndex)).GetIndexAndSequenceNumber();
   }
 std::vector<uint32_t> Ragdoll::diagnosticBodyIds() const {
   std::vector<uint32_t> result;
@@ -1982,12 +1997,24 @@ const std::vector<size_t>& Ragdoll::poseIndices() const {
 bool Ragdoll::getPose(std::vector<Tempest::Matrix4x4>& worldBones) const {
   if(!valid()) { worldBones.clear(); return false; }
   worldBones.resize(boneCount());
-  const auto& interface=impl->world->physicsSystem().GetBodyInterface();
-  for(size_t i=0;i<partCount();++i)
-    worldBones[impl->rig->boneIndices[i]]=toMatrix(interface.GetWorldTransform(impl->native->GetBodyID(int(i)))*impl->corrections[i],1.f);
+  const auto& interface=impl->world->physicsSystem().GetBodyInterfaceNoLock();
+  const size_t nParts=partCount();
+  constexpr size_t kStackParts=64;
+  JPH::RMat44 stackTransforms[kStackParts];
+  std::vector<JPH::RMat44> heapTransforms;
+  JPH::RMat44* partTransforms=stackTransforms;
+  if(nParts>kStackParts) {
+    heapTransforms.resize(nParts);
+    partTransforms=heapTransforms.data();
+    }
+  for(size_t i=0;i<nParts;++i) {
+    const auto wt=interface.GetWorldTransform(impl->native->GetBodyID(int(i)));
+    partTransforms[i]=wt;
+    worldBones[impl->rig->boneIndices[i]]=toMatrix(wt*impl->corrections[i],1.f);
+    }
   for(size_t i=0;i<impl->ancestors.size();++i) {
     const size_t part=impl->rig->ancestors[i].anchorPart;
-    worldBones[impl->ancestors[i].bone]=toMatrix(interface.GetWorldTransform(impl->native->GetBodyID(int(part)))*impl->ancestorCorrections[i],1.f);
+    worldBones[impl->ancestors[i].bone]=toMatrix(partTransforms[part]*impl->ancestorCorrections[i],1.f);
     }
   return true;
   }
@@ -2385,9 +2412,11 @@ bool Ragdoll::restore(const State& state) {
       }
     }
   catch(const std::exception&) { return false; }
+  impl->world->unregisterRagdollBodies(*this);
   impl->native->RemoveFromPhysicsSystem();
   impl->native=replacement;
   impl->native->AddToPhysicsSystem(JPH::EActivation::DontActivate);
+  impl->world->registerRagdollBodies(*this);
   impl->world->bumpGeometryEpoch();
   // A restored body carries no muscles: the saved state is all there is.
   impl->fadeAge=-1.f;

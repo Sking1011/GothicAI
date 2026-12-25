@@ -16,11 +16,21 @@
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "physics/collisionworld.h"
 #include "physics/dynamicworld.h"
+#include "physics/physicvbo.h"
+#include "physics/staticcollision.h"
+#include "physics/terrainqueries.h"
+#include "world/wayheights.h"
+#include "world/world.h"
+#include "world/waypoint.h"
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <thread>
 #include "physics/worldcloth.h"
+#include "game/movealgo.h"
 #include "physics/worldclothbundle.h"
 #include "physics/worldcollisionbuild.h"
 #include "physics/worldcollisionbundle.h"
 #include "physics/worldcollisionmesh.h"
+#include "physics/worldcollisionpages.h"
 #include "resources.h"
 #include "worldchunkcook.h"
 #include "worldchunkcookedsource.h"
@@ -29,6 +39,8 @@
 #include "worldcloth_fixtures.h"
 
 #include <algorithm>
+#include <atomic>
+#include <future>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -360,10 +372,14 @@ void fallbacks(const fs::path& root) {
 // ---- the base's NEWWORLD: the same bodies from both inputs ----
 
 void setCollisionMeshFlag(bool enabled) {
+#ifdef _WIN32
+  _putenv_s("OPENGOTHIC_COLLISION_MESH",enabled ? "" : "0");
+#else
   if(enabled)
     unsetenv("OPENGOTHIC_COLLISION_MESH");
   else
     setenv("OPENGOTHIC_COLLISION_MESH","0",1);
+#endif
   }
 
 // Builds a dense 2x2-cell (128 m x 128 m) synthetic world spanning x in [0, 12800], z in [0, 12800]
@@ -439,6 +455,574 @@ asset::WorldMesh makeDenseD4World() {
   return m;
   }
 
+const CookedSet& sourceSet(const Loaded& loaded) {
+  const auto* set=loaded.table.source->cooked().cookedSet();
+  require(set!=nullptr,"pages need a verified chunk index");
+  return *set;
+  }
+
+void checkPages(const Loaded& loaded,const CookedCollisionStats& stats,const asset::WorldMesh& source) {
+  const auto pages=CollisionPages::open(sourceSet(loaded),&stats.sourceSha256);
+  const ChunkId cell{0,0};
+  const auto owners=pages.select(std::array{cell,cell});
+  const auto region=pages.read(owners);
+  uint64_t bytes=0;
+  for(const auto id:owners)
+    bytes+=pages.blocks()[id].bytes;
+  require(stats.pagesWritten && !region.triangles.empty() && region.bytesRead==bytes &&
+          bytes+pages.catalogueBytes()<stats.pagesBytes,"one cell must read only its distinct owner blocks");
+  const auto full=pages.readAll();
+  const auto diff=compareInput(source,full.mesh);
+  require(diff.empty(),"page round trip: "+diff);
+  require(comparePacked(source,full.mesh).difference.empty(),"page packing changed");
+  require(full.bytesRead+pages.catalogueBytes()==stats.pagesBytes,"incomplete page coverage");
+  std::printf("Pages (%d,%d): %zu/%zu blocks, %llu catalogue + %llu payload / %llu bytes, %zu/%zu faces\n",
+              cell.x,cell.z,owners.size(),pages.blocks().size(),
+              static_cast<unsigned long long>(pages.catalogueBytes()),static_cast<unsigned long long>(bytes),
+              static_cast<unsigned long long>(stats.pagesBytes),region.triangles.size(),full.triangles.size());
+  const auto resident=StaticCollisionProbe::probe(source,loaded.cloth.original,loaded.table);
+  const auto assembled=StaticCollisionProbe::probe(full.mesh,loaded.cloth.original,loaded.table);
+  require(StaticCollisionProbe::sameNavigation(resident.navigation,assembled.navigation) &&
+          resident.rays==assembled.rays && resident.queries==assembled.queries,"pages changed D4 hits or queries");
+  auto partial=TerrainQueries::create(nullptr,std::make_shared<CollisionPages>(pages),std::array{cell},&loaded.cloth.original);
+  auto& collision=partial->collision();
+  const auto bodies=collision.bodyCount();
+  const auto nav=partial->navigationGeometry();
+  require(StaticCollisionProbe::sameNavigation(resident.navigation,nav) &&
+          NavMesh::cacheKey(nav,{},"world")==NavMesh::cacheKey(resident.navigation,{},"world"),
+          "navigation changed with the active cell");
+  collision.terrainQueries()->prepareAll();
+  const auto detached=StaticCollisionProbe::probe(*partial,source,loaded.table);
+  require(resident.rays==detached.rays && StaticCollisionProbe::sameNavigation(nav,detached.navigation),
+          "detached terrain changed a hit or the navigation snapshot");
+  require(collision.bodyCount()==bodies,"query preparation created a distant physics body");
+  std::printf("Pages: %zu rays, %zu queries (%zu duplicates) and navigation identical\n",
+              resident.rays.size(),resident.queries.size(),resident.duplicates);
+  }
+
+void pageFailures(CookedSet set,const CookedCollisionStats& stats) {
+  // Only metadata survives from the level. No WCOL, GLBs or WCBs in this directory.
+  const auto original=set.index.parent_path()/CollisionPages::FileName;
+  set.dir=set.index.parent_path()/"detached";
+  set.index=set.dir/wci::FileName;
+  fs::create_directories(set.dir);
+  const auto path=set.index.parent_path()/CollisionPages::FileName;
+  fs::copy_file(original,path);
+  const auto saved=gothicglb::readFile(path);
+  const auto pages=CollisionPages::open(set);
+  const std::array first={ChunkId{0,0}};
+  const auto ids=pages.select(first);
+  require(!ids.empty() && ids.back()+1<pages.blocks().size(),"fixture needs a distant block");
+  const auto rejects=[](const auto& operation,const char* why) {
+    try { operation(); }
+    catch(const std::runtime_error& e) {
+      require(std::string_view(e.what()).find(why)!=std::string_view::npos,e.what());
+      return;
+      }
+    throw std::runtime_error(std::string("pages accepted: ")+why);
+    };
+  auto other=set;
+  other.indexSha256[0]^=1;
+  rejects([&] { CollisionPages::open(other); },"index changed");
+  auto source=stats.sourceSha256;
+  source[0]^=1;
+  rejects([&] { CollisionPages::open(set,&source); },"collision source changed");
+
+  auto broken=saved;
+  broken[size_t(pages.blocks().back().offset)]^=1;
+  rejects([&] {
+    writeCookedFile(path,broken,{},[](const fs::path&) { throw std::runtime_error("interrupted"); });
+    },"interrupted");
+  require(gothicglb::readFile(path)==saved,"failed verification published a partial file");
+  gothicglb::writeFile(path,broken.data(),broken.size());
+  const auto damaged=CollisionPages::open(set);
+  require(!damaged.read(ids).triangles.empty(),"unrelated corruption blocked a local read");
+  rejects([&] { damaged.readAll(); },"checksum mismatch at");
+  broken=saved;
+  const size_t index=saved.size()-size_t(pages.catalogueBytes());
+  broken[index]^=1;
+  gothicglb::writeFile(path,broken.data(),broken.size());
+  rejects([&] { CollisionPages::open(set); },"catalogue checksum");
+  broken=saved;
+  const auto rules=WorldCloth::rulesSha256();
+  const auto end=broken.data()+broken.size();
+  const auto it=std::search(broken.data()+index,end,rules.begin(),rules.end());
+  require(it!=end,"missing cloth rules");
+  *it^=1;
+  const auto hash=sha256Bytes(std::span(broken).subspan(index,broken.size()-index-48));
+  std::copy(hash.begin(),hash.end(),end-hash.size());
+  gothicglb::writeFile(path,broken.data(),broken.size());
+  rejects([&] { CollisionPages::open(set); },"cloth rules changed");
+  gothicglb::writeFile(path,saved.data(),saved.size()-1);
+  rejects([&] { CollisionPages::open(set); },"footer");
+  gothicglb::writeFile(path,saved.data(),saved.size());
+  }
+
+void pageOwnership(CookedSet set,const asset::WorldMesh& input) {
+  set.index=set.index.parent_path()/"ownership"/wci::FileName;
+  fs::create_directories(set.index.parent_path());
+  asset::WorldMesh m;
+  m.materials=input.materials;
+  // Coincident cyclic faces cross the origin and a second seam. The ledge
+  // straddles x=6400, with its bottom and top on opposite sides.
+  m.vertices={{-100,0,0},{13000,0,0},{-100,0,100},
+              {6200,0,300},{6400,0,300},{6400,0,500},{6400,40,300},{6400,40,500},{6600,40,300}};
+  m.polygons.vertex_indices={0,1,2, 1,2,0, 3,4,5, 4,6,5, 5,6,7, 6,8,7};
+  m.polygons.material_indices={0,1,0,0,0,0};
+  CollisionPages::cook(set,m,{});
+  const auto pages=CollisionPages::open(set);
+  const std::array cells={ChunkId{-1,0},ChunkId{2,0}};
+  const auto ids=pages.select(cells);
+  require(ids.size()==1 && pages.select(std::array{cells.front()})==ids &&
+          pages.select(std::array{cells.back()})==ids,"crossing faces must share one owner");
+  require(pages.read(ids).triangles==std::vector<uint32_t>{0,1},"distant request loaded a local ledge");
+  const auto part=pages.read(pages.select(std::array{ChunkId{0,0}}));
+  require(pages.blocks().size()==2 && compareInput(m,part.mesh).empty(),"split ledge or lost duplicate");
+  const auto collision=StaticCollision::fromPages(pages,cells,{},false);
+  require(collision.land->hasRayDuplicates(0),"lost duplicate ray references");
+
+  // Only the mountain is active. The recovery limit must still be a hundred
+  // metres below the valley, even before the valley has been queried.
+  set.index=set.index.parent_path()/"valley"/wci::FileName;
+  fs::create_directories(set.index.parent_path());
+  m.vertices={{0,1000,0},{500,1000,0},{0,1000,500},
+              {8000,-20000,0},{8500,-20000,0},{8000,-20000,500},
+              {8000,-18000,0},{8500,-18000,0},{8000,-18000,500},
+              {8000,-19500,0},{8500,-19500,0},{8000,-19500,500}};
+  // The upward water query sees the underside of the surface.
+  m.polygons.vertex_indices={0,1,2,3,4,5,6,8,7,9,10,11,9,11,10};
+  m.polygons.material_indices={0,0,2,0,0};
+  CollisionPages::cook(set,m,{});
+  auto mountains=TerrainQueries::create(nullptr,std::make_shared<CollisionPages>(CollisionPages::open(set)),
+                                       std::array{ChunkId{0,0}});
+  auto& world=mountains->collision();
+  auto item=world.addDynamicBody(new JPH::BoxShape(JPH::Vec3::sReplicate(.1f)),
+                                 Tempest::Matrix4x4::mkIdentity(),.5f,1.f);
+  item->setPosition({8200,-19000,100});
+  world.tick(1);
+  require(item->position().y < -18000,"mountain window recovered an item above the valley");
+  item->setPosition({8200,-31000,100});
+  world.tick(1);
+  require(item->position().y > -100,"item was not recovered below the global limit");
+  world.terrainQueries()->prepareAll();
+  const auto wet=mountains->waterRay({8200,-19000,100},0);
+  require(wet.hasCol && std::abs(wet.wdepth+18000)<.1f,"distant water outside the local grid");
+  require(!mountains->waterRay({8200,-19900,100},0).hasCol,"water passed through the cave ceiling");
+  WayHeights heights({},{});
+  const auto* path=heights.tryProfile({8100,-20000,100},{8300,-20000,100},50,.7f,*mountains);
+  require(path && std::abs(path->heightAt({8200,-20000,100})+20000)<.1f,"distant route climbed onto the cave roof");
+  }
+
+void distantQueries(const CollisionPages& pages,const fs::path& dir) {
+  const auto source=std::make_shared<CollisionPages>(pages);
+  auto partial=TerrainQueries::create(nullptr,source,std::array{ChunkId{0,0}});
+  auto& collision=partial->collision();
+  auto& terrain=*collision.terrainQueries();
+  const auto bodies=collision.bodyCount();
+  const Tempest::Vec3 from{8800,240,9600},to{9600,320,9600};
+  const auto saved=partial->validateSectorName("S:CELLAR");
+  require(saved=="S:CELLAR" && partial->validateSectorName("missing").empty(),"sector not available at restore");
+  WayPoint point({9600,880,9600},"REMOTE");
+  WayHeights heights({},{});
+  bool rejected=false;
+  try { heights.adjust(point,*partial); }
+  catch(const std::runtime_error&) { rejected=true; }
+  require(rejected && heights.misses()==0 && !heights.tryProfile(from,to,50,.7f,*partial),
+          "missing terrain produced a waypoint or a cached path");
+  const auto epoch=collision.landscapeStaticEpoch();
+  terrain.servicePending();
+  const auto deadline=Clock::now()+std::chrono::seconds(10);
+  while(!partial->terrainReady(from,to) && Clock::now()<deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    terrain.servicePending();
+    }
+  require(collision.landscapeStaticEpoch()!=epoch && partial->terrainReady(from,to) &&
+          heights.tryProfile(from,to,50,.7f,*partial),
+          "ground profile did not recover after the background read");
+  heights.adjust(point,*partial);
+  const auto hit=partial->landRay(point.position());
+  require(hit.hasCol && hit.sector && hit.sector==saved.data() && std::abs(point.groundPos.y-320)<2,
+          "incorrect distant support or sector");
+  terrain.prepareAll();
+  require(saved==partial->validateSectorName("S:CELLAR") && saved.data()==partial->landRay(point.position()).sector,
+          "replacing query geometry invalidated a saved sector");
+  require(collision.bodyCount()==bodies,"distant support created physics bodies");
+  const auto water=partial->navigationRay({3100,500,9500},{3100,-500,9500},nullptr);
+  require(water.hasCol && water.kind==DynamicWorld::NavigationHit::Water,"water lost in combined ray");
+  require(partial->landSweep(point.position(),10,1000).hasCol,"distant sweep missed terrain");
+
+  auto other=TerrainQueries::create(nullptr,source,std::array{ChunkId{1,1}});
+  const auto nav=partial->navigationGeometry();
+  require(StaticCollisionProbe::sameNavigation(nav,other->navigationGeometry()) && !nav.waterTriangles.empty(),
+          "moving the active region changed water or navigation");
+  NavMesh route;
+  route.buildOrLoad(nav,{},dir/"remote-nav","D4TEST");
+  require(route.findPath({20,0,20},{96,3.2f,96}).complete,"no route across the unloaded cells");
+  auto door=collision.addCollisionBody(new JPH::BoxShape(JPH::Vec3(.1f,1.f,1.f)),
+                                      Tempest::Matrix4x4::mkIdentity(),.5f,DynamicWorld::C_Object,true);
+  door->setPosition({9200,400,9600});
+  const Tempest::Vec3 eye{8800,400,9600},target{9600,400,9600};
+  require(partial->ray(eye,target).hasCol,"closed door did not block a distant ray");
+  const auto count=collision.staticTriangles([](const auto&) {},true);
+  require(count[0]==1 && count[2]==1 && count[3]==1 &&
+          StaticCollisionProbe::sameNavigation(nav,partial->navigationGeometry()),"kinematic export categories");
+  door->setPosition({9200,400,10000});
+  require(!partial->ray(eye,target).hasCol,"moved door still blocks a distant ray");
+  std::puts("Terrain: deferred profile, distant support, sector lifetime, route, water and moving door passed");
+  }
+
+constexpr TerrainWindow::Limits routeLimits{24,512*1024};
+
+void finishWindow(TerrainWindow& window,const TerrainDemand& target) {
+  const auto deadline=Clock::now()+std::chrono::seconds(30);
+  while(window.update(target)==TerrainWindow::State::Loading) {
+    require(Clock::now()<deadline,"timed out preparing terrain window");
+    std::this_thread::yield();
+    }
+  require(window.error().empty(),window.error());
+  }
+
+using Route=std::vector<std::vector<uint32_t>>;
+
+Route movingRoute(std::shared_ptr<const CollisionPages> pages,const asset::WorldMesh& sourceMesh,bool reverse) {
+  using Tempest::Vec3;
+  const auto demand=[](const Vec3& p) {return World::terrainDemand(p,500,500,.25f,10);};
+  const Vec3 start{3200,0,3030};
+  const auto initial=demand(start);
+  const auto first=pages->select(initial.requiredLo,initial.requiredHi);
+  require(first.size()>=2,"route needs two mandatory reads");
+  // Block one of the first two reads until the other worker has published
+  // its slot and taken a third job. Only the initial load has a barrier.
+  std::promise<void> third;
+  auto signal=third.get_future().share();
+  std::atomic_uint reads=0;
+  auto scene=TerrainQueries::createMoving(pages,routeLimits,[&](const CollisionPages& source,uint32_t id) {
+    const auto n=++reads;
+    if(n==3)
+      third.set_value();
+    if(n<=2 && id==first[reverse ? 0u : 1u])
+      require(signal.wait_for(std::chrono::seconds(5))==std::future_status::ready,"no independent terrain reader");
+    return source.readBlock(id);
+    });
+  auto& world=scene->collision();
+  auto& window=scene->terrainWindow();
+  // The resident strip exceeds Jolt's 256 m mesh partition threshold.
+  // Apply the same internal-edge policy to both landscapes.
+  StaticCollision reference([&]() -> const asset::WorldMesh& {return sourceMesh;},{},true);
+  CollisionWorld whole;
+  auto ground=whole.addChunkedLandscape(reference.landShape,*reference.land,DynamicWorld::materialFriction(asset::MaterialGroup::NONE));
+  finishWindow(window,initial);
+  const auto baseline=window.stats();
+  const auto shapeBytes=world.staticCollisionStats().mSizeBytes;
+  require(baseline.reads==baseline.active && baseline.active<pages->blocks().size(),"window read the whole level");
+  auto hero=world.createVirtualCharacter(25,180,start);
+  auto matrix=Tempest::Matrix4x4::mkIdentity();
+  matrix.translate(start.x,10,3370);
+  auto box=world.addDynamicBody(new JPH::BoxShape({.1f,.1f,.1f}),matrix,0,1);
+  auto control=whole.addDynamicBody(new JPH::BoxShape({.1f,.1f,.1f}),matrix,0,1);
+  constexpr uint64_t dt=17;
+  constexpr auto land=1u<<DynamicWorld::C_Landscape;
+  CollisionWorld::CharacterMoveResult pose;
+  for(int i=0;i<60;++i) {
+    pose=hero->move({},dt,50,.785398163f,80,nullptr);
+    world.tick(dt);
+    whole.tick(dt);
+    }
+  require(pose.grounded && world.bodyCount()==2,"moving scene must start with support and a box");
+  const auto settled=box->position();
+  float drift=0;
+  Route events;
+  auto cell=ChunkId::fromPosition(start.x,start.z);
+  std::vector<double> times;
+  for(int cycle=0;cycle<2;++cycle) {
+    for(float dx:{8.f,-8.f})
+      for(int frame=0;frame<3200;++frame) {
+        const Vec3 step{dx,0,0};
+        const auto before=Clock::now();
+        const bool allowed=window.canAdvance(demand(pose.position+step));
+        times.push_back(ms(before,Clock::now()));
+        require(allowed,"normal movement exhausted the terrain reserve");
+        pose=hero->move(step,dt,50,.785398163f,80,nullptr);
+        if(frame==0) {
+          box->setVelocity({dx/.017f,0,0},{});
+          control->setVelocity({dx/.017f,0,0},{});
+          }
+        world.tick(dt);
+        whole.tick(dt);
+        drift=std::max({drift,std::abs(box->position().y-settled.y),std::abs(box->position().y-control->position().y)});
+        if(!pose.grounded || drift>.5f || world.bodyCount()!=2) {
+          std::printf("Route frame %d: grounded %d, hero %.3f %.3f, box %.3f %.3f (settled %.3f, reference %.3f), %zu bodies\n",
+                      frame,int(pose.grounded),double(pose.position.x),double(pose.position.y),
+                      double(box->position().x),double(box->position().y),double(settled.y),double(control->position().y),world.bodyCount());
+          throw std::runtime_error("lost ground or changed body count during streaming");
+          }
+        const auto now=ChunkId::fromPosition(pose.position.x,pose.position.z);
+        if(now==cell)
+          continue;
+        cell=now;
+        const auto floor=world.rayCast(pose.position+Vec3(0,100,0),pose.position-Vec3(0,100,0),land);
+        require(floor.hasHit && floor.sourceTriangle!=UINT32_MAX,"lost persistent support ID");
+        require(floor.body && floor.body->friction()==ground->friction() && ground->friction()>0,
+                "streaming changed ground friction for items and debris");
+        std::vector<uint32_t> event{uint32_t(cell.x),uint32_t(frame),floor.sourceTriangle};
+        for(const auto& hit:world.overlaps(*box,1,land,true)) {
+          require(hit.triangle.valid && hit.triangle.sourceTriangle!=UINT32_MAX,"missing box contact ID");
+          event.push_back(hit.triangle.sourceTriangle);
+          }
+        require(event.size()>3,"box lost its support");
+        std::sort(event.begin()+3,event.end());
+        events.push_back(std::move(event));
+        }
+    const auto now=window.stats();
+    require(events.size()==size_t(cycle+1)*8 && std::abs(pose.position.x-start.x)<5,"missing crossing or drift");
+    require(now.active==baseline.active && now.triangles==baseline.triangles && now.reserved==now.active &&
+            now.pageBytes==baseline.pageBytes && now.reservedBytes==now.pageBytes &&
+            world.staticCollisionStats().mSizeBytes==shapeBytes,"terrain grew after a round trip");
+    require(now.peakBytes<=routeLimits.pageBytes && now.evictions>0 &&
+            now.reads==now.active+now.evictions,"over budget or reread a shared page");
+    }
+  const auto stats=window.stats();
+  std::sort(times.begin(),times.end());
+  std::printf("Route box settled at %.4f cm, maximum height deviation %.4f cm\n",double(settled.y),double(drift));
+  std::printf("Moving route %s: %zu events, %zu ticks, 0 holds, 2 bodies, %llu installs, %llu reads, %llu evictions, "
+              "%zu blocks, %llu page bytes, %llu peak page bytes, %zu shape bytes, update p99 %.4f max %.4f ms\n",
+              reverse ? "B/A" : "A/B",events.size(),times.size(),(unsigned long long)stats.installs,
+              (unsigned long long)stats.reads,(unsigned long long)stats.evictions,stats.active,
+              (unsigned long long)stats.pageBytes,(unsigned long long)stats.peakBytes,size_t(shapeBytes),
+              times[times.size()*99/100],times.back());
+  return events;
+  }
+
+void movingFailures(std::shared_ptr<const CollisionPages> pages) {
+  using State=TerrainWindow::State;
+  const auto request=[](int x) {return World::terrainDemand({float(x*6400+3200),0,3030},500,500,.25f,10);};
+  const auto start=request(0),far=request(4),back=request(-3);
+  const auto epoch=[](DynamicWorld& world) {return world.collision().landscapeStaticEpoch();};
+  const auto deadline=[] {return Clock::now()+std::chrono::seconds(5);};
+  for(bool reload:{false,true}) {
+    std::promise<void> entered,release;
+    auto gate=release.get_future().share();
+    std::atomic_bool delay=false;
+    auto scene=TerrainQueries::createMoving(pages,routeLimits,[&](const CollisionPages& src,uint32_t id) {
+      if(delay.exchange(false)) {
+        entered.set_value();
+        require(gate.wait_until(deadline())==std::future_status::ready,"blocked reader timed out");
+        throw std::runtime_error("obsolete page failure");
+        }
+      return src.readBlock(id);
+      });
+    auto& w=scene->terrainWindow();
+    finishWindow(w,start);
+    auto& physics=scene->collision();
+    auto hero=physics.createVirtualCharacter(25,180,{3200,0,3030});
+    auto transform=Tempest::Matrix4x4::mkIdentity();
+    transform.translate(3200.f,120.f,3370.f);
+    auto falling=physics.addDynamicBody(new JPH::BoxShape({.1f,.1f,.1f}),transform,0,1);
+    for(int i=0;i<30;++i)
+      hero->move({},17,50,.785398163f,80,nullptr);
+    const auto original=epoch(*scene);
+    delay=true;
+    require(!w.canAdvance(far),"hero entered an unprepared window");
+    require(entered.get_future().wait_until(deadline())==std::future_status::ready,"reader did not start");
+    const auto step=physics.simulationStep();
+    for(int i=0;i<12;++i) {
+      const auto allowed=w.canAdvance(far);
+      const auto pose=hero->move({allowed ? 8.f : 0.f,0,0},17,50,.785398163f,80,nullptr);
+      require(pose.grounded && std::abs(pose.position.x-3200)<.1f && w.covers(start.requiredLo,start.requiredHi),
+              "delayed read lost the last supported pose");
+      physics.tick(17);
+      }
+    require(physics.simulationStep()>step && falling->position().y<115 && epoch(*scene)==original,
+            "waiting for I/O paused simulation");
+    hero.reset();
+    falling.reset();
+    if(reload) {
+      w.reset();
+      require(scene->collision().bodyCount()==0 && !w.covers(start.requiredLo,start.requiredHi),"old save still active");
+      require(w.update(far)==State::Loading,"same pages reused across saves");
+      }
+    else
+      require(w.canAdvance(start) && epoch(*scene)==original,"turn replaced the installed group");
+    release.set_value();
+    const auto until=deadline();
+    while(!w.stats().discarded && Clock::now()<until)
+      std::this_thread::yield();
+    require(w.stats().discarded && w.stats().cancelled && w.error().empty(),"stale read reached the new target");
+    finishWindow(w,reload ? far : start);
+    require(w.stats().installs==(reload ? 2u : 1u),"obsolete request was installed");
+    }
+
+  auto narrow=TerrainQueries::createMoving(pages,{pages->select(start.lo,start.hi).size(),routeLimits.pageBytes});
+  auto& limited=narrow->terrainWindow();
+  finishWindow(limited,start);
+  const auto saved=epoch(*narrow);
+  require(limited.update(far)==State::Failed && !limited.error().empty() && epoch(*narrow)==saved &&
+          limited.covers(start.lo,start.hi) && limited.stats().reads==limited.stats().active,
+          "partial group installed or read over budget");
+  require(limited.update(start)==State::Ready,"failed demand poisoned the active window");
+
+  uint64_t requiredBytes=0;
+  for(auto id:pages->select(start.requiredLo,start.requiredHi))
+    requiredBytes+=pages->blocks()[id].bytes;
+  auto minimal=TerrainQueries::createMoving(pages,{routeLimits.blocks,requiredBytes});
+  auto& reduced=minimal->terrainWindow();
+  finishWindow(reduced,start);
+  require(reduced.stats().peakBytes==requiredBytes && reduced.covers(start.requiredLo,start.requiredHi) &&
+          !reduced.covers(start.lo,start.hi) && reduced.update(far)==State::Failed,
+          "page byte budget removed mandatory blocks or exposed the missing reserve");
+
+  std::atomic_bool fail=false;
+  auto scene=TerrainQueries::createMoving(pages,routeLimits,[&](const CollisionPages& src,uint32_t id) {
+    if(fail.exchange(false))
+      throw std::runtime_error("injected terrain I/O failure");
+    return src.readBlock(id);
+    });
+  auto& w=scene->terrainWindow();
+  finishWindow(w,start);
+  const auto old=epoch(*scene);
+  fail=true;
+  const auto until=deadline();
+  while(w.update(far)==State::Loading && Clock::now()<until)
+    std::this_thread::yield();
+  require(w.error()=="injected terrain I/O failure" && epoch(*scene)==old && w.covers(start.lo,start.hi),
+          "failed read replaced support");
+  {
+  DynamicWorld::ReadOnlyQueryScope readers(scene.get());
+  const auto end=deadline();
+  while(!w.stats().prepared && Clock::now()<end) {
+    require(w.update(back)==State::Loading && epoch(*scene)==old,"published inside a reader scope");
+    std::this_thread::yield();
+    }
+  require(w.stats().prepared && w.update(back)==State::Loading && epoch(*scene)==old,"reader barrier was bypassed");
+  }
+  finishWindow(w,back);
+  require(epoch(*scene)!=old && !w.covers(start.requiredLo,start.requiredHi),"recovery kept stale terrain");
+
+  std::promise<void> started;
+  std::atomic_uint calls=0;
+  auto closing=TerrainQueries::createMoving(pages,routeLimits,[&](const CollisionPages& src,uint32_t id) {
+    if(++calls==1)
+      started.set_value();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    return src.readBlock(id);
+    });
+  closing->terrainWindow().update(start);
+  require(started.get_future().wait_until(deadline())==std::future_status::ready,"close test did not start");
+  closing.reset();
+  require(calls<=2,"closing the world drained the whole queue");
+  std::puts("Moving terrain: delayed read, turn, save reset, stale error, budget, read failure, reader barrier and close passed");
+  }
+
+void movingFixture(CookedSet set) {
+  set.index=set.index.parent_path()/"moving"/wci::FileName;
+  fs::create_directories(set.index.parent_path());
+  asset::WorldMesh m;
+  auto& material=m.materials.emplace_back();
+  material.name="S:STRIP";
+  material.group=asset::MaterialGroup::STONE;
+  for(int x=-5*16;x<=8*16;++x)
+    for(int z=6;z<=10;++z)
+      m.vertices.push_back({float(x*400),0,float(z*400)});
+  for(uint32_t x=0;x<13*16;++x)
+    for(uint32_t z=0;z<4;++z) {
+      const auto a=x*5+z;
+      m.polygons.vertex_indices.insert(m.polygons.vertex_indices.end(),{a,a+6,a+1,a,a+5,a+6});
+      m.polygons.material_indices.insert(m.polygons.material_indices.end(),{0,0});
+      }
+  CollisionPages::cook(set,m,{});
+  auto pages=std::make_shared<CollisionPages>(CollisionPages::open(set));
+  const auto expected=movingRoute(pages,m,false);
+  require(movingRoute(pages,m,true)==expected,"read order changed crossing events or persistent contacts");
+  movingFailures(pages);
+  }
+
+void movingNewWorld(const Loaded& loaded) {
+  const auto pages=std::make_shared<CollisionPages>(CollisionPages::open(sourceSet(loaded)));
+  auto scene=TerrainQueries::createMoving(pages,{512,64*1024*1024});
+  auto& window=scene->terrainWindow();
+  uint64_t initial=0;
+  size_t initialShape=0;
+  for(auto cell:{ChunkId{3,-2},ChunkId{4,-3},ChunkId{0,0},ChunkId{3,-2}}) {
+    const Tempest::Vec3 p{float(cell.x*6400+3200),0,float(cell.z*6400+3200)};
+    const auto target=World::terrainDemand(p,12800,2000,.5f,100);
+    const auto started=Clock::now();
+    finishWindow(window,target);
+    const auto readyMs=ms(started,Clock::now());
+    const auto now=window.stats();
+    const auto shape=size_t(scene->collision().staticCollisionStats().mSizeBytes);
+    require(now.active==pages->select(target.lo,target.hi).size() && now.active<pages->blocks().size() &&
+            now.reserved==now.active && shape && scene->collision().bodyCount()==(now.waterTriangles ? 2u : 1u),
+            "NEWWORLD window retained extra blocks or surface bodies");
+    if(!initial) {
+      initial=now.pageBytes;
+      initialShape=shape;
+      }
+    else if(cell==ChunkId{3,-2})
+      require(initial==now.pageBytes && initialShape==shape && now.evictions,"NEWWORLD grew after returning");
+    if(cell==ChunkId{0,0}) {
+      // The deep-water bench starts the swim here in Khorinis harbour.
+      DynamicWorld resident(nullptr,loaded.landscape);
+      const Tempest::Vec3 feet{-1540.356f,-801.885f,-876.627f};
+      const auto full=resident.waterRay(feet,50),local=scene->waterRay(feet,50);
+      const auto floor=resident.floorRay(feet,5000),support=scene->floorRay(feet,5000);
+      require(full.hasCol && local.hasCol && std::abs(full.wdepth-local.wdepth)<.1f &&
+              floor.hasCol && support.hasCol && std::abs(floor.v.y-support.v.y)<.1f,
+              "Khorinis harbour water or support differs from resident physics");
+      for(float y:{feet.y,feet.y+50.f}) {
+        const auto swim=MoveAlgo::chestUnderWater(std::max(y,support.v.y),100,local.wdepth);
+        require(swim==(y==feet.y) && swim==MoveAlgo::chestUnderWater(std::max(y,floor.v.y),100,full.wdepth),
+                "harbour swim threshold changed");
+        }
+      std::printf("Moving harbour: surface %.3f cm, floor %.3f cm, swim threshold matched resident physics\n",
+                  double(local.wdepth),double(support.v.y));
+      }
+    std::printf("Moving NEWWORLD (%d,%d): %zu/%zu blocks, %zu land and %zu water faces, %llu page bytes, %zu shape bytes, "
+                "%llu peak page bytes, %llu reads, %llu evictions, %.2f ms to ready\n",
+                cell.x,cell.z,now.active,pages->blocks().size(),now.triangles,now.waterTriangles,
+                (unsigned long long)now.pageBytes,shape,
+                (unsigned long long)now.peakBytes,(unsigned long long)now.reads,(unsigned long long)now.evictions,readyMs);
+    }
+  }
+
+void d4Pages(const Loaded& loaded,const CookedCollisionStats& stats,bool exact) {
+  checkPages(loaded,stats,*loaded.input.mesh);
+  const auto& set=sourceSet(loaded);
+  const auto pages=CollisionPages::open(set);
+  const auto strip=pages.read(pages.select(std::array{ChunkId{0,0},ChunkId{1,0}}));
+  require(strip.triangles.size()<stats.outputTriangles,"seam probe must use a partial world");
+  const DynamicWorld world(nullptr,*loaded.input.mesh,&loaded.cloth.original);
+  const DynamicWorld local(nullptr,strip.mesh,&loaded.cloth.original);
+  for(float z:{137.f,2741.f,5935.f})
+    for(float offset:{-.1f,0.f,.1f}) {
+      const auto cast=[&](const DynamicWorld& w) {
+        return StaticCollisionProbe::rayCast(w,{6400.f+offset,2000.f,z},{6400.f+offset,-500.f,z},
+                                             1u<<DynamicWorld::C_Landscape);
+        };
+      const auto a=cast(world),b=cast(local);
+      require(a.hasHit && b.hasHit && bits(a.point.y)==bits(b.point.y) && a.material==b.material &&
+              std::string_view(a.sector ? a.sector : "")==(b.sector ? b.sector : ""),
+              "partial D4 seam changed ground, material or sector");
+      }
+  const StaticCollision::Cache cache{set.index.parent_path()/"cache",{"abc","D4","test",0,StaticCollision::clothRules()}};
+  const std::array first={ChunkId{0,0}};
+  const auto cold=StaticCollision::fromPages(pages,first,cache,true);
+  const auto warm=StaticCollision::fromPages(pages,first,cache,true);
+  require(cold.stats.inputCalled && !cold.stats.cacheHit && warm.stats.cacheHit && !warm.stats.inputCalled &&
+          cold.sectors==warm.sectors && cold.land->triangleCount()==warm.land->triangleCount() &&
+          cold.water->triangleCount()==warm.water->triangleCount(),"page cache did not restore this generation");
+  const auto other=StaticCollision::fromPages(pages,std::array{ChunkId{1,1}},cache,true);
+  require(!other.stats.cacheHit && other.water->triangleCount()>0 && other.land->triangleCount()>0,
+          "page cache crossed regions or lost water");
+  const auto unsplit=StaticCollision::fromPages(pages,first,cache,false);
+  require(!unsplit.stats.cacheHit,"different Jolt split policy reused the same shape");
+  if(exact) {
+    distantQueries(pages,set.index.parent_path());
+    pageFailures(set,stats);
+    pageOwnership(set,*loaded.input.mesh);
+    movingFixture(set);
+    }
+  }
+
 void d4CollisionContract(const fs::path& root) {
   const auto dir = root/"d4-dense";
   const auto mesh = makeDenseD4World();
@@ -465,6 +1049,7 @@ void d4CollisionContract(const fs::path& root) {
     require(StaticCollisionProbe::sameNavigation(drawProbe.navigation,colProbe.navigation),
             "D4 Half A: navigation geometry must be byte-identical");
     require(drawProbe.rays==colProbe.rays,"D4 Half A: all rays must match bit-for-bit");
+    d4Pages(loaded,stats,true);
   }
 
   // 2. Half B ("coarse mesh"): simplify=true with 5 cm tolerance must drastically reduce triangles
@@ -481,6 +1066,7 @@ void d4CollisionContract(const fs::path& root) {
     const auto loaded = load(dir,{});
     require(loaded.input.mesh.has_value() && loaded.input.source==WorldCollisionInput::Source::CollisionBundle,
             "D4 Half B: worldCollisionInput must select coarse CollisionBundle");
+    d4Pages(loaded,stats,false);
 
     DynamicWorld dwDraw(nullptr,loaded.landscape,&loaded.cloth.original);
     DynamicWorld dwCoarse(nullptr,*loaded.input.mesh,&loaded.cloth.original);
@@ -546,6 +1132,17 @@ void d4CollisionContract(const fs::path& root) {
             "D4 fallback: corrupted collision.wcol must fall back to Chunks");
     require(loaded.log.find("[world-collision]")!=std::string::npos,
             "D4 fallback: corrupted collision.wcol must log a warning");
+    DynamicWorld resident(nullptr,*loaded.input.mesh,&loaded.cloth.original);
+    const auto bodies=resident.collision().bodyCount();
+    std::string probe;
+    TerrainQueries::startGame(resident,loaded.table,true,false,probe);
+    require(!resident.movingTerrain() && resident.collision().bodyCount()==bodies &&
+            !resident.collision().terrainQueries() && probe.find("physics_streaming=0")!=std::string::npos,
+            "automatic physics streaming modified the resident scene on invalid data");
+    bool rejected=false;
+    try { TerrainQueries::startGame(resident,loaded.table,true,true,probe); }
+    catch(const std::runtime_error&) { rejected=true; }
+    require(rejected,"explicit physics streaming accepted invalid collision data");
     fs::remove(colPath);
   }
 
@@ -632,6 +1229,14 @@ struct WorldCollisionChunksContract {
     require(cookedFiles(world)==inBase,"the base must not be written");
     const auto loaded = expectEqual("base NEWWORLD",scratch);
     compare(loaded);
+    for(bool simplify:{false,true}) {
+      CollisionBuildOptions options;
+      options.simplify=simplify;
+      const auto cooked=cookCollisionBundle(scratch,{},{},options);
+      checkPages(loaded,cooked,CollisionBundle::read(scratch/wcol::FileName).toWorldMesh());
+      if(!simplify)
+        movingNewWorld(loaded);
+      }
     }
   };
 
@@ -655,7 +1260,7 @@ int main(int argc, char** argv) {
     const char* args[] = {"gothic-worldcollision-chunks-contract","-g",gothic};
     CommandLine commandLine(3,args);
     Resources resources;
-    Resources::loadBase();
+    Resources::loadBase(WorldChunkFixtures::worldBaseProfile());
     const auto base = Resources::worldBaseDir("NEWWORLD.ZEN");
     require(!base.empty() && fs::exists(base/"world.json"),"the base has no NEWWORLD");
     WorldCollisionChunksContract::newWorld(temporary.path,base);

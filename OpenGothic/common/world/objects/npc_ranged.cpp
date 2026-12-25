@@ -1,10 +1,12 @@
 #include "npc.h"
+#include "npc_ranged_internal.h"
 
 #include <Tempest/Log>
 
 #include "graphics/visualfx.h"
 #include "graphics/effect.h"
 #include "game/gamerules.h"
+#include "utils/hotpath.h"
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
 #include "world/world.h"
@@ -77,6 +79,8 @@ void Npc::commitSpell() {
       modkit::RealWorldAdapter adapter(owner);
       spellModRes = modHost->evaluateSpellCast(adapter, in);
       if(spellModRes.cancelled) {
+        if(isPlayer())
+          owner.cancelTeleport();
         if(modHost->hasSpellCastListener())
           modHost->dispatchSpellCast(adapter, in, true);
         visual.setMagicWeaponKey(owner, SpellFxKey::Init);
@@ -87,6 +91,8 @@ void Npc::commitSpell() {
     }
 
   owner.rules().invokeSpell(*this,currentTarget,*active);
+  if(isPlayer() && !inTransit())
+    owner.cancelTeleport();
 
   if(active->isSpellShoot()) {
     const int lvl = (castLevel-CS_Emit_0)+1;
@@ -118,7 +124,10 @@ void Npc::commitSpell() {
     }
 
   if(active->isSpell()) {
+    HotPath::Event event; // a cast scroll
     size_t cnt = active->count();
+    if(inTransit())
+      owner.spentTeleportScroll(owner.rules().symbolName(active->clsId()));
     invent.delItem(active->clsId(),1,*this);
     if(cnt<=1) {
       Item* spl = nullptr;
@@ -174,7 +183,7 @@ std::optional<Damage> Npc::commitFarSpellCast(Npc* target, Item& rune, int32_t m
   }
 
 Npc::BeginCastResult Npc::beginCastSpell() {
-  if(castLevel!=CS_NoCast)
+  if(inTransit() || castLevel!=CS_NoCast)
     return BeginCastResult::BC_No;
 
   auto bs = bodyStateMasked();
@@ -271,7 +280,7 @@ bool Npc::tickCast(uint64_t dt) {
     currentSpellCast = size_t(-1);
     castNextTime     = 0;
     spellInfo        = 0;
-    return false;
+    return inTransit();
     }
 
   if(active==nullptr)
@@ -424,6 +433,56 @@ Npc::RangedState& Npc::ensureRanged() {
   if(!ranged)
     ranged = std::make_unique<RangedState>();
   return *ranged;
+  }
+
+Archer& Npc::archer() {
+  return ensureRanged().arch;
+  }
+
+const Archer* Npc::archerPtr() const {
+  return ranged ? &ranged->arch : nullptr;
+  }
+
+Archer::Stage Npc::archerStage() const {
+  return ranged ? ranged->arch.stage() : Archer::Lowered;
+  }
+
+bool Npc::archerAiIdle() const {
+  return !ranged || ranged->archAi.idle();
+  }
+
+bool Npc::hasManualAim() const {
+  return ranged && ranged->manualAim;
+  }
+
+void Npc::setAimStance(float crouch, float peek, float cant, float walk, bool stopWalk) {
+  if(!ranged && crouch==0.f && peek==0.f && cant==0.f && walk==0.f && !stopWalk)
+    return;
+  auto& r = ensureRanged();
+  r.stanceCrouch = crouch; r.stancePeek = peek; r.stanceCant = cant; r.stanceWalk = walk;
+  r.stanceWalkStopped = stopWalk;
+  }
+
+float Npc::aimCrouch() const { return ranged ? ranged->stanceCrouch : 0.f; }
+float Npc::aimPeek()   const { return ranged ? ranged->stancePeek : 0.f; }
+float Npc::aimCant()   const { return ranged ? ranged->stanceCant : 0.f; }
+float Npc::aimWalk()   const { return ranged ? ranged->stanceWalk : 0.f; }
+bool  Npc::isAimWalkStopped() const { return ranged && ranged->stanceWalkStopped; }
+
+void Npc::setAimLook(const Tempest::Vec3& dir) {
+  if(!ranged && dir==Tempest::Vec3())
+    return;
+  ensureRanged().stanceLook = dir;
+  }
+
+Tempest::Vec3 Npc::aimLook()         const { return ranged ? ranged->stanceLook   : Tempest::Vec3{}; }
+Tempest::Vec3 Npc::manualAimPoint()  const { return ranged ? ranged->manualPoint  : Tempest::Vec3{}; }
+Tempest::Vec2 Npc::manualAimSway()   const { return ranged ? ranged->manualSway   : Tempest::Vec2{}; }
+Tempest::Vec2 Npc::manualAimTremor() const { return ranged ? ranged->manualTremor : Tempest::Vec2{}; }
+Tempest::Vec3 Npc::manualAimShake()  const { return ranged ? ranged->manualShake  : Tempest::Vec3{}; }
+
+ArcherAi& Npc::archerAi() {
+  return ensureRanged().archAi;
   }
 
 void Npc::setManualAim(bool on, const Tempest::Vec3& point, const Tempest::Vec2& sway, const Tempest::Vec2& tremor,

@@ -18,6 +18,7 @@ class Npc;
 class World;
 class WayPoint;
 class Serialize;
+struct MoveAlgoLazyContractAccess;
 
 class MoveAlgo final {
   public:
@@ -101,6 +102,9 @@ class MoveAlgo final {
     void    carryCharacterVirtual(uint64_t dt);
     void    takeRagdollControl();
     void    enterWaterSwim(float waterY);
+    static bool chestUnderWater(float feetY,float chest,float waterY) {
+      return feetY+chest<=waterY+.01f;
+      }
     bool    accessDamFly(float dx, float dz, char hitType);
     bool    addSpellImpulse(const Tempest::Vec3& impulseNs, float massKg, bool reaction);
     Tempest::Vec3 spellVelocity() const { return fallSpeed*1000.f; } // cm/s
@@ -116,9 +120,12 @@ class MoveAlgo final {
     void    bufferTraversalRoll();
     bool    hasBufferedTraversalRoll() const;
     bool    tryStartTraversalRoll(bool running);
-    bool    isTraversalActive() const { return traversal.active; }
-    bool    isTraversalRoll() const { return traversal.active && traversal.plan.kind == TraversalSignal::Kind::RollForward; }
-    const TraversalSignal::Plan& traversalPlan() const { return traversal.plan; }
+    bool    isTraversalActive() const { return traversal && traversal->active; }
+    bool    isTraversalRoll() const { return traversal && traversal->active && traversal->plan.kind == TraversalSignal::Kind::RollForward; }
+    const TraversalSignal::Plan& traversalPlan() const {
+      static const TraversalSignal::Plan empty{};
+      return traversal ? traversal->plan : empty;
+      }
     float   traversalPhase() const;
     TraversalSignal::HandTargets traversalHandTargets() const;
     void    cancelTraversal();
@@ -181,6 +188,8 @@ class MoveAlgo final {
     void    setMovePrefetch(const MovePrefetch* p) { movePrefetch = p; }
 
   private:
+    friend struct MoveAlgoLazyContractAccess;
+
     // Opt-in native movement observation, scoped to one tick; absent outside a body trace.
     struct MovementTrace;
 
@@ -240,6 +249,7 @@ class MoveAlgo final {
       };
     struct CacheWater : DynamicWorld::RayWaterResult {
       float x=0, y=0, z=std::numeric_limits<float>::infinity();
+      uint64_t streamedEpoch=0;
       };
     struct GuildCache {
       uint32_t guild          = uint32_t(-1);
@@ -283,15 +293,11 @@ class MoveAlgo final {
     uint64_t            itemEnableVersion = 0;
     bool                itemEnableSkipPlaced = false;
     Tempest::Vec3       itemEnableOrigin = {};
-    std::unique_ptr<BumpSignal::State> bumpSignal;
-    ReachSignal::State   reachSignal;
-    WallReach            reach;
-    bool                 wallStopping = false;
-
-    uint64_t            climbStart=0;
-    Tempest::Vec3       climbPos0={};
-    float               climbHeight=0.f;
-    uint8_t             jmp=0;
+    struct BumpReachState final {
+      BumpSignal::State  bump;
+      ReachSignal::State reachSignal;
+      WallReach          reach;
+      };
 
     struct TraversalState final {
       TraversalSignal::JumpBuffer  jumpBuffer;
@@ -303,7 +309,19 @@ class MoveAlgo final {
       uint64_t                     elapsedMs   = 0;
       uint32_t                     lastRays    = 0;
       };
-    TraversalState      traversal;
+
+    BumpReachState& ensureBumpReach();
+    TraversalState& ensureTraversal();
+
+    std::unique_ptr<BumpReachState> bumpReach;
+
+    uint64_t            climbStart=0;
+    Tempest::Vec3       climbPos0={};
+    float               climbHeight=0.f;
+    uint8_t             jmp=0;
+    bool                wallStopping = false;
+
+    std::unique_ptr<TraversalState> traversal;
 
     uint64_t            diveStart  = 0;
     uint64_t            lastBounce = 0;

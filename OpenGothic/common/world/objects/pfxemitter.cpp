@@ -3,6 +3,7 @@
 
 #include <Tempest/Log>
 
+#include "graphics/worldview.h"
 #include "graphics/pfx/pfxobjects.h"
 #include "graphics/pfx/particlefx.h"
 
@@ -35,27 +36,30 @@ PfxEmitter::PfxEmitter(PfxObjects& owner, const ParticleFx* decl)
       extra.emplace_back(owner,other);
   }
 
-PfxEmitter::PfxEmitter(World& world, const asset::VirtualObject& vob) {
+PfxEmitter::PfxEmitter(World& world, const WorldEntities::SceneEntry& vob) {
   LoadProbe::Vobs::Scope probe("pfx");
+  if(FileExt::hasExt(vob.visual->name,"PFX"))
+    *this=PfxEmitter(world,vob.visual->name,VobLayer::flicker(vob));
+  else if(auto decal=dynamic_cast<const asset::VisualDecal*>(vob.visual.get()))
+    *this=PfxEmitter(world,*decal,vob.facing,vob.bias);
+  }
+
+PfxEmitter::PfxEmitter(World& world, std::string_view name, const PfxMotion::Flicker* flicker) {
+  auto decl=GameServices::inst().loadParticleFx(name);
   if(Resources::isHeadless()) {
-    if(FileExt::hasExt(vob.visual->name,"PFX")) {
-      cpuDecl = GameServices::inst().loadParticleFx(vob.visual->name);
-      cpuWorld = &world;
-      }
+    cpuDecl=decl;
+    cpuWorld=&world;
     return;
     }
-  auto& owner = world.view()->pfxGroup;
-  if(FileExt::hasExt(vob.visual->name,"PFX")) {
-    auto decl = GameServices::inst().loadParticleFx(vob.visual->name);
-    if(decl==nullptr || decl->visMaterial.tex==nullptr)
-      return;
-    slot = PfxSlot(owner,*decl,VobLayer::flicker(vob));
-    setBorn(world.tickCount());
-    }
-  else if(auto decal = dynamic_cast<const asset::VisualDecal*>(vob.visual.get())) {
-    Material mat(*decal);
-    slot = PfxSlot(owner,mat,vob);
-    }
+  if(decl==nullptr || decl->visMaterial.tex==nullptr)
+    return;
+  slot=PfxSlot(world.view()->pfxGroup,*decl,flicker);
+  setBorn(world.tickCount());
+  }
+
+PfxEmitter::PfxEmitter(World& world, const asset::VisualDecal& decal, asset::SpriteAlignment facing, int32_t bias) {
+  if(!Resources::isHeadless())
+    slot=PfxSlot(world.view()->pfxGroup,Material(decal),decal,facing,bias);
   }
 
 PfxEmitter::~PfxEmitter() {

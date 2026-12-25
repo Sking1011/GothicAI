@@ -1,0 +1,59 @@
+# Two continuous passes in opposite directions. The camera is not a collider.
+# Run with Water V2 and the stream export for NEWWORLD.
+# @timeout 420
+seed 73016
+cheat god
+release all
+overlay off
+goto NW_XARDAS_TOWER_WATERFALL_01
+set time 12 0
+wait 900
+cam at 30655 5239 -22870 30655 5239 -23900
+wait 500
+rec passage
+cam fly 30655 5239 -23314 30655 5239 -23900 1200
+wait 1250
+cam fly 30655 5239 -23314 31200 5100 -23314 600
+wait 650
+cam fly 30655 5239 -23570 30655 5239 -22500 900
+wait 950
+cam fly 30655 5239 -22850 30655 5239 -22000 1500
+wait 1550
+stop
+cam at 31353 5238 -22870 31353 5238 -23900
+wait 300
+rec second-passage
+cam fly 31353 5238 -23297 31353 5238 -23900 1200
+wait 1250
+cam fly 31353 5238 -23297 30800 5150 -23297 600
+wait 650
+cam fly 31353 5238 -23570 31353 4980 -22500 950
+wait 1000
+cam fly 31353 4220 -22750 31100 3978 -22250 1700
+wait 1750
+cam fly 31353 3870 -22400 31100 4040 -22000 850
+wait 900
+cam fly 31353 4250 -22100 31353 4450 -23300 1000
+wait 1100
+stop
+movable on
+water on
+goto NW_XARDAS_TOWER_WATERFALL_01
+wait 900
+cam at 31200 4250 -21850 31070 4400 -23140
+wait 500
+slowmo 2
+rec crossing
+water setup xardas-crossing
+cam at 31200 4250 -21850 31070 4400 -23140
+water checkpoint start
+wait 200
+water checkpoint early
+wait 500
+water checkpoint mid
+wait 1000
+water checkpoint late
+wait 1500
+water checkpoint end
+stop
+slowmo 1

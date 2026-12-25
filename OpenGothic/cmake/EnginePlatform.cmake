@@ -18,6 +18,7 @@ get_target_property(game_sources OpenGothic SOURCES)
 list(REMOVE_ITEM game_sources ${platform_sources})
 set_property(TARGET OpenGothic PROPERTY SOURCES "${game_sources}")
 add_library(engine-platform STATIC ${platform_sources})
+target_link_libraries(engine-platform PRIVATE meshoptimizer)
 target_sources(engine-platform PRIVATE "${PLACED_CENSUS_BUILDER_HEADER}")
 foreach(property COMPILE_OPTIONS COMPILE_DEFINITIONS INCLUDE_DIRECTORIES)
   get_target_property(value OpenGothic ${property})
@@ -25,6 +26,11 @@ foreach(property COMPILE_OPTIONS COMPILE_DEFINITIONS INCLUDE_DIRECTORIES)
     set_property(TARGET engine-platform PROPERTY ${property} "${value}")
   endif()
 endforeach()
+# COMPILE_DEFINITIONS above only affects the library itself. Its consumers also instantiate
+# WorldView, whose embedded RtScene has additional fields in profiling builds.
+if(OPENGOTHIC_ENABLE_FRAME_PROFILE)
+  target_compile_definitions(engine-platform INTERFACE OPENGOTHIC_ENABLE_FRAME_PROFILE=1)
+endif()
 # CMake exposes no target property for PRIVATE SYSTEM include directories.
 target_include_directories(engine-platform SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lib/rapidjson/include")
 # Explicit current link inputs: vendored libraries, generated platform shader data, OS
@@ -88,7 +94,9 @@ function(engine_link_map_check target layers)
     # /MAP lists public symbols only. Full /VERBOSE records archive extraction before
     # /OPT:REF and /OPT:ICF remove/fold COMDATs, including objects absent from /MAP.
     # /VERBOSE:LIB only lists searched libraries on current MSVC.
-    target_link_options(${target} PRIVATE /VERBOSE)
+    # An incremental relink can reuse .ilk state without emitting the Loaded
+    # records checked below. Keep incremental compilation, but relink fully.
+    target_link_options(${target} PRIVATE /VERBOSE /INCREMENTAL:NO)
     # RULE_LAUNCH_LINK does not promise generator expressions on CMake 3.20.
     set(map "${CMAKE_CURRENT_BINARY_DIR}/${target}-${CMAKE_BUILD_TYPE}.map.link.log")
     set(format MSVC)

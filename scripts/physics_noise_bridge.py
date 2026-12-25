@@ -287,7 +287,8 @@ async def run(args) -> dict[str, Any]:
         directory.mkdir(parents=True, exist_ok=True)
         runtime = directory / "run"
         runtime.mkdir(exist_ok=True)
-        shutil.copyfile(args.save, runtime / "save_slot_1.sav")
+        (runtime / "world-components").mkdir(exist_ok=True)
+        shutil.copyfile(args.save, runtime / "world-components/save_slot_1.sav")
         (runtime / "Gothic.ini").write_text(
             "[INTERNAL]\nvidResIndex=2\n[SOUND]\nsoundVolume=0\nmusicVolume=0\n"
             "[GAME]\nmovable_vobs=1\nphysics_noise=1\n", encoding="utf-8")

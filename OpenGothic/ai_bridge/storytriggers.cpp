@@ -26,12 +26,7 @@ namespace {
 constexpr uint64_t StateMs  = 250;  // how often the conditions of state triggers are computed
 constexpr uint64_t DeathsMs = 500;  // how often deaths are looked for
 
-std::string upper(std::string_view s) {
-  std::string r(s);
-  for(auto& c:r)
-    c = GothicText::asciiUpper(c);
-  return r;
-  }
+using AiNpc::upper;
 
 std::string symbolOf(World& world, const Npc* npc) {
   return npc!=nullptr ? AiNpc::npcSymbol(world,*npc) : std::string();
@@ -156,17 +151,25 @@ std::optional<bool> StoryTriggers::holds(const Trigger& t, std::pair<Npc*,Npc*>&
   return rt.test(t.when,t.id,actors.first,actors.second,&actors);
   }
 
-void StoryTriggers::tick(World& world) {
+void StoryTriggers::onDeaths(World& world, std::span<const DeathScan::Death> list) {
+  if(rt.script()==nullptr)
+    return;
+  for(const auto& d : list)
+    if(d.npc!=nullptr)
+      onDeath(world,*d.npc,d.killer);
+  }
+
+void StoryTriggers::tick(World& world, bool scanDeaths) {
   auto*          sc  = rt.script();
   Npc*           pl  = world.player();
   const uint64_t now = world.tickCount();
   if(sc==nullptr || pl==nullptr)
     return;
-  if(now>=nextDeaths || nextDeaths>now+DeathsMs) {
+  if(scanDeaths && (now>=nextDeaths || nextDeaths>now+DeathsMs)) {
     nextDeaths = now+DeathsMs;
     // looked for even without death triggers: one put later must not take old deaths for news
-    for(auto& d : deaths.look(world))
-      onDeath(world,*d.npc,d.killer);
+    const auto found = deaths.look(world);
+    onDeaths(world,found);
     }
   if(now<nextState && nextState<=now+StateMs)
     return;

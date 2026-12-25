@@ -16,9 +16,12 @@
 #include "graphics/mesh/footik.h"
 #include "graphics/mesh/skeleton.h"
 #include "loadprobe.h"
+#include "physics/dynamicworld.h"
+#include "world/npcsimtier.h"
 #include "world/aiqueue.h"
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
+#include "world/objects/item.h"
 #include "world/world.h"
 #include "world/chunkresidency.h"
 
@@ -144,7 +147,61 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
                   World& w,Npc& pl,PlayerControl& ctrl) {
   auto& state=context.world;
   const auto& c=a[0];
-  if(c=="physics" && a.size()>1 && a[1]=="dump") {
+  if(c=="teleport") {
+    if(a.size()==3 && a[1]=="gate" && (a[2]=="open" || a[2]=="physics" || a[2]=="view" || a[2]=="failure"))
+      state.teleportGate=a[2];
+    else if(a.size()==3 && a[1]=="ai") {
+      const auto* wp=w.findPoint(a[2],false);
+      if(!wp) {arenaAbort("missing teleport waypoint");return true;}
+      pl.aiPush(AiQueue::aiTeleport(*wp));
+      }
+    else if(a.size()==3 && a[1]=="portal")
+      w.triggerChangeWorld(w.name(),a[2]);
+    else if(a.size()==3 && a[1]=="equip") {
+      const auto id=w.rules().findItemInstance(a[2]);
+      auto* item=id ? pl.addItem(*id,1) : nullptr;
+      if(!item) {arenaAbort("missing teleport rune or scroll");return true;}
+      pl.changeAttribute(ATR_MANAMAX,400-pl.attribute(ATR_MANAMAX),false);
+      pl.changeAttribute(ATR_MANA,400-pl.attribute(ATR_MANA),false);
+      pl.setTalentSkill(TALENT_MAGE,6);
+      const auto spell=item->spellId();
+      pl.useItem(*id,Item::NSLOT,true);
+      if(!pl.drawSpell(spell)) {
+        auto& pending=movablesContext().movables;
+        pending.spellEquipPending=spell;
+        pending.spellEquipUntil=w.tickCount()+3000;
+        }
+      }
+    else if(a.size()==2 && a[1]=="cast") {
+      const auto result=pl.beginCastSpell();
+      if(result!=Npc::BC_Cast && result!=Npc::BC_Invest) {arenaAbort("cannot cast teleport spell");return true;}
+      }
+    else if(a.size()==3 && a[1]=="mana") {
+      if(pl.attribute(ATR_MANA)!=int32_t(num(a,2,-1))) arenaAbort("wrong mana balance after teleport");
+      }
+    else if((a.size()==3 || a.size()==4) && a[1]=="check") {
+      bool found=false;
+      w.detectNpc(pl.position(),200,[&](Npc& actor) {found|=&actor==&pl;});
+      const bool away=a[2]=="away";
+      const auto hp=pl.attribute(ATR_HITPOINTS);
+      if(away && w.teleporting())
+        pl.changeAttribute(ATR_HITPOINTS,-1,false);
+      const auto* to=a.size()>3 ? w.findPoint(a[3],true) : nullptr;
+      const bool bound=pl.entityId() && w.activeActor(pl.entityId())==&pl && pl.inTransit()==away;
+      const bool covered=away || w.physic()->terrainReady(pl.position(),pl.position(),NpcSimTiers::PhysicsRadius);
+      const bool pass=bound && covered && (away || a[2]=="here") && w.teleporting()==away && pl.bodySuspended()==away &&
+                      found!=away && hp==pl.attribute(ATR_HITPOINTS) &&
+                      (a.size()==3 || (to && (to->position()-pl.position()).length()<150.f));
+      event("teleport_check","\"actor\":"+std::to_string(pl.entityId().raw)+",\"covered\":"+(covered?"true":"false")+
+            ",\"tick\":"+std::to_string(w.tickCount())+",\"away\":"+(w.teleporting()?"true":"false")+
+            ",\"body\":"+(pl.bodySuspended()?"false":"true")+",\"found\":"+(found?"true":"false")+
+            ",\"hp\":"+std::to_string(hp)+",\"mana\":"+std::to_string(pl.attribute(ATR_MANA))+
+            ",\"at\":"+ragdollVector(pl.position())+",\"pass\":"+(pass?"true":"false"));
+      if(!pass) arenaAbort("teleport invariant failed");
+      }
+    else arenaAbort("invalid teleport command");
+    }
+  else if(c=="physics" && a.size()>1 && a[1]=="dump") {
     physicsDump(w,pl,size_t(std::clamp(num(a,2,100000),1.f,1000000.f)),uint32_t(num(a,3,73013)),a.size()>4 ? a[4] : "");
     }
   else if(c=="physics" && a.size()==2 && a[1]=="flags-check") {
@@ -204,11 +261,13 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
                   double(stats.stepMilliseconds),stats.bodies,(unsigned long long)stats.rays);
     say(text);
     }
-  else if(c=="world-data" && a.size()==2 && (a[1]=="prepare" || a[1]=="check")) {
+  else if(c=="world-data" && a.size()==3 && (a[1]=="prepare" || a[1]=="check")) {
     Interactive* door=nullptr;
     for(uint32_t id=0;auto* mob=w.mobsiById(id);++id)
-      if(mob->isDoor() && mob->stateCount()>0 && (!door || mob->zenId()<door->zenId()))
+      if(mob->isDoor() && mob->stateCount()>0 && mob->placementKey().path==a[2]) {
         door=mob;
+        break;
+        }
     if(!door) {arenaAbort("world-data needs an authored door with an open state");return true;}
     if(a[1]=="prepare") {
       door->setAsCracked(true);
@@ -216,7 +275,7 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
       }
     const bool pass=door->stateId()==1 && door->isCracked() && !door->isLocked();
     event("world_data_door","\"operation\":"+jsonStr(a[1])+",\"pass\":"+(pass?"true":"false")+
-      ",\"zen_id\":"+std::to_string(door->zenId())+",\"mob_id\":"+std::to_string(w.mobsiId(door))+
+      ",\"key\":"+jsonStr(door->placementKey().path)+",\"mob_id\":"+std::to_string(w.mobsiId(door))+
       ",\"state\":"+std::to_string(door->stateId())+",\"cracked\":"+(door->isCracked()?"true":"false")+
       ",\"locked\":"+(door->isLocked()?"true":"false")+
       ",\"world_load_ms\":"+ragdollNumber(float(w.loadMilliseconds())));
@@ -420,6 +479,8 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
         state.streamingVobMissingBefore=residency->stats().vobNearMissingSeconds;
         state.streamingNpcTransitionsBefore=w.npcSimTierStats().toFull+w.npcSimTierStats().toSimplified;
         }
+      if(state.perfSegment.starts_with("streaming-flythrough/"))
+        state.streamingPoolBefore=ClusterPagePool::inst().stats();
       FrameProfile::setActors(context.crew);
       event("perf_segment","\"segment\":"+jsonStr(state.perfSegment)+
         ",\"camera_cm\":"+ragdollVector(context.camPos)+",\"actors\":"+std::to_string(context.crew.size())+
@@ -430,6 +491,8 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
         TextureDump::write(state.perfSegment,w.view());
       if(state.perfSegment.starts_with("streaming-flythrough/")) {
         const auto textures=Resources::textureStats();
+        const auto pool=ClusterPagePool::inst().stats();
+        const auto& before=state.streamingPoolBefore;
         char textureSeconds[48], shortfallSeconds[48];
         std::snprintf(textureSeconds,sizeof(textureSeconds),"%.9g",textures.nearTailSeconds-state.streamingTexturesBefore.nearTailSeconds);
         std::snprintf(shortfallSeconds,sizeof(shortfallSeconds),"%.9g",
@@ -440,7 +503,10 @@ bool worldCommand(const WorldContext& context,const std::string& line,const std:
           ",\"tex_demoted\":"+std::to_string(textures.demoted-state.streamingTexturesBefore.demoted)+
           ",\"tex_near_tail_seconds\":"+textureSeconds+",\"tex_shortfall_seconds\":"+shortfallSeconds+
           TextureDump::flowFields(textures,state.streamingTexturesBefore,Resources::textureFlowDistributions(),
-                                  state.streamingFlowBefore));
+                                  state.streamingFlowBefore)+
+          ",\"cluster_pool_uploads\":"+std::to_string(pool.totalUploads-before.totalUploads)+
+          ",\"cluster_pool_reloads\":"+std::to_string(pool.totalReloads-before.totalReloads)+
+          ",\"cluster_pool_evictions\":"+std::to_string(pool.totalEvictions-before.totalEvictions));
         // Which path ChunkMeshSource::read took since world load: the cell's .wcb or its GLB.
         if(const auto& source=w.chunkTable().source) {
           const auto reads=source->reads();

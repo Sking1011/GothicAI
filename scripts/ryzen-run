@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Run from a source checkout, including one older than the build pool:
+# git show origin/main:scripts/ryzen-run | bash -s -- island RESULT_DIRECTORY
+set -euo pipefail
+export RYZEN_SOURCE_ROOT="$(git rev-parse --show-toplevel)"
+[[ -d "$RYZEN_SOURCE_ROOT/OpenGothic" ]] || { echo 'Run inside the source checkout' >&2; exit 76; }
+revision="$(git rev-parse --verify origin/main)"
+if git cat-file -e "$revision:scripts/ryzen-run" 2>/dev/null; then
+  controller="$(mktemp -d)"
+  trap 'rm -rf -- "$controller"' EXIT
+  git -C "$RYZEN_SOURCE_ROOT" archive "$revision" \
+    scripts/{ryzen-run,ryzen.sh,ryzen-lock.py,ryzen-build.sh,ryzen_win.py,ryzen_game.py,gq} \
+    scripts/{island.sh,island-remote.sh,island_check.py,windows} \
+    scripts/{perf.sh,perf_lock.py,perf_report.py,perf_gpu_log.py,base-ensure.sh} |
+    tar -xf - -C "$controller"
+  export RYZEN_RUNNER="$controller/scripts"
+elif [[ -f "${BASH_SOURCE[0]:-}" ]]; then
+  # The first rollout can run directly from a checkout containing this launcher.
+  RYZEN_RUNNER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+  export RYZEN_RUNNER
+  revision="$RYZEN_RUNNER"
+else
+  echo 'Missing pooled runner. Refresh origin/main.' >&2
+  exit 76
+fi
+grep -q 'ryzen_cmake()' "$RYZEN_RUNNER/ryzen-build.sh" &&
+  grep -q 'Get-RunnerCompilerFlags' "$RYZEN_RUNNER/windows/ryzen-storage.ps1" ||
+  { echo 'Incomplete Ryzen runner' >&2; exit 76; }
+echo "Ryzen: runner $revision, source $RYZEN_SOURCE_ROOT" >&2
+action="${1:?usage: ryzen-run island|windows-build|perf|e2e|bench|pytest ...}"
+shift
+case "$action" in
+  island) bash "$RYZEN_RUNNER/island.sh" "$@" ;;
+  windows-build)
+    name="$(basename "$RYZEN_SOURCE_ROOT")"
+    if [[ "$RYZEN_SOURCE_ROOT" == */worktrees/*/* ]]; then name="$(basename "$(dirname "$RYZEN_SOURCE_ROOT")")"; fi
+    python3 "$RYZEN_RUNNER/ryzen_win.py" build "$RYZEN_SOURCE_ROOT" "${RYZEN_WORKTREE:-$name}" "$@" ;;
+  perf) BENCH_HOST=ryzen bash "$RYZEN_RUNNER/perf.sh" "$@" ;;
+  e2e|bench|pytest) bash "$RYZEN_RUNNER/ryzen.sh" "$action" "$@" ;;
+  *) echo "Unsupported Ryzen action: $action" >&2; exit 2 ;;
+esac

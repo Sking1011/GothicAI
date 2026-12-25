@@ -1170,6 +1170,8 @@ B1 M1 B2 B3 M2 B4 M3 M4.
 
 ✅ 2026-10-14, protocol v28, [chests.py](../server/src/gothic_ai/chests.py), [npcchests.cpp](../OpenGothic/ai_bridge/npcchests.cpp). The author's request: "Brago must remember what is in his chest, and if necessary, come and take it".
 
+**Chest identity.** A named chest keeps its world name. An anonymous chest keeps the `MOB_x_y_z` address of its original placement when it moves. If two anonymous chests share that address, each gets a distinct world name based on its saved entity ID. The bridge still sends the current position in `pos`.
+
 **Whose chest.** In the world data, the -NPC host is recorded from three chests from 159: Lobart, Lee, Ruhar. Six more owners have a guild. So the bridge decides that:
 - `owner` — NPC master-written;
 - `key` —  NPC has the key to the chest with it. Brago has a "chest key" (`ItKe_Bandit`) in his inventory from a chest in a cave;

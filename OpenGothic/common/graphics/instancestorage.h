@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <map>
 #include <set>
+#include <span>
 #include <vector>
 #include <thread>
 
@@ -54,6 +55,7 @@ class InstanceStorage {
     ~InstanceStorage();
 
     Id   alloc(const size_t size);
+    size_t allocBlocks(std::span<Id> slots);
     bool realloc(Id& id, const size_t size);
     auto ssbo () const -> const Tempest::StorageBuffer&;
     bool commit(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fId);

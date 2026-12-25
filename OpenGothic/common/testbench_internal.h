@@ -29,6 +29,7 @@
 #include "game/constants.h"
 #include "game/meleedodge.h"
 #include "game/ragdollsave.h"
+#include "graphics/clusterpagepool.h"
 #include "graphics/objvisual.h"
 #include "graphics/mesh/hitzones.h"
 #include "graphics/mesh/aim.h"
@@ -318,6 +319,7 @@ struct RagdollContext {
 };
 
 struct WorldBench {
+  std::string teleportGate;
   std::string perfSegment;
   uint64_t    perfFrame = 0;
   bool        perfArmed = false;
@@ -333,6 +335,7 @@ struct WorldBench {
   uint64_t streamingVobCreatedBefore = 0, streamingVobReleasedBefore = 0;
   double streamingVobMissingBefore = 0;
   uint64_t streamingNpcTransitionsBefore = 0;
+  ClusterPagePool::Stats streamingPoolBefore;
 #ifdef OPENGOTHIC_ENABLE_APP_CADENCE
   bool        cadenceVerified=false,cadenceWait=false;
   uint32_t    cadenceDown=0;
@@ -624,6 +627,7 @@ struct Destruction {
   float destructionFarmNpcBest=std::numeric_limits<float>::infinity();
   Npc* destructionTraceHost=nullptr;
   World* destructionTraceWorld=nullptr;
+  std::string destructionTracePlacement;
   uint32_t destructionTraceZen=uint32_t(-1);
   Tempest::Vec3 destructionTraceSource;
   bool destructionTraceDebug=false;
@@ -1501,6 +1505,7 @@ struct NpcCombatHandoff {
     size_t ammunition = 0, initialAmmo = 0, ammo = 0;
     int32_t initialHp = 0, hp = 0, observedDamage = 0;
     int32_t initialMana = 0, mana = 0;
+    bool awaitingProjectile = false;
     uint32_t nativeShots = 0, nativeHits = 0, shotsAtResume = 0, hitsAtResume = 0, pendingShot = 0;
     uint32_t swings = 0, activeSwing = 0, lastHitSwing = 0;
     };
@@ -1592,7 +1597,7 @@ bool destructionMeleeProbe(Destruction& state,World& world,Npc& actor,const Dyna
 void destructionMeleeSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,std::string_view kind,std::string_view weapon,bool npc);
 void destructionMeleeTick(Destruction& state,const DestructionContext& context,World& world);
 std::string destructionRoutineRows(const Npc& npc);
-void destructionFarmSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,uint32_t zenId,bool npc=false);
+void destructionFarmSetup(Destruction& state,const DestructionContext& context,World& world,Npc& player,std::string_view placement,bool npc=false);
 void destructionFarmSetupNext(Destruction& state,const DestructionContext& context,World& world,Npc& player);
 void destructionFarmNpcWalk(Destruction& state,World& world,std::string_view phase);
 void destructionFarmCheckpoint(Destruction& state,World& world,Npc& player,std::string_view phase);
@@ -1992,6 +1997,7 @@ struct Bench : OverlayBench, CameraBench {
     size_t npcFull = 0, npcSimplified = 0;
     uint64_t npcTierTransitions = 0;
     double npcFullTickMs = 0, npcSimplifiedTickMs = 0;
+    ClusterPagePool::Stats pool{};
     };
   std::vector<StreamingSample> streamingSamples;
   std::vector<double> streamingWarmupFarMs;

@@ -1,6 +1,41 @@
 #ifndef VSM_CULL_GLSL
 #define VSM_CULL_GLSL
 
+// Bits 16..30 of the cut record. Keep a separate lamp bit and use the
+// finer cut for mips 13..15, beyond the largest supported crown cell.
+const uint VsmOmniLod = 1u << 14u;
+const uint VsmAllLods = (VsmOmniLod << 1u)-1u;
+
+uint vsmSunLodBit(int mip) {
+  return 1u << uint(clamp(mip, 0, 13));
+  }
+
+// Orthographic projection, 2048 cm across at mip 0 (see vsmProjectSphere).
+// Use exactly the same comparison on both sides of a replacement, even
+// when a cluster straddles two pages. Lamps keep the camera cut.
+// From mip 2 up the cut may be off by 1<<farTexels texels: those shadows are seen from afar. The two finest mips keep
+// one texel, a coarser crown there visibly closes the gaps between its branches.
+uint vsmCrownMask(float errorCm, uint farTexels, bool refineLamps) {
+  const float texels = errorCm * (float(VSM_CLIPMAP_SIZE) / 2048.0);
+  // Number of powers of two strictly below texels. Taking the exponent
+  // of its predecessor keeps an exact power of two on the coarse side.
+  const uint prev = floatBitsToUint(max(1.0,texels))-1u;
+  const uint count = min(14u,(prev >> 23u)-126u);
+  return (refineLamps ? VsmOmniLod : 0u) | (((1u << count)-1u) & 3u) | ((1u << (count-min(count,farTexels)))-1u);
+  }
+
+// Legacy geometry only coarsens the camera cut. Keep 0/1 and lamps.
+
+uint vsmRefineMask(float errorCm) {
+  const float twoTexels = 2.0 * 2048.0 / float(VSM_CLIPMAP_SIZE);
+  return VsmOmniLod | 3u | (errorCm > 4.0 * twoTexels ? 4u : 0u) | (errorCm > 8.0 * twoTexels ? 8u : 0u)
+                         | (errorCm > 16.0 * twoTexels ? 16u : 0u) | (errorCm > 32.0 * twoTexels ? VsmOmniLod-32u : 0u);
+  }
+
+uint vsmPairBand(int mip) {
+  return mip == 16 ? 6u : uint(min(mip, 5));
+  }
+
 // The tests of a sphere against the shadow pages, the same for a cluster (vsm_visibility_pass.comp) and for a meshlet
 // of it (vsm_cull_meshlets.comp). Needs scene.glsl and vsm_common.glsl.
 
@@ -38,6 +73,21 @@ bool vsmEntryOverlap(vec4 aabb, const ivec3 page, const ivec2 sz) {
   if(aabb.w < 0 || sz.y <= aabb.y)
     return false;
   return true;
+  }
+
+// In the orthographic sun view the wind-expanded sphere projects to a disk.
+// Reject pages touching only a corner of its box, allowing half a texel for rounding.
+bool vsmClusterPageOverlap(vec4 sunAabb, ivec3 page, ivec2 sz, ivec2 pageOrigin, bool treeTriangles) {
+  const vec4 box = vsmPageTableBox(sunAabb, uint(page.z), pageOrigin);
+  if(!vsmEntryOverlap(box, page, sz))
+    return false;
+  if(!treeTriangles || page.z > 1)
+    return true;
+  const vec2 center = (box.xy + box.zw) * 0.5 - vec2(page.xy);
+  const vec2 delta  = center - clamp(center, vec2(0.0), vec2(sz));
+  const vec2 extent = box.zw - box.xy;
+  const float r = max(extent.x, extent.y) * 0.5 + 0.5 / float(VSM_PAGE_SIZE);
+  return dot(delta, delta) <= r * r;
   }
 
 // A face of a lamp's cube in the face's frame (vsmMapDirToFace): the sphere at pos of radius r is inside its frustum

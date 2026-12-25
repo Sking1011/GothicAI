@@ -1,10 +1,12 @@
 import asyncio
+import contextlib
 import json
 import os
 import sys
 import zipfile
 from argparse import Namespace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,7 +14,7 @@ from gothic_launcher import cli, commands
 from gothic_launcher import control as control_module
 from gothic_launcher import supervisor as sv
 from gothic_launcher.commands import LaunchError, Ports, Proc
-from gothic_launcher.control import Control
+from gothic_launcher.control import Control, RequestError
 from gothic_launcher.state import AlreadyRunning, SessionFile
 from tests.test_supervisor import FAKE, gone
 
@@ -796,8 +798,10 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
     with zipfile.ZipFile(quicksave, "w") as save:
         save.writestr("header", commands.SAVE_TAG + (60).to_bytes(2, "little"))
     original = quicksave.read_bytes()
-    with zipfile.ZipFile(polish_home / "save_slot_7.sav", "w") as save:
-        save.writestr("header", commands.SAVE_TAG + (60).to_bytes(2, "little"))
+    slots = polish_home / commands.SLOT_DIRECTORY
+    slots.mkdir()
+    with zipfile.ZipFile(slots / "save_slot_7.sav", "w") as save:
+        save.writestr("header", commands.SAVE_TAG + commands.SAVE_VERSION.to_bytes(2, "little"))
         save.writestr("game/stock-program.sha256", profile.game_record)
     if cached_russian:
         monkeypatch.setenv("OPENGOTHIC_BASE_CACHE", str(old_cache / "cache"))
@@ -813,7 +817,7 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
         assert language.id == "polish" and language.ok is None
     layout = commands.find_layout(config)
     assert layout.stock_program is None
-    assert checks.game_saves(layout) == ((polish_home, "7") if cached_russian else (game_home, "0"))
+    assert checks.game_saves(layout) == ((polish_home, "7") if cached_russian else (game_home, None))
 
     trace = root / "order"
     publish = ""
@@ -827,7 +831,7 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
     )
     (root / "Gothic2Notr").write_text(
         f"#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$OPENGOTHIC_BASE\" \"$@\" >> '{trace}'\n"
-        "printf 'Polish quicksave' > save_slot_0.sav\n"
+        "printf 'Polish quicksave' > world-components/save_slot_0.sav\n"
     )
     monkeypatch.setattr(sys, "argv", ["gothic-launcher", "up", "--continue", "--smoke"])
     with pytest.raises(SystemExit) as result:
@@ -835,7 +839,7 @@ def test_up_prepares_before_starting_the_game(setup, monkeypatch, cached_russian
     assert result.value.code == 0
     assert trace.read_text().splitlines() == [f"resolve {source}", str(polish_home), str(base),
                                               "-g", str(source), "-save", "7"]
-    assert (polish_home / "save_slot_0.sav").read_bytes() == b"Polish quicksave"
+    assert (slots / "save_slot_0.sav").read_bytes() == b"Polish quicksave"
     assert quicksave.read_bytes() == original
     if cached_russian:
         assert checks.game_folder(source)[-1] == profile.check
@@ -955,3 +959,134 @@ def test_terminal_play_prepares_before_starting_the_game(linux_preparation, monk
         json.dumps(["resolve", str(root / "Gothic II")]), "game"
     ]
     assert any(e["proc"] == "prepare" and e["detail"] == "packing 1/2" for e in window.events("service"))
+
+
+async def test_mods_list_game_profile_branches(setup, monkeypatch) -> None:
+    c, _, tmp_path = setup
+    monkeypatch.setattr(control_module.checks, "CHATGPT_TOKENS", tmp_path / "chatgpt.json")
+    mods_dir = tmp_path / "mods"
+    game_dir = mods_dir / "my_game"
+    addon_dir = mods_dir / "my_addon"
+    (game_dir / "patches").mkdir(parents=True)
+    (addon_dir / "patches").mkdir(parents=True)
+    (game_dir / "mod.json").write_text(json.dumps({
+        "id": "my_game", "version": "1.0.0", "sdk_api": "^4.0",
+        "kind": "game", "game": {"entry_world": "w.zen"}, "patches": ["patches/game.json"],
+    }))
+    (addon_dir / "mod.json").write_text(json.dumps({
+        "id": "my_addon", "version": "1.0.0", "sdk_api": "^4.0", "patches": ["patches/addon.json"],
+    }))
+    (game_dir / "patches" / "game.json").write_text(json.dumps({
+        "patches": [{
+            "domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 100,
+        }],
+    }))
+    (addon_dir / "patches" / "addon.json").write_text(json.dumps({
+        "patches": [{
+            "domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 250,
+        }],
+    }))
+    await call(c, "settings.set", key="mods.dir", value=str(mods_dir))
+
+    # a) Valid standalone game profile passes active_game_dir so cross-package patch conflicts appear.
+    await call(c, "settings.set", key="game.profile", value="my_game")
+    active = await call(c, "mods.list")
+    assert [g["id"] for g in active["games"]] == ["my_game"]
+    assert [m["id"] for m in active["mods"]] == ["my_addon"]
+    assert active["patches"]["total_edits"] == 2
+    assert active["patches"]["conflict_count"] == 1
+    assert active["patches"]["conflicts"][0]["previous_mod_id"] == "my_game"
+    assert active["patches"]["conflicts"][0]["mod_id"] == "my_addon"
+    assert active["patches"]["conflicts"][0]["target_id"] == "my_game:sword"
+
+    # b) Invalid profile catches ModError from resolve_game_profile and falls back to active_game_dir=None.
+    await call(c, "settings.set", key="game.profile", value="missing_game")
+    fallback = await call(c, "mods.list")
+    assert [g["id"] for g in fallback["games"]] == ["my_game"]
+    assert [m["id"] for m in fallback["mods"]] == ["my_addon"]
+    assert fallback["patches"]["total_edits"] == 1
+    assert fallback["patches"]["conflict_count"] == 0
+
+    # c) "gothic2" and None keep active_game_dir=None.
+    for profile in ("gothic2", None):
+        await call(c, "settings.set", key="game.profile", value=profile)
+        stock = await call(c, "mods.list")
+        assert [g["id"] for g in stock["games"]] == ["my_game"]
+        assert [m["id"] for m in stock["mods"]] == ["my_addon"]
+        assert stock["patches"]["total_edits"] == 1
+        assert stock["patches"]["conflict_count"] == 0
+
+
+async def test_mods_catalog_url_override_and_fallback(setup, monkeypatch) -> None:
+    c, _, tmp_path = setup
+    monkeypatch.setattr(control_module.checks, "CHATGPT_TOKENS", tmp_path / "chatgpt.json")
+    seen: list[tuple[str | None, Path, list[str]]] = []
+
+    def fake_fetch(source, mods_dir, disabled):
+        seen.append((source, mods_dir, list(disabled)))
+        return SimpleNamespace(plain=lambda: {"source": source, "url": source, "mods": []})
+
+    monkeypatch.setattr(control_module, "fetch_catalog", fake_fetch)
+
+    default_res = await call(c, "mods.catalog")
+    assert default_res["source"] is None
+
+    await call(c, "settings.set", key="mods.catalog_url", value="https://configured.example/catalog.json")
+    configured_res = await call(c, "mods.catalog")
+    assert configured_res["source"] == "https://configured.example/catalog.json"
+
+    blank_override = await call(c, "mods.catalog", url="   ")
+    assert blank_override["source"] == "https://configured.example/catalog.json"
+
+    explicit_res = await call(c, "mods.catalog", url="https://explicit.example/catalog.json")
+    assert explicit_res["source"] == "https://explicit.example/catalog.json"
+    assert [entry[0] for entry in seen] == [
+        None,
+        "https://configured.example/catalog.json",
+        "https://configured.example/catalog.json",
+        "https://explicit.example/catalog.json",
+    ]
+
+
+async def test_report_create_without_logs_raises_request_error(setup) -> None:
+    c, _, tmp_path = setup
+    with pytest.raises(RequestError, match="Логов ещё нет"):
+        await c.report_create()
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "not-a-session-dir.txt").write_text("ignored")
+    with pytest.raises(RequestError, match="Логов ещё нет"):
+        await c.report_create()
+
+
+@pytest.mark.parametrize("method", ["test.speech", "test.llm"])
+@pytest.mark.parametrize(
+    ("stdout_lines", "expected_error"),
+    [
+        ([], "ничего не ответил"),
+        (["not-json"], "ничего не ответил"),
+        (['{"error": "helper failed"}'], "helper failed"),
+    ],
+)
+async def test_helper_json_errors_raise_request_error(
+    setup, monkeypatch, method, stdout_lines, expected_error,
+) -> None:
+    c, _, tmp_path = setup
+    monkeypatch.setattr(control_module.checks, "CHATGPT_TOKENS", tmp_path / "chatgpt.json")
+
+    @contextlib.asynccontextmanager
+    async def noop_service(*_args, **_kwargs):
+        yield
+
+    async def fake_run(name, argv, env=None, stdout=None):
+        if stdout is not None:
+            for line in stdout_lines:
+                stdout(line)
+        return 1
+
+    monkeypatch.setattr(Control, "_service_for_test", noop_service)
+    monkeypatch.setattr(control_module, "_run", fake_run)
+    with pytest.raises(RequestError, match=expected_error):
+        if method == "test.speech":
+            await c.test_speech()
+        else:
+            await c.test_llm()

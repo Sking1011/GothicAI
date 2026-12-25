@@ -28,6 +28,8 @@
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
+#include "physics/terrainwindow.h"
+#include "world/npcsimtier.h"
 
 using namespace Tempest;
 
@@ -162,7 +164,23 @@ void movableFields(World& world) {
   for(const auto& body:world.physic()->movableVobSnapshot()) {
     const auto initial=state.movableReference.find(body.id);
     if(initial==state.movableReference.end()) continue;
-    state.movableTravel[body.id]=std::max(state.movableTravel[body.id],(movablePosition(body.transform)-initial->second).length());
+    auto& travel=state.movableTravel[body.id];
+    const auto at=movablePosition(body.transform);
+    const float distance=(at-initial->second).length();
+    if(state.movablePhase=="reload" && travel<=1 && distance>1) {
+      Npc* nearest=nullptr;
+      float closest=std::numeric_limits<float>::max();
+      for(uint32_t i=0;i<world.npcCount();++i)
+        if(auto* npc=world.npcById(i);npc && !npc->logicalPhysics()) {
+          const float d=(npc->position()-at).length();
+          if(d<closest) {closest=d;nearest=npc;}
+          }
+      event("movable_motion","\"zen_id\":"+std::to_string(body.zenId)+",\"elapsed_ms\":"+
+        std::to_string(world.tickCount()-state.movablePhaseStart)+",\"npc_contact\":"+(body.touchedByNpc?"true":"false")+
+        ",\"nearest_actor\":"+(nearest?jsonStr(symName(world,nearest)):"null")+
+        ",\"distance_cm\":"+(nearest?ragdollNumber(closest):"null"));
+      }
+    travel=std::max(travel,distance);
     if(body.touchedByNpc) state.movableNpcTouched.insert(body.id);
     }
   // Every native step is observed, but large JSON is emitted only at checkpoints.
@@ -228,6 +246,9 @@ void prepareMovableFixture(World& world,Npc& player) {
   if(!tableMesh || !dishMesh) {arenaAbort("movable fixture real mesh unavailable");return;}
   const auto* tableBounds=tableMesh->bbox();const auto* dishBounds=dishMesh->bbox();
   auto tableCenter=(tableBounds[0]+tableBounds[1])*.5f;tableTransform.project(tableCenter);
+  // The fixture probes the destination before it moves the player there.
+  if(world.physic()->movingTerrain())
+    world.physic()->terrainWindow().prime(World::terrainDemand(tableCenter,NpcSimTiers::PhysicsRadius,0,0,0));
   auto tableTop=tableCenter;tableTop.y=-std::numeric_limits<float>::infinity();
   for(unsigned i=0;i<8;++i) {
     Vec3 point((i&1)?tableBounds[1].x:tableBounds[0].x,(i&2)?tableBounds[1].y:tableBounds[0].y,(i&4)?tableBounds[1].z:tableBounds[0].z);
@@ -244,8 +265,8 @@ void prepareMovableFixture(World& world,Npc& player) {
   const auto add=[&](const std::string& visual,const Vec3& support) {
     const auto* mesh=Resources::loadMesh(visual);if(!mesh)return uintptr_t(0);
     const auto* bounds=mesh->bbox();
-    asset::VirtualObject data;data.type=asset::VirtualObjectType::zCVob;data.id=uint32_t(-1);
-    data.show_visual=true;data.cd_dynamic=true;data.cd_static=true;
+    WorldEntities::SceneEntry data;
+    data.visible=true;data.solid=true;data.fixed=true;
     data.position={support.x-(bounds[0].x+bounds[1].x)*.5f,support.y-bounds[0].y+.2f,support.z-(bounds[0].z+bounds[1].z)*.5f};
     data.visual=std::make_shared<asset::VisualMesh>();data.visual->type=asset::VisualType::MESH;data.visual->name=visual;
     const auto before=world.physic()->movableVobSnapshot();
@@ -501,7 +522,7 @@ void movableCandleSetup(World& world,Npc& player) {
   float bestClearance=-1;
   bool negative=false;
   for(const auto& candidate:bodies) {
-    if(!candidate.enabled || (candidate.zenId!=21133 && candidate.zenId!=21134))continue;
+    if(!candidate.enabled || (candidate.placement!="NEWWORLD.ZEN/base_gothic/21133" && candidate.placement!="NEWWORLD.ZEN/base_gothic/21134"))continue;
     const auto* mesh=Resources::loadMesh(candidate.visual);if(!mesh)continue;
     const auto* bounds=mesh->bbox();
     auto inverse=candidate.transform;inverse.inverse();
@@ -578,7 +599,7 @@ void movableCandleSetup(World& world,Npc& player) {
   context.cam=C_Hold;lookFrom(camera,state.movableCenter+Vec3(0,15,0));
   state.candleMaximumTilt=0;state.candleMaximumTravel=0;state.candleSamples=0;
   state.candleLeftTable=false;state.candleSnapshotMissing=false;state.candleCaptured=false;
-  event("movable_candle_setup","\"world\":"+jsonStr(world.name())+",\"table_zen_id\":"+
+  event("movable_candle_setup","\"world\":"+jsonStr(world.name())+",\"table_placement\":"+jsonStr(table->placement)+",\"table_zen_id\":"+
     std::to_string(table->zenId)+",\"candle_zen_id\":"+std::to_string(candle->zenId)+
     ",\"table_mass_kg\":"+ragdollNumber(table->mass)+",\"candle_mass_kg\":"+ragdollNumber(candle->mass)+
     ",\"clearance_cm\":"+ragdollNumber(bestClearance)+",\"negative_edge\":"+(negative?"true":"false")+

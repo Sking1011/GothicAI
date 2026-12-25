@@ -1,4 +1,5 @@
 #include "contentregistry.h"
+#include "modkit_text.h"
 
 #include "storygraph/exprjson.h"
 
@@ -7,19 +8,10 @@
 #include <rapidjson/writer.h>
 
 #include <algorithm>
-#include <cctype>
 
 namespace modkit {
 
 namespace {
-
-std::string upperAscii(std::string_view s) {
-  std::string out;
-  out.reserve(s.size());
-  for(char c : s)
-    out.push_back(char(std::toupper(static_cast<unsigned char>(c))));
-  return out;
-  }
 
 bool isValidActionKind(std::string_view kind) noexcept {
   return kind == "quest_start" || kind == "quest_entry" || kind == "quest_status" ||
@@ -242,10 +234,11 @@ bool ContentRegistry::registerTrigger(TriggerDef def, std::string& error) {
     }
   if(def.ownerMod.empty())
     def.ownerMod = std::string(ns);
-  if(!def.vobFunction.empty())
-    def.vobFunction = upperAscii(def.vobFunction);
+  if(!def.handler.empty())
+    def.handler = detail::toUpperAscii(def.handler);
   if(!def.world.empty())
-    def.world = upperAscii(def.world);
+    def.world = detail::toUpperAscii(def.world);
+  triggerOrder.push_back(def.id);
   triggersById.emplace(def.id, std::move(def));
   return true;
   }
@@ -281,35 +274,33 @@ const TriggerDef* ContentRegistry::findTrigger(std::string_view canonicalId) con
   return nullptr;
   }
 
-std::vector<const TriggerDef*> ContentRegistry::triggersForFunction(std::string_view vobFunction) const {
+std::vector<const TriggerDef*> ContentRegistry::resolveTriggers(std::string_view key) const {
   std::vector<const TriggerDef*> out;
-  if(vobFunction.empty())
+  if(key.empty())
     return out;
-  const std::string upper = upperAscii(vobFunction);
-  for(const auto& [id, trig] : triggersById) {
-    if(trig.disabled)
-      continue;
-    if(trig.vobFunction == upper || id == vobFunction || canonicalAliasId(id) == vobFunction)
-      out.push_back(&trig);
+  if(key.find(':')!=std::string_view::npos) {
+    if(const auto* target=findTrigger(key); target && !target->disabled)
+      out.push_back(target);
+    return out;
+    }
+  const auto handler=detail::toUpperAscii(key);
+  if(frozen) {
+    if(auto it=frozenTriggersByHandler.find(handler); it!=frozenTriggersByHandler.end())
+      return it->second;
+    return {};
+    }
+  for(const auto& id:triggerOrder) {
+    const auto& trig=triggersById.at(id);
+    if(!trig.disabled && trig.handler==handler) out.push_back(&trig);
     }
   return out;
   }
 
-bool ContentRegistry::hasTriggerForFunction(std::string_view vobFunction) const {
-  if(vobFunction.empty())
-    return false;
-  const std::string upper = upperAscii(vobFunction);
-  for(const auto& [id, trig] : triggersById) {
-    if(trig.vobFunction == upper || id == vobFunction || canonicalAliasId(id) == vobFunction)
-      return true;
-    }
-  return false;
-  }
-
-bool ContentRegistry::loadStoryJson(const std::string& modId, std::string_view jsonText, std::string& error) {
-  rapidjson::Document doc;
-  doc.Parse(jsonText.data(), jsonText.size());
-  if(doc.HasParseError() || !doc.IsObject())
+bool ContentRegistry::loadStoryDoc(const std::string& modId, const void* docPtr, std::string& error) {
+  if(docPtr == nullptr)
+    return true;
+  const auto& doc = *static_cast<const rapidjson::Document*>(docPtr);
+  if(!doc.IsObject())
     return true; // parse errors already handled by loadDataJson
 
   if(auto chIt = doc.FindMember("chapters"); chIt != doc.MemberEnd() && chIt->value.IsArray()) {
@@ -358,8 +349,8 @@ bool ContentRegistry::loadStoryJson(const std::string& modId, std::string_view j
       def.ownerMod = modId;
       if(auto it = v.FindMember("id"); it != v.MemberEnd() && it->value.IsString())
         def.id.assign(it->value.GetString(), it->value.GetStringLength());
-      if(auto it = v.FindMember("vob_function"); it != v.MemberEnd() && it->value.IsString())
-        def.vobFunction.assign(it->value.GetString(), it->value.GetStringLength());
+      if(auto it = v.FindMember("handler"); it != v.MemberEnd() && it->value.IsString())
+        def.handler.assign(it->value.GetString(), it->value.GetStringLength());
       if(auto it = v.FindMember("world"); it != v.MemberEnd() && it->value.IsString())
         def.world.assign(it->value.GetString(), it->value.GetStringLength());
       if(auto it = v.FindMember("once"); it != v.MemberEnd() && it->value.IsBool())
@@ -479,8 +470,8 @@ bool ContentRegistry::validateStoryFreeze(std::string& error) const {
   for(const auto& [id, tr] : triggersById) {
     if(tr.disabled)
       continue;
-    if(tr.vobFunction.empty()) {
-      error = "Trigger '" + id + "' must have non-empty vob_function";
+    if(tr.handler.empty() || tr.handler.find(':')!=std::string::npos) {
+      error = "Trigger '" + id + "' must have a non-empty unqualified handler";
       return false;
       }
     if(tr.requiresChapterMin < 0) {
@@ -501,6 +492,7 @@ bool ContentRegistry::validateStoryFreeze(std::string& error) const {
 void ContentRegistry::clearStory() {
   chaptersById.clear();
   triggersById.clear();
+  triggerOrder.clear();
   ambientDialogList.clear();
   }
 

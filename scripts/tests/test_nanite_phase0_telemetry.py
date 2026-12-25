@@ -190,8 +190,8 @@ def test_visibility_split_per_attempt_summation_and_invalid_rows(tmp_path):
 
         [2, 0, seg, 2, 0, "Visibility", 9_999_000, 0],  # invalid Visibility#0 must NOT promote Visibility#1 to #0
         [2, 0, seg, 2, 1, "Visibility", 1_200_000, 1],
-        [2, 0, seg, 2, 2, "GBuffer", 2_000_000, 1],
-        [2, 0, seg, 2, 3, "GBuffer", 3_000_000, 1],
+        [2, 0, seg, 2, 2, "GBuffer-Objects", 2_000_000, 1],
+        [2, 0, seg, 2, 3, "GBuffer-Landscape", 3_000_000, 1],
 
         [3, 0, seg, 3, 0, "Visibility", 600_000, 1],
         [3, 0, seg, 3, 1, "Visibility", 1_000_000, 1],
@@ -199,7 +199,7 @@ def test_visibility_split_per_attempt_summation_and_invalid_rows(tmp_path):
 
         [4, 0, seg, 4, 0, "Visibility", 800_000, 1],
         [4, 0, seg, 4, 1, "Visibility", 7_777_000, 0],
-        [4, 0, seg, 4, 2, "GBuffer", 1_000_000, 1],
+        [4, 0, seg, 4, 2, "GBuffer-Impostors", 1_000_000, 1],
     ]
     _write_csv(run_dir / "frameprofile.csv.gpu.csv", GPU_HEADER, gpu_rows)
     (run_dir / "log.txt").write_text("[bench] drawable 2560x1440\n[bench] done\n", encoding="utf-8")
@@ -416,6 +416,8 @@ def test_run_perf_1440p_ps1_contracts():
         "WS_POPUP",
         "SetWindowPos",
         "GetClientRect",
+        "SetThreadDpiAwarenessContext([IntPtr](-4))",
+        "SetThreadDpiAwarenessContext($previousDpiContext)",
         "zMaxFps=0",
         "vidResIndex=0",
         "[bench] drawable",

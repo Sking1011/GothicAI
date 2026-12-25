@@ -14,7 +14,6 @@
 #include "game/inventory.h"
 #include "modkit/entityid.h"
 #include "game/fightalgo.h"
-#include "game/archerai.h"
 #include "game/gamerules.h"
 #include "game/rpgvocabulary.h"
 #include "game/guildtraits.h"
@@ -32,7 +31,7 @@ struct PhysicsHandoffState;
 #include "world/activityevents.h"
 #include "world/aiqueue.h"
 #include "world/npclogicalstate.h"
-#include "world/npcsimtick.h"
+#include "world/actorcomponents.h"
 #include "physics/npcwalkcursor.h"
 #include "world/objects/attention.h"
 #include "world/objects/archer.h"
@@ -42,7 +41,9 @@ struct PhysicsHandoffState;
 #include "world/wayheights.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -50,13 +51,19 @@ struct PhysicsHandoffState;
 #include "world/records/npcrecord.h"
 
 class Interactive;
+class ArcherAi;
 class Bullet;
 class WayPoint;
 struct PhysicsNoise;
 
 struct HeroDeed;
+struct WorldNpcIdContract;
+struct WorldMobsiIdContract;
+struct MobReservationsContract;
+struct WorldItemRemovedContract;
 
 namespace modkit { class RpgRoutineRuntime; }
+namespace AnimationLod { class View; }
 
 class Npc final : public AnimationGroundSound, public ParticleTarget, public CameraTarget {
   public:
@@ -185,20 +192,26 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void       setProcessPolicy(NpcProcessPolicy t);
     auto       processPolicy() const -> NpcProcessPolicy { return aiPolicy; }
     // Simulation tier (world/npcsimtier.h), separate from processPolicy. Runtime only, not saved.
-    NpcSimTier simTier() const { return simTierValue; }
-    bool       hasSimTier() const { return simTierAssigned; }
+    NpcSimTier simTier() const { return actorSimulation.tier; }
+    bool       hasSimTier() const { return actorSimulation.assigned; }
     void       setSimTier(NpcSimTier t);
     void       setSimTierOverride(std::optional<NpcSimTier> t);
-    auto       simTierOverride() const -> std::optional<NpcSimTier> { return simTierOverrideValue; }
+    auto       simTierOverride() const -> std::optional<NpcSimTier> { return actorSimulation.overrideTier; }
 
     bool       hasStatusEffects() const noexcept { return hasStatusEffectsFlag; }
     void       setHasStatusEffects(bool hasAny) noexcept { hasStatusEffectsFlag = hasAny; }
     bool       isFleeing() const noexcept { return go2.flag == GT_Flee || statusFleeActive; }
     bool       isPlayer() const;
+    bool       inTransit() const;
     void       setWalkMode(WalkBit m);
     WalkBit    walkMode() const;
     bool       usesSimplifiedMovement() const {
-      return simTierValue==NpcSimTier::Simplified && !simpleMovement.nativeFallback &&
+      return physic.isLogical() || usesGraphMovement();
+      }
+    // A logical actor can still be timed by the action's animation, e.g.
+    // turning into a chair or finishing a swing. Only routes use graph speed.
+    bool       usesGraphMovement() const {
+      return actorSimulation.tier==NpcSimTier::Simplified && !simpleMovement.nativeFallback &&
              aiPolicy!=NpcProcessPolicy::Player && implUsesSimplifiedMovement();
       }
     bool       canDeferIdleMonsterTick() const;
@@ -215,9 +228,10 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool       hasRestingBodyActivity() const;
     bool       canSuspendRestingBody() const;
     bool       bodySuspended() const { return physic.bodySuspended(); }
+    bool       logicalPhysics() const { return physic.isLogical(); }
     bool       restingBodySuspended() const { return restingBody && bodySuspended(); }
     bool       suspendDistantBody(bool resting);
-    void       resumeBody();
+    void       resumeBody(PhysicsDemand::Site site=PhysicsDemand::Site::current());
 
     void       tick(uint64_t dt);
     const NpcLogicalState& logicalBodyState() const { return logicalBody; }
@@ -245,8 +259,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     auto       world() -> World&;
     auto       world() const -> const World&;
 
-    modkit::EntityId entityId() const { return entId; }
-    void             setEntityId(modkit::EntityId id) { entId = id; }
+    modkit::EntityId entityId() const { return actorSimulation.id; }
+    void             setEntityId(modkit::EntityId id) { actorSimulation.id = id; }
 
     auto       centerPosition() const -> Tempest::Vec3;
     auto       collosionCenter() const -> Tempest::Vec3;
@@ -261,7 +275,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     float      qDistTo(const Item& p) const;
     auto       fightDistanceTo(const Npc& npc) const -> Tempest::Vec3;
 
-    void       updateAnimation(uint64_t dt, bool force = false);
+    void       updateAnimation(uint64_t dt, bool force = false, const AnimationLod::View* coverageView = nullptr);
     // the own head's face and eyes, after the pose of the frame (main thread: it uploads the deformation)
     void       updateFace() { visual.updateFace(*this); }
     void       updateTransform();
@@ -272,9 +286,9 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       deferAnimation(dt);
       visual.skipAnimationSoundsThrough(now);
       }
-    bool       hasDeferredAnimation() const { return animLodPendingDt>0; }
+    bool       hasDeferredAnimation() const { return actorAnimation.pending>0; }
     void       deferSocietyAnimation(uint64_t dt);
-    bool       hasSocietyAnimationDebt() const { return societyAnimationDebt || societyPoseSuspended; }
+    bool       hasSocietyAnimationDebt() const { return actorAnimation.societyDebt || societyPoseSuspended; }
     bool       needsLayerPoseUpdate() const { return visual.pose().needsLayerPoseUpdate(); }
     bool       canPauseDistantPose(uint64_t gestureLead) const;
     bool       settledFurniturePose() const;
@@ -286,8 +300,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void       setAnimationLodTargeted(bool t) { animLodTargeted = t; }
     uint32_t   animationLodSeed() const { return animLodSeed; }
     // Far NPC tick (world/npcsimtick.h): world time not yet handed to tick(), its rhythm. Runtime only, not saved.
-    auto       simTick() -> NpcSimTick::State& { return simTickState; }
-    auto       simTick() const -> const NpcSimTick::State& { return simTickState; }
+    auto       simTick() -> NpcSimTick::State& { return actorSimulation.clock; }
+    auto       simTick() const -> const NpcSimTick::State& { return actorSimulation.clock; }
     uint64_t   pendingSimTick() const;
 
     std::string_view displayName() const;
@@ -525,28 +539,22 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool      isBowLoaded() const;
 
     // the bow aimed by hand (game/archery): the hero's input drives it (PlayerControl)
-    Archer&        archer() { return ensureRanged().arch; }
-    const Archer*  archerPtr() const { return ranged ? &ranged->arch : nullptr; }
-    Archer::Stage  archerStage() const { return ranged ? ranged->arch.stage() : Archer::Lowered; }
-    bool           archerAiIdle() const { return !ranged || ranged->archAi.idle(); }
+    Archer&        archer();
+    const Archer*  archerPtr() const;
+    Archer::Stage  archerStage() const;
+    bool           archerAiIdle() const;
     void           setManualAim(bool on, const Tempest::Vec3& point = {}, const Tempest::Vec2& sway = {},
                                 const Tempest::Vec2& tremor = {}, const Tempest::Vec3& shake = {});
-    bool           hasManualAim() const { return ranged && ranged->manualAim; }
+    bool           hasManualAim() const;
     // the stance aiming by hand: crouched 0..1, leaning out sideways -1 (left)..1 (right), the bow canted
     // for a quick shot 0..1, as smooth as whoever drives it makes it (PlayerControl); stepping -1 (back)..1
     // (forward)
-    void           setAimStance(float crouch, float peek, float cant = 0, float walk = 0, bool stopWalk = false) {
-      if(!ranged && crouch==0.f && peek==0.f && cant==0.f && walk==0.f && !stopWalk)
-        return;
-      auto& r = ensureRanged();
-      r.stanceCrouch = crouch; r.stancePeek = peek; r.stanceCant = cant; r.stanceWalk = walk;
-      r.stanceWalkStopped = stopWalk;
-      }
-    float          aimCrouch() const { return ranged ? ranged->stanceCrouch : 0.f; }
-    float          aimPeek()   const { return ranged ? ranged->stancePeek : 0.f; }
-    float          aimCant()   const { return ranged ? ranged->stanceCant : 0.f; }
-    float          aimWalk()   const { return ranged ? ranged->stanceWalk : 0.f; }
-    bool           isAimWalkStopped() const { return ranged && ranged->stanceWalkStopped; }
+    void           setAimStance(float crouch, float peek, float cant = 0, float walk = 0, bool stopWalk = false);
+    float          aimCrouch() const;
+    float          aimPeek()   const;
+    float          aimCant()   const;
+    float          aimWalk()   const;
+    bool           isAimWalkStopped() const;
     bool           isEdgeMoveBlocked(const Tempest::Vec3& modelDirection) const {
       return mvAlgo.isEdgeMoveBlocked(modelDirection);
       }
@@ -556,20 +564,16 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       }
     // The manual stance looks from the hero's shoulder toward the crosshair, independently of the camera.
     auto           aimLookAt(const Tempest::Vec3& target) const -> Tempest::Vec3;
-    void           setAimLook(const Tempest::Vec3& dir) {
-      if(!ranged && dir==Tempest::Vec3())
-        return;
-      ensureRanged().stanceLook = dir;
-      }
-    auto           aimLook()   const -> Tempest::Vec3 { return ranged ? ranged->stanceLook : Tempest::Vec3{}; }
+    void           setAimLook(const Tempest::Vec3& dir);
+    auto           aimLook()   const -> Tempest::Vec3;
     // the animation of that name plays k times as fast from its next start (the reload by dexterity)
     void           setAnimSpeed(std::string_view name, float k) { if(walkInterval) wakeSociety(); visual.setAnimSpeed(name,k); }
     // how far the animation of that name has played, 0..1; -1: it does not play
     float          animProgress(std::string_view name) const;
-    auto           manualAimPoint() const -> Tempest::Vec3 { return ranged ? ranged->manualPoint : Tempest::Vec3{}; }
-    auto           manualAimSway() const -> Tempest::Vec2 { return ranged ? ranged->manualSway : Tempest::Vec2{}; }
-    auto           manualAimTremor() const -> Tempest::Vec2 { return ranged ? ranged->manualTremor : Tempest::Vec2{}; }
-    auto           manualAimShake() const -> Tempest::Vec3 { return ranged ? ranged->manualShake : Tempest::Vec3{}; }
+    auto           manualAimPoint() const -> Tempest::Vec3;
+    auto           manualAimSway() const -> Tempest::Vec2;
+    auto           manualAimTremor() const -> Tempest::Vec2;
+    auto           manualAimShake() const -> Tempest::Vec3;
     bool           isAimSteady() const;
     float          aimTrackError() const { return visual.aimTrackError(); }
     // the arrow on the string as posed: its nock, where it points (the crosshair, the shot)
@@ -585,7 +589,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool           tickManualAim(const Tempest::Vec3& at, Archer::Input in, const Archery::Stats& st);
     // the upper body can aim by hand (Aim on, the bones there): else an npc shoots by the dice
     bool           canAimByHand() const { return visual.isAimValid(); }
-    ArcherAi&      archerAi() { return ensureRanged().archAi; }
+    ArcherAi&      archerAi();
     // the bow aimed by hand no more: the reload's tempo back, the string let down, no aim point; idle: back
     // to standing with the bow (the hero; an npc's fight plays its own animation)
     void      endManualAim(bool idle);
@@ -606,10 +610,10 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool        isBenchStill() const { return benchStill; }
 
     bool      isEnemy(const Npc& other) const;
-    bool      isDead() const { return useAiStateStatusCache ? aiState.stateDead : implIsDead(); }
+    bool      isDead() const { return aiState.traits.has(AiStateTraits::Dead); }
     bool      isLie() const;
-    bool      isUnconscious() const { return useAiStateStatusCache ? aiState.stateUnconscious : implIsUnconscious(); }
-    bool      isDown() const { return useAiStateStatusCache ? (aiState.stateUnconscious || aiState.stateDead) : (implIsUnconscious() || implIsDead()); }
+    bool      isUnconscious() const { return aiState.traits.has(AiStateTraits::Unconscious); }
+    bool      isDown() const { return isDead() || isUnconscious(); }
     bool      isMeleeKnockedDown() const { return meleeKnockdown; }
     bool      isHighFallRagdoll() const { return highFallRagdoll; }
     bool      isLiveRagdollFall() const { return meleeKnockdown || highFallRagdoll; }
@@ -657,8 +661,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     static bool canAccumulateMeleePosture(bool enabled, bool blocked, bool knockedDown, bool down) {
       return enabled && !blocked && !knockedDown && !down;
       }
-    bool      isAttack() const { return useAiStateStatusCache ? aiState.stateAttack : implIsAttack(); }
-    bool      isTalk() const { return useAiStateStatusCache ? aiState.stateTalk : implIsTalk(); }
+    bool      isAttack() const { return aiState.traits.has(AiStateTraits::Attack); }
+    bool      isTalk() const { return aiState.traits.has(AiStateTraits::Talk); }
     // whom this npc talks or listens to, for a while: it looks at them (gaze)
     void      setTalkPartner(Npc* other, uint64_t ms);
     Npc*      talkPartner() const;
@@ -737,6 +741,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool      isServerDeed(std::string_view kind, const Npc* victim = nullptr) const;
     const char* serverDeedSimulationError();
     void      consumeServerAttack();
+    bool      hasServerDeedAllocated() const noexcept { return bool(serverDeed); }
     void      setNonlethalFight(Npc& target);
     bool      isNonlethalFight(const Npc& other) const;
     uint64_t  percNextTime() const;
@@ -771,6 +776,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     // Index (in forEachRoutine order) of the entry in force now, -1 without routines: diagnostics only.
     int       currentRoutineIndex() const;
     ScriptFn  currentState() const { return aiState.funcIni; }
+    // Re-reads the cached dead/unconscious/talk/attack answers; also needed when the rules' state tables change.
+    void      refreshAiStateStatus();
     static bool supportsSocietyActivity(const ActivityEvents::Record& activity);
     const WayPoint* societyWaitingPoint() const;
     bool      societyFurnitureHold() const;
@@ -788,6 +795,9 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void      holdSocietyWalk();
     void      releaseSocietyWalk();
     void      applySimTier(NpcSimTier t);
+    void      publishSimTier(NpcSimTier next,bool streamPhysics);
+    void      setLogicalPhysics(bool logical);
+    bool      createLogicalBody() const;
     bool      canDeferIdleMonsterBody() const;
     bool      canSleepMonsterRest() const;
     void      wakeSociety();
@@ -844,6 +854,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     void      prepareRagdoll();
     void      prepareLivingBody();
     void      prepareRagdollAndLiving();
+    bool      canParkRagdollPrepare() const;
     void      refreshMeleeFighter();
     bool      isMeleeFighter() const;
     void      syncRagdoll();
@@ -882,6 +893,9 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     Item*     addItem    (std::unique_ptr<Item>&& i);
     Item*     takeItem   (Item& i);
     void      onWldItemRemoved(const Item& itm);
+    bool      hasWorldItemRefs() const noexcept {
+      return simpleMovement.nativeItem!=nullptr || aiQueue.hasItemRefs() || aiQueueOverlay.hasItemRefs();
+      }
     void      delItem    (size_t id, uint32_t amount);
     void      delItemByUid(modkit::ItemUid uid, uint32_t amount);
     void      useItem    (size_t item);
@@ -992,6 +1006,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool      canSeeNpcOverEdge(const Npc& oth) const;
     bool      canSeeItem(const Item& it, bool freeLos) const;
     bool      canSeeSource() const;
+    bool      canReachFreePoint(const WayPoint& point) const;
     bool      canRayHitPoint(const Tempest::Vec3 pos, bool freeLos = true, float extRange=0.f) const;
     bool      canRayHitPoint(const Tempest::Vec3 pos, float angOverride, float extRange=0.f) const;
     bool      canRayHitPoint(const Tempest::Vec3 self, const Tempest::Vec3 pos, float angOverride, float extRange=0.f) const;
@@ -1061,20 +1076,6 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       };
 
     struct AiState final {
-      enum class HintKind : uint8_t {
-        Other,
-        MmRoam,
-        MmWusel,
-        MmRest,
-        MmEatGround,
-        MmSleep,
-        MmOrcSit,
-        GolemDown,
-        Sleep,
-        Bandit,
-        GuardPassage,
-        Smalltalk,
-        };
       ScriptFn funcIni;
       ScriptFn funcLoop;
       ScriptFn funcEnd;
@@ -1082,16 +1083,8 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
       gtime    eTime   =gtime::endOfTime();
       bool     started =false;
       uint64_t loopNextTime=0;
-      const char* hint="";
-      HintKind hintKind     =HintKind::Other;
-      bool     hintCombat   =false;
-      bool     hintFrozen   =false;
-      bool     hintWhirling =false;
-      bool     stateDead        =false;
-      bool     stateUnconscious =false;
-      bool     stateTalk        =false;
-      bool     stateAttack      =false;
-      void     setHint(const char* h);
+      const char*   hint=""; // name for logs and records
+      AiStateTraits traits;
       };
 
     struct Perc final {
@@ -1170,6 +1163,11 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     friend struct MeshGltfTest;
     friend class NpcLogicalStateContract;
     friend struct NpcDefinitionContract;
+    friend struct NpcServerDeedContract;
+    friend struct WorldDeferredAnimContract;
+    friend struct WorldNpcIdContract;
+    friend struct WorldMobsiIdContract;
+    friend struct MobReservationsContract;
     void      traceCombatGate(std::string_view reason);
     void      traceCombatAttempt(Anim requested, bool accepted, const std::string& before, std::string_view hook);
     std::string combatPoseIdentity() const;
@@ -1185,15 +1183,11 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
 
     bool      implUsesSimplifiedMovement() const;
     bool      implIsMeleeStunned() const;
-    bool      implIsDead() const;
-    bool      implIsUnconscious() const;
-    bool      implIsAttack() const;
-    bool      implIsTalk() const;
-    void      refreshAiStateStatus();
     void      noteFarIdleVisible();
 
     bool      isPlayerEnabledState(const ::AiState& st) const;
     void      tickRoutine();
+    bool      routineEndDue(bool loopDue) const;
     void      finishState(bool noFinalize, uint16_t reason);
     void      runStateInit();
     void      startActivityEvents(const ActivityEvents::Record* activity);
@@ -1274,6 +1268,14 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     bool               queueMeleeReaction(const Npc& other, const Tempest::Vec3& at, const MeleeBladeContact* contact);
     Tempest::Vec3      meleeImpulse(const Npc& attacker, const MeleeBladeContact* contact) const;
     bool               hasQueuedPhysicalSpellState(const AiQueue& queue) const;
+    void               syncWorldItemRefTracking() {
+      const bool want = inNpcArr && hasWorldItemRefs();
+      const bool have = worldItemRefIdx != uint32_t(-1);
+      if(want != have) [[unlikely]]
+        syncWorldItemRefTrackingImpl(want);
+      }
+    void               syncWorldItemRefTrackingImpl(bool want);
+    void               clearAiQueuesForBodyControl(bool clearOverlay);
 
     World&                         owner;
     // Debug trace cache only: neither serialized nor used by native AI/animation decisions.
@@ -1315,10 +1317,10 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     float                          characterVisualYOffset = 0;
     // Transient placement of an animated lying mesh; never changes the walking root.
     float                          lieVisualYOffset = 0;
-    uint64_t                       animLodPendingDt = 0;
-    bool                           societyAnimationDebt = false;
+    WorldEntities::ActorAnimation  actorAnimation;
     bool                           societySleeping = false;
     bool                           societyPoseSuspended = false;
+    uint32_t                       nativePoseSlot = uint32_t(-1);
     uint64_t                       farIdleVisibleGen = 0;
     Tempest::Vec3                  farIdleVisiblePos{};
     uint32_t                       farIdleVisibleBounds = 0;
@@ -1333,8 +1335,13 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     uint32_t                       walkWorldEndHandle = ~uint32_t(0);
     uint64_t                       societyWalkPoseClock = 0;
     uint32_t                       societyDispatchIndex = uint32_t(-1);
+    uint32_t                       worldItemRefIdx = uint32_t(-1);
+    uint64_t                       npcOrderSeq = 0;
+    uint32_t                       deferredAnimIdx = uint32_t(-1);
+    std::atomic<bool>              deferredAnimPendingChange{false};
     std::atomic<bool>              npcCellChangePending{false};
     bool                           npcPassCellChange = false;
+    bool                           inNpcArr = false;
     bool                           inNpcCellMembers = false;
     bool                           cellDeferred = false;
     bool                           inSocietyPoseDebts = false;
@@ -1355,7 +1362,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     Tempest::Vec3                  cellLo{}, cellHi{};
     bool                           animLodTargeted = false;
     uint32_t                       animLodSeed = 0;
-    NpcSimTick::State              simTickState;
+    WorldEntities::ActorSimulation actorSimulation;
     bool                           monsterRestSleeping = false;
     bool                           restingBody = false;
     Tempest::Vec3                  characterVisualSamplePosition;
@@ -1369,6 +1376,7 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     MeleeFighter::State            meleeFighter;
     MeleeBenchMode                meleeBench = MeleeBenchMode::Off;
     bool                          meleeBenchDynamicPelvis = false;
+    uint32_t                      ragdollPrepareIdx = uint32_t(-1);
     uint64_t                      livingRetryTick = 0;
     bool                          livingNeedsRebuild = false;
     bool                          livingWasFrozen = false;
@@ -1662,15 +1670,11 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
 
     uint64_t                       aiOutputBarrier=0;
     NpcProcessPolicy               aiPolicy=NpcProcessPolicy::AiNormal;
-    NpcSimTier                     simTierValue=NpcSimTier::Full; // transient, not serialized
     uint32_t                       creationSeqValue=0;            // transient, not serialized
     bool                           startupFloorPendingValue=false; // transient, not serialized
-    bool                           simTierAssigned=false;
     bool                           loadedFpReferences=false;
     Tempest::Vec3                  loadedFpPosition;
-    std::optional<NpcSimTier>       simTierOverrideValue; // bench-only, not serialized
     NpcLogicalState                logicalBody;
-    bool                           useAiStateStatusCache=false;
     AiState                        aiState;
     ActivityEvents::State          activityEvents; // transient, not serialized
     bool                           activityCommands=false; // transient: the commands queued now are the activity's
@@ -1697,33 +1701,21 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     std::optional<Tempest::Vec2>    headInput; // transient yaw/pitch for this tick, no AI ownership
     Tempest::Vec3                  lookPoint;
     uint64_t                       lookPointUntil  =0;
-    struct RangedState final {
-      Archer        arch;
-      ArcherAi      archAi;
-      Tempest::Vec3 aimDirPrev  = {};  // the manual aim's last direction (a turn shakes it)
-      float         reloadTempo = 1;   // how fast the reload plays (set on the model)
-      bool          manualAim   = false;
-      Tempest::Vec3 manualPoint = {};
-      Tempest::Vec2 manualSway  = {};
-      Tempest::Vec2 manualTremor = {};
-      Tempest::Vec3 manualShake  = {};
-      float         stanceCrouch = 0;
-      float         stancePeek   = 0;
-      float         stanceCant   = 0;
-      float         stanceWalk   = 0;
-      bool          stanceWalkStopped = false;
-      Tempest::Vec3 stanceLook   = {};
-      };
+    struct RangedState;
     RangedState&                   ensureRanged();
     std::unique_ptr<RangedState>   ranged;
     bool                           benchStill   = false;
     Npc*                           currentTarget  =nullptr;
-    std::string                    serverDeedKind;
-    const Npc*                     serverDeedVictim = nullptr;
-    bool                           serverAttackRecorded = false;
-    bool                           serverDeedSimulationLost = false;
-    size_t                         serverDeedCount = 0;
-    std::string                    serverDeedOwner;
+    struct ServerDeedState final {
+      std::string kind;
+      const Npc*  victim         = nullptr;
+      bool        attackRecorded = false;
+      bool        simulationLost = false;
+      size_t      count          = 0;
+      std::string owner;
+      };
+    ServerDeedState&                 ensureServerDeed();
+    std::unique_ptr<ServerDeedState> serverDeed;
     size_t                         nonlethalTarget = size_t(-1);
     uint64_t                       nonlethalUntil = 0;
     Npc*                           nearestEnemy   =nullptr;
@@ -1757,13 +1749,14 @@ class Npc final : public AnimationGroundSound, public ParticleTarget, public Cam
     float                          runAng   = 0.f;
 
     Sound                          sfxWeapon;
-    modkit::EntityId               entId{};
     Anim                           kinematicAnim = Anim::Idle;
 
   friend class modkit::RpgRoutineRuntime;
   friend class SocietyProjection;
   friend class World;
   friend class WorldObjects;
+  friend struct WorldDeferredAnimContract;
+  friend struct WorldItemRemovedContract;
   friend class MoveAlgo;
   friend class BodyController;
   friend class BodyArena;

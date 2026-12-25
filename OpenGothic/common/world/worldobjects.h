@@ -14,6 +14,7 @@
 #include "asset/worldtypes.h"
 
 #include "bullet.h"
+#include "mechanism.h"
 #include "spaceindex.h"
 #include "physics/dynamicworld.h"
 #include "physics/npcwalkcursor.h"
@@ -21,7 +22,7 @@
 #include "game/perceptionmsg.h"
 #include "game/rpgvocabulary.h"
 #include "modkit/entityid.h"
-#include "objects/vob.h"
+#include "objects/placedobject.h"
 #include "npcsimtier.h"
 #include "npcsimtick.h"
 #include "animationlod.h"
@@ -34,17 +35,24 @@
 
 class Npc;
 class Item;
-class Vob;
+class PlacedObject;
 class StaticObj;
 class Interactive;
 class World;
 class Serialize;
 class TriggerEvent;
-class AbstractTrigger;
+class SceneComponents;
+class SignalReceiver;
 class MoveTrigger;
 class CsCamera;
 class CollisionZone;
 struct PhysicsNoise;
+struct WorldNpcIdContract;
+struct WorldMobsiIdContract;
+struct WorldMobStateContract;
+struct WorldItemRemovedContract;
+struct WorldPlacedItemsLoadContract;
+struct WorldTakeItemContract;
 
 class WorldObjects final {
   public:
@@ -86,8 +94,12 @@ class WorldObjects final {
       }
     void           prepareRagdolls();
     void           syncRagdolls();
+    void           noteNpcRagdollPrepare(Npc& npc);
+    void           removeNpcRagdollPrepare(Npc& npc);
+    size_t         lastRagdollPrepareVisited() const noexcept { return lastRagdollPrepareVisitedCount; }
 
     struct PlacedItem {
+      std::string placement;
       uint32_t zenId = uint32_t(-1);
       size_t instance = size_t(-1);
       std::string visual;
@@ -133,6 +145,7 @@ class WorldObjects final {
     // camera tick, before drawing); before a save every deferred NPC does.
     void           catchUpAnimation();
     void           syncDeferredAnimation();
+    size_t         lastDeferredSyncVisited() const { return lastDeferredSyncVisitedCount; }
 
     bool           isTargeted(Npc& npc);
     Npc*           findHero();
@@ -150,6 +163,81 @@ class WorldObjects final {
     void           enableCharacterItems(const Tempest::Vec3& center, float r, bool skipPlaced);
 
     uint32_t       npcId(const Npc *ptr) const;
+
+  private:
+    struct SaveNpcIndex final {
+      static constexpr size_t SmallSaveThreshold = 64;
+      struct Entry final {
+        const Npc* ptr  = nullptr;
+        uint32_t   slot = 0;
+        };
+
+      std::vector<Entry> entries;
+      size_t             mask  = 0;
+      bool               built = false;
+
+      void     invalidate() noexcept;
+      void     build(const WorldObjects& wo);
+      uint32_t lookup(const WorldObjects& wo, const Npc* ptr);
+      uint32_t lookupProbed(const WorldObjects& wo, const Npc* ptr, uint64_t& visited);
+      };
+
+    struct SaveMobsiIndex final {
+      static constexpr size_t SmallSaveThreshold = 64;
+      struct Entry final {
+        const void* ptr  = nullptr;
+        uint32_t    slot = 0;
+        };
+
+      std::vector<Entry> entries;
+      size_t             mask      = 0;
+      size_t             builtSize = 0;
+      bool               built     = false;
+
+      void     invalidate() noexcept;
+      void     build(const WorldObjects& wo);
+      uint32_t lookup(const WorldObjects& wo, const void* ptr);
+      uint32_t lookupProbed(const WorldObjects& wo, const void* ptr, uint64_t& visited);
+      };
+
+  public:
+    class SaveNpcIndexScope final {
+      public:
+        static constexpr size_t SmallSaveThreshold = SaveNpcIndex::SmallSaveThreshold;
+
+        explicit SaveNpcIndexScope(const WorldObjects& wo) noexcept;
+        ~SaveNpcIndexScope() noexcept;
+
+        SaveNpcIndexScope(const WorldObjects&&) = delete;
+        SaveNpcIndexScope(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope& operator=(const SaveNpcIndexScope&) = delete;
+        SaveNpcIndexScope(SaveNpcIndexScope&&) = delete;
+        SaveNpcIndexScope& operator=(SaveNpcIndexScope&&) = delete;
+
+      private:
+        const WorldObjects& owner;
+        SaveNpcIndex        storage;
+        bool                owns = false;
+      };
+
+    class SaveMobsiIndexScope final {
+      public:
+        static constexpr size_t SmallSaveThreshold = SaveMobsiIndex::SmallSaveThreshold;
+
+        explicit SaveMobsiIndexScope(const WorldObjects& wo) noexcept;
+        ~SaveMobsiIndexScope() noexcept;
+
+        SaveMobsiIndexScope(const WorldObjects&&) = delete;
+        SaveMobsiIndexScope(const SaveMobsiIndexScope&) = delete;
+        SaveMobsiIndexScope& operator=(const SaveMobsiIndexScope&) = delete;
+        SaveMobsiIndexScope(SaveMobsiIndexScope&&) = delete;
+        SaveMobsiIndexScope& operator=(SaveMobsiIndexScope&&) = delete;
+
+      private:
+        const WorldObjects& owner;
+        SaveMobsiIndex      storage;
+        bool                owns = false;
+      };
     Npc*           findNpcByEntityId(modkit::EntityId id) const;
     Interactive*   findInteractiveByEntityId(modkit::EntityId id) const;
     Item*          findItemByEntityId(modkit::EntityId id) const;
@@ -165,21 +253,20 @@ class WorldObjects final {
     uint32_t       itmId(const void* ptr) const;
 
     size_t         mobsiCount()    const { return interactiveObj.size();        }
-    Interactive&   mobsi(size_t i)       { return **(interactiveObj.begin()+i); }
+    Interactive&   mobsi(size_t i)       { return *interactiveObj[i]; }
     uint32_t       mobsiId(const void* ptr) const;
 
     void           setCurrentCs(CsCamera* cs);
     CsCamera*      currentCs() const;
 
-    void           addTrigger(AbstractTrigger* trigger);
+    void           addTrigger(SignalReceiver* trigger);
     void           detectMover(const std::function<void(MoveTrigger&)>& f);
-    void           enableDefTrigger(AbstractTrigger& trigger);
-    void           triggerEvent(const TriggerEvent& e);
+    void           enableDefTrigger(SignalReceiver& trigger);
     bool           triggerOnStart(bool firstTime);
     void           execDelayedEvents();
     bool           execTriggerEvent(const TriggerEvent& e);
-    void           enableTicks (AbstractTrigger& t);
-    void           disableTicks(AbstractTrigger& t);
+    void           enableTicks (SignalReceiver& t);
+    void           disableTicks(SignalReceiver& t);
     void           enableCollizionZone (CollisionZone& z);
     void           disableCollizionZone(CollisionZone& z);
 
@@ -187,7 +274,7 @@ class WorldObjects final {
     void           stopEffect(const VisualFx& vfx);
 
     Item*          addItem   (size_t itemInstance, std::string_view at);
-    Item*          addItem   (const asset::VItem &vob);
+    Item*          addItem   (const WorldEntities::SceneEntry &vob,const WorldEntities::Pickup& pickup);
     Item*          addItem   (size_t itemInstance, const Tempest::Vec3& pos);
     Item*          addItem   (size_t itemInstance, const Tempest::Vec3& pos, const Tempest::Vec3& dir);
     Item*          addItemDyn(size_t itemInstance, const Tempest::Matrix4x4& pos, size_t owner);
@@ -195,15 +282,17 @@ class WorldObjects final {
     void           removeItem(Item& it);
     size_t         hasItems(std::string_view tag, size_t itemCls);
     void           onItemRemoved(const Item& itm);
+    size_t         lastItemRemovedVisited() const noexcept { return lastItemRemovedVisitedCount; }
 
     Bullet&        shootBullet(const Item &itmId, const Tempest::Vec3& pos, const Tempest::Vec3& dir, float tgRange, float speed);
     bool           hasActiveProjectileFrom(const Npc& npc) const;
 
     void           addInteractive(Interactive*         obj);
     void           addStatic     (StaticObj*           obj);
-    void           addRoot       (const std::shared_ptr<asset::VirtualObject>& vob, bool startup);
+    void           installScene(std::span<const std::shared_ptr<WorldEntities::SceneEntry>> rows, bool startup);
     void           invalidateVobIndex();
-    std::vector<Vob::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const;
+    void           invalidateMobStateIndex();
+    std::vector<PlacedObject::AttachmentSnapshot> vobAttachmentSnapshot(uint32_t zenId) const;
 
     Interactive*   validateInteractive(Interactive *def);
     Npc*           validateNpc        (Npc         *def);
@@ -237,6 +326,7 @@ class WorldObjects final {
     StatusEffectSystem&       statuses()        { return statusEffects; }
     const StatusEffectSystem& statuses()  const { return statusEffects; }
     void                      syncModBindings();
+    void                      refreshAiStateStatus();
     void                      syncModBindingsIfNeeded();
 
   private:
@@ -275,6 +365,11 @@ class WorldObjects final {
     void invalidateNpcOrder();
     void refreshSocietyDispatch();
     void noteNpcCellChange(Npc& npc);
+    void noteNpcDeferredAnimation(Npc& npc);
+    void applyDeferredAnimationState(Npc& npc);
+    void removeDeferredAnimation(Npc& npc);
+    void drainDeferredAnimations();
+    void applyWorldItemRefState(Npc& npc, bool want);
     void noteNpcRagdoll(Npc& npc, bool active);
     void noteNpcMeleeWindow(Npc& npc, bool active);
     void noteNpcInstanceChange(Npc& npc);
@@ -323,6 +418,7 @@ class WorldObjects final {
     const Npc* npcTierHero = nullptr;
     const Npc* npcPolicyHero = nullptr;
     std::optional<std::pair<ChunkId,ChunkId>> npcTierFocus;
+    std::optional<Tempest::Vec3> npcPhysicsFocus;
     std::optional<Tempest::Vec3> npcPolicyPosition;
     std::vector<Npc*> npcTierChanges, npcPolicyChanges;
     std::unordered_set<Npc*> npcNearMembers, npcCombat, npcBodyCandidates;
@@ -352,7 +448,7 @@ class WorldObjects final {
     bool           mustUpdateAnimation(const Npc& npc, const AnimationLod::View& view, bool allowSettledFurniture=false) const;
     // worldobjects_animtail.cpp: the main-thread steps after the animation pass (world/animationtail.h)
     static bool    animationTailKeepsShadow();
-    void           updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen);
+    void           updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen, bool sparse = false);
     uint32_t       animationLodFrame = 0;
     uint64_t       animationLodDeferred = 0;
     std::vector<uint8_t> tailPlan; // per npcArr slot, AnimationTail::Step bits
@@ -369,6 +465,8 @@ class WorldObjects final {
     std::vector<size_t> nativePoseIndices;
     bool npcDispatchDirty = true;
     bool poseDispatchDirty = true;
+    bool nativePoseOrderDirty = false;
+    uint32_t nativePoseIterDepth = 0;
     bool societyPoseWakePending = false;
     uint64_t npcAnimationClock = 0;
     uint64_t societyWalkOwnedCount = 0;
@@ -392,6 +490,13 @@ class WorldObjects final {
     void           untrackUnenabledNonPlacedItem(Item& item);
     friend struct WorldDataContract;
     friend struct NpcDefinitionContract;
+    friend struct WorldDeferredAnimContract;
+    friend struct WorldNpcIdContract;
+    friend struct WorldMobsiIdContract;
+    friend struct WorldMobStateContract;
+    friend struct WorldItemRemovedContract;
+    friend struct WorldPlacedItemsLoadContract;
+    friend struct WorldTakeItemContract;
     void           saveItemPhysics(Serialize& fout) const;
     void           loadItemPhysics(Serialize& fin);
     void           savePlacedItems(Serialize& fout) const;
@@ -423,9 +528,39 @@ class WorldObjects final {
     MobReservations                    reservations{owner};
 
     std::vector<CollisionZone*>        collisionZn;
-    std::vector<std::unique_ptr<Vob>>  rootVobs;
+    std::unique_ptr<SceneComponents>   scene;
+    std::vector<std::unique_ptr<PlacedObject>>  placedObjects;
 
-    SpaceIndex<Interactive>            interactiveObj;
+    struct MobStateIndex final {
+      struct TransparentHash final {
+        using is_transparent = void;
+        size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+        size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+        };
+
+      std::unordered_map<std::string, std::vector<Interactive*>, TransparentHash, std::equal_to<>> interactivesByScheme;
+      std::vector<StaticObj*> animatedStatics;
+      uint64_t                registryRev = 0;
+      bool                    dirty       = true;
+
+      void invalidate() noexcept { dirty = true; }
+      };
+    MobStateIndex                      mobStateIndex;
+    uint64_t                           syncedMobRegistryRevision = 0;
+    struct MobStateProbe final {
+      uint64_t indexBuilds             = 0;
+      uint64_t interactiveVisits       = 0;
+      uint64_t staticVisits            = 0;
+      uint64_t resetRoutineComparisons = 0;
+      };
+    MobStateProbe*                     mobStateProbe            = nullptr;
+    bool                               mobStateIndexBypass      = false;
+    bool                               resetRoutineLookupBypass = false;
+    void                               rebuildMobStateIndex();
+
+    std::vector<Interactive*>          interactiveObj;
+    InteractionIndex                   interactions;
+    void nearbyInteractions(const Tempest::Vec3& p,float radius,const std::function<void(Interactive&)>& visit);
     std::mutex                         interactiveWakeLock;
     std::atomic<bool>                  hasPendingWakeTick{false};
     std::atomic<bool>                  hasPendingWakeAnim{false};
@@ -471,8 +606,69 @@ class WorldObjects final {
 
     NpcSpatialTable                    npcSpatial;
     std::vector<Npc*>                  activeRagdolls;
+    std::vector<Npc*>                  ragdollSyncScratch;
+    bool                               activeRagdollsOrderDirty = false;
+    std::vector<Npc*>                  ragdollPrepareNpcs;
+    std::vector<Npc*>                  ragdollPrepareScratch;
+    bool                               ragdollPrepareOrderDirty = false;
+    uint32_t                           ragdollPreparePolicyStamp = ~uint32_t(0);
+    size_t                             lastRagdollPrepareVisitedCount = 0;
+    uint32_t                           currentRagdollPreparePolicyStamp() const;
+    void                               resyncRagdollPrepareCandidates();
     std::vector<Npc*>                  activeMeleeWindows;
     Npc*                               heroCache = nullptr;
+
+    std::mutex                         deferredAnimLock;
+    std::vector<Npc*>                  deferredAnimations;
+    std::vector<Npc*>                  deferredAnimChanges;
+    std::vector<Npc*>                  deferredSyncScratch;
+    std::vector<Npc*>                  worldItemRefNpcs;
+    uint64_t                           nextNpcOrderSeq = 0;
+    size_t                             lastDeferredSyncVisitedCount = 0;
+    size_t                             lastItemRemovedVisitedCount = 0;
+    std::vector<uint64_t>*             deferredSyncOrderProbe = nullptr;
+    struct NpcIdProbe final {
+      uint64_t               calls         = 0;
+      uint64_t               visited       = 0;
+      uint64_t               elapsedNs     = 0;
+      uint64_t               indexBuilds   = 0;
+      uint64_t               indexBuildNs  = 0;
+      uint64_t               indexBytes    = 0;
+      uint64_t               indexCapacity = 0;
+      std::vector<uint32_t>* recordedIds   = nullptr;
+      };
+    mutable NpcIdProbe*                npcIdProbe         = nullptr;
+    mutable SaveNpcIndex*              activeSaveNpcIndex = nullptr;
+    mutable bool                       saveNpcIndexBypass = false;
+    struct MobsiIdProbe final {
+      uint64_t               calls              = 0;
+      uint64_t               visited            = 0;
+      uint64_t               elapsedNs          = 0;
+      uint64_t               indexBuilds        = 0;
+      uint64_t               indexBuildNs       = 0;
+      uint64_t               indexBytes         = 0;
+      uint64_t               indexCapacity      = 0;
+      bool                   bypassNullFastPath = false;
+      std::vector<uint32_t>* recordedIds        = nullptr;
+      };
+    mutable MobsiIdProbe*              mobsiIdProbe         = nullptr;
+    mutable SaveMobsiIndex*            activeSaveMobsiIndex = nullptr;
+    mutable bool                       saveMobsiIndexBypass = false;
+    struct PlacedItemsLoadProbe final {
+      uint64_t searchSteps   = 0; // linear scan visits (bypassed) or buildSteps + lookupSteps (indexed)
+      uint64_t buildSteps    = 0; // placedItems elements inserted / probed during build
+      uint64_t lookupSteps   = 0; // hash table probe steps during linking
+      uint64_t indexBuilds   = 0;
+      uint64_t indexBytes    = 0; // temporary flat index buffer capacity * sizeof(Entry)
+      uint64_t indexCap      = 0; // temporary flat index slot capacity
+      uint64_t linkedBuckets = 0; // bypassed std::unordered_set<uint32_t>::bucket_count()
+      uint64_t linkedNodes   = 0; // bypassed std::unordered_set<uint32_t>::size()
+      uint64_t linkedBytes   = 0; // bypassed deterministic lower bound: bucket_count*sizeof(void*) + size*(sizeof(void*)+sizeof(uint32_t)+4)
+      uint64_t buildNs       = 0;
+      uint64_t elapsedNs     = 0;
+      };
+    mutable PlacedItemsLoadProbe*      placedItemsLoadProbe  = nullptr;
+    mutable bool                       placedItemsLoadBypass = false;
 
     std::vector<std::unique_ptr<Npc>>  npcArr;
     std::vector<std::unique_ptr<Npc>>  npcInvalid; // dead or invalid TA
@@ -488,6 +684,8 @@ class WorldObjects final {
     void unregisterItemEntity(const Item& item);
     void saveEntityIds(Serialize& fout) const;
     void loadEntityIds(Serialize& fin);
+    void saveActorComponents(Serialize& fout) const;
+    void loadActorComponents(Serialize& fin);
     NpcSimTiers::Stats                 simTiers;
     bool                               npcBodiesSuspended = false;
     static bool                       keepsFullSimulation(const Npc& npc);
@@ -518,11 +716,10 @@ class WorldObjects final {
     uint64_t                          simTickClock = 0; // the sum of the dt the loop handed out (not dtPlayer)
     void                              updateNpcPolicies(const Npc* player, const Tempest::Vec3& position);
 
-    std::vector<AbstractTrigger*>      triggers;
-    std::vector<AbstractTrigger*>      triggersTk;
-    std::vector<AbstractTrigger*>      triggersDef;
+    std::vector<SignalReceiver*>      triggers;
+    std::vector<uint32_t>              triggersTk, triggersDef, moverIds;
+    std::vector<uint32_t>              tickingTriggers;
     std::vector<PerceptionMsg>         sndPerc;
-    std::vector<TriggerEvent>          triggerEvents;
     CsCamera*                          currentCsCamera = nullptr;
 
     template<class T>

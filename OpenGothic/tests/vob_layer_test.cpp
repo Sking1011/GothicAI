@@ -16,9 +16,12 @@
 #include "graphics/pfx/pfxmotion.h"
 #include "graphics/lightsource.h"
 #include "graphics/visualfx.h"
+#include "world/scenecomponents.h"
+#include "world/componentstream.h"
 #include "world/world.h"
 #include "world/movablevobs.h"
-#include "world/objects/vobbundle.h"
+#include "world/objects/attachmentgroup.h"
+#include "world/objects/fireplace.h"
 #include "utils/workers.h"
 
 #include <Tempest/Log>
@@ -33,6 +36,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -97,17 +101,16 @@ struct Fixture {
     WorldData::Data data;
     data.source={"TEST.ZEN",1234,42}; data.name="TEST";
     data.waynet=std::make_shared<asset::WayNet>();
-    for(uint32_t id:{7u,19u,31u}) {
-      auto v=std::make_shared<asset::VirtualObject>();
-      v->type=asset::VirtualObjectType::zCVob; v->id=id;
-      v->position={float(id),10,20}; v->show_visual=true;
-      v->visual_name="BASE.3DS"; v->associated_visual_type=asset::VisualType::MESH;
+    for(uint32_t id:{7u,43u,19u,31u}) {
+      auto v=std::make_shared<WorldEntities::SceneEntry>();
+      v->placement.path="TEST.ZEN/base_gothic/"+std::to_string(id);
+      v->handle=id;
+      if(id==43) v->parent=0;
+      v->position={float(id),10,20}; v->visible=true;
       v->visual=std::make_shared<asset::VisualMesh>();
-      v->visual->type=asset::VisualType::MESH; v->visual->name=v->visual_name;
-      data.vobs.push_back(v);
+      v->visual->type=asset::VisualType::MESH; v->visual->name="BASE.3DS";
+      data.scene.push_back(v);
       }
-    auto child=std::make_shared<asset::VirtualObject>(*data.vobs[0]);
-    child->id=43; data.vobs[0]->children.push_back(child);
     return data;
     }
   void clearLayers() const {
@@ -130,15 +133,12 @@ std::string emitter(const std::string& key, const std::string& pfx) {
          "\",\"position\":[100,200,300],\"yaw_deg\":90}";
   }
 
-const asset::VirtualObject* find(const WorldData::Data& data, uint32_t id) {
-  const auto visit=[&](const auto& self,const auto& list)->const asset::VirtualObject* {
-    for(const auto& v:list) {
-      if(v->id==id) return v.get();
-      if(const auto* child=self(self,v->children)) return child;
-      }
-    return nullptr;
-    };
-  return visit(visit,data.vobs);
+const WorldEntities::SceneEntry* find(const WorldData::Data& data, uint32_t id) {
+  const auto key="TEST.ZEN/base_gothic/"+std::to_string(id);
+  for(const auto& row:data.scene)
+    if(data.source.world=="TEST.ZEN" ? row->placement.path==key : row->handle==id)
+      return row.get();
+  return nullptr;
   }
 
 void noLayers(const Fixture& f) {
@@ -152,42 +152,50 @@ void noLayers(const Fixture& f) {
 
 void validLayers(const Fixture& f) {
   f.clearLayers();
+  textFile(f.layers/"basket.json",R"({"format":1,"add":[{"key":"life-fish-basket-1","kind":"entity",
+    "position":[-8185,-189.5,-5665],"yaw_deg":20,"components":{"model":"BASE.3DS","collision":"BASE.3DS"}}]})");
+  const auto layer=f.read();
+  require(layer.authored.size()==1 && layer.authored.front().key.path=="TEST.ZEN/layer/life-fish-basket-1" &&
+          layer.authored.front().world.position.y==-189.5f &&
+          std::get<WorldEntities::Collision>(layer.authored.front().components.at(1)).asset=="BASE.3DS",
+          "headless layer lost entity key, transform or collision");
+  f.clearLayers();
   textFile(f.layers/"10-add.json","{\"format\":1,\"add\":["+mesh("base-solid","BASE.3DS","mesh")+","+
            mesh("own-ghost","VOB_LAYER_TEST_CUBE","none")+
-           R"(,{"key":"lamp","kind":"light","position":[1,2,3],"rotation":[[0,0,1],[0,1,0],[-1,0,0]],"range":450,"color":[255,128,0],"color_ani":[[255,128,0],[200,90,10],[240,120,30]],"range_ani":[1,0.85],"ani_fps":12,"cookie":"own_lamp_cookie.tga","source_cm":1.5,"near":12}],"remove":[19],"move":[{"id":7,"position":[11,22,33],"yaw_deg":0}]})");
-  textFile(f.layers/"20-move.json",R"({"format":1,"move":[{"id":7,"position":[44,55,66],"rotation":[[0,0,1],[0,1,0],[-1,0,0]]},{"id":43,"position":[10,20,30],"yaw_deg":90}]})");
+           R"(,{"key":"lamp","kind":"light","position":[1,2,3],"rotation":[[0,0,1],[0,1,0],[-1,0,0]],"range":450,"color":[255,128,0],"color_ani":[[255,128,0],[200,90,10],[240,120,30]],"range_ani":[1,0.85],"ani_fps":12,"cookie":"own_lamp_cookie.tga","source_cm":1.5,"near":12}],"remove":["TEST.ZEN/base_gothic/19"],"move":[{"key":"TEST.ZEN/base_gothic/7","position":[11,22,33],"yaw_deg":0}]})");
+  textFile(f.layers/"20-move.json",R"({"format":1,"move":[{"key":"TEST.ZEN/base_gothic/7","position":[44,55,66],"rotation":[[0,0,1],[0,1,0],[-1,0,0]]},{"key":"TEST.ZEN/base_gothic/43","position":[10,20,30],"yaw_deg":90}]})");
   const auto checked=VobLayer::check(f.world,f.layers/"10-add.json",ParticleContent::nameChecker(),f.content);
   require(checked.errors.empty() && checked.added==3 && checked.removed==1 && checked.moved==1,"offline checker valid layer counts");
   const auto data=f.read();
-  require(data.vobs.size()==5 && WorldData::vobCount(data.vobs)==6,"add three roots and remove one base root");
-  require(data.vobs[0]->id==7 && data.vobs[1]->id==31,"untouched base ordering and ids");
+  require(data.scene.size()==6,"add three placements and remove one");
+  require(data.scene[0].get()==find(data,7) && data.scene[2].get()==find(data,31),"base order and keys");
   require(find(data,19)==nullptr,"remove must erase base id");
   require(find(data,7)->position.x==44 && find(data,7)->position.y==55,"filename order must determine the last move");
   require(find(data,43)->position.x==10,"move can target nested base id");
-  require(data.vobs[2]->cd_static && data.vobs[2]->cd_dynamic &&
-          !data.vobs[3]->cd_static && !data.vobs[3]->cd_dynamic,"mesh/none world and player collision flags");
-  data.vobs[2]->visual->name="NW_HARBOUR_BARREL_01.3DS";
-  require(MovableVobs::classifyVisual(data.vobs[2]->visual->name)!=nullptr &&
-          MovableVobs::classify(*data.vobs[2])==nullptr,"layer props never become dynamic movable vobs");
-  require(data.vobs[2]->visual_name=="BASE.3DS" && data.vobs[3]->visual_name=="VOB_LAYER_TEST_CUBE.3DS","base and own visuals use runtime loadable names");
-  require(std::abs(data.vobs[2]->rotation.columns[0].x)<.0001f &&
-          std::abs(std::abs(data.vobs[2]->rotation.columns[0].z)-1.f)<.0001f,"yaw rotates about the vertical axis");
-  const auto* light=dynamic_cast<asset::VLight*>(data.vobs[4].get());
-  require(light!=nullptr && light->is_static && light->range==450 && light->color.r==255 && light->color.g==128 && light->color.b==0,"static light properties");
-  require(light->color_animation_list.size()==3 && light->color_animation_list[1].r==200 && light->color_animation_list[1].b==10 &&
-          light->color_animation_fps==12 && light->range_animation_scale.size()==2 && light->range_animation_scale[1]==0.85f &&
-          light->range_animation_fps==12,"light flicker keys");
-  require(light->cookie=="OWN_LAMP_COOKIE.TGA","light mask name, upper case");
+  require(data.scene[3]->fixed && data.scene[3]->solid &&
+          !data.scene[4]->fixed && !data.scene[4]->solid,"mesh/none world and player collision flags");
+  require(data.scene[3]->visual->name=="BASE.3DS" && data.scene[4]->visual->name=="VOB_LAYER_TEST_CUBE.3DS","base and own visuals use runtime loadable names");
+  data.scene[3]->visual->name="NW_HARBOUR_BARREL_01.3DS";
+  require(MovableVobs::classifyVisual(data.scene[3]->visual->name)!=nullptr &&
+          MovableVobs::classify(*data.scene[3])==nullptr,"layer props never become dynamic movable vobs");
+  require(std::abs(data.scene[3]->rotation.columns[0].x)<.0001f &&
+          std::abs(std::abs(data.scene[3]->rotation.columns[0].z)-1.f)<.0001f,"yaw rotates about the vertical axis");
+  const auto* light=dynamic_cast<VobLayer::Light*>(data.scene[5].get());
+  require(light!=nullptr && light->lamp->is_static && light->lamp->range==450 && light->lamp->color.r==255 && light->lamp->color.g==128 && light->lamp->color.b==0,"static light properties");
+  require(light->lamp->color_animation_list.size()==3 && light->lamp->color_animation_list[1].r==200 && light->lamp->color_animation_list[1].b==10 &&
+          light->lamp->color_animation_fps==12 && light->lamp->range_animation_scale.size()==2 && light->lamp->range_animation_scale[1]==0.85f &&
+          light->lamp->range_animation_fps==12,"light flicker keys");
+  require(light->lamp->cookie=="OWN_LAMP_COOKIE.TGA","light mask name, upper case");
   require(VobLayer::lightSourceCm(*light)==1.5f,"light source size");
-  require(VobLayer::lightNear(*light)==12.f && VobLayer::lightNear(*data.vobs[2])==0.f,"a lamp's own limit of the light near it");
-  require(VobLayer::lightSourceCm(*data.vobs[0])==VobLayer::DefaultLightSourceCm &&
-          VobLayer::lightSourceCm(*data.vobs[2])==VobLayer::DefaultLightSourceCm,"base vobs and layer props keep the default source size");
-  require(VobLayer::flicker(*data.vobs[0])==nullptr && VobLayer::flicker(*data.vobs[2])==nullptr &&
+  require(VobLayer::lightNear(*light)==12.f && VobLayer::lightNear(*data.scene[3])==0.f,"a lamp's own limit of the light near it");
+  require(VobLayer::lightSourceCm(*data.scene[0])==VobLayer::DefaultLightSourceCm &&
+          VobLayer::lightSourceCm(*data.scene[3])==VobLayer::DefaultLightSourceCm,"base vobs and layer props keep the default source size");
+  require(VobLayer::flicker(*data.scene[0])==nullptr && VobLayer::flicker(*data.scene[3])==nullptr &&
           VobLayer::flicker(*light)==nullptr,"base vobs, layer props and a light without flicker_from carry no flame signal");
   const float rotationRows[3][3]={{0,0,1},{0,1,0},{-1,0,0}};
   for(unsigned row=0;row<3;++row) for(unsigned column=0;column<3;++column)
     require(light->rotation[column][row]==rotationRows[row][column] &&
-            find(data,7)->rotation[column][row]==rotationRows[row][column],"add and move preserve vobs.json matrix rows without transposing");
+            find(data,7)->rotation[column][row]==rotationRows[row][column],"add and move preserve scene.json matrix rows without transposing");
   setenv("OPENGOTHIC_VOB_LAYERS","0",1);
   require(WorldData::compare(Fixture::original(),f.read()).empty(),"OPENGOTHIC_VOB_LAYERS=0 skips all files");
   unsetenv("OPENGOTHIC_VOB_LAYERS");
@@ -196,11 +204,11 @@ void validLayers(const Fixture& f) {
 
 void rejectedLayers(const Fixture& f) {
   const std::vector<std::pair<std::string,std::string>> bad={
-    {"missing-id",R"({"format":1,"remove":[98765]})"},
-    {"missing-move-id",R"({"format":1,"move":[{"id":98765,"position":[0,0,0],"yaw_deg":0}]})"},
+    {"missing-id",R"({"format":1,"remove":["TEST.ZEN/base_gothic/98765"]})"},
+    {"missing-move-id",R"({"format":1,"move":[{"key":"TEST.ZEN/base_gothic/98765","position":[0,0,0],"yaw_deg":0}]})"},
     {"duplicate-key","{\"format\":1,\"add\":["+mesh("existing")+"]}"},
     {"duplicate-in-file","{\"format\":1,\"add\":["+mesh("same")+","+mesh("same")+"]}"},
-    {"duplicate-remove",R"({"format":1,"remove":[19,19]})"},
+    {"duplicate-remove",R"({"format":1,"remove":["TEST.ZEN/base_gothic/19","TEST.ZEN/base_gothic/19"]})"},
     {"unknown-visual","{\"format\":1,\"add\":["+mesh("missing","NO_SUCH_VISUAL")+"]}"},
     {"schema",R"({"format":1,"add":[{"key":"bad-schema","kind":"mesh","position":[0,0],"yaw_deg":0,"visual":"BASE","collision":"none"}]})"},
     {"light-ani-fps",R"({"format":1,"add":[{"key":"bad-flicker","kind":"light","position":[0,0,0],"yaw_deg":0,"range":100,"color":[1,2,3],"color_ani":[[1,2,3],[4,5,6]]}]})"},
@@ -219,7 +227,7 @@ void rejectedLayers(const Fixture& f) {
     textFile(f.layers/"00-valid.json","{\"format\":1,\"add\":["+mesh("existing")+"]}");
     // A valid mutation preceding the error must also be rolled back.
     auto transaction=text;
-    transaction.insert(1,"\"move\":[{\"id\":31,\"position\":[999,0,0],\"yaw_deg\":0}],");
+    transaction.insert(1,"\"move\":[{\"key\":\"TEST.ZEN/base_gothic/31\",\"position\":[999,0,0],\"yaw_deg\":0}],");
     if(name=="missing-move-id") transaction=text; // avoid duplicate JSON fields.
     const auto file=f.layers/("10-"+name+".json");
     textFile(file,transaction);
@@ -238,7 +246,7 @@ void rejectedLayers(const Fixture& f) {
     const auto data=f.read();
     Tempest::Log::setOutputCallback({});
     require(errors==1,name+": exactly one error log per rejected file");
-    require(data.vobs.size()==5 && find(data,31)->position.x==31,name+": rejected file is atomic and subsequent files still apply");
+    require(data.scene.size()==6 && find(data,31)->position.x==31,name+": rejected file is atomic and subsequent files still apply");
     if(name=="schema")
       require(subprocess({GOTHIC_CONTENT_CONVERT,"check-vob-layer",f.world.string(),file.string(),f.content.string()})!=0,"converter CLI rejects schema errors");
     }
@@ -247,15 +255,21 @@ void rejectedLayers(const Fixture& f) {
 // The fixture's world with a base lamp under vob 31: a torch's lamp with colour and range keys and a vob of its own
 WorldData::Data lampWorld() {
   auto data=Fixture::original();
-  auto lamp=std::make_shared<asset::VLight>();
-  lamp->type=asset::VirtualObjectType::zCVobLight; lamp->id=950; lamp->position={5,6,7};
-  lamp->preset="FIRESMALL"; lamp->light_type=asset::LightType::POINT; lamp->range=400; lamp->on=true;
-  lamp->color={184,122,107,255};
-  lamp->color_animation_list={{184,122,107,255},{152,54,54,255}}; lamp->color_animation_fps=2;
-  lamp->range_animation_scale={1.f,0.9f}; lamp->range_animation_fps=4;
-  auto child=std::make_shared<asset::VirtualObject>(*data.vobs[2]);
-  child->id=951; lamp->children.push_back(child);
-  data.vobs[2]->children.push_back(lamp);
+  auto lamp=std::make_shared<WorldEntities::SceneEntry>();
+  lamp->placement.path="TEST.ZEN/base_gothic/950";
+  lamp->role=WorldEntities::Role::Light; lamp->handle=950; lamp->position={5,6,7};
+  lamp->parent=3;
+  lamp->lamp=std::make_shared<asset::LightPreset>();
+  auto& preset=*lamp->lamp;
+  preset.preset="FIRESMALL"; preset.light_type=asset::LightType::POINT; preset.range=400; preset.on=true;
+  preset.color={184,122,107,255};
+  preset.color_animation_list={{184,122,107,255},{152,54,54,255}}; preset.color_animation_fps=2;
+  preset.range_animation_scale={1.f,0.9f}; preset.range_animation_fps=4;
+  auto child=std::make_shared<WorldEntities::SceneEntry>(*data.scene[3]);
+  child->placement.path="TEST.ZEN/base_gothic/951";
+  child->handle=951; child->parent=4;
+  data.scene.push_back(lamp);
+  data.scene.push_back(child);
   return data;
   }
 
@@ -270,27 +284,27 @@ void baseLamps(const Fixture& f) {
             "a base lamp has nothing of the layer's until it is edited");
   }
   f.clearLayers();
-  textFile(f.layers/"10-lamp.json",R"({"format":1,"light":[{"id":950,"color":[230,84,15],"near":8}],"remove":[951]})");
-  textFile(f.layers/"20-lamp.json",R"({"format":1,"light":[{"id":950,"range":350,"source_cm":9,"offset_cm":[1.5,-2,30]}]})");
+  textFile(f.layers/"10-lamp.json",R"({"format":1,"light":[{"key":"TEST.ZEN/base_gothic/950","color":[230,84,15],"near":8}],"remove":["TEST.ZEN/base_gothic/951"]})");
+  textFile(f.layers/"20-lamp.json",R"({"format":1,"light":[{"key":"TEST.ZEN/base_gothic/950","range":350,"source_cm":9,"offset_cm":[1.5,-2,30]}]})");
   auto data=lampWorld();
   const auto result=VobLayer::apply(data,f.world,f.content/"worlds/TEST",ParticleContent::nameChecker());
   require(result.errors.empty() && result.lit==2 && result.removed==1 && result.added==0 && result.moved==0,
           "two files edit one base lamp");
-  const auto* lamp=dynamic_cast<const asset::VLight*>(find(data,950));
-  require(lamp!=nullptr && !VobLayer::isAdded(*lamp) && lamp->type==asset::VirtualObjectType::zCVobLight &&
-          lamp->preset=="FIRESMALL" && lamp->position.x==5 && lamp->position.y==6 && lamp->position.z==7 && lamp->on,
+  const auto* lamp=dynamic_cast<const VobLayer::BaseLight*>(find(data,950));
+  require(lamp!=nullptr && !VobLayer::isAdded(*lamp) && lamp->role==WorldEntities::Role::Light &&
+          lamp->lamp->preset=="FIRESMALL" && lamp->position.x==5 && lamp->position.y==6 && lamp->position.z==7 && lamp->lamp->on,
           "an edited base lamp keeps its id, class, preset and place");
-  require(data.vobs.size()==3 && data.vobs[2]->children.size()==1 && data.vobs[2]->children[0].get()==lamp,
+  require(data.scene.size()==5 && lamp->parent==3 && data.scene[4].get()==lamp,
           "an edited base lamp stays where it was in the tree");
-  require(lamp->color==asset::Color(230,84,15,255) && lamp->color_animation_list.empty(),
+  require(lamp->lamp->color==asset::Color(230,84,15,255) && lamp->lamp->color_animation_list.empty(),
           "the colour replaces the base's colour and its colour keys");
-  require(lamp->range==350 && lamp->range_animation_scale.size()==2 && lamp->range_animation_fps==4,
+  require(lamp->lamp->range==350 && lamp->lamp->range_animation_scale.size()==2 && lamp->lamp->range_animation_fps==4,
           "the range changes, the base's range keys stay");
   require(VobLayer::lightNear(*lamp)==8.f && VobLayer::lightSourceCm(*lamp)==9.f,
           "a later file keeps what an earlier one gave the lamp");
   require(VobLayer::lightOffset(*lamp)==(std::array<float,3>{1.5f,-2.f,30.f}),
           "the light's place moves off the lamp, whose own place stays");
-  require(lamp->children.empty() && find(data,951)==nullptr,"a vob under the lamp removed by the same file is gone");
+  require(find(data,951)==nullptr,"a vob under the lamp removed by the same file is gone");
   setenv("OPENGOTHIC_VOB_LAYERS","0",1);
   auto plain=lampWorld();
   require(VobLayer::apply(plain,f.world,f.content/"worlds/TEST",ParticleContent::nameChecker()).lit==0 &&
@@ -299,19 +313,19 @@ void baseLamps(const Fixture& f) {
 
   struct Bad { std::string name, entry, id, reason; };
   const std::vector<Bad> bad={
-    {"unknown-id",R"({"id":98765,"near":8})","98765","unknown base ID"},
-    {"not-a-lamp",R"({"id":31,"near":8})","31","is not a lamp"},
-    {"added-lamp",R"({"id":"own-lamp","near":8})","","expected unsigned base ID"},
-    {"nothing",R"({"id":950})","950","nothing to change"},
-    {"place",R"({"id":950,"position":[1,2,3]})","950","unknown field position"},
-    {"color",R"({"id":950,"color":[256,0,0]})","950","color must contain"},
-    {"range",R"({"id":950,"range":0})","950","range must be positive"},
-    {"near",R"({"id":950,"near":0})","950","near must be"},
-    {"offset",R"({"id":950,"offset_cm":[0,101,0]})","950","offset_cm must be"},
-    {"source",R"({"id":950,"source_cm":501})","950","source_cm must be"},
-    {"jitter-alone",R"({"id":950,"jitter_cm":1})","950","jitter_cm without flicker_from"},
-    {"flicker-from",R"({"id":950,"flicker_from":"no-such-flame"})","950","no emitter"},
-    {"twice",R"({"id":950,"near":8},{"id":950,"range":300})","950","duplicate light id"}
+    {"unknown-id",R"({"key":"TEST.ZEN/base_gothic/98765","near":8})","98765","unknown placement key"},
+    {"not-a-lamp",R"({"key":"TEST.ZEN/base_gothic/31","near":8})","31","is not a lamp"},
+    {"added-lamp",R"({"key":"own-lamp","near":8})","own-lamp","unknown placement key"},
+    {"nothing",R"({"key":"TEST.ZEN/base_gothic/950"})","950","nothing to change"},
+    {"place",R"({"key":"TEST.ZEN/base_gothic/950","position":[1,2,3]})","950","unknown field position"},
+    {"color",R"({"key":"TEST.ZEN/base_gothic/950","color":[256,0,0]})","950","color must contain"},
+    {"range",R"({"key":"TEST.ZEN/base_gothic/950","range":0})","950","range must be positive"},
+    {"near",R"({"key":"TEST.ZEN/base_gothic/950","near":0})","950","near must be"},
+    {"offset",R"({"key":"TEST.ZEN/base_gothic/950","offset_cm":[0,101,0]})","950","offset_cm must be"},
+    {"source",R"({"key":"TEST.ZEN/base_gothic/950","source_cm":501})","950","source_cm must be"},
+    {"jitter-alone",R"({"key":"TEST.ZEN/base_gothic/950","jitter_cm":1})","950","jitter_cm without flicker_from"},
+    {"flicker-from",R"({"key":"TEST.ZEN/base_gothic/950","flicker_from":"no-such-flame"})","950","no emitter"},
+    {"twice",R"({"key":"TEST.ZEN/base_gothic/950","near":8},{"key":"TEST.ZEN/base_gothic/950","range":300})","950","duplicate light id"}
     };
   Tempest::Log::setOutputCallback([](Tempest::Log::Mode,const char*) {});
   for(const auto& c:bad) {
@@ -319,7 +333,7 @@ void baseLamps(const Fixture& f) {
     const auto file=f.layers/"10-bad.json";
     // the addition before the error is rolled back with it
     textFile(file,"{\"format\":1,\"add\":["+mesh("rolled-back")+"],\"light\":["+c.entry+"]}");
-    textFile(f.layers/"20-valid.json",R"({"format":1,"light":[{"id":950,"near":4}]})");
+    textFile(f.layers/"20-valid.json",R"({"format":1,"light":[{"key":"TEST.ZEN/base_gothic/950","near":4}]})");
     auto rejected=lampWorld();
     const auto failed=VobLayer::apply(rejected,f.world,f.content/"worlds/TEST",ParticleContent::nameChecker());
     std::string errors;
@@ -327,9 +341,9 @@ void baseLamps(const Fixture& f) {
     require(failed.errors.size()==1 && errors.find(file.string())!=std::string::npos &&
             errors.find(c.id)!=std::string::npos && errors.find(c.reason)!=std::string::npos,
             "lamp "+c.name+": the file is rejected with its name, the id and the reason");
-    const auto* kept=dynamic_cast<const asset::VLight*>(find(rejected,950));
-    require(rejected.vobs.size()==3 && failed.added==0 && kept!=nullptr && kept->color==asset::Color(184,122,107,255) &&
-            kept->color_animation_list.size()==2 && kept->range==400 && kept->children.size()==1,
+    const auto* kept=dynamic_cast<const VobLayer::BaseLight*>(find(rejected,950));
+    require(rejected.scene.size()==6 && failed.added==0 && kept!=nullptr && kept->lamp->color==asset::Color(184,122,107,255) &&
+            kept->lamp->color_animation_list.size()==2 && kept->lamp->range==400 && find(rejected,951)->parent==4,
             "lamp "+c.name+": the rejected file changes nothing");
     require(failed.lit==1 && VobLayer::lightNear(*kept)==4.f,"lamp "+c.name+": the following file still applies");
     }
@@ -341,26 +355,25 @@ void baseLamps(const Fixture& f) {
 // model changes under the same id, class, place and tree
 void baseVisuals(const Fixture& f) {
   f.clearLayers();
-  textFile(f.layers/"10-visual.json",R"({"format":1,"visual":[{"id":31,"visual":"vob_layer_test_cube"}],"light":[{"id":950,"near":8}]})");
+  textFile(f.layers/"10-visual.json",R"({"format":1,"visual":[{"key":"TEST.ZEN/base_gothic/31","visual":"vob_layer_test_cube"}],"light":[{"key":"TEST.ZEN/base_gothic/950","near":8}]})");
   auto data=lampWorld();
   const auto result=VobLayer::apply(data,f.world,f.content/"worlds/TEST",ParticleContent::nameChecker());
   require(result.errors.empty() && result.swapped==1 && result.lit==1 && result.removed==0 && result.added==0 && result.moved==0,
           "a base mesh vob takes a content model in place");
   const auto* vob=find(data,31);
-  require(vob!=nullptr && !VobLayer::isAdded(*vob) && vob->type==asset::VirtualObjectType::zCVob && vob->position.x==31 &&
-          vob->visual!=nullptr && vob->visual->type==asset::VisualType::MESH && vob->visual_name=="VOB_LAYER_TEST_CUBE.3DS" &&
-          vob->associated_visual_type==asset::VisualType::MESH,"the vob keeps its id, class and place and shows the content model");
-  require(vob->children.size()==1 && vob->children[0]->id==950,"the lamp under the vob stays in the tree");
-  require(find(data,7)->visual_name=="BASE.3DS" && find(data,19)->visual_name=="BASE.3DS",
+  require(vob!=nullptr && !VobLayer::isAdded(*vob) && vob->role==WorldEntities::Role::Model && vob->position.x==31 &&
+          vob->visual!=nullptr && vob->visual->type==asset::VisualType::MESH && vob->visual->name=="VOB_LAYER_TEST_CUBE.3DS","the vob keeps its id, class and place and shows the content model");
+  require(find(data,950)->parent==3,"the lamp under the vob stays in the tree");
+  require(find(data,7)->visual->name=="BASE.3DS" && find(data,19)->visual->name=="BASE.3DS",
           "other vobs with the same base visual keep it");
   struct Case { std::string name,json,id,message; };
   Tempest::Log::setOutputCallback([](Tempest::Log::Mode,const char*) {});
   for(const auto& c:std::initializer_list<Case>{
-    {"unknown-id",R"({"id":98765,"visual":"VOB_LAYER_TEST_CUBE"})","98765","unknown base ID"},
-    {"not-a-mesh",R"({"id":950,"visual":"VOB_LAYER_TEST_CUBE"})","950","is not a static mesh vob"},
-    {"unknown-visual",R"({"id":31,"visual":"MISSING"})","31","unknown visual"},
-    {"twice",R"({"id":31,"visual":"BASE"},{"id":31,"visual":"VOB_LAYER_TEST_CUBE"})","31","duplicate visual id"},
-    {"field",R"({"id":31,"visual":"BASE","collision":"none"})","31","collision"}
+    {"unknown-id",R"({"key":"TEST.ZEN/base_gothic/98765","visual":"VOB_LAYER_TEST_CUBE"})","98765","unknown placement key"},
+    {"not-a-mesh",R"({"key":"TEST.ZEN/base_gothic/950","visual":"VOB_LAYER_TEST_CUBE"})","950","is not a static mesh vob"},
+    {"unknown-visual",R"({"key":"TEST.ZEN/base_gothic/31","visual":"MISSING"})","31","unknown visual"},
+    {"twice",R"({"key":"TEST.ZEN/base_gothic/31","visual":"BASE"},{"key":"TEST.ZEN/base_gothic/31","visual":"VOB_LAYER_TEST_CUBE"})","31","duplicate visual id"},
+    {"field",R"({"key":"TEST.ZEN/base_gothic/31","visual":"BASE","collision":"none"})","31","collision"}
     }) {
     f.clearLayers();
     textFile(f.layers/"10-bad.json","{\"format\":1,\"visual\":["+c.json+"]}");
@@ -368,13 +381,13 @@ void baseVisuals(const Fixture& f) {
     const auto failed=VobLayer::apply(world,f.world,f.content/"worlds/TEST",ParticleContent::nameChecker());
     require(failed.errors.size()==1 && failed.swapped==0 && failed.errors.front().find(c.id)!=std::string::npos &&
             failed.errors.front().find(c.message)!=std::string::npos,"visual "+c.name+": the file is rejected with the id and the cause");
-    require(find(world,31)->visual_name=="BASE.3DS","visual "+c.name+": a rejected file leaves the vob its model");
+    require(find(world,31)->visual->name=="BASE.3DS","visual "+c.name+": a rejected file leaves the vob its model");
     }
   f.clearLayers();
-  textFile(f.layers/"10-both.json",R"({"format":1,"visual":[{"id":7,"visual":"VOB_LAYER_TEST_CUBE"}],"remove":[7]})");
+  textFile(f.layers/"10-both.json",R"({"format":1,"visual":[{"key":"TEST.ZEN/base_gothic/7","visual":"VOB_LAYER_TEST_CUBE"}],"remove":["TEST.ZEN/base_gothic/7"]})");
   auto world=lampWorld();
   require(!VobLayer::apply(world,f.world,f.content/"worlds/TEST",ParticleContent::nameChecker()).errors.empty() && find(world,7)!=nullptr &&
-          find(world,7)->visual_name=="BASE.3DS","one file cannot give a vob a model and remove it");
+          find(world,7)->visual->name=="BASE.3DS","one file cannot give a vob a model and remove it");
   Tempest::Log::setOutputCallback({});
   }
 
@@ -382,20 +395,23 @@ void baseVisuals(const Fixture& f) {
 // effect with a lamp under it cannot be removed, so their effect changes under the same id, class, place and tree
 WorldData::Data effectWorld() {
   auto data=lampWorld();
-  auto pfx=[](asset::VirtualObjectType type,uint32_t id) {
-    auto vob=std::make_shared<asset::VirtualObject>();
-    vob->type=type; vob->id=id; vob->position={float(id),0,0};
+  auto pfx=[](WorldEntities::Role type,uint32_t id) {
+    auto vob=std::make_shared<WorldEntities::SceneEntry>();
+    vob->role=type; vob->handle=id; vob->placement.path="TEST.ZEN/base_gothic/"+std::to_string(id); vob->position={float(id),0,0};
     auto visual=std::make_shared<asset::VisualParticleEffect>();
     visual->type=asset::VisualType::PARTICLE_EFFECT; visual->name="FIRE_SMOKE.PFX";
-    vob->visual=visual; vob->visual_name=visual->name; vob->associated_visual_type=visual->type;
+    vob->visual=visual;
     return vob;
     };
-  auto fire=pfx(asset::VirtualObjectType::zCVob,960);
-  auto lamp=std::make_shared<asset::VLight>();
-  lamp->type=asset::VirtualObjectType::zCVobLight; lamp->id=961; lamp->range=300; lamp->on=true;
-  fire->children.push_back(lamp);
-  data.vobs.push_back(fire);
-  data.vobs.push_back(pfx(asset::VirtualObjectType::zCPFXController,962));
+  auto fire=pfx(WorldEntities::Role::Effect,960);
+  auto lamp=std::make_shared<WorldEntities::SceneEntry>();
+  lamp->role=WorldEntities::Role::Light; lamp->handle=961; lamp->parent=4;
+  lamp->placement.path="TEST.ZEN/base_gothic/961";
+  lamp->lamp=std::make_shared<asset::LightPreset>();
+  lamp->lamp->range=300; lamp->lamp->on=true;
+  data.scene.push_back(fire);
+  data.scene.push_back(lamp);
+  data.scene.push_back(pfx(WorldEntities::Role::Emitter,962));
   return data;
   }
 
@@ -405,7 +421,7 @@ void baseEffects(const Fixture& f) {
   const GameHost::ParticleNameCheck names=[](std::string_view name,const fs::path&,const fs::path&,std::vector<std::string>&) {
     return name=="FIRE_SPARKS" || name=="FIRE_SMOKE";
     };
-  textFile(f.layers/"10-effect.json",R"({"format":1,"effect":[{"id":960,"pfx":"fire_sparks"},{"id":962,"pfx":"FIRE_SPARKS.PFX"}]})");
+  textFile(f.layers/"10-effect.json",R"({"format":1,"effect":[{"key":"TEST.ZEN/base_gothic/960","pfx":"fire_sparks"},{"key":"TEST.ZEN/base_gothic/962","pfx":"FIRE_SPARKS.PFX"}]})");
   auto data=effectWorld();
   const auto result=VobLayer::apply(data,f.world,f.content/"worlds/TEST",names);
   require(result.errors.empty() && result.swapped==2 && result.removed==0 && result.added==0,
@@ -413,20 +429,19 @@ void baseEffects(const Fixture& f) {
   for(uint32_t id:{960u,962u}) {
     const auto* vob=find(data,id);
     require(vob!=nullptr && !VobLayer::isAdded(*vob) && vob->position.x==float(id) && vob->visual!=nullptr &&
-            vob->visual->type==asset::VisualType::PARTICLE_EFFECT && vob->visual_name=="FIRE_SPARKS.PFX" &&
+            vob->visual->type==asset::VisualType::PARTICLE_EFFECT &&
             vob->visual->name=="FIRE_SPARKS.PFX","the vob keeps its id and place and burns the content effect");
     }
-  require(find(data,960)->type==asset::VirtualObjectType::zCVob && find(data,960)->children.size()==1 &&
-          find(data,960)->children[0]->id==961,"the lamp under the effect stays in the tree");
-  require(find(data,962)->type==asset::VirtualObjectType::zCPFXController,"the trigger keeps its class");
+  require(find(data,960)->role==WorldEntities::Role::Effect && find(data,961)->parent==4,"lamp parent retained");
+  require(find(data,962)->role==WorldEntities::Role::Emitter,"the trigger keeps its class");
   struct Case { std::string name,json,id,message; };
   Tempest::Log::setOutputCallback([](Tempest::Log::Mode,const char*) {});
   for(const auto& c:std::initializer_list<Case>{
-    {"unknown-id",R"({"id":98765,"pfx":"FIRE_SPARKS"})","98765","unknown base ID"},
-    {"not-an-effect",R"({"id":31,"pfx":"FIRE_SPARKS"})","31","is not a vob with a particle effect"},
-    {"unknown-pfx",R"({"id":960,"pfx":"MISSING"})","960","unknown PFX"},
-    {"twice",R"({"id":960,"pfx":"FIRE_SPARKS"},{"id":960,"pfx":"FIRE_SPARKS"})","960","duplicate effect id"},
-    {"field",R"({"id":960,"pfx":"FIRE_SMOKE","yaw_deg":0})","960","yaw_deg"}
+    {"unknown-id",R"({"key":"TEST.ZEN/base_gothic/98765","pfx":"FIRE_SPARKS"})","98765","unknown placement key"},
+    {"not-an-effect",R"({"key":"TEST.ZEN/base_gothic/31","pfx":"FIRE_SPARKS"})","31","is not a vob with a particle effect"},
+    {"unknown-pfx",R"({"key":"TEST.ZEN/base_gothic/960","pfx":"MISSING"})","960","unknown PFX"},
+    {"twice",R"({"key":"TEST.ZEN/base_gothic/960","pfx":"FIRE_SPARKS"},{"key":"TEST.ZEN/base_gothic/960","pfx":"FIRE_SPARKS"})","960","duplicate effect id"},
+    {"field",R"({"key":"TEST.ZEN/base_gothic/960","pfx":"FIRE_SMOKE","yaw_deg":0})","960","yaw_deg"}
     }) {
     f.clearLayers();
       textFile(f.layers/"10-bad.json","{\"format\":1,\"effect\":["+c.json+"]}");
@@ -434,13 +449,13 @@ void baseEffects(const Fixture& f) {
     const auto failed=VobLayer::apply(world,f.world,f.content/"worlds/TEST",names);
     require(failed.errors.size()==1 && failed.swapped==0 && failed.errors.front().find(c.id)!=std::string::npos &&
             failed.errors.front().find(c.message)!=std::string::npos,"effect "+c.name+": the file is rejected with the id and the cause");
-    require(find(world,960)->visual_name=="FIRE_SMOKE.PFX","effect "+c.name+": a rejected file leaves the vob its effect");
+    require(find(world,960)->visual->name=="FIRE_SMOKE.PFX","effect "+c.name+": a rejected file leaves the vob its effect");
     }
   f.clearLayers();
-  textFile(f.layers/"10-both.json",R"({"format":1,"effect":[{"id":962,"pfx":"FIRE_SPARKS"}],"remove":[962]})");
+  textFile(f.layers/"10-both.json",R"({"format":1,"effect":[{"key":"TEST.ZEN/base_gothic/962","pfx":"FIRE_SPARKS"}],"remove":["TEST.ZEN/base_gothic/962"]})");
   auto world=effectWorld();
   require(!VobLayer::apply(world,f.world,f.content/"worlds/TEST",names).errors.empty() &&
-          find(world,962)!=nullptr && find(world,962)->visual_name=="FIRE_SMOKE.PFX","one file cannot give a vob an effect and remove it");
+          find(world,962)!=nullptr && find(world,962)->visual->name=="FIRE_SMOKE.PFX","one file cannot give a vob an effect and remove it");
   Tempest::Log::setOutputCallback({});
   f.clearLayers();
   }
@@ -448,9 +463,9 @@ void baseEffects(const Fixture& f) {
 void removedReferences(const Fixture& f) {
   for(bool move:{false,true}) {
     f.clearLayers();
-    textFile(f.layers/"00-remove.json",R"({"format":1,"remove":[19]})");
+    textFile(f.layers/"00-remove.json",R"({"format":1,"remove":["TEST.ZEN/base_gothic/19"]})");
     const auto file=f.layers/"10-removed-id.json";
-    const auto operation=move ? R"("move":[{"id":19,"position":[999,0,0],"yaw_deg":0}])" : R"("remove":[19])";
+    const auto operation=move ? R"("move":[{"key":"TEST.ZEN/base_gothic/19","position":[999,0,0],"yaw_deg":0}])" : R"("remove":["TEST.ZEN/base_gothic/19"])";
     textFile(file,"{\"format\":1,\"add\":["+mesh("rolled-back")+"],"+operation+"}");
     textFile(f.layers/"20-valid.json","{\"format\":1,\"add\":["+mesh("after-removed-error")+"]}");
     const auto checked=VobLayer::check(f.world,file,ParticleContent::nameChecker(),f.content);
@@ -462,8 +477,8 @@ void removedReferences(const Fixture& f) {
       });
     const auto data=f.read();
     Tempest::Log::setOutputCallback({});
-    require(errors==1 && data.vobs.size()==3 && find(data,19)==nullptr &&
-            data.vobs.back()->vob_name=="after-removed-error","removed-id file is skipped atomically and the following file applies");
+    require(errors==1 && data.scene.size()==4 && find(data,19)==nullptr &&
+            data.scene.back()->name=="after-removed-error","removed-id file is skipped atomically and the following file applies");
     }
   }
 
@@ -492,56 +507,48 @@ void unreadableLayers(const Fixture& f) {
   }
 
 void saveBoundPolicy(const Fixture& f) {
-  const char* classes[]={
-    "zCVob","zCVobLevelCompo","oCItem","oCNpc","zCMoverController","zCVobScreenFX","zCVobStair",
-    "zCPFXController","zCVobAnimate","zCVobLensFlare","zCVobLight","zCVobSpot","zCVobStartpoint",
-    "zCMessageFilter","zCCodeMaster","zCTriggerWorldStart","zCCSCamera","zCCamTrj_KeyFrame","oCTouchDamage",
-    "zCTriggerUntouch","zCEarthquake","oCMOB","oCMobInter","oCMobBed","oCMobFire","oCMobLadder",
-    "oCMobSwitch","oCMobWheel","oCMobContainer","oCMobDoor","zCTrigger","zCTriggerList","oCTriggerScript",
-    "oCTriggerChangeLevel","oCCSTrigger","zCMover","zCVobSound","zCVobSoundDaytime","oCZoneMusic",
-    "oCZoneMusicDefault","zCZoneZFog","zCZoneZFogDefault","zCZoneVobFarPlane","zCZoneVobFarPlaneDefault"
-    };
-  // zCVob is forbidden only when the shared movable-body classifier selects it.
-  // Every other tag is protected, including static-looking save-bound classes.
+  using WorldEntities::Role;
   Tempest::Log::setOutputCallback([](Tempest::Log::Mode,const char*) {});
   size_t cases=0;
-  for(int tag=-1;tag<int(std::size(classes));++tag) {
-    const std::string className=tag==-1 ? "UNKNOWN" : classes[size_t(tag)];
+  for(int tag=0;tag<=int(Role::Platform);++tag) {
+    if(Role(tag)==Role::Effect) continue;
+    const auto className=std::to_string(tag);
     for(bool descendant:{false,true}) for(bool move:{false,true}) {
       f.clearLayers();
       auto data=Fixture::original();
-      auto target=std::make_shared<asset::VirtualObject>(*data.vobs[1]);
-      target->id=900;
+      auto target=std::make_shared<WorldEntities::SceneEntry>(*data.scene[2]);
+      target->handle=900; target->placement.path="TEST.ZEN/base_gothic/900";
       auto bound=target;
       if(descendant) {
-        bound=std::make_shared<asset::VirtualObject>(*target);
-        bound->id=901; target->children.push_back(bound);
+        bound=std::make_shared<WorldEntities::SceneEntry>(*target);
+        bound->handle=901; bound->placement.path="TEST.ZEN/base_gothic/901"; bound->parent=4;
         }
-      bound->type=asset::VirtualObjectType(tag);
-      if(tag==0) {
+      bound->role=Role(tag);
+      if(bound->role==Role::Model) {
         bound->visual=std::make_shared<asset::VisualMesh>();
         bound->visual->type=asset::VisualType::MESH;
         bound->visual->name="NW_HARBOUR_BARREL_01.3DS";
         require(MovableVobs::classify(*bound)!=nullptr,"policy fixture must match movable physics");
         }
-      data.vobs.push_back(target);
+      data.scene.push_back(target);
+      if(descendant) data.scene.push_back(bound);
       const auto file=f.layers/"10-protected.json";
-      const auto operation=move ? R"("move":[{"id":900,"position":[999,0,0],"yaw_deg":0}])" : R"("remove":[900])";
+      const auto operation=move ? R"("move":[{"key":"TEST.ZEN/base_gothic/900","position":[999,0,0],"yaw_deg":0}])" : R"("remove":["TEST.ZEN/base_gothic/900"])";
       textFile(file,"{\"format\":1,\"add\":["+mesh("rolled-back")+"],"+operation+"}");
       textFile(f.layers/"20-valid.json","{\"format\":1,\"add\":["+mesh("after-policy-error")+"]}");
       const auto result=VobLayer::apply(data,f.world,f.content/"worlds/TEST",ParticleContent::nameChecker());
       require(!result.errors.empty(),className+": remove/move must reject save-bound objects");
       std::string errors;
       for(const auto& error:result.errors) errors+=error;
-      require(errors.find(file.string())!=std::string::npos && errors.find(std::to_string(bound->id))!=std::string::npos &&
-              errors.find(className)!=std::string::npos,className+": policy error identifies filename, protected id and class");
-      require(data.vobs.size()==5 && find(data,900)==target.get() && target->position.x==19 &&
+      require(errors.find(file.string())!=std::string::npos && errors.find(bound->placement.path)!=std::string::npos,
+              className+": policy error identifies filename and protected key");
+      require(data.scene.size()==6u+descendant && find(data,900)==target.get() && target->position.x==19 &&
               result.added==1,className+": rejected file rolls back additions and mutation; following file applies");
       ++cases;
       }
     }
   Tempest::Log::setOutputCallback({});
-  require(cases==180,"all 44 class tags, unknown and both operations/subtree guards are checked");
+  require(cases==4*int(Role::Platform),"both operations and descendants checked for every protected role");
   }
 
 void particleFields(const Def::ParticleEffect& actual, const Def::ParticleEffect& expected) {
@@ -1018,17 +1025,15 @@ void flameLayer(const Fixture& f, const fs::path& baseRoot) {
                           R"("flicker":{"pulse_hz":6,"jitter_hz":12,"amount":0.2,"seed":7}})";
   textFile(file,"{\"format\":1,\"add\":["+flame+R"(,{"key":"flame-light","kind":"light","position":[420,110,-3070],"yaw_deg":0,)"
                 R"("range":400,"color":[255,150,60],"flicker_from":"flame","jitter_cm":2}]})");
-  Resources::VobTree tree;
-  const auto checked=VobLayer::readTree(tree,baseRoot,file,ParticleContent::nameChecker(),f.content);
-  require(checked.errors.empty() && tree.size()==2,"an emitter with flicker and a light with flicker_from are accepted");
-  float jitter=-1;
-  const auto* emitterSignal=VobLayer::flicker(*tree[0]);
-  const auto* lightSignal=VobLayer::flicker(*tree[1],&jitter);
-  require(emitterSignal && lightSignal && emitterSignal->pulseHz==6.f && emitterSignal->jitterHz==12.f &&
-          emitterSignal->amount==0.2f && emitterSignal->seed==7 && lightSignal->seed==7 && lightSignal->amount==0.2f &&
-          jitter==2.f,"the light takes its emitter's signal and its own trembling");
-  float emitterJitter=-1;
-  require(VobLayer::flicker(*tree[0],&emitterJitter)==emitterSignal && emitterJitter==0.f,"an emitter does not tremble its own light");
+  WorldData::AttachmentGroup tree;
+  const auto checked=VobLayer::readGroup(tree,baseRoot,file,ParticleContent::nameChecker(),f.content);
+  require(checked.errors.empty() && tree.nodes.size()==2,"an emitter with flicker and a light with flicker_from are accepted");
+  const auto& emitterSignal=tree.nodes[0].lamp.flicker;
+  const auto& lightSignal=tree.nodes[1].lamp.flicker;
+  require(emitterSignal.pulseHz==6.f && emitterSignal.jitterHz==12.f &&
+          emitterSignal.amount==0.2f && emitterSignal.seed==7 && lightSignal.seed==7 && lightSignal.amount==0.2f &&
+          tree.nodes[1].lamp.jitterCm==2.f,"the light takes its emitter's signal and its own trembling");
+  require(tree.nodes[0].lamp.jitterCm==0.f,"an emitter does not tremble its own light");
   const std::vector<std::pair<std::string,std::string>> bad={
     {"amount",R"({"key":"flame","kind":"emitter","pfx":"FIRE_SMOKE","position":[0,0,0],"yaw_deg":0,"flicker":{"pulse_hz":6,"jitter_hz":12,"amount":0,"seed":7}})"},
     {"field",R"({"key":"flame","kind":"emitter","pfx":"FIRE_SMOKE","position":[0,0,0],"yaw_deg":0,"flicker":{"pulse_hz":6,"jitter_hz":12,"amount":0.2,"seed":7,"phase":1}})"},
@@ -1037,36 +1042,36 @@ void flameLayer(const Fixture& f, const fs::path& baseRoot) {
   for(const auto& [reason,entry]:bad) {
     textFile(file,"{\"format\":1,\"add\":["+entry+R"(,{"key":"flame-light","kind":"light","position":[0,0,0],"yaw_deg":0,)"
                   R"("range":400,"color":[255,150,60],"flicker_from":"flame"}]})");
-    Resources::VobTree rejected;
-    const auto result=VobLayer::readTree(rejected,baseRoot,file,ParticleContent::nameChecker(),f.content);
-    require(!result.errors.empty() && rejected.empty(),"flicker "+reason+": the file is rejected");
+    WorldData::AttachmentGroup rejected;
+    const auto result=VobLayer::readGroup(rejected,baseRoot,file,ParticleContent::nameChecker(),f.content);
+    require(!result.errors.empty() && rejected.nodes.empty(),"flicker "+reason+": the file is rejected");
     }
   // a tree entry up the world's vertical from its place in the slot ("up_cm"): the fire of a torch in a hand
   textFile(file,R"({"format":1,"add":[{"key":"up","kind":"emitter","pfx":"FIRE_SMOKE","position":[-40,0,3],"yaw_deg":0,"up_cm":18},)"
                 R"({"key":"flat","kind":"emitter","pfx":"FIRE_SMOKE","position":[0,0,0],"yaw_deg":0}]})");
-  Resources::VobTree lifted;
-  require(VobLayer::readTree(lifted,baseRoot,file,ParticleContent::nameChecker(),f.content).errors.empty() && lifted.size()==2 &&
-          VobLayer::upCm(*lifted[0])==18.f && VobLayer::upCm(*lifted[1])==0.f,"a tree entry keeps its up_cm");
+  WorldData::AttachmentGroup lifted;
+  require(VobLayer::readGroup(lifted,baseRoot,file,ParticleContent::nameChecker(),f.content).errors.empty() && lifted.nodes.size()==2 &&
+          lifted.nodes[0].up==18.f && lifted.nodes[1].up==0.f,"a tree entry keeps its up_cm");
   textFile(file,R"({"format":1,"add":[{"key":"up","kind":"emitter","pfx":"FIRE_SMOKE","position":[0,0,0],"yaw_deg":0,"up_cm":201}]})");
-  Resources::VobTree tooFar;
-  require(!VobLayer::readTree(tooFar,baseRoot,file,ParticleContent::nameChecker(),f.content).errors.empty() && tooFar.empty(),
+  WorldData::AttachmentGroup tooFar;
+  require(!VobLayer::readGroup(tooFar,baseRoot,file,ParticleContent::nameChecker(),f.content).errors.empty() && tooFar.nodes.empty(),
           "up_cm over 200 is rejected");
   fs::remove_all(file.parent_path());
 
   // a base lamp edited in place takes the signal as well: its own colour and range keys go
   const auto lampLayers=f.content/"worlds/LAMPTEST/vobs.d";
   textFile(lampLayers/"00-flame.json","{\"format\":1,\"add\":["+flame+"]}");
-  textFile(lampLayers/"10-lamp.json",R"({"format":1,"light":[{"id":950,"color":[230,84,15],"flicker_from":"flame","jitter_cm":1.5}]})");
+  textFile(lampLayers/"10-lamp.json",R"({"format":1,"light":[{"key":"TEST.ZEN/base_gothic/950","color":[230,84,15],"flicker_from":"flame","jitter_cm":1.5}]})");
   auto data=lampWorld();
   const auto relit=VobLayer::apply(data,baseRoot/"worlds/LAMPTEST",f.content/"worlds/LAMPTEST",ParticleContent::nameChecker());
-  const auto* lamp=dynamic_cast<const asset::VLight*>(find(data,950));
+  const auto* lamp=dynamic_cast<const VobLayer::BaseLight*>(find(data,950));
   float lampJitter=-1;
   const auto* lampSignal=lamp!=nullptr ? VobLayer::flicker(*lamp,&lampJitter) : nullptr;
   require(relit.errors.empty() && relit.added==1 && relit.lit==1 && lampSignal!=nullptr && lampSignal->seed==7 &&
           lampSignal->pulseHz==6.f && lampSignal->amount==0.2f && lampJitter==1.5f,
           "a base lamp takes the signal of an emitter an earlier file added");
-  require(lamp->color==asset::Color(230,84,15,255) && lamp->color_animation_list.empty() &&
-          lamp->range_animation_scale.empty() && lamp->range==400 && !VobLayer::isAdded(*lamp),
+  require(lamp->lamp->color==asset::Color(230,84,15,255) && lamp->lamp->color_animation_list.empty() &&
+          lamp->lamp->range_animation_scale.empty() && lamp->lamp->range==400 && !VobLayer::isAdded(*lamp),
           "the signal replaces the base lamp's colour and range keys");
   fs::remove_all(f.content/"worlds/LAMPTEST");
   }
@@ -1085,47 +1090,145 @@ void runtimeMesh(const Fixture& f) {
 }
 
 struct WorldDataContract {
+  static FirePlace& lampFire(World& world) {
+    for(auto& obj:world.wobj.placedObjects)
+      if(auto* fire=dynamic_cast<FirePlace*>(obj.get())) return *fire;
+    throw std::runtime_error("missing stock lamp hearth");
+    }
+
+  static void stockGroups(World& world) {
+    using Stream=WorldEntities::ComponentStream;
+    using Kind=WorldEntities::Kind;
+    require(world.componentStream!=nullptr,"headless world needs a queue without an audio owner");
+    auto& queue=*world.componentStream;
+    auto pump=[&]{ queue.pump({0,0,Stream::Time::max()}); };
+    pump();
+    const auto count=world.attachments.size();
+    const auto sources=world.wsound.sourceSnapshot();
+    const auto listener=world.wsound.plPos;
+    const auto origin=Tempest::Matrix4x4::mkIdentity();
+    {
+    AttachmentGroup lamp(world,"FIRETREE_LAMP.ZEN",false);
+    lamp.setObjMatrix(origin);
+    require(lamp.nodes.size()==2 && lamp.definition->nodes[0].sprite && lamp.definition->nodes[1].light &&
+            std::abs(lamp.nodes[1].position().y+84.918f)<.01f,"stock lamp keeps light offset below the flame");
+    AttachmentGroup torch(world,"ITLSTORCHBURNING.ZEN",false);
+    torch.setObjMatrix(origin);
+    require(!torch.nodes[1].particles,"torch was published before the frame boundary");
+    pump();
+    require(torch.nodes.size()==3 && !torch.definition->nodes[0].mesh.empty() &&
+            torch.nodes[1].particles && torch.definition->nodes[2].light &&
+            torch.nodes[1].position()==torch.nodes[2].position(),"torch shares the wick between fire and light");
+    if(auto* chunks=world.chunkResidency()) {
+      if(!chunks->viewKnown())
+        chunks->update({0,0,0},{0,0,0},20000.f);
+      auto nearby=origin;
+      nearby.translate(chunks->viewHero());
+      torch.setObjMatrix(nearby);
+      torch.tick();
+      pump();
+      require(torch.nodes[0].model && torch.nodes[2].light,"loaded torch owns its model and light");
+      auto far=nearby;
+      far.translate(1000000,0,0);
+      torch.setObjMatrix(far);
+      torch.tick();
+      pump();
+      require(!torch.nodes[0].model && !torch.nodes[2].light && torch.nodes[1].particles,
+              "unloading the chunk releases model and light independently of the particle viewer");
+      torch.setObjMatrix(nearby);
+      torch.tick();
+      pump();
+      require(torch.nodes[0].model && torch.nodes[2].light,"torch model and light resume on return");
+      }
+    AttachmentGroup hearth(world,"FIRETREE_MEDIUM.ZEN",false);
+    world.wsound.plPos={0,0,0};
+    hearth.setObjMatrix(origin);
+    pump();
+    require(hearth.nodes.size()==4 && hearth.nodes[0].hasFire && !hearth.nodes[1].voice.isEmpty() &&
+            hearth.nodes[2].particles && hearth.nodes[3].particles,"hearth owns a voice and two emitters");
+    auto moved=origin;
+    moved.set(3,0,150);
+    hearth.setObjMatrix(moved);
+    hearth.tick();
+    pump();
+    require(std::abs(hearth.nodes[1].voice.position().x-150.f)<.01f,"voice follows the socket");
+    world.wsound.plPos={5000,0,0};
+    hearth.tick();
+    pump();
+    require(hearth.nodes[1].voice.isEmpty() && hearth.nodes[2].particles,"leaving earshot only releases audio");
+    world.setHeadlessViewer({5000,0,0});
+    hearth.tick();
+    pump();
+    require(!hearth.nodes[2].particles && !hearth.nodes[3].particles,"distant emitters released");
+    world.hasHeadlessViewer=false;
+    world.wsound.plPos={0,0,0};
+    hearth.tick();
+    pump();
+    require(!hearth.nodes[1].voice.isEmpty() && hearth.nodes[2].particles && hearth.nodes[3].particles,
+            "hearth resumes each component on return");
+    world.wsound.plPos={5000,0,0};
+    hearth.tick();
+    world.wsound.plPos={0,0,0};
+    hearth.tick();
+    require(!queue.stats().pending && !hearth.nodes[1].voice.isEmpty(),"return did not cancel voice eviction");
+    world.setHeadlessViewer({5000,0,0});
+    hearth.tick();
+    require(queue.stats().pending>=2,"missing deferred particle evictions");
+    world.hasHeadlessViewer=false;
+    }
+    const auto stats=queue.stats();
+    require(!stats.pending && stats.kinds[size_t(Kind::Particle)].cancelled>=2 &&
+            stats.kinds[size_t(Kind::Model)].published && stats.kinds[size_t(Kind::Light)].published &&
+            stats.kinds[size_t(Kind::Sound)].published,"attachment teardown left work or bypassed the queue");
+    pump();
+    world.wsound.plPos=listener;
+    require(world.attachments.size()==count && world.wsound.sourceSnapshot()==sources,
+            "destroying all groups leaves no attached instances or persistent audio sources");
+    }
+
   static void vobTrees(const Fixture& fixture, Resources& resources, World& world) {
     const auto baseRoot=Resources::baseDir();
     const auto file=fixture.content/"vobtrees.d/fIrEtReE_lAmP.json";
     WorldData::ZenFile base;
-    require(Resources::loadBaseZen("FIRETREE_LAMP.ZEN","world",base) && !base.vobs.empty(),
-            "real base contains the lamp fire bundle");
-    WorldData::Data expected;
-    expected.vobs=base.vobs;
+    require(Resources::loadBaseZen("FIRETREE_LAMP.ZEN","attachments",base) && base.group.nodes.size()==2,
+            "real base contains the lamp fire group");
     const auto fallback=[&](const std::string& context) {
-      WorldData::Data actual;
-      const auto* tree=loadVobBundle("FIRETREE_LAMP.ZEN");
-      require(tree!=nullptr,context+": bundle is available");
-      actual.vobs=*tree;
-      require(WorldData::compare(expected,actual).empty(),context+": every base bundle field is preserved");
-      return tree;
+      auto actual=base;
+      auto group=loadAttachments("FIRETREE_LAMP.ZEN");
+      require(group && !group->slotLocal,context+": stock attachments available");
+      actual.group=*group;
+      require(WorldData::compareZen(base,actual).empty(),context+": every base attachment field is preserved");
+      return group;
       };
-    const auto* missing=fallback("missing tree");
-    require(loadVobBundle("FIRETREE_LAMP.ZEN")==missing,"base bundle is cached");
+    const auto missing=fallback("missing layer");
+    require(loadAttachments("FIRETREE_LAMP.ZEN")==missing,"base group is cached");
+    stockGroups(world);
     const auto valid="{\"format\":1,\"add\":["+emitter("own-flame","own_test_smoke.pfx")+","+
                      emitter("base-flame","Fire_Medium.PfX")+","+mesh("slot-mesh","VOB_LAYER_TEST_CUBE")+
-                     R"(,{"key":"slot-light","kind":"light","position":[1,2,3],"rotation":[[0,0,1],[0,1,0],[-1,0,0]],"range":450,"color":[255,128,0],"color_ani":[[255,128,0],[200,90,10]],"range_ani":[1,0.85],"ani_fps":12}]})";
+                     R"(,{"key":"slot-light","kind":"light","position":[1,2,3],"rotation":[[0,0,1],[0,1,0],[-1,0,0]],"range":450,"color":[255,128,0],"color_ani":[[255,128,0],[200,90,10]],"range_ani":[1,0.85],"ani_fps":12},)"
+                     R"({"key":"fire-loop","kind":"sound","position":[0,0,0],"yaw_deg":0,"clip":"FIRE_MEDIUM","radius":600}]})";
     textFile(file,valid);
-    Resources::VobTree checkedTree;
-    const auto checked=VobLayer::readTree(checkedTree,baseRoot,file,ParticleContent::nameChecker(),fixture.content);
-    require(checked.errors.empty() && checked.added==4 && checkedTree.size()==4,
+    WorldData::AttachmentGroup checkedTree;
+    const auto checked=VobLayer::readGroup(checkedTree,baseRoot,file,ParticleContent::nameChecker(),fixture.content);
+    require(checked.errors.empty() && checked.added==5 && checkedTree.nodes.size()==5,
             "offline tree validation accepts the shared emitter, mesh and light entries");
     require(subprocess({GOTHIC_CONTENT_CONVERT,"check-vob-tree",baseRoot.string(),file.string(),fixture.content.string()})==0,
             "converter CLI accepts a valid tree with own and base PFX names");
-    resources.zenCache.clear();
-    const auto* tree=loadVobBundle("firetree_lamp.ZeN");
-    require(tree && tree->size()==4 && (*tree)[0]->visual_name=="OWN_TEST_SMOKE.PFX" &&
-            (*tree)[1]->visual_name=="FIRE_MEDIUM.PFX" && (*tree)[2]->visual_name=="VOB_LAYER_TEST_CUBE.3DS",
+    resources.attachmentCache.clear();
+    const auto tree=loadAttachments("firetree_lamp.ZeN");
+    require(tree && tree->slotLocal && tree->nodes.size()==5 && tree->nodes[4].sound && tree->nodes[4].sound->clip=="FIRE_MEDIUM" &&
+            tree->nodes[0].particle=="OWN_TEST_SMOKE.PFX" &&
+            tree->nodes[1].particle=="FIRE_MEDIUM.PFX" && tree->nodes[2].mesh=="VOB_LAYER_TEST_CUBE.3DS",
             "a case-insensitive bundle name loads the complete own tree with canonical resource names");
-    const auto& flame=*(*tree)[0];
+    const auto& flame=tree->nodes[0].pose;
     require(flame.position.x==100 && flame.position.y==200 && flame.position.z==300 &&
             std::abs(flame.rotation[0][0])<.0001f && std::abs(std::abs(flame.rotation[0][2])-1.f)<.0001f,
             "tree emitter preserves its slot-local centimetres and yaw");
-    const auto* light=dynamic_cast<const asset::VLight*>((*tree)[3].get());
+    const auto& light=tree->nodes[3].light;
+    const auto& pose=tree->nodes[3].pose;
     require(light && light->range==450 && light->color.r==255 && light->color.g==128 && light->color.b==0 &&
-            light->position.x==1 && light->position.y==2 && light->position.z==3 &&
-            light->rotation[2][0]==1 && light->rotation[0][2]==-1,
+            pose.position.x==1 && pose.position.y==2 && pose.position.z==3 &&
+            pose.rotation[2][0]==1 && pose.rotation[0][2]==-1,
             "tree light preserves its range, color and slot-local position and rotation");
     require(light->color_animation_list.size()==2 && light->color_animation_list[1].r==200 &&
             light->color_animation_list[1].g==90 && light->color_animation_list[1].b==10 &&
@@ -1133,27 +1236,27 @@ struct WorldDataContract {
             light->range_animation_scale[1]==0.85f && light->range_animation_fps==12,
             "tree light preserves color and range animation keys and fps");
     {
-      VobBundle bundle(world,"FIRETREE_LAMP.ZEN",Vob::None);
-      require(bundle.rootVobs.size()==4,"own tree creates every runtime root");
+      AttachmentGroup bundle(world,"FIRETREE_LAMP.ZEN",false);
+      require(bundle.nodes.size()==5,"the layer creates every attachment");
       bundle.setObjMatrix(Tempest::Matrix4x4(0,0,1,1000, 0,1,0,2000, -1,0,0,3000, 0,0,0,1));
-      require(bundle.rootVobs[0]->position()==Tempest::Vec3(1300,2200,2900) &&
-              bundle.rootVobs[3]->position()==Tempest::Vec3(1003,2002,2999) &&
-              std::abs(bundle.rootVobs[0]->transform().at(0,0)+1)<.0001f &&
-              std::abs(bundle.rootVobs[3]->transform().at(2,2)+1)<.0001f,
+      require(bundle.nodes[0].position()==Tempest::Vec3(1300,2200,2900) &&
+              bundle.nodes[3].position()==Tempest::Vec3(1003,2002,2999) &&
+              std::abs(bundle.nodes[0].transform.at(0,0)+1)<.0001f &&
+              std::abs(bundle.nodes[3].transform.at(2,2)+1)<.0001f,
               "runtime slot rotation and translation compose with authored root transforms");
       bundle.setObjMatrix(Tempest::Matrix4x4(1,0,0,-10, 0,1,0,-20, 0,0,1,-30, 0,0,0,1));
-      require(bundle.rootVobs[0]->position()==Tempest::Vec3(90,180,270) &&
-              bundle.rootVobs[3]->position()==Tempest::Vec3(-9,-18,-27) &&
-              std::abs(bundle.rootVobs[0]->transform().at(2,0)-1)<.0001f &&
-              bundle.rootVobs[3]->transform().at(0,2)==-1,
+      require(bundle.nodes[0].position()==Tempest::Vec3(90,180,270) &&
+              bundle.nodes[3].position()==Tempest::Vec3(-9,-18,-27) &&
+              std::abs(bundle.nodes[0].transform.at(2,0)-1)<.0001f &&
+              bundle.nodes[3].transform.at(0,2)==-1,
               "updating the slot reuses authored transforms without accumulating the previous slot");
       }
     fs::remove(file);
-    require(loadVobBundle("firetree_lamp.ZeN")==tree,"own bundle is cached after its file disappears");
+    require(loadAttachments("firetree_lamp.ZeN")==tree,"own bundle is cached after its file disappears");
     textFile(file,valid);
     for(const char* flag:{"OPENGOTHIC_VOB_LAYERS","OPENGOTHIC_CONTENT"}) {
       setenv(flag,std::string_view(flag)=="OPENGOTHIC_CONTENT" ? "" : "0",1);
-      resources.zenCache.clear();
+      resources.attachmentCache.clear();
       fallback(flag);
       if(std::string_view(flag)=="OPENGOTHIC_CONTENT") setenv(flag,fixture.content.c_str(),1);
       else unsetenv(flag);
@@ -1167,10 +1270,10 @@ struct WorldDataContract {
       };
     for(const auto& [reason,json]:bad) {
       textFile(file,json);
-      resources.zenCache.clear();
-      checkedTree.clear();
-      const auto rejected=VobLayer::readTree(checkedTree,baseRoot,file,ParticleContent::nameChecker(),fixture.content);
-      require(!rejected.errors.empty() && checkedTree.empty() &&
+      resources.attachmentCache.clear();
+      checkedTree={};
+      const auto rejected=VobLayer::readGroup(checkedTree,baseRoot,file,ParticleContent::nameChecker(),fixture.content);
+      require(!rejected.errors.empty() && checkedTree.nodes.empty() &&
               rejected.errors.front().find(file.string())!=std::string::npos &&
               rejected.errors.front().find(reason)!=std::string::npos,
               reason+": offline tree validation rejects the complete file with its name and reason");
@@ -1182,8 +1285,8 @@ struct WorldDataContract {
       Tempest::Log::setOutputCallback([&](Tempest::Log::Mode mode,const char* line) {
         if(mode==Tempest::Log::Error) { ++errors; logged=line; }
         });
-      const auto* rejectedTree=fallback(reason);
-      require(loadVobBundle("FIRETREE_LAMP.ZEN")==rejectedTree,reason+": rejected tree fallback is cached");
+      const auto rejectedTree=fallback(reason);
+      require(loadAttachments("FIRETREE_LAMP.ZEN")==rejectedTree,reason+": rejected tree fallback is cached");
       Tempest::Log::setOutputCallback({});
       require(errors==1 && logged.find(file.string())!=std::string::npos && logged.find(reason)!=std::string::npos,
               reason+": one runtime error names the rejected tree file and reason");
@@ -1191,7 +1294,7 @@ struct WorldDataContract {
               reason+": converter CLI rejects an invalid tree");
       }
     fs::remove(file);
-    resources.zenCache.clear();
+    resources.attachmentCache.clear();
     }
   static void meshRegistry(const Fixture& fixture) {
     fixture.clearLayers();
@@ -1235,7 +1338,7 @@ struct WorldDataContract {
       WorldData::Data data;
       asset::WorldMesh worldMesh;
       loadWorld(data,worldMesh,"TEST.ZEN");
-      require(data.vobs.size()==4 && data.vobs.back()->vob_name=="late-mesh" && VobLayer::isAdded(*data.vobs.back()),
+      require(data.scene.size()==5 && data.scene.back()->name=="late-mesh" && VobLayer::isAdded(*data.scene.back()),
               "fresh Resources accepts the mesh entry and applies the layer");
       resources.baseFingerprint="particle-height-contract";
       const auto originalFingerprint=Resources::wayHeightInputs("TEST.ZEN").contentFingerprint;
@@ -1254,25 +1357,28 @@ struct WorldDataContract {
               "removing the particle file restores the original height fingerprint");
       }
     }
-  static const Vob* runtimeVob(const Vob& root,uint32_t id) {
-    if(root.vobObjectID==id) return &root;
-    for(const auto& child:root.child)
-      if(const auto* found=runtimeVob(*child,id)) return found;
+  static const PlacedObject* runtimeObject(const World& world,uint32_t id) {
+    for(const auto& obj:world.wobj.placedObjects)
+      if(obj->handle()==id) return obj.get();
     return nullptr;
     }
-  static const Vob* runtimeVob(const World& world,uint32_t id) {
-    for(const auto& root:world.wobj.rootVobs)
-      if(const auto* found=runtimeVob(*root,id)) return found;
-    return nullptr;
-    }
-  static size_t layerCount(const Vob& root) {
-    size_t count=root.layerObject ? 1u : 0u;
-    for(const auto& child:root.child) count+=layerCount(*child);
-    return count;
+  static Tempest::Vec3 effectPosition(const World& world,uint32_t id,bool isLight) {
+    require(!runtimeObject(world,id),"component also has a runtime object");
+    for(const auto& effect:world.wobj.scene->effects)
+      if(effect.id==id) {
+        require(isLight ? std::holds_alternative<LightGroup::Light>(effect.handle) :
+                          std::holds_alternative<std::unique_ptr<PfxEmitter>>(effect.handle),
+                "incorrect effect handle");
+        const auto& m=effect.transform;
+        return {m.at(3,0),m.at(3,1),m.at(3,2)};
+        }
+    throw std::runtime_error("missing scene effect "+std::to_string(id));
     }
   static size_t layerCount(const World& world) {
     size_t count=0;
-    for(const auto& root:world.wobj.rootVobs) count+=layerCount(*root);
+    for(const auto& effect:world.wobj.scene->effects)
+      if(effect.key.path.find("/layer/")!=std::string::npos) ++count;
+    for(const auto& root:world.wobj.placedObjects) count+=root->layerObject ? 1u : 0u;
     return count;
     }
   static std::vector<uint8_t> save(World& world) {
@@ -1302,10 +1408,10 @@ struct WorldDataContract {
     bool foundLamp=false;
     // the base lamp the layer edits in place stands where the base has it, whichever save is loaded
     const auto lampInPlace=[&](const World& w) {
-      const auto* vob=runtimeVob(w,lamp);
-      return vob!=nullptr && (vob->position()-lampPosition).quadLength()<1.f;
+      return (effectPosition(w,lamp,true)-lampPosition).quadLength()<1.f;
       };
-    size_t baseRoots=0;
+    std::string removedKey,movedKey,lampKey;
+    size_t baseObjects=0;
     for(int phase=0;phase<4;++phase) {
       if(phase==2) setenv("OPENGOTHIC_VOB_LAYERS","0",1);
       if(phase==3) {
@@ -1331,36 +1437,46 @@ struct WorldDataContract {
       if(phase==0) {
         const auto data=WorldData::read(Resources::worldBaseDir("NEWWORLD.ZEN"));
         bool foundRemoved=false,foundMoved=false;
-        for(const auto& vob:data.vobs) {
-          if(vob->type!=asset::VirtualObjectType::zCVob || !vob->children.empty() || MovableVobs::classify(*vob)!=nullptr)
-            continue;
-          if(!foundRemoved) { removed=vob->id; foundRemoved=true; }
-          else if(!foundMoved) {
-            moved=vob->id; originalPosition={vob->position.x,vob->position.y,vob->position.z}; foundMoved=true;
+        std::set<uint32_t> parents;
+        for(const auto& row:data.scene) parents.insert(row->parent);
+        for(const auto& row:data.scene) {
+          if(!foundLamp && row->role==WorldEntities::Role::Light) {
+            lamp=row->handle; lampKey=row->placement.path;
+            lampPosition={row->position.x,row->position.y,row->position.z}; foundLamp=true;
+            }
+          if(parents.contains(row->handle) || MovableVobs::classify(*row)) continue;
+          if(!foundRemoved && row->role==WorldEntities::Role::Model && row->visible && row->visual) {
+            removed=row->handle; removedKey=row->placement.path; foundRemoved=true;
+            }
+          if(!foundMoved && row->role==WorldEntities::Role::Effect) {
+            moved=row->handle; movedKey=row->placement.path;
+            originalPosition={row->position.x,row->position.y,row->position.z}; foundMoved=true;
             }
           }
-        require(foundRemoved && foundMoved,"real base must contain two static leaf vobs outside movable physics");
-        const auto lamps=[&](const auto& self,const auto& list)->void {
-          for(const auto& vob:list) {
-            if(!foundLamp && dynamic_cast<const asset::VLight*>(vob.get())!=nullptr) {
-              lamp=vob->id; lampPosition={vob->position.x,vob->position.y,vob->position.z}; foundLamp=true;
-              }
-            self(self,vob->children);
-            }
-          };
-        lamps(lamps,data.vobs);
+        require(foundRemoved && foundMoved,"real base lacks a static model or effect leaf");
         require(foundLamp,"real base must contain a lamp");
         }
+      if(phase==0) setenv("OPENGOTHIC_VOB_STREAMING","components",1);
       gothic.setGame(std::make_unique<GameSession>("NEWWORLD.ZEN"));
+      if(phase==0) unsetenv("OPENGOTHIC_VOB_STREAMING");
       auto& world=*gothic.world();
       if(phase==0) {
         vobTrees(fixture,resources,world);
-        baseRoots=world.wobj.rootVobs.size();
+        auto& fixtureLamp=lampFire(world);
+        fixtureLamp.setMobState(fixtureLamp.schemeName(),0);
+        const auto unlit=world.attachments.size();
+        for(int i=0;i<2;++i) {
+          fixtureLamp.setMobState(fixtureLamp.schemeName(),1);
+          require(fixtureLamp.stateId()==1 && world.attachments.size()==unlit+1,"lamp ignited once");
+          fixtureLamp.setMobState(fixtureLamp.schemeName(),0);
+          require(world.attachments.size()==unlit,"lamp removed all components on extinguish");
+          }
+        fixtureLamp.setMobState(fixtureLamp.schemeName(),1);
+        baseObjects=world.wobj.placedObjects.size();
         baseline=save(world);
         require(!baseline.empty() && lampInPlace(world),"save without layer writes an archive");
-        textFile(layer,"{\"format\":1,\"light\":[{\"id\":"+std::to_string(lamp)+",\"color\":[230,84,15],\"near\":8}],"+
-                 "\"remove\":["+std::to_string(removed)+"],\"move\":[{\"id\":"+
-                 std::to_string(moved)+",\"position\":[111,222,333],\"yaw_deg\":0}],\"add\":["+
+        textFile(layer,"{\"format\":1,\"light\":[{\"key\":\""+lampKey+"\",\"color\":[230,84,15],\"near\":8}],"+
+                 "\"remove\":[\""+removedKey+"\"],\"move\":[{\"key\":\""+movedKey+"\",\"position\":[111,222,333],\"yaw_deg\":0}],\"add\":["+
                  mesh("save-cube","VOB_LAYER_TEST_CUBE","mesh")+","+
                  emitter("save-smoke","own_test_smoke.pfx")+","+
                  emitter("save-fire","fire_medium")+","+
@@ -1372,8 +1488,7 @@ struct WorldDataContract {
         require(subprocess({GOTHIC_CONTENT_CONVERT,"check-vob-layer",baseWorld.string(),layer.string(),fixture.content.string()})==0,
                 "converter CLI resolves emitters from base programs and particles.d");
         const auto invalid=layer.parent_path()/"zz-unknown.json";
-        textFile(invalid,"{\"format\":1,\"move\":[{\"id\":"+std::to_string(moved)+
-                 ",\"position\":[999,0,0],\"yaw_deg\":0}],\"add\":["+
+        textFile(invalid,"{\"format\":1,\"move\":[{\"key\":\""+movedKey+"\",\"position\":[999,0,0],\"yaw_deg\":0}],\"add\":["+
                  emitter("rolled-back","FIRE_SMOKE")+","+emitter("missing-pfx","NO_SUCH_PFX")+"]}");
         const auto rejected=VobLayer::check(baseWorld,invalid,ParticleContent::nameChecker(),fixture.content);
         require(!rejected.errors.empty() && rejected.errors.front().find("missing-pfx")!=std::string::npos &&
@@ -1384,38 +1499,45 @@ struct WorldDataContract {
         const auto applied=VobLayer::apply(data,baseWorld,layer.parent_path().parent_path(),GameHost::inst().particleNameCheck());
         require(applied.errors.size()==1 && applied.added==6 && find(data,moved)->position.x==111,
                 "unknown PFX skips the entire file including its valid emitter and move");
-        const auto* relit=dynamic_cast<const asset::VLight*>(find(data,lamp));
-        require(applied.lit==1 && relit!=nullptr && relit->color==asset::Color(230,84,15,255) &&
+        const auto* relit=dynamic_cast<const VobLayer::BaseLight*>(find(data,lamp));
+        require(applied.lit==1 && relit!=nullptr && relit->lamp->color==asset::Color(230,84,15,255) &&
                 VobLayer::lightNear(*relit)==8.f && !VobLayer::isAdded(*relit),"the real base lamp is edited in place");
         size_t emitters=0;
-        for(const auto& vob:data.vobs) {
-          if(!VobLayer::isAdded(*vob) || vob->associated_visual_type!=asset::VisualType::PARTICLE_EFFECT) continue;
+        for(const auto& vob:data.scene) {
+          if(!VobLayer::isAdded(*vob) || vob->role!=WorldEntities::Role::Effect) continue;
           ++emitters;
-          require(vob->type==asset::VirtualObjectType::zCVob && vob->show_visual && !vob->cd_static && !vob->cd_dynamic &&
+          require(vob->visible && !vob->fixed && !vob->solid &&
                   vob->visual && vob->visual->type==asset::VisualType::PARTICLE_EFFECT &&
-                  (vob->visual_name=="OWN_TEST_SMOKE.PFX" || vob->visual_name=="FIRE_MEDIUM.PFX" ||
-                   vob->visual_name=="FIRE_SPARKS.PFX" || vob->visual_name=="FLIES.PFX") && vob->visual->name==vob->visual_name,
+                  (vob->visual->name=="OWN_TEST_SMOKE.PFX" || vob->visual->name=="FIRE_MEDIUM.PFX" ||
+                   vob->visual->name=="FIRE_SPARKS.PFX" || vob->visual->name=="FLIES.PFX"),
                   "layer emitter is a visible, noncolliding native PFX zCVob with a canonical name");
           }
         require(emitters==4,"all four base and custom particle effects use the native emitter visual path");
         fs::remove(invalid);
         }
       else if(phase==1) {
+        auto& fixtureLamp=lampFire(world);
+        fixtureLamp.setMobState(fixtureLamp.schemeName(),0);
         load(world,baseline);
-        require(world.wobj.rootVobs.size()==baseRoots+5 && layerCount(world)==6,"old save loads current mesh/light/emitters exactly once");
-        require(runtimeVob(world,removed)==nullptr,"old save cannot resurrect a removed base vob");
-        const auto* movedVob=runtimeVob(world,moved);
-        require(movedVob && movedVob->position()==Tempest::Vec3(111,222,333),"old save cannot undo an authored layer move");
+        require(fixtureLamp.stateId()==1,"saved lamp did not light on load");
+        const auto lit=world.attachments.size();
+        fixtureLamp.setMobState(fixtureLamp.schemeName(),0);
+        require(world.attachments.size()+1==lit,"loaded lamp has one removable group");
+        fixtureLamp.setMobState(fixtureLamp.schemeName(),1);
+        require(world.wobj.placedObjects.size()==baseObjects && layerCount(world)==6,"old save loads current mesh/light/emitters exactly once");
+        require(runtimeObject(world,removed)==nullptr,"old save cannot resurrect a removed base vob");
+        require(effectPosition(world,moved,false)==Tempest::Vec3(111,222,333),"old save cannot undo an authored layer move");
         require(lampInPlace(world),"a save made before the lamp's edit fits the edited lamp");
         layered=save(world);
         load(world,layered);
+        require(world.attachments.size()==lit,"reloading a lit lamp does not duplicate its group");
         require(lampInPlace(world),"a save made with the edited lamp loads onto it");
-        require(layerCount(world)==6 && runtimeVob(world,removed)==nullptr,"layered save reload keeps additions once and removal active");
-        require(runtimeVob(world,moved)->position()==Tempest::Vec3(111,222,333),"layered save reload keeps current layer move");
+        require(layerCount(world)==6 && runtimeObject(world,removed)==nullptr,"layered save reload keeps additions once and removal active");
+        require(effectPosition(world,moved,false)==Tempest::Vec3(111,222,333),"layered save reload keeps current layer move");
         gothic.clearGame().reset();
         gothic.setGame(std::make_unique<GameSession>("NEWWORLD.ZEN"));
         auto& reloaded=*gothic.world();
-        require(reloaded.wobj.rootVobs.size()==baseRoots+5 && layerCount(reloaded)==6,
+        require(reloaded.wobj.placedObjects.size()==baseObjects && layerCount(reloaded)==6,
                 "recreating the world destroys the previous layer and creates its emitters once");
         load(reloaded,layered);
         require(layerCount(reloaded)==6,"loading a layered save into a recreated world does not duplicate emitters");
@@ -1432,11 +1554,10 @@ struct WorldDataContract {
         }
       else {
         load(world,layered);
-        require(world.wobj.rootVobs.size()==baseRoots && layerCount(world)==0,"layered save loads without the layer or extra objects");
-        const auto* movedVob=runtimeVob(world,moved);
-        require(movedVob && movedVob->position()==originalPosition,"layer move is not baked into a layer-free save load");
+        require(world.wobj.placedObjects.size()==baseObjects && layerCount(world)==0,"layered save loads without the layer or extra objects");
+        require(effectPosition(world,moved,false)==originalPosition,"layer move is not baked into a layer-free save load");
         require(lampInPlace(world),"a save made with the edited lamp fits the base lamp without the layer");
-        require(runtimeVob(world,removed)!=nullptr,"disabled layer restores the base tree when reading a layered save");
+        require(runtimeObject(world,removed)!=nullptr,"disabled layer restores the base tree when reading a layered save");
         }
       gothic.clearGame().reset();
       }

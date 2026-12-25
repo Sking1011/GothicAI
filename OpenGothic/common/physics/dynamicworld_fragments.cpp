@@ -32,7 +32,8 @@ std::unique_ptr<CollisionWorld::DynamicBody> addFragmentBody(CollisionWorld& wor
                                                              const Tempest::Matrix4x4& matrix, float parentMass,
                                                              asset::MaterialGroup parentMaterial, float parentFriction,
                                                              const std::string& visual, const JPH::GroupFilter* filter,
-                                                             uint32_t breakGroup, uint32_t group, void* parent) {
+                                                             uint32_t breakGroup, uint32_t group, void* parent,
+                                                             bool suspended) {
   float mass=0;
   std::vector<std::pair<asset::MaterialGroup,double>> volumes;
   for(const auto i:members) {
@@ -66,7 +67,7 @@ std::unique_ptr<CollisionWorld::DynamicBody> addFragmentBody(CollisionWorld& wor
     largest=std::max(largest,size[JPH::uint(axis)]*scale);
     }
   const int category=largest>=CollisionWorld::fragmentBlockSize ? DynamicWorld::C_Fragment : DynamicWorld::C_FragmentSmall;
-  auto body=world.addDynamicBody(shape,matrix,friction,mass,category);
+  auto body=world.addDynamicBody(shape,matrix,friction,mass,category,false,suspended);
   if(filter!=nullptr) body->setFracturePiece(filter,breakGroup,group);
   // Blades, arrows and spells find the prop of a remnant by this payload.
   body->setPayload(parent,DynamicWorld::P_Fragment);
@@ -139,13 +140,29 @@ void DynamicWorld::breakMovableVob(BodyData& obj) {
   const auto breakFilter=mesh.version==3 ? fractureGroupFilter(mesh,pieceGroup,uint32_t(members.size())) : nullptr;
   // All hulls, triangle data and GPU meshes are prepared while loading the
   // visual. The replacement only installs native bodies and transfers motion.
+  float lift=0;
   for(uint32_t g=0;g<members.size();++g) {
     auto body=addFragmentBody(*world,mesh,members[g],matrix,obj.movableMass,obj.movableShape->material,
                               obj.movableShape->friction,obj.visual,breakFilter.GetPtr(),breakGroup,g,&obj);
     launchFragment(*body,members[g],movableVobs->fractureMotion,center,velocity,omega,obj.breakPoint,obj.breakDirection,mesh.version);
+    if(obj.className=="fence") {
+      // Fixed posts can extend through a one-sided terrain triangle. Release
+      // the pieces together so lifting a post cannot ram it into a rail.
+      JPH::Vec3 lo,hi;
+      body->getAabb(lo,hi);
+      const auto low=CollisionWorld::toCentimeters(lo);
+      if(terrainReady(low,CollisionWorld::toCentimeters(hi)))
+        for(const auto& hit:world->overlaps(*body,0,1u<<C_Landscape))
+          if(hit.axis.y<=-.6f && hit.depth>0)
+            lift=std::max(lift,hit.point2.y-low.y);
+      }
+    fragments.push_back(std::move(body));
+    }
+  for(auto& body:fragments) {
+    if(lift>0)
+      body->setPosition(body->position()+Tempest::Vec3(0,lift,0));
     // A character the new body appeared around passes it until they separate.
     world->passCharacterOverlaps(*body);
-    fragments.push_back(std::move(body));
     }
   obj.current=matrix;
   obj.pose->transform=matrix;
@@ -252,8 +269,8 @@ void DynamicWorld::cleanupFragments(BodyData& obj) {
     if(traceTime>=0 && (since<0 || traceTime<since))
       since=traceTime;
     const bool expired=since>=0 && traceTime>=since && traceTime-since>=30;
-    const bool distant=hasFragmentObserver && (body->centerOfMass()-fragmentObserver).quadLength()>3000.f*3000.f;
-    if(!obj.fragmentPermanent[i] && (expired || distant)) {
+    const bool distant=!stream && hasFragmentObserver && (body->centerOfMass()-fragmentObserver).quadLength()>3000.f*3000.f;
+    if(!obj.fragmentPermanent[i] && !obj.fragmentRemnant[i].pending && (expired || distant)) {
       // A group retires whole: every piece of it.
       if(auto* probe=BenchProbe::get(); probe!=nullptr && probe->active())
         for(size_t piece=0;piece<obj.fragmentGroup.size();++piece)
@@ -268,244 +285,251 @@ void DynamicWorld::cleanupFragments(BodyData& obj) {
     obj.fragmentsWereSleeping=false;
   }
 
-void DynamicWorld::saveDestructionVobs(SaveArchive& fout) const {
-  if(!movableVobs->destructionEnabled)
-    return;
+namespace {
+using Body=CollisionWorld::CollisionBody;
+
+struct Motion {
+  Tempest::Matrix4x4 matrix;
+  Tempest::Vec3 linear,angular;
+  Body::History history;
+  bool asleep=false;
+
+  static void write(SaveArchive& out,const Body& body) {
+    out.write(body.matrix(),body.velocity(),body.angularVelocity(),body.isSleeping());
+    PhysicsSave::writeHistory(out,body.history());
+    }
+
+  void read(SaveArchive& in,const Tempest::Matrix4x4& origin,const auto& platforms) {
+    in.read(matrix,linear,angular,asleep);
+    if(!PhysicsSave::validTransform(matrix) || !PhysicsSave::sameScale(matrix,origin) ||
+       !PhysicsSave::validVelocity(linear) || !PhysicsSave::validVelocity(angular) ||
+       !PhysicsSave::readHistory(in,history) ||
+       (!history.support.key.empty() && !platforms.contains(history.support.key)))
+      throw std::runtime_error("Invalid motion or support in dynamic group");
+    }
+
+  void restore(Body& body) const {
+    body.restoreTransform(matrix,asleep);
+    if(!asleep) body.setVelocity(linear,angular);
+    body.restoreHistory(history);
+    }
+  };
+
+bool changedGroup(const auto& obj) {
+  if(obj.pose->broken || obj.pendingBreak || obj.frostBrittle>0 ||
+     (obj.fractureRule && obj.health<obj.fractureRule->health)) return true;
+  if(!obj.body) return false;
+  const auto& body=*obj.body;
+  if(!body.isSleeping() || body.support() || !PhysicsSave::sameTransform(obj.origin,body.matrix())) return true;
+  const auto h=body.history();
+  return obj.trace || !h.cause.empty() || h.touched || h.noise || h.wake || h.splash;
+  }
+
+int64_t readTime(uint64_t encoded) {
+  if(encoded>uint64_t(INT64_MAX)+1) throw std::runtime_error("Invalid dynamic group time");
+  return encoded==0 ? -1 : int64_t(encoded-1);
+  }
+}
+
+// The intact hull and its destruction state are one component. A pending
+// impact belongs to this snapshot, never to a particular Jolt allocation.
+void DynamicWorld::saveDynamicGroups(SaveArchive& out) const {
   std::vector<const BodyData*> changed;
-  for(const auto* obj:movableVobs->bodies)
-    if(obj->pose->zenId!=uint32_t(-1) && obj->fractureRule!=nullptr && obj->movableShape->fracture!=nullptr &&
-       (obj->pose->broken || obj->health<obj->fractureRule->health))
-      changed.push_back(obj);
-  if(changed.empty())
-    return;
-  // Separate optional archive entry: older saves have no destruction state,
-  // and movable-vobs readers keep their existing schema and meaning.
-  fout.setEntry("worlds/",fout.worldName(),"/destruction-vobs");
-  // Schema 3: a pending break keeps its blow, each piece its bond group, and the
-  // native state is per group (reports/physics/2026-11-destruction-bonds). Schema 4
-  // adds the fate of every bond and, per group, a remnant's damage and pending blow.
-  fout.write(uint32_t(0x31534544),uint16_t(4),fout.worldName(),uint32_t(changed.size()));
+  for(const auto& [key,obj]:movableVobs->entities)
+    if(obj->movableOwner && changedGroup(*obj)) changed.push_back(obj);
+  out.setEntry("worlds/",out.worldName(),"/dynamic-groups");
+  out.write(uint16_t(1),out.worldName(),uint32_t(changed.size()));
   for(const auto* obj:changed) {
-    fout.write(obj->pose->zenId,obj->visual,obj->origin,obj->current,obj->health,obj->pose->broken,
-               uint32_t(obj->fragmentGroup.size()),uint64_t(obj->traceTime)+1,obj->traceCulprit);
-    fout.write(obj->pendingBreak);
+    out.write(obj->key,obj->visual,obj->origin,obj->current,obj->trace,
+              uint64_t(obj->traceTime)+1,obj->traceCulprit,obj->body!=nullptr);
+    if(obj->body) Motion::write(out,*obj->body);
+    out.write(obj->health,obj->frostBrittle,obj->burnBreak,obj->pendingBreak);
     if(obj->pendingBreak)
-      fout.write(uint8_t(obj->breakHit),obj->breakPoint,obj->breakDirection,obj->breakImpulse);
-    for(const auto group:obj->fragmentGroup)
-      fout.write(group);
-    fout.write(uint32_t(obj->fragments.size()));
+      out.write(uint8_t(obj->breakHit),obj->breakPoint,obj->breakDirection,obj->breakImpulse);
+    out.write(uint32_t(obj->fragmentGroup.size()));
+    for(auto g:obj->fragmentGroup) out.write(g);
+    out.write(uint32_t(obj->fragmentBondBroken.size()));
+    for(bool cut:obj->fragmentBondBroken) out.write(cut);
+    out.write(uint32_t(obj->fragments.size()));
     for(size_t i=0;i<obj->fragments.size();++i) {
       const auto& body=obj->fragments[i];
-      fout.write(body!=nullptr,obj->fragmentPermanent[i],uint64_t(obj->fragmentSleepTime[i])+1);
-      if(body!=nullptr)
-        fout.write(body->matrix(),body->velocity(),body->angularVelocity(),body->isSleeping());
-      }
-    fout.write(uint32_t(obj->fragmentBondBroken.size()));
-    for(const bool broken:obj->fragmentBondBroken)
-      fout.write(broken);
-    for(size_t i=0;i<obj->fragments.size();++i) {
-      const auto remnant=i<obj->fragmentRemnant.size() ? obj->fragmentRemnant[i] : BodyData::Remnant{};
-      fout.write(remnant.damage,remnant.pending);
+      out.write(body!=nullptr,obj->fragmentPermanent[i],uint64_t(obj->fragmentSleepTime[i])+1);
+      if(body) Motion::write(out,*body);
+      const auto& remnant=obj->fragmentRemnant.at(i);
+      out.write(remnant.damage,remnant.pending);
       if(remnant.pending)
-        fout.write(uint8_t(remnant.hit),remnant.point,remnant.direction,remnant.impulse);
+        out.write(uint8_t(remnant.hit),remnant.point,remnant.direction,remnant.impulse);
       }
     }
   }
 
-void DynamicWorld::loadDestructionVobs(SaveArchive& fin) {
-  if(!movableVobs->destructionEnabled || !fin.setEntry("worlds/",fin.worldName(),"/destruction-vobs"))
-    return;
-  try {
-    uint32_t magic=0,count=0;
-    uint16_t schema=0;
-    std::string worldName;
-    fin.read(magic,schema,worldName,count);
-    if(magic!=0x31534544 || schema<1 || schema>4 || worldName!=fin.worldName() || count>100000)
-      return;
-    struct Piece {
-      bool present=false,permanent=false,sleeping=true;
-      uint64_t sleepTime=0;
-      Tempest::Matrix4x4 matrix;
-      Tempest::Vec3 velocity,omega;
-      };
-    const auto finiteVelocity=[](const Tempest::Vec3& v) {
-      return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) && v.quadLength()<1.e14f;
-      };
-    for(uint32_t record=0;record<count;++record) {
-      uint32_t id=uint32_t(-1),pieceCount=0;
-      std::string visual;
-      Tempest::Matrix4x4 origin,matrix;
-      float health=0;
-      bool broken=false;
-      fin.read(id,visual,origin,matrix,health,broken,pieceCount);
-      uint64_t traceTimeEncoded=0;
-      std::string traceCulprit;
-      if(schema>=2)
-        fin.read(traceTimeEncoded,traceCulprit);
-      bool pending=false;
-      uint8_t pendingHit=0;
-      Tempest::Vec3 pendingPoint,pendingDirection;
-      float pendingImpulse=0;
-      if(schema>=3) {
-        fin.read(pending);
-        if(pending)
-          fin.read(pendingHit,pendingPoint,pendingDirection,pendingImpulse);
-        }
-      if(pieceCount>64)
-        return;
-      // Older schemas have no bond groups: each piece is its own group.
-      std::vector<uint32_t> pieceGroup(pieceCount);
-      uint32_t groupCount=pieceCount;
-      for(uint32_t i=0;i<pieceCount;++i) pieceGroup[i]=i;
-      if(schema>=3) {
-        for(auto& group:pieceGroup) fin.read(group);
-        fin.read(groupCount);
-        if(groupCount>pieceCount)
-          return;
-        }
-      std::vector<Piece> pieces(groupCount);
-      bool valid=std::isfinite(health) && health>=0.f && PhysicsSave::validTransform(matrix) &&
-                 PhysicsSave::sameScale(matrix,origin) && (broken || pieceCount==0) &&
-                 (!pending || (!broken && health<=.001f && pendingHit<=uint8_t(FractureHit::Spell) &&
-                               finiteVelocity(pendingPoint) && finiteVelocity(pendingDirection) &&
-                               std::isfinite(pendingImpulse)));
-      std::vector<bool> used(groupCount,false);
-      for(const auto group:pieceGroup) {
-        valid &= group<groupCount;
-        if(group<groupCount) used[group]=true;
-        }
-      valid &= std::all_of(used.begin(),used.end(),[](bool value) { return value; });
-      size_t permanentCount=0;
-      for(auto& piece:pieces) {
-        fin.read(piece.present,piece.permanent,piece.sleepTime);
-        permanentCount+=piece.permanent;
-        valid &= piece.sleepTime<=uint64_t(std::numeric_limits<int64_t>::max())+1;
-        valid &= !piece.permanent || piece.present;
-        if(piece.present) {
-          fin.read(piece.matrix,piece.velocity,piece.omega,piece.sleeping);
-          valid &= PhysicsSave::validTransform(piece.matrix) && PhysicsSave::sameScale(piece.matrix,origin) &&
-                   finiteVelocity(piece.velocity) && finiteVelocity(piece.omega);
-          }
-        }
-      // Schema 4: each bond's fate, then per group a remnant's damage and pending blow.
-      std::vector<bool> savedBonds;
-      std::vector<BodyData::Remnant> remnants(groupCount);
-      if(schema>=4) {
-        uint32_t bondCount=0;
-        fin.read(bondCount);
-        if(bondCount>1024)
-          return;
-        savedBonds.resize(bondCount);
-        for(uint32_t k=0;k<bondCount;++k) {
-          bool cut=false;
-          fin.read(cut);
-          savedBonds[k]=cut;
-          }
-        for(auto& remnant:remnants) {
-          fin.read(remnant.damage,remnant.pending);
-          valid &= std::isfinite(remnant.damage) && remnant.damage>=0.f;
-          if(remnant.pending) {
-            uint8_t hit=0;
-            fin.read(hit,remnant.point,remnant.direction,remnant.impulse);
-            remnant.hit=FractureHit(hit);
-            valid &= hit<=uint8_t(FractureHit::Spell) && finiteVelocity(remnant.point) &&
-                     finiteVelocity(remnant.direction) && std::isfinite(remnant.impulse);
-            }
-          }
-        }
-      if(!valid || (broken && permanentCount!=std::min(size_t(3),pieces.size())))
-        continue;
-      for(auto* obj:movableVobs->bodies) {
-        if(id==uint32_t(-1) || obj->pose->zenId!=id || obj->visual!=visual ||
-           !PhysicsSave::sameTransform(obj->origin,origin) || obj->fractureRule==nullptr ||
-           obj->movableShape->fracture==nullptr || health>obj->fractureRule->health)
-          continue;
-        if(!broken) {
-          obj->health=health;
-          // A break struck just before saving happens on the next tick, with its blow.
-          if(pending && obj->body!=nullptr) {
-            obj->pendingBreak=true;
-            movableVobs->track(*obj);
-            obj->breakHit=FractureHit(pendingHit);
-            obj->breakPoint=pendingPoint;
-            obj->breakDirection=pendingDirection;
-            obj->breakImpulse=pendingImpulse;
-            obj->traceTime=traceTimeEncoded>0 && traceTimeEncoded-1<=uint64_t(std::numeric_limits<int64_t>::max())
-                             ? int64_t(traceTimeEncoded-1) : -1;
-            obj->traceCulprit=traceCulprit;
-            }
-          break;
-          }
-        const auto& mesh=*obj->movableShape->fracture;
-        if(pieceGroup.size()!=mesh.pieces.size())
-          break;
-        // Loading debris does not enable movement of any intact prop. Its
-        // authored hull is needed only to recover the original fragment mass.
-        prepareMovableVobShape(*obj);
-        if(!std::isfinite(obj->movableMass) || obj->movableMass<=0.f)
-          break;
-        // Groups of more than one piece need the bonds that made them.
-        const auto members=fractureMembers(pieceGroup);
-        if(mesh.version!=3 && members.size()!=pieceGroup.size())
-          break;
-        std::vector<std::unique_ptr<CollisionWorld::DynamicBody>> fragments(pieces.size());
-        const uint32_t breakGroup=mesh.version==3 ? world->newFractureGroup() : 0;
-        const auto breakFilter=mesh.version==3 ? fractureGroupFilter(mesh,pieceGroup,groupCount) : nullptr;
-        for(uint32_t i=0;i<pieces.size();++i) {
-          const auto& piece=pieces[i];
-          if(!piece.present)
-            continue;
-          auto body=addFragmentBody(*world,mesh,members[i],piece.matrix,obj->movableMass,obj->movableShape->material,
-                                    obj->movableShape->friction,obj->visual,breakFilter.GetPtr(),breakGroup,i,obj);
-          body->restoreTransform(piece.matrix,piece.sleeping);
-          world->passCharacterOverlaps(*body);
-          if(!piece.sleeping)
-            body->setVelocity(piece.velocity,piece.omega);
-          fragments[i]=std::move(body);
-          }
-        obj->body.reset();
-        obj->query.clear();
-        obj->current=matrix;
-        obj->pose->transform=matrix;
-        obj->pose->broken=true;
-        movableVobs->track(*obj);
-        obj->health=0.f;
-        obj->pendingBreak=false;
-        obj->trace=obj->tilted=false;
-        // Step-2 saves have debris but no recorded break time or actor.
-        obj->traceTime=traceTimeEncoded>0 && traceTimeEncoded-1<=uint64_t(std::numeric_limits<int64_t>::max())
-                         ? int64_t(traceTimeEncoded-1) : -1;
-        obj->traceCulprit=std::move(traceCulprit);
-        obj->fragments=std::move(fragments);
-        // Schema 4 keeps each bond's fate. Older saves (and a save that disagrees with its
-        // groups) join the pieces of one group by all their bonds and nothing across groups.
-        std::vector<bool> bonds(mesh.bonds.size());
-        for(size_t k=0;k<bonds.size();++k) {
-          const auto& bond=mesh.bonds[k];
-          bonds[k]=pieceGroup[bond.a]!=pieceGroup[bond.b] || (savedBonds.size()==bonds.size() && savedBonds[k]);
-          }
-        if(fractureComponents(mesh,bonds)!=pieceGroup)
-          for(size_t k=0;k<bonds.size();++k)
-            bonds[k]=pieceGroup[mesh.bonds[k].a]!=pieceGroup[mesh.bonds[k].b];
-        for(uint32_t g=0;g<remnants.size();++g)
-          if(members[g].size()<2 || obj->fragments[g]==nullptr) remnants[g]={};
-        obj->fragmentBondBroken=std::move(bonds);
-        obj->fragmentRemnant=std::move(remnants);
-        obj->fragmentCollisionGroup=breakGroup;
-        obj->fragmentGroup=std::move(pieceGroup);
-        obj->fragmentSleepTime.resize(pieces.size());
-        obj->fragmentPermanent.resize(pieces.size());
-        for(size_t i=0;i<pieces.size();++i) {
-          obj->fragmentSleepTime[i]=pieces[i].sleepTime==0 ? -1 : int64_t(pieces[i].sleepTime-1);
-          obj->fragmentPermanent[i]=pieces[i].permanent;
-          }
-        obj->fragmentsWereSleeping=false;
-        syncFragments(*obj);
-        break;
-        }
+void DynamicWorld::loadDynamicGroups(SaveArchive& in) {
+  if(!in.setEntry("worlds/",in.worldName(),"/dynamic-groups"))
+    throw std::runtime_error("Missing dynamic groups");
+  uint16_t schema=0;
+  uint32_t count=0;
+  std::string name;
+  in.read(schema,name,count);
+  if(schema!=1 || name!=in.worldName() || count>100000)
+    throw std::runtime_error("Invalid dynamic group header");
+
+  struct Group {
+    BodyData* obj=nullptr;
+    Tempest::Matrix4x4 pose;
+    bool trace=false,burn=false;
+    int64_t time=-1;
+    std::string culprit;
+    std::optional<Motion> intact;
+    float health=0,frost=0;
+    BodyData::Remnant hit;
+    std::vector<uint32_t> parts;
+    std::vector<bool> bonds,permanent;
+    std::vector<int64_t> sleep;
+    std::vector<std::optional<Motion>> debris;
+    std::vector<BodyData::Remnant> remnants;
+    };
+  std::vector<Group> staged(count);
+  std::set<std::string> seen;
+  const auto readHit=[&](auto& hit) {
+    in.read(hit.pending);
+    if(!hit.pending) return;
+    uint8_t kind=0;
+    in.read(kind,hit.point,hit.direction,hit.impulse);
+    if(kind>uint8_t(FractureHit::Spell) || !PhysicsSave::validVelocity(hit.point) ||
+       !PhysicsSave::validVelocity(hit.direction) || !std::isfinite(hit.impulse))
+      throw std::runtime_error("Invalid pending fracture");
+    hit.hit=FractureHit(kind);
+    };
+  // Decode and validate the whole roster before resetting even one live body.
+  for(auto& g:staged) {
+    std::string key,visual;
+    Tempest::Matrix4x4 origin;
+    uint64_t time=0;
+    bool intact=false;
+    in.read(key,visual,origin,g.pose,g.trace,time,g.culprit,intact);
+    auto match=movableVobs->entities.find(key);
+    if(!seen.insert(key).second || match==movableVobs->entities.end() || !match->second->movableOwner ||
+       match->second->visual!=visual || !PhysicsSave::sameTransform(match->second->origin,origin) ||
+       !PhysicsSave::validTransform(g.pose) || !PhysicsSave::sameScale(g.pose,origin))
+      throw std::runtime_error("Unknown or invalid dynamic placement: "+key);
+    g.obj=match->second;
+    g.time=readTime(time);
+    if(intact) g.intact.emplace().read(in,origin,movableVobs->platforms);
+    in.read(g.health,g.frost,g.burn);
+    readHit(g.hit);
+    uint32_t pieces=0,bonds=0,groups=0;
+    in.read(pieces);
+    if(pieces>64 || !(g.frost>=0 && g.frost<=1) || !(g.health>=0 && std::isfinite(g.health)) ||
+       (g.obj->fractureRule && g.health>g.obj->fractureRule->health) ||
+       (pieces && (intact || g.hit.pending)) || (g.hit.pending && (g.health>.001f || !intact)))
+      throw std::runtime_error("Invalid dynamic damage state");
+    g.parts.resize(pieces);
+    for(auto& part:g.parts) in.read(part);
+    in.read(bonds);
+    if(bonds>1024 || (!pieces && bonds)) throw std::runtime_error("Invalid fracture bonds");
+    for(size_t k=0;k<bonds;++k) {
+      bool cut=false;
+      in.read(cut);
+      g.bonds.push_back(cut);
       }
+    in.read(groups);
+    if(groups>pieces) throw std::runtime_error("Invalid fragment count");
+    std::vector<unsigned> used(groups);
+    for(auto part:g.parts) {
+      if(part>=groups) throw std::runtime_error("Invalid fragment membership");
+      ++used[part];
+      }
+    g.debris.resize(groups);
+    g.remnants.resize(groups);
+    size_t permanent=0;
+    for(size_t j=0;j<groups;++j) {
+      bool present=false,lasting=false;
+      in.read(present,lasting,time);
+      g.sleep.push_back(readTime(time));
+      g.permanent.push_back(lasting);
+      permanent+=lasting;
+      if(present) g.debris[j].emplace().read(in,origin,movableVobs->platforms);
+      auto& hit=g.remnants[j];
+      in.read(hit.damage);
+      readHit(hit);
+      if(!used[j] || (!present && (lasting || hit.pending)) || (hit.pending && used[j]<2) ||
+         !(hit.damage>=0 && std::isfinite(hit.damage)))
+        throw std::runtime_error("Invalid remnant");
+      }
+    if(!pieces || !movableVobs->destructionEnabled) continue;
+    const auto& mesh=g.obj->movableShape->fracture;
+    if(!mesh || !g.obj->fractureRule || pieces!=mesh->pieces.size() || bonds!=mesh->bonds.size() ||
+       permanent!=std::min(3u,groups) || fractureComponents(*mesh,g.bonds)!=g.parts)
+      throw std::runtime_error("Fracture layout mismatch: "+key);
+    prepareMovableVobShape(*g.obj);
+    if(!std::isfinite(g.obj->movableMass) || g.obj->movableMass<=0)
+      throw std::runtime_error("Invalid fragment mass");
     }
-  catch(const std::exception& e) {
-    Tempest::Log::e("destruction vob load: ",e.what());
+
+  for(auto* obj:movableVobs->bodies)
+    if(!obj->key.empty() && changedGroup(*obj)) {
+      movableVobs->untrack(*obj);
+      rebuildMovableVob(*obj);
+      }
+  for(auto& g:staged) {
+    auto& obj=*g.obj;
+    if(g.parts.empty()) {
+      if(movableVobs->destructionEnabled && obj.fractureRule) {
+        obj.health=g.health;
+        obj.frostBrittle=g.frost;
+        obj.burnBreak=g.burn;
+        }
+      if(!obj.body || !g.intact) continue;
+      if(movableVobs->enabled) {
+        g.intact->restore(*obj.body);
+        obj.trace=g.trace;
+        obj.wasSleeping=false;
+        syncMovableVob(obj);
+        }
+      if(movableVobs->destructionEnabled && g.hit.pending) {
+        obj.pendingBreak=true;
+        obj.breakHit=g.hit.hit;
+        obj.breakPoint=g.hit.point;
+        obj.breakDirection=g.hit.direction;
+        obj.breakImpulse=g.hit.impulse;
+        }
+      if(!obj.wasSleeping || obj.pendingBreak) movableVobs->track(obj);
+      }
+    else {
+      if(!movableVobs->destructionEnabled) continue;
+      const auto& mesh=*obj.movableShape->fracture;
+      const auto members=fractureMembers(g.parts);
+      const auto group=mesh.version==3 ? world->newFractureGroup() : 0;
+      const auto filter=mesh.version==3 ? fractureGroupFilter(mesh,g.parts,uint32_t(g.debris.size())) : nullptr;
+      std::vector<std::unique_ptr<CollisionWorld::DynamicBody>> bodies(g.debris.size());
+      for(uint32_t i=0;i<bodies.size();++i) {
+        if(!g.debris[i]) continue;
+        auto& body=bodies[i];
+        body=addFragmentBody(*world,mesh,members[i],g.debris[i]->matrix,obj.movableMass,obj.movableShape->material,
+                             obj.movableShape->friction,obj.visual,filter.GetPtr(),group,i,&obj,stream!=nullptr);
+        g.debris[i]->restore(*body);
+        if(!stream) world->passCharacterOverlaps(*body);
+        }
+      obj.body.reset();
+      obj.query.clear();
+      obj.pose->transform=obj.current=g.pose;
+      obj.pose->broken=true;
+      obj.health=0;
+      obj.trace=obj.tilted=obj.pendingBreak=false;
+      obj.fragmentCollisionGroup=group;
+      obj.fragments=std::move(bodies);
+      obj.fragmentGroup=std::move(g.parts);
+      obj.fragmentBondBroken=std::move(g.bonds);
+      obj.fragmentSleepTime=std::move(g.sleep);
+      obj.fragmentPermanent=std::move(g.permanent);
+      obj.fragmentRemnant=std::move(g.remnants);
+      obj.fragmentsWereSleeping=false;
+      movableVobs->track(obj);
+      syncFragments(obj);
+      }
+    obj.traceTime=g.time;
+    obj.traceCulprit=std::move(g.culprit);
+    restoreSupport(obj);
+    if(stream) stream->changed(obj);
     }
   }

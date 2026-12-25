@@ -1,5 +1,4 @@
 """Queue admission and per-worktree uploads without a game or real SSH."""
-import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +13,11 @@ import sys
 import tempfile
 import time
 import unittest
+
+if os.name != "nt":
+    import fcntl
+
+requires_posix = unittest.skipIf(os.name == "nt", "ryzen.sh requires Bash and POSIX executable fixtures")
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'ryzen.sh'
@@ -39,6 +43,7 @@ def wait_for(path):
         time.sleep(0.02)
 
 
+@requires_posix
 class KilledGameRetryTests(unittest.TestCase):
     def run_e2e(self, mode):
         root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='ryzen-kill-retry-'))).resolve()
@@ -175,6 +180,7 @@ while True:
         self.assertFalse((logs / 'run-2').exists())
 
 
+@requires_posix
 class QueueSplitTests(unittest.TestCase):
     def run_game(self, action='e2e', prepare=True, build_exit=0, scenario='stages', window=None,
                  *, headless=False, bench_name='smoke', host='fake', jobs='7'):
@@ -578,7 +584,8 @@ remote_probe e2e "$TEST_ROOT/state" run "$TEST_SCENARIO"
                 (root / 'server').mkdir()
                 shutil.copyfile(SCRIPT.with_name('e2e-services.sh'), root / 'scripts/e2e-services.sh')
                 subprocess.run(['git', 'init', '-q', str(root)], check=True)
-                (root / 'save_slot_1.sav').write_text('slot 1')
+                (root / 'world-components').mkdir()
+                (root / 'world-components/save_slot_1.sav').write_text('slot 1')
                 binaries = root / 'bin'
                 binaries.mkdir()
                 # A stand-in for RUN: errand is declared with a save, check_walk without one.
@@ -605,10 +612,11 @@ remote_probe e2e "$TEST_ROOT/state" run "$TEST_SCENARIO"
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(result.stdout.splitlines(), expected)
                 uploads = (root / 'rsync').read_text().splitlines() if (root / 'rsync').exists() else []
-                self.assertEqual(uploads, [f'-a -- {root}/save_slot_1.sav test:gothic-ai/e2e/own/inputs/run/SAVE']
+                self.assertEqual(uploads, [f'-a -- {root}/world-components/save_slot_1.sav test:gothic-ai/e2e/own/inputs/run/SAVE']
                                  if uploaded else [])
 
 
+@requires_posix
 class AutoCleanTests(unittest.TestCase):
     def test_controller_marks_only_own_session_and_preserves_other_data(self):
         with tempfile.TemporaryDirectory(prefix='ryzen-autoclean-test-') as directory:
@@ -650,6 +658,49 @@ class AutoCleanTests(unittest.TestCase):
             self.assertEqual(outside.read_text(), 'keep')
 
 
+def prepare_settings(home):
+    settings = home / 'gothic-ai/game-settings/system'
+    settings.mkdir(parents=True)
+    for name in ('Gothic.ini', 'SystemPack.ini'):
+        (settings / name).touch()
+    (settings.parent.parent / 'game-base.json').write_text(json.dumps({'base': 'c' * 64, 'videos': ''}))
+
+
+class GameSettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        prepare_settings(self.home)
+
+    def test_game_settings_rejects_bad_setup_and_preserves_caller_overrides(self):
+        import runpy
+
+        environment = runpy.run_path(str(GAME_HELPER))["game_environment"]
+        overrides = {
+            "GOTHIC_DIR": "/custom/settings",
+            "OPENGOTHIC_BASE": "/custom/base",
+            "OPENGOTHIC_BASE_FINGERPRINT": "e" * 64,
+            "OPENGOTHIC_VIDEOS_FINGERPRINT": "",
+            "OPENGOTHIC_BASE_CACHE": "/custom/cache",
+            "OPENGOTHIC_BASE_STORE": "",
+        }
+        self.assertEqual(environment(self.home, overrides), overrides)
+        self.assertEqual(environment(self.home, overrides, assets="/custom/assets")["GOTHIC_DIR"],
+                         "/custom/assets")
+        self.assertEqual(environment(self.home, {"OPENGOTHIC_BASE_FINGERPRINT": ""})[
+            "OPENGOTHIC_BASE_FINGERPRINT"], "c" * 64)
+        manifest = self.home / "gothic-ai/game-base.json"
+        for contents in ('{}', '{"base": "invalid", "videos": ""}'):
+            manifest.write_text(contents)
+            with self.assertRaisesRegex(ValueError, "Run scripts/ryzen.sh setup first"):
+                environment(self.home, {})
+        manifest.unlink()
+        with self.assertRaisesRegex(ValueError, "Run scripts/ryzen.sh setup first"):
+            environment(self.home, {})
+        self.assertFalse(manifest.exists())
+        self.assertEqual(environment(self.home, overrides), overrides)
+
+
+@requires_posix
 class CacheTests(unittest.TestCase):
     engine_digest = 'a' * 64
     story_digest = 'b' * 64
@@ -671,11 +722,7 @@ class CacheTests(unittest.TestCase):
         catalog = self.source / 'OpenGothic/common/game/definitions/nativebasecatalog.h'
         catalog.parent.mkdir(parents=True)
         catalog.write_text('inline constexpr int catalogVersion = 7;\n')
-        settings = self.home / 'gothic-ai/game-settings/system'
-        settings.mkdir(parents=True)
-        for name in ('Gothic.ini', 'SystemPack.ini'):
-            (settings / name).touch()
-        (settings.parent.parent / 'game-base.json').write_text(json.dumps({'base': 'c' * 64, 'videos': ''}))
+        prepare_settings(self.home)
         (self.state / 'inputs/run').mkdir(parents=True)
         (self.source / 'scripts/e2e.sh').write_text('"$GAME_BIN" --test\n')
         self.env = dict(os.environ, HOME=str(self.home), TEST_ROOT=str(self.root),
@@ -879,34 +926,6 @@ uv() { bash "$TEST_ROOT/source/scripts/bench.sh"; }
                     'OPENGOTHIC_BASE_FINGERPRINT': 'c' * 64,
                     'OPENGOTHIC_VIDEOS_FINGERPRINT': '',
                 })
-
-    def test_game_settings_rejects_bad_setup_and_preserves_caller_overrides(self):
-        import runpy
-
-        environment = runpy.run_path(str(GAME_HELPER))["game_environment"]
-        overrides = {
-            "GOTHIC_DIR": "/custom/settings",
-            "OPENGOTHIC_BASE": "/custom/base",
-            "OPENGOTHIC_BASE_FINGERPRINT": "e" * 64,
-            "OPENGOTHIC_VIDEOS_FINGERPRINT": "",
-            "OPENGOTHIC_BASE_CACHE": "/custom/cache",
-            "OPENGOTHIC_BASE_STORE": "",
-        }
-        self.assertEqual(environment(self.home, overrides), overrides)
-        self.assertEqual(environment(self.home, overrides, assets="/custom/assets")["GOTHIC_DIR"],
-                         "/custom/assets")
-        self.assertEqual(environment(self.home, {"OPENGOTHIC_BASE_FINGERPRINT": ""})[
-            "OPENGOTHIC_BASE_FINGERPRINT"], "c" * 64)
-        manifest = self.home / "gothic-ai/game-base.json"
-        for contents in ('{}', '{"base": "invalid", "videos": ""}'):
-            manifest.write_text(contents)
-            with self.assertRaisesRegex(ValueError, "Run scripts/ryzen.sh setup first"):
-                environment(self.home, {})
-        manifest.unlink()
-        with self.assertRaisesRegex(ValueError, "Run scripts/ryzen.sh setup first"):
-            environment(self.home, {})
-        self.assertFalse(manifest.exists())
-        self.assertEqual(environment(self.home, overrides), overrides)
 
     def format_setup(self, script_base=None, catalog_version=None):
         self.base_cache = self.root / 'base-cache'
@@ -2090,6 +2109,7 @@ remote() { "$@"; }
         self.assertEqual(digest('storygraph_digest'), original)
 
 
+@requires_posix
 class TunnelTests(unittest.TestCase):
     def run_job(self, directory, mode='run', forward_fail=False, reserved_port=0):
         root = Path(directory)
@@ -2239,6 +2259,7 @@ remote_bench "$TEST_SESSION" run unused
 
 
 @unittest.skipUnless(shutil.which('rsync'), 'needs rsync')
+@requires_posix
 class TextureTests(unittest.TestCase):
     def test_two_worktree_uploads_do_not_replace_readers_files(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -2290,6 +2311,7 @@ sys.exit(subprocess.call([{shutil.which('rsync')!r}, *args]))
                     self.assertEqual(path.read_text(), path.stem)
 
 
+@requires_posix
 class ContentTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='ryzen-content-test-')))
@@ -2533,7 +2555,7 @@ root = Path(os.environ['TEST_ROOT'])
     'binary': Path(sys.argv[0]).name, 'args': sys.argv[1:], 'cwd': os.getcwd(),
     'bench_class': os.environ.get('RYZEN_BENCH_CLASS'),
     'ini': Path('Gothic.ini').read_text(),
-    'save': Path('save_slot_1.sav').read_text() if Path('save_slot_1.sav').exists() else None,
+    'save': Path('world-components/save_slot_1.sav').read_text() if Path('world-components/save_slot_1.sav').exists() else None,
     'env': {key: value for key, value in os.environ.items()
             if key.startswith(('OPENGOTHIC_', 'TEMPEST_'))},
 }))
@@ -2747,7 +2769,7 @@ os.execvp('bash', ['bash', '-c', sys.argv[-1]])
         self.assertEqual(invocation['binary'], 'custom-runner')
         self.assertEqual(invocation['save'], 'saved game')
         self.assertEqual(invocation['args'], ['-g', str(self.root / 'data'), '-devmode',
-                                             '--save', str(out / 'run/save_slot_1.sav'), '-nointro',
+                                             '--save', str(out / 'run/world-components/save_slot_1.sav'), '-nointro',
                                              '--game-parity', '--scenario', str(self.root / 'smoke.bench'),
                                              '--output', str(out), '--mode', 'lockstep'])
         self.assertEqual((out / 'host.txt').read_text(), 'dev-ubuntu\n')

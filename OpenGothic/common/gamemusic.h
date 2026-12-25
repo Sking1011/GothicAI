@@ -43,6 +43,7 @@ class GameMusic final {
 
     void      setEnabled(bool e);
     bool      isEnabled() const;
+    void      playStartup(const std::filesystem::path& path);
     void      setMusic(Music m);
     void      setMusic(const Def::MusicTheme& theme, Tags t);
     void      stopMusic();
@@ -73,6 +74,7 @@ class StreamMusicProvider final : public Tempest::SoundProducer {
     StreamMusicProvider(uint16_t rate = 44100, uint16_t channels = 2);
     ~StreamMusicProvider() override;
 
+    void playStartup(const std::filesystem::path& path);
     void playTheme(const Def::MusicTheme& theme,
                    GameMusic::Tags tags,
                    uint64_t loopStartMs = 0,
@@ -99,6 +101,7 @@ class StreamMusicProvider final : public Tempest::SoundProducer {
       uint64_t        loopStartMs = 0;
       uint64_t        loopEndMs   = 0;
       uint64_t        version     = 0;
+      std::vector<uint32_t> phraseEndsMs;
       };
 
     struct PreparedTrack {
@@ -109,6 +112,7 @@ class StreamMusicProvider final : public Tempest::SoundProducer {
       std::string                  name;
       float                        volume    = 1.0f;
       bool                         sameFile  = false;
+      std::optional<uint64_t>      switchFrame;
       };
 
     static size_t crossfadeFrames(uint16_t rate, Def::MusicTransitionType type);
@@ -137,9 +141,12 @@ class StreamMusicProvider final : public Tempest::SoundProducer {
     uint64_t                       activeLoopStartFrame = 0;
     uint64_t                       activeLoopEndFrame   = 0;
     std::optional<Def::MusicTheme> pendingMusic;
+    std::vector<uint32_t>          pendingPhraseEnds;
     std::string                    activePath;
     std::string                    benchmarkTheme;
 
+    std::unique_ptr<TrackStream>   pendingStartup;
+    std::unique_ptr<TrackStream>   startup;
     std::unique_ptr<PreparedTrack> ready;
     std::unique_ptr<TrackStream>   active;
     std::unique_ptr<TrackStream>   fadingOut;

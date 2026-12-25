@@ -44,6 +44,33 @@
       "delta": 1,
       "cause": "script_random_draw",
       "evidence": "Two fewer smalltalk loops change at least four NPC-isolated draws. ZS_STAND_EATING randomly chooses and creates absent food. Reconstructed maps prove exactly one extra ITFO_BACON, not an executor inventory write."
+    },
+    {
+      "key": "VLK_497_BUERGERIN#0",
+      "reference_hash": "2dcf80ec177247c9",
+      "candidate_hash": "867fe9f79fdfe7e1",
+      "item": "ITFO_CHEESE",
+      "delta": -1,
+      "cause": "script_random_draw",
+      "evidence": "Seed 73106, auto vs physics. Both maps have ten identical items through minute 1260. ZS_STAND_EATING uses Hlp_Random(4) and creates missing food. Adding class 6711 once to the shared map reproduces only the auto hash at minute 1265. See the stage 7 physics report for both reconstructed maps."
+    },
+    {
+      "key": "VLK_453_BUERGER#0",
+      "reference_hash": "71ac43fc2d8fa671",
+      "candidate_hash": "27185c1eb9e6b217",
+      "item": "ITFO_APPLE",
+      "delta": 1,
+      "cause": "script_random_draw",
+      "evidence": "Seed 73106, minute 840 has 23 identical items (fdf3124091d1e42d). ZS_STAND_EATING creates one missing food. Adding ITFO_APPLE (6709) instead of ITFO_CHEESE (6711) reproduces the two 24-item hashes at minute 850 and day end. See world-components/stage-9.md."
+    },
+    {
+      "key": "VLK_497_BUERGERIN#0",
+      "reference_hash": "95ba8c11532db80b",
+      "candidate_hash": "2dcf80ec177247c9",
+      "item": "ITFO_BACON",
+      "delta": 1,
+      "cause": "script_random_draw",
+      "evidence": "Seed 73106, ZS_STAND_EATING at minute 300.005 drew 3 (ITFOMUTTON) and 2 (ITFO_BACON). After cooking both maps contain mutton. Both later draw cheese then apple. Only the streamed map retains one extra class 6713. All 289 hashes per run reproduced in world-components/stage-9.md."
     }
   ]
 }

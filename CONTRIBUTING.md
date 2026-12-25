@@ -12,6 +12,14 @@ Before you start, check the assignee, recent comments and [open pull requests](h
 
 A playtest report can go straight into the issue. For a larger change, describe the player-visible problem and how you would verify the result before committing to an implementation.
 
+## Propose an SDK or engine change
+
+Follow the [architecture](docs/architecture.md) for Gothic mods and standalone games alike. Try the public SDK first. If a subsystem already provides what you need, propose a reusable Mod Kit extension with a small example and the relevant API, type or schema updates.
+
+Only propose engine work when the SDK cannot supply the missing capability on its own. Find or [open an issue](https://github.com/kaifaty/GothicAI/issues/new) before coding. Include the intended behavior, a minimal example, the SDK options you tried, why extending the SDK alone falls short, the missing subsystem operation and a way to verify it without your game.
+
+Commit the reusable change on a branch and [submit a PR](#submit-a-pull-request) linked to the issue. Show how the SDK exposes it, what you tested and how existing packages are affected. Keep project rules and assets in the consuming package.
+
 ## Run a first check
 
 Fork [kaifaty/GothicAI](https://github.com/kaifaty/GothicAI) on GitHub. Replace `YOUR-USERNAME` with your account name and choose a branch name for your change.
@@ -40,7 +48,7 @@ python3 scripts/gothic_mod.py validate mods/examples
 python3 scripts/gothic_mod.py check mods/examples
 ```
 
-Both commands validate manifests, schemas (`sdk/v3/schemas/`) and data, using `gothic-mod-runner` if available. The second also runs `luau-analyze` if installed. If you change in-game behavior, also try the mod in the game. For catalog edits, also run `python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json`. See the [English SDK v3 guide](sdk/v3/llms.txt) and [example mods](mods/examples/).
+Both commands validate manifests, schemas (`sdk/v4/schemas/`) and data, using `gothic-mod-runner` if available. The second also runs `luau-analyze` if installed. If you change in-game behavior, also try the mod in the game. For catalog edits, also run `python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json`. See the [English SDK v4 guide](sdk/v4/llms.txt) and [example mods](mods/examples/).
 
 **Website**
 
@@ -55,7 +63,7 @@ From [site/](site/README.md), run `bun install --frozen-lockfile` and `bun run t
 | Speech recognition or synthesis | [ASR service](asr-service/), [TTS service](tts-service/) |
 | Rendering, physics or movement | [Engine](OpenGothic/common/), [shaders](OpenGothic/shader/), [engine map](docs/map/engine.md) |
 | Messages between the game and server | [Bridge](OpenGothic/ai_bridge/), [bridge conventions](OpenGothic/ai_bridge/AGENTS.md), [protocol](docs/protocol.md) |
-| Mods and standalone games | [Mod conventions](mods/AGENTS.md), [SDK v3 reference](sdk/v3/api.md), [SDK v3 guide](sdk/v3/llms.txt), [mod CLI](scripts/gothic_mod.py) |
+| Mods and standalone games | [Mod conventions](mods/AGENTS.md), [SDK v4 reference](sdk/v4/api.md), [SDK v4 guide](sdk/v4/llms.txt), [mod CLI](scripts/gothic_mod.py) |
 
 The [project map](docs/README.md) links the internal guides. If you use a coding agent, read [AGENTS.md](AGENTS.md) and the instructions for the affected directory. Use your own Git identity. The maintainer's machine names, shared test queue and commit identity are specific to the project setup.
 

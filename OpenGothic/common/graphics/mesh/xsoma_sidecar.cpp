@@ -42,6 +42,18 @@
 namespace {
 
 std::atomic<int> gXsomaSidecarOverride{-1}; // -1 = env, 0 = disabled, 1 = enabled
+std::atomic<int> gXsomaSidecarEnv{-1};      // -1 = not read yet, 0 = disabled, 1 = enabled
+
+// Asked for every pose on every worker, and getenv takes a process-wide lock on Windows.
+bool enabledByEnv() {
+  int v = gXsomaSidecarEnv.load(std::memory_order_relaxed);
+  if(v < 0) {
+    const char* env = std::getenv("OPENGOTHIC_XSOMA_SIDECAR");
+    v = (env != nullptr && std::string_view(env) == "0") ? 0 : 1;
+    gXsomaSidecarEnv.store(v, std::memory_order_relaxed);
+    }
+  return v != 0;
+  }
 
 std::string toUpperAscii(std::string_view s) {
   std::string out(s);
@@ -631,12 +643,7 @@ bool enabled() {
   const int ov = gXsomaSidecarOverride.load(std::memory_order_relaxed);
   if(ov == 0)
     return false;
-  if(ov < 0) {
-    const char* env = std::getenv("OPENGOTHIC_XSOMA_SIDECAR");
-    if(env != nullptr && std::string_view(env) == "0")
-      return false;
-    }
-  return true;
+  return ov > 0 || enabledByEnv();
   }
 
 void setEnabled(bool e) {
@@ -644,6 +651,7 @@ void setEnabled(bool e) {
   }
 
 void resetEnabled() {
+  gXsomaSidecarEnv.store(-1, std::memory_order_relaxed);
   gXsomaSidecarOverride.store(-1, std::memory_order_relaxed);
   }
 
@@ -803,8 +811,8 @@ std::shared_ptr<const Animation::XsomaClipData> buildClipData(
       return nullptr;
       }
 
-    MotionMatchBank::SkeletonMap skelMap;
-    if(!bank->bindSkeleton(*dstSkel, skelMap)) {
+    const auto skelMap = bank->bindSkeletonShared(*dstSkel);
+    if(!skelMap || !skelMap->valid) {
       Tempest::Log::e("xsoma: unable to bind parkourclips \"", FileUtil::pathToUtf8(entry.file),
                       "\" onto \"", entry.skeletonName, "\" for \"", std::string(stemKey), "\"");
       return nullptr;
@@ -812,12 +820,12 @@ std::shared_ptr<const Animation::XsomaClipData> buildClipData(
 
     const size_t dstNumBones = dstSkel->nodes.size();
     std::vector<uint8_t> used(dstNumBones, 0);
-    for(int32_t sb : skelMap.jointToSkelBone) {
+    for(int32_t sb : skelMap->jointToSkelBone) {
       if(sb >= 0 && size_t(sb) < dstNumBones)
         used[size_t(sb)] = 1;
       }
-    if(skelMap.hipsBone < dstNumBones)
-      used[skelMap.hipsBone] = 1;
+    if(skelMap->hipsBone < dstNumBones)
+      used[skelMap->hipsBone] = 1;
 
     for(size_t b = 0; b < dstNumBones; ++b) {
       if(used[b])
@@ -843,7 +851,7 @@ std::shared_ptr<const Animation::XsomaClipData> buildClipData(
     bankRootTrack.resize(newNumFrames);
     float accX = 0.f, accY = 0.f, accZ = 0.f, accYaw = 0.f;
     for(uint32_t f = 0; f < newNumFrames; ++f) {
-      bank->sampleFramePair(skelMap, size_t(clipIdx), f, f, 0.f, frameBuf.data(), dstNumBones);
+      bank->sampleFramePair(*skelMap, size_t(clipIdx), f, f, 0.f, frameBuf.data(), dstNumBones);
       const size_t rowBase = size_t(f) * xsomaNodeIndex.size();
       for(size_t col = 0; col < xsomaNodeIndex.size(); ++col)
         xsomaSamples[rowBase + col] = frameBuf[xsomaNodeIndex[col]];

@@ -6,7 +6,7 @@
 
 - 64-bit Linux on x86-64 with glibc 2.35 or later. This includes Ubuntu 22.04+, Debian 12+, Fedora 36+, SteamOS 3 and similar distributions. Check your glibc version with `ldd --version`.
 - A graphics driver with Vulkan support (`libvulkan.so.1`). Use Mesa for AMD or Intel, or the NVIDIA driver for NVIDIA cards.
-- Gothic II Gold with Night of the Raven, installed through Steam in Russian or Polish. The installation language determines the game's text and original voices. AI dialogue currently targets Russian. A Proton installation works too. Gothic AI uses only the game files and never launches the original Gothic II.
+- Gothic II Gold with Night of the Raven, installed through Steam in Russian or Polish. The installation language determines the game's text, original voices and, in builds from current `main` (not older release archives), the default AI dialogue language — speech recognition, NPC replies, subtitles and Inworld synthesis. You can override the spoken language with `game.language` or `GAME_LANG` (`ru` or `pl`), while voice samples still come from the installed dub. Full in-game Polish voice verification is tracked in [#2077](https://github.com/kaifaty/GothicAI/issues/2077). A Proton installation works too. Gothic AI uses only the game files and never launches the original Gothic II.
 - A ChatGPT subscription and an Inworld API key. Inworld recognizes player speech and voices NPCs.
 - Internet access to download Python and libraries during setup and to get NPC responses and voices during play.
 - A microphone and PortAudio. Install it with `sudo apt install libportaudio2` (Ubuntu or Debian), `sudo dnf install portaudio` (Fedora) or `sudo pacman -S portaudio` (Arch). Without PortAudio the game runs, but NPCs cannot hear you.
@@ -37,7 +37,7 @@ Gothic AI itself needs no administrator privileges and installs nothing system-w
 
 - **Missing `libvulkan.so.1` during setup or no game window.** Install your distribution's Vulkan driver for your GPU. Check it with `vulkaninfo --summary` from the `vulkan-tools` package.
 - **A `GLIBC_2.3x` error.** Your distribution is too old. Use glibc 2.35 or later.
-- **NPCs cannot hear you.** Install PortAudio as described above and select your microphone as the default input device in sound settings.
+- **NPCs cannot hear you.** Run `./Check-Microphone.sh` from the Gothic AI directory. It checks PortAudio, the default input device and support for the game's audio format (16 kHz, 1 channel, `int16`); it records nothing, changes no settings and does not check volume, signal level or speech recognition. Normal launch without a microphone continues to work.
 - **Mods installed in Gothic II.** If there are extra `.vdf` archives under `Data`, point setup to a clean copy with `./Setup-GothicAI.sh --game-dir "path to Gothic II"`. Linux has no separate command for creating a mod-free profile yet.
 - **Changing your Inworld key.** Run `./Setup-GothicAI.sh --change-key`.
 - **Other problems.** Each run writes logs to `~/.local/state/gothic-ai/logs`. Describe the problem in a [GitHub issue](https://github.com/kaifaty/GothicAI/issues) and attach the terminal output and logs from the last run.

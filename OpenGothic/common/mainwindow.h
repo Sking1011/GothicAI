@@ -106,7 +106,7 @@ class MainWindow : public Tempest::Window {
     uint32_t             frameW() const;
     uint32_t             frameH() const;
 
-    uint64_t tick();
+    std::optional<uint64_t> tick();
     void     tickCamera(uint64_t dt);
     void     isDialogClosed(bool& ret);
 
@@ -139,7 +139,8 @@ class MainWindow : public Tempest::Window {
     uint8_t                cmdId = 0;
 
     // Render pipeline: frame N records on a dedicated thread while the main thread ticks N+1.
-    // OPENGOTHIC_RENDER_PIPELINE=1 enables it; frames with capture/video/inventory stay serial.
+    // On by default under Vulkan, OPENGOTHIC_RENDER_PIPELINE=0 turns it off; frames with capture/video/inventory stay
+    // serial. Whatever changes the session, the view or render settings outside render() calls Resources::waitRecord.
     std::thread            recordTh;
     std::mutex             recMtx;
     std::condition_variable recCv;
@@ -152,9 +153,9 @@ class MainWindow : public Tempest::Window {
     uint8_t                recFId = 0;
     Tempest::Attachment*   recResult = nullptr;
     WorldView*             recWview = nullptr;
-    const Camera*          recCamera = nullptr;
     Tempest::Encoder<Tempest::CommandBuffer>* recEnc[Resources::MaxFramesInFlight] = {};
     void                   recordLoop();
+    void                   waitRecord(); // keeps the thread's exception for joinRecord
     void                   joinRecord();
 
     bool                      mouseP[Tempest::MouseEvent::ButtonBack]={};

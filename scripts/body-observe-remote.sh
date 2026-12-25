@@ -22,7 +22,7 @@ remote_script() {
   done
   {
     cat "$ROOT/scripts/gq-job.sh"
-    if [[ "$HOST" == ryzen ]]; then cat "$ROOT/scripts/ryzen-build.sh"; else printf 'RYZEN_CMAKE_FLAGS=()\n'; fi
+    printf 'build_host=%q\n' "$HOST"
     cat
   } |
     ssh -o BatchMode=yes "$HOST" "env$remote_env bash -s --$remote_args"
@@ -31,7 +31,7 @@ remote_script() {
 preflight() {
   remote_script "$REMOTE" "$REFERENCE" <<'REMOTE_SCRIPT'
 set -euo pipefail
-[[ -f "$HOME/$2/manifest.json" && -f "$HOME/$2/run/save_slot_1.sav" ]] || {
+[[ -f "$HOME/$2/manifest.json" && -f "$HOME/$2/run/world-components/save_slot_1.sav" ]] || {
   echo 'Archived baseline provenance/save missing' >&2; exit 1;
 }
 [[ -x "$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0/bin/glslangValidator" ]] || {
@@ -67,7 +67,7 @@ REMOTE_SCRIPT
   rsync -a --delete --exclude=build/ --exclude=.git/ --exclude=.DS_Store --exclude='*.o' --exclude='*.a' \
     "$ROOT/OpenGothic/" "$HOST:$REMOTE/source/OpenGothic/"
   rsync -a --exclude=build/ --exclude=__pycache__/ "$ROOT/scripts/convert" "$HOST:$REMOTE/source/scripts/"
-  rsync -a "$ROOT/scripts/body-observe-remote.sh" "$ROOT/scripts/body_observe_suite.py" "$ROOT/scripts/base-ensure.sh" \
+  rsync -a "$ROOT/scripts/body-observe-remote.sh" "$ROOT/scripts/body_observe_suite.py" "$ROOT/scripts/base-ensure.sh" "$ROOT/scripts/ryzen-build.sh" \
     "$ROOT/scripts/body_observe_report.py" "$ROOT/scripts/body_headless_suite.py" \
     "$ROOT/scripts/body_headless_parity.py" "$ROOT/scripts/body_baseline_report.py" "$HOST:$REMOTE/source/scripts/"
   rsync -a "$ROOT/scripts/bench/body-observe.bench" "$ROOT/scripts/bench/body-melee.bench" \
@@ -99,22 +99,28 @@ if gq_available; then
   build_command="$(cat <<'GQ_BUILD'
 set -euo pipefail
 task_root="$1"
-shift
-RYZEN_CMAKE_FLAGS=("$@")
+builder=cmake
+RYZEN_CMAKE_FLAGS=()
+if [[ "$2" == ryzen ]]; then
+  source "$task_root/source/scripts/ryzen-build.sh"
+  builder=ryzen_cmake
+fi
 export VULKAN_SDK="$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0"
 export PATH="$VULKAN_SDK/bin:$PATH"
-nice -n 10 cmake -S "$task_root/source/OpenGothic" -B "$task_root/build" -G Ninja \
+"$builder" -S "$task_root/source/OpenGothic" -B "$task_root/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo ${RYZEN_CMAKE_FLAGS[@]+"${RYZEN_CMAKE_FLAGS[@]}"} -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib" \
   > "$task_root/provenance/configure.log" 2>&1
-nice -n 10 cmake --build "$task_root/build" --target gothic-body-runner --parallel 2 \
+"$builder" --build "$task_root/build" --target gothic-body-runner --parallel 2 \
   > "$task_root/provenance/build.log" 2>&1 || { tail -80 "$task_root/provenance/build.log" >&2; exit 1; }
 tail -8 "$task_root/provenance/build.log"
 GQ_BUILD
 )"
   gq_job --class quick --threads 3 --mem 6G --max 30m --name "body-observe-build" -- \
-    bash -c "$build_command" bash "$task_root" ${RYZEN_CMAKE_FLAGS[@]+"${RYZEN_CMAKE_FLAGS[@]}"}
+    nice -n 10 bash -c "$build_command" bash "$task_root" "$build_host"
 else
+  [[ "$build_host" != ryzen ]] || { echo 'Ryzen requires gq' >&2; exit 76; }
+  RYZEN_CMAKE_FLAGS=()
   export VULKAN_SDK="$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0"
   export PATH="$VULKAN_SDK/bin:$PATH"
   nice -n 10 cmake -S "$task_root/source/OpenGothic" -B "$task_root/build" -G Ninja \
@@ -207,7 +213,7 @@ set +e
   /usr/bin/time -v -o "$out/resources.txt" \
   python3 "$source_root/scripts/body_observe_suite.py" \
     --runner "$out/reference/gothic-body-runner" \
-    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/save_slot_1.sav" \
+    --assets "$HOME/gothic-ai/body-baseline/assets" --save "$reference/run/world-components/save_slot_1.sav" \
     --reference "$reference" --source "$source_root/OpenGothic" \
     --engine-library "$engine_library" \
     --config "$source_root/evals/npc-body/body-observe-v1.json" \

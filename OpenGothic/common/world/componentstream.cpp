@@ -1,0 +1,850 @@
+#include "componentstream.h"
+
+#include "chunkresidency.h"
+#include "graphics/mesh/protomesh.h"
+#include "graphics/mesh/submesh/packedmesh.h"
+#include "loadprobe.h"
+#include "physics/terrainwindow.h"
+
+#include <Tempest/Log>
+
+#include <algorithm>
+#include <cmath>
+#include <condition_variable>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
+#include <tuple>
+
+namespace WorldEntities {
+namespace {
+using Stream=ComponentStream;
+using Reason=Stream::Reason;
+using Target=std::pair<EntityId,Kind>;
+
+unsigned tier(Reason reason) {
+  switch(reason) {
+    case Reason::Support:   return 0;
+    case Reason::Collision: return 1;
+    case Reason::NearView:  return 2;
+    case Reason::Prefetch:  return 4;
+    default:                return 3;
+    }
+  }
+
+uint64_t meshBytes(const ComponentStream::PreparedMesh& data) {
+  const auto& mesh=data.source.mesh;
+  auto storage=[](const auto& items) { return items.capacity()*sizeof(items.front()); };
+  auto strings=[](const asset::Material& m) {
+    return m.name.capacity()+m.texture.capacity()+m.detail_object.capacity()+3;
+    };
+  auto boxes=[&](const auto& self,const asset::Obb& box)->uint64_t {
+    uint64_t size=storage(box.children);
+    for(const auto& child:box.children) size+=self(self,child);
+    return size;
+    };
+  uint64_t size=sizeof(data)+storage(mesh.positions)+storage(mesh.normals)+
+                storage(mesh.materials)+storage(mesh.sub_meshes)+boxes(boxes,mesh.obbox);
+  for(const auto& mat:mesh.materials) size+=strings(mat);
+  for(const auto& sub:mesh.sub_meshes)
+    size+=storage(sub.triangles)+storage(sub.wedges)+strings(sub.mat);
+  if(data.packed) {
+    // Collision registration only hands off static, single-level visual packs.
+    const auto& p=*data.packed;
+    size+=sizeof(p)+storage(p.vertices)+storage(p.indices)+storage(p.indices8)+storage(p.subMeshes)+storage(p.meshletBounds);
+    for(const auto& sub:p.subMeshes) size+=strings(sub.material);
+    }
+  return size;
+  }
+
+struct Position {
+  ChunkId cell;
+  asset::Vec3 point;
+  std::vector<EntityId> chain;
+  };
+
+Position position(const Simulation& game, EntityId id) {
+  Position result;
+  asset::Vec3 p{};
+  while(id) {
+    const auto* obj=game.find(id);
+    if(!obj) throw std::invalid_argument("streamed entity does not exist");
+    result.chain.push_back(id);
+    const auto& pose=obj->transform.local;
+    const auto& m=pose.rotation;
+    auto next=pose.position;
+    for(unsigned i=0;i<3;++i)
+      next[i]+=m[0][i]*p.x+m[1][i]*p.y+m[2][i]*p.z;
+    p=next;
+    id=obj->transform.parent;
+    }
+  if(!(std::abs(p.x)<1.e13f && std::abs(p.z)<1.e13f)) throw std::invalid_argument("invalid streamed position");
+  result.cell=ChunkId::fromPosition(p.x,p.z);
+  result.point=p;
+  return result;
+  }
+}
+
+// A read holds the encoded bytes and decoded entries simultaneously. Variable
+// strings and animation arrays fit in another copy of the encoded payload.
+uint64_t ComponentStream::reservation(const Block& block) {
+  return uint64_t(block.size)*2+block.owners.size()*sizeof(Entry);
+  }
+
+struct ComponentStream::Impl {
+  using Order=std::tuple<unsigned,int64_t,Time,Ticket>;
+  struct Job {
+    std::shared_ptr<const Catalogue> catalogue;
+    const Block* block;
+    std::shared_ptr<std::atomic_uint64_t> bytes;
+    uint64_t charge;
+    std::atomic_bool cancelled{false}, done{false};
+    std::vector<Entry> entries;
+    std::string error;
+    Clock::duration elapsed{};
+    // Only the owner touches the subscription list, even during a read.
+    std::map<Target,uint64_t> users;
+
+    Job(std::shared_ptr<const Catalogue> c,const Block* b,std::shared_ptr<std::atomic_uint64_t> ledger)
+      :catalogue(std::move(c)),block(b),bytes(std::move(ledger)),charge(reservation(*b)) { *bytes+=charge; }
+    ~Job() { *bytes-=charge; }
+    };
+
+  struct Slot {
+    Position where;
+    const Block* block=nullptr;
+    uint32_t row=0;
+    uint64_t generation=0;
+    Time queued{};
+    std::map<Ticket,Demand> needs;
+    std::shared_ptr<Job> job;
+    std::string error;
+    bool resident=false, missed=false;
+
+    Order order() const {
+      Order best{5,0,Time::max(),0};
+      for(const auto& [ticket,d]:needs)
+        best=std::min(best,Order{tier(d.reason),-int64_t(d.priority),d.deadline,ticket});
+      return best;
+      }
+    };
+
+  Simulation& game;
+  Limits limits;
+  Owner owner;
+  Read read;
+  std::thread::id thread=std::this_thread::get_id();
+  std::shared_ptr<Simulation::Changes> feed;
+  std::shared_ptr<const Catalogue> catalogue;
+  std::shared_ptr<std::atomic_uint64_t> bytes=std::make_shared<std::atomic_uint64_t>(0);
+  struct RetainedMesh {
+    std::unique_ptr<PreparedMesh> mesh;
+    uint64_t charge;
+    };
+  std::map<std::string,RetainedMesh,std::less<>> meshes;
+  struct ModelJob {
+    Ticket ticket=0;
+    std::string name;
+    std::unique_ptr<PreparedMesh> mesh;
+    std::exception_ptr error;
+    std::atomic_bool cancelled=false;
+    bool done=false; // protected by mutex
+    };
+  struct Visual {
+    std::shared_ptr<ProtoMesh> model;
+    size_t users=0;
+    };
+  std::map<std::string,Visual,std::less<>> visuals;
+  // One CPU pack at a time, independent of the catalogue's in-flight block.
+  // Never send a view, a placement pointer or a graphics device to the worker.
+  std::shared_ptr<ModelJob> modelJob,submittedModel;
+  Ticket dispatching=0;
+  std::map<Target,Slot> slots;
+  std::map<EntityId,std::vector<EntityId>> soundChains;
+  std::map<Ticket,Target> clients;
+  // One priority order. A null entity denotes work on an already prepared
+  // prototype (a cell, an attachment, or a terrain transaction).
+  std::map<Order,Target> pending;
+  struct Prepared {
+    Order order;
+    Work work;
+    Time queued;
+    };
+  std::map<Ticket,Prepared> prepared;
+  std::map<const Block*,std::set<Target>> waiting;
+  std::map<const Block*,std::shared_ptr<Job>> jobs;
+  Ticket serial=0;
+  Stats counters;
+
+  std::mutex mutex;
+  std::condition_variable changed;
+  bool stopping=false;
+  std::shared_ptr<Job> submitted,flight;
+  std::thread worker;
+
+  Impl(Simulation& game, Limits limits, Owner owner, Read read)
+    :game(game),limits(limits),owner(std::move(owner)),read(std::move(read)) {
+    if(!limits.consumers || !limits.bytes || limits.requiredReserve>limits.bytes ||
+       bool(this->owner.publish)!=bool(this->owner.release))
+      throw std::invalid_argument("missing component owner or invalid budget");
+    sync();
+    if(this->owner.publish) worker=std::thread([this]{ work(); });
+    }
+
+  ~Impl() {
+    {
+    std::lock_guard lock(mutex);
+    stopping=true;
+    if(flight) flight->cancelled=true;
+    }
+    changed.notify_one();
+    clear(game.changes.lock()==feed);
+    if(worker.joinable()) worker.join();
+    }
+
+  void work() {
+    for(;;) {
+      std::unique_lock lock(mutex);
+      changed.wait(lock,[&]{ return stopping || submitted || submittedModel; });
+      if(stopping) return;
+      if(!submitted) {
+        auto job=std::move(submittedModel);
+        lock.unlock();
+        try {
+          if(!job->cancelled) {
+            if(!job->mesh) job->mesh=std::make_unique<PreparedMesh>();
+            job->mesh->packed=Resources::prepareStaticMesh(job->name,job->mesh->source,"visual",&job->cancelled);
+            }
+          }
+        catch(...) { job->error=std::current_exception(); }
+        lock.lock();
+        job->done=true;
+        changed.notify_all();
+        continue;
+        }
+      auto job=std::move(submitted);
+      lock.unlock();
+      const auto begin=Clock::now();
+      const auto& b=*job->block;
+      try {
+        if(!job->cancelled)
+          job->entries=read ? read(*job->catalogue,b,job->cancelled) :
+                            job->catalogue->read(b.kind,b.cell,&job->cancelled);
+        }
+      catch(const std::exception& e) { job->error=e.what(); }
+      job->elapsed=Clock::now()-begin;
+      job->done.store(true,std::memory_order_release);
+      }
+    }
+
+  Metrics& metrics(Kind kind) { return counters.kinds.at(size_t(kind)); }
+
+  void unwatch(Target target, const Position& where) {
+    for(auto id:where.chain) {
+      auto it=feed->watched.find(id);
+      it->second.erase(target);
+      if(it->second.empty()) feed->watched.erase(it);
+      }
+    }
+
+  void watch(Target target, Slot& slot, Position where) {
+    for(auto id:where.chain) feed->watched[id].insert(target);
+    slot.where=std::move(where);
+    }
+
+  void detach(Target target, Slot& slot) {
+    auto job=std::move(slot.job);
+    if(!job) return;
+    job->users.erase(target);
+    if(!job->users.empty()) return;
+    if(job==flight) job->cancelled=true;
+    jobs.erase(job->block);
+    }
+
+  Resource resource(Target target,const Slot& slot) const {
+    const auto& entries=slot.job->entries;
+    auto it=std::lower_bound(entries.begin(),entries.end(),slot.row,[](const Entry& e,uint32_t row){return e.entity<row;});
+    if(it==entries.end() || it->entity!=slot.row || it->value.index()!=size_t(target.second))
+      throw std::runtime_error("component block has no matching entry");
+    return {target.first,target.second,slot.generation,{slot.job,&it->value}};
+    }
+
+  void withdraw(Target target,Slot& slot,bool live) {
+    if(!slot.resident) return;
+    auto& m=metrics(target.second);
+    const auto begin=Clock::now();
+    owner.release(resource(target,slot),live ? &game : nullptr);
+    m.releaseTime+=Clock::now()-begin;
+    ++m.released;
+    slot.resident=false;
+    }
+
+  void drop(Target target,bool live) {
+    auto it=slots.find(target);
+    auto& slot=it->second;
+    if(!slot.resident && slot.error.empty()) ++metrics(target.second).cancelled;
+    withdraw(target,slot,live);
+    unwatch(target,slot.where);
+    for(const auto& [ticket,d]:slot.needs) clients.erase(ticket);
+    pending.erase(slot.order());
+    unqueue(target,slot);
+    detach(target,slot);
+    slots.erase(it);
+    }
+
+  void cancelModel(Ticket ticket) {
+    if(!modelJob || modelJob->ticket!=ticket) return;
+    modelJob->cancelled=true;
+    modelJob.reset();
+    ++counters.modelsCancelled;
+    }
+
+  void clear(bool sameWorld) {
+    if(modelJob) cancelModel(modelJob->ticket);
+    meshes.clear();
+    counters.meshBytes=0;
+    while(!prepared.empty()) cancelWork(prepared.begin());
+    while(!slots.empty()) {
+      const auto target=slots.begin()->first;
+      drop(target,sameWorld && game.find(target.first));
+      }
+    }
+
+  void checkThread() const {
+    if(std::this_thread::get_id()!=thread) throw std::logic_error("wrong component owner thread");
+    }
+
+  void sync() {
+    checkThread();
+    if(!feed || game.changes.lock()!=feed) {
+      if(!game.changes.expired()) throw std::logic_error("world already has a component stream");
+      clear(false);
+      soundChains.clear();
+      catalogue=game.current().catalogue;
+      feed=std::make_shared<Simulation::Changes>();
+      feed->leave=[this]{ clear(true); };
+      game.changes=feed;
+      }
+    std::set<Target> dirty;
+    dirty.swap(feed->dirty);
+    for(auto target:dirty) {
+      const auto it=slots.find(target);
+      if(it==slots.end()) continue;
+      if(!game.find(target.first)) { drop(target,false); continue; }
+      auto where=position(game,target.first);
+      auto& slot=it->second;
+      if(where.cell!=slot.where.cell) {
+        // A moving platform keeps the already installed support until handoff.
+        if(!slot.resident || std::get<0>(slot.order())>=2) { drop(target,true); continue; }
+        slot.where.cell=where.cell;
+        }
+      if(where.chain!=slot.where.chain) {
+        unwatch(target,slot.where);
+        watch(target,slot,std::move(where));
+        }
+      }
+    }
+
+  void unqueue(Target target,const Slot& slot) {
+    auto it=waiting.find(slot.block);
+    if(it==waiting.end()) return;
+    it->second.erase(target);
+    if(it->second.empty()) waiting.erase(it);
+    }
+
+  void enqueue(Target target,Slot& slot) {
+    if(slot.resident || !slot.error.empty()) return;
+    pending.emplace(slot.order(),target);
+    if(slot.job) return;
+    auto it=jobs.find(slot.block);
+    if(it==jobs.end()) {
+      waiting[slot.block].insert(target);
+      return;
+      }
+    slot.job=it->second;
+    slot.job->users.emplace(target,slot.generation);
+    }
+
+  size_t consumers() const { return clients.size()+prepared.size(); }
+
+  bool admit(Reason reason) {
+    const size_t limit=limits.consumers-size_t(tier(reason)>2 && limits.consumers>1 && limits.requiredReserve>0);
+    if(consumers()>=limit && reason!=Reason::Prefetch && !pending.empty() && std::get<0>(pending.rbegin()->first)==4)
+      drop(pending.rbegin()->second,true);
+    if(consumers()<limit) return true;
+    ++counters.deferred;
+    return false;
+    }
+
+  Ticket schedule(Kind kind,Reason reason,int priority,Work work) {
+    // Draining dirty entities can release unrelated audio under the terrain lock.
+    if(reason==Reason::Support) checkThread();
+    else sync();
+    if(!work || size_t(kind)>=counters.kinds.size() || reason==Reason::Prefetch ||
+       (tier(reason)<2 && kind!=Kind::Collision))
+      throw std::invalid_argument("invalid prepared component work");
+    if(reason!=Reason::Support && !admit(reason)) return 0;
+    const auto ticket=++serial;
+    const Order order{tier(reason),-int64_t(priority),Time::max(),ticket};
+    prepared.emplace(ticket,Prepared{order,std::move(work),Clock::now()});
+    pending.emplace(order,Target{EntityId{},kind});
+    counters.peakConsumers=std::max(counters.peakConsumers,consumers());
+    return ticket;
+    }
+
+  void cancelWork(std::map<Ticket,Prepared>::iterator it) {
+    auto entry=pending.find(it->second.order);
+    ++metrics(entry->second.second).cancelled;
+    cancelModel(it->first);
+    pending.erase(entry);
+    prepared.erase(it);
+    }
+
+  void dispatch(Ticket ticket,Time until) {
+    auto it=prepared.find(ticket);
+    auto& task=it->second;
+    auto entry=pending.find(task.order);
+    auto& m=metrics(entry->second.second);
+    const auto begin=Clock::now();
+    m.queueTime+=begin-task.queued;
+    const auto previous=std::exchange(dispatching,ticket);
+    try {
+      const bool done=task.work(until);
+      dispatching=previous;
+      task.queued=Clock::now();
+      m.publishTime+=task.queued-begin;
+      if(!done) return;
+      cancelModel(ticket);
+      ++m.published;
+      }
+    catch(...) {
+      dispatching=previous;
+      cancelModel(ticket);
+      ++m.failed;
+      pending.erase(entry);
+      prepared.erase(it);
+      throw;
+      }
+    pending.erase(entry);
+    prepared.erase(it);
+    }
+
+  Ticket request(Target target,Demand d) {
+    sync();
+    const auto [id,kind]=target;
+    const auto* instance=game.find(id);
+    const auto* row=instance && catalogue ? catalogue->find(instance->prototype) : nullptr;
+    if(!owner.publish || !row || !row->has(kind) || (tier(d.reason)<2 && kind!=Kind::Collision))
+      throw std::invalid_argument("invalid component demand");
+    auto it=slots.find(target);
+    if(it!=slots.end()) {
+      auto& slot=it->second;
+      for(auto& [ticket,need]:slot.needs) {
+        if(need.consumer!=d.consumer || need.reason!=d.reason) continue;
+        pending.erase(slot.order());
+        need=d;
+        enqueue(target,slot);
+        return ticket;
+        }
+      if(d.reason==Reason::Prefetch) return 0;
+      }
+    // A real request takes over a speculative read without restarting it.
+    const bool promote=it!=slots.end() && std::get<0>(it->second.order())==4;
+    if(!promote && !admit(d.reason)) return 0;
+    const Ticket ticket=++serial;
+    auto& slot=slots[target];
+    if(!slot.block) {
+      slot.block=catalogue->block(kind,row->cell);
+      slot.row=uint32_t(row-catalogue->entities().data());
+      slot.generation=ticket;
+      slot.queued=Clock::now();
+      watch(target,slot,position(game,id));
+      }
+    pending.erase(slot.order());
+    if(promote) {
+      clients.erase(slot.needs.begin()->first);
+      slot.needs.clear();
+      }
+    slot.needs.emplace(ticket,d);
+    clients.emplace(ticket,target);
+    counters.peakConsumers=std::max(counters.peakConsumers,consumers());
+    enqueue(target,slot);
+    return ticket;
+    }
+
+  void cancel(Ticket ticket) {
+    sync();
+    if(auto work=prepared.find(ticket);work!=prepared.end()) {
+      cancelWork(work);
+      return;
+      }
+    auto it=clients.find(ticket);
+    if(it==clients.end()) return;
+    auto target=it->second;
+    auto& slot=slots.at(target);
+    if(slot.needs.size()==1) { drop(target,true); return; }
+    pending.erase(slot.order());
+    slot.needs.erase(ticket);
+    clients.erase(it);
+    enqueue(target,slot);
+    }
+
+  void finish() {
+    if(!flight || !flight->done.load(std::memory_order_acquire)) return;
+    auto job=std::move(flight);
+    auto& m=metrics(job->block->kind);
+    m.readTime+=job->elapsed;
+    if(job->cancelled || job->catalogue!=catalogue || job->users.empty()) ++m.discarded;
+    else if(job->error.empty()) {
+      const auto latency=job->elapsed;
+      m.latency=m.latency.count()==0 ? latency : (3*m.latency+latency)/4;
+      }
+    // A device fence can retain the decoded block, never the entire old world.
+    job->catalogue.reset();
+    }
+
+  void fail(Target target,Slot& slot,std::string error) {
+    slot.error=error.empty() ? "component preparation failed" : std::move(error);
+    ++metrics(target.second).failed;
+    pending.erase(slot.order());
+    unqueue(target,slot);
+    detach(target,slot);
+    }
+
+  void start(Target target,Slot& slot,unsigned rank,Frame& budget) {
+    const auto charge=reservation(*slot.block);
+    if(charge>limits.bytes) { fail(target,slot,"component block exceeds memory limit"); return; }
+    if(flight || budget.readBytes<slot.block->size) return;
+    const auto cap=rank<=2 ? limits.bytes : limits.bytes-limits.requiredReserve;
+    // A cached source is reproducible. Make room for a file request first.
+    while(!meshes.empty() && charge+bytes->load()+counters.meshBytes>cap) {
+      if(Clock::now()>=budget.until) return;
+      auto largest=std::max_element(meshes.begin(),meshes.end(),[](const auto& a,const auto& b) {
+        return a.second.charge<b.second.charge;
+        });
+      counters.meshBytes-=largest->second.charge;
+      meshes.erase(largest);
+      ++counters.meshDiscarded;
+      }
+    // Evict unused look-ahead data before rejecting real demand.
+    while(rank<4 && charge+bytes->load()>cap && !pending.empty() && std::get<0>(pending.rbegin()->first)==4) {
+      if(Clock::now()>=budget.until) return;
+      drop(pending.rbegin()->second,true);
+      }
+    if(charge+bytes->load()>cap) { ++counters.deferred; return; }
+    budget.readBytes-=slot.block->size;
+    flight=std::make_shared<Job>(catalogue,slot.block,bytes);
+    jobs.emplace(slot.block,flight);
+    counters.peakBytes=std::max(counters.peakBytes,bytes->load()+counters.meshBytes);
+    for(const auto& key:waiting.at(slot.block)) {
+      auto& other=slots.at(key);
+      flight->users.emplace(key,other.generation);
+      other.job=flight;
+      }
+    waiting.erase(slot.block);
+    auto& m=metrics(target.second);
+    ++m.reads;
+    m.queueTime+=Clock::now()-slot.queued;
+    {
+    std::lock_guard lock(mutex);
+    submitted=flight;
+    }
+    changed.notify_one();
+    }
+
+  void pump(Frame budget) {
+    sync();
+    finish();
+    for(auto it=pending.begin();it!=pending.end();) {
+      const auto [order,target]=*it;
+      const bool required=budget.completeNear && std::get<0>(order)<=tier(Reason::NearView);
+      if(!required && Clock::now()>=budget.until) break;
+      if(!target.first) {
+        dispatch(std::get<3>(order),required ? Time::max() : budget.until);
+        it=pending.upper_bound(order);
+        continue;
+        }
+      // start() can evict lower-ranked prefetches, invalidating a saved successor.
+      auto& slot=slots.at(target);
+      const auto rank=std::get<0>(order);
+      auto& m=metrics(target.second);
+      if(Clock::now()>=std::get<2>(order)) {
+        if(rank==4) { drop(target,true); it=pending.upper_bound(order); continue; }
+        if(rank<=2 && !slot.missed) { ++m.missed; slot.missed=true; }
+        }
+      if(!slot.job) {
+        start(target,slot,rank,budget);
+        }
+      else if(slot.job!=flight) {
+        const auto* obj=game.find(target.first);
+        auto& job=*slot.job;
+        if(!obj || obj->prototype!=catalogue->entities()[slot.row].key ||
+           job.cancelled || job.users.at(target)!=slot.generation) {
+          ++m.discarded;
+          drop(target,false);
+          }
+        else if(!job.error.empty()) fail(target,slot,job.error);
+        else if(rank<4 && slot.block->size<=budget.publishBytes) {
+          const auto begin=Clock::now();
+          budget.publishBytes-=slot.block->size;
+          try {
+            owner.publish(resource(target,slot),*obj);
+            slot.resident=true;
+            ++m.published;
+            pending.erase(order);
+            }
+          catch(const std::exception& e) { fail(target,slot,e.what()); }
+          m.publishTime+=Clock::now()-begin;
+          }
+        }
+      it=pending.upper_bound(order);
+      }
+    }
+
+  bool ready(Ticket ticket) {
+    sync();
+    if(auto it=clients.find(ticket);it!=clients.end()) {
+      auto& slot=slots.at(it->second);
+      if(tier(slot.needs.at(ticket).reason)>=2) throw std::invalid_argument("expected required collision");
+      if(slot.resident) return true;
+      }
+    ++counters.stalls;
+    return false;
+    }
+  };
+
+ComponentStream::ComponentStream(Simulation& game,Limits limits,Owner owner,Read read)
+  :impl(std::make_unique<Impl>(game,limits,std::move(owner),std::move(read))) {}
+ComponentStream::~ComponentStream() {
+  const auto& stats=impl->counters;
+  if(LoadProbe::enabled() && (stats.meshReused || stats.meshDiscarded || stats.meshBytes))
+    Tempest::Log::i("[component-stream] peak_bytes=",stats.peakBytes," mesh_bytes=",stats.meshBytes,
+                    " mesh_reused=",stats.meshReused," mesh_discarded=",stats.meshDiscarded,
+                    " packs_reused=",stats.packsReused);
+  if(LoadProbe::enabled() && stats.modelsPrepared)
+    Tempest::Log::i("[component-stream] models_prepared=",stats.modelsPrepared," models_released=",stats.modelsReleased,
+                    " models_cancelled=",stats.modelsCancelled," models_live=",impl->visuals.size());
+  }
+
+void ComponentStream::retainMesh(std::string_view name,asset::StaticMeshSource&& source,std::unique_ptr<PackedMesh> packed) {
+  impl->sync();
+  auto& stats=impl->counters;
+  auto mesh=std::make_unique<PreparedMesh>();
+  // Only replacements need source triangles for optional levels and cluster sidecars.
+  if(!packed || source.replaced) mesh->source=std::move(source);
+  mesh->packed=std::move(packed);
+  const auto used=impl->bytes->load()+stats.meshBytes;
+  const auto cap=impl->limits.bytes-impl->limits.requiredReserve;
+  auto charge=meshBytes(*mesh)+name.size()+1;
+  if(used+charge>cap && mesh->packed) {
+    // A heavily padded pack may not fit. Try just the decoded source and let
+    // the worker rebuild it on demand, still leaving the required reserve.
+    mesh->packed.reset();
+    if(!mesh->source.replaced) mesh->source=std::move(source);
+    charge=meshBytes(*mesh)+name.size()+1;
+    }
+  if(used+charge>cap) {
+    ++stats.meshDiscarded;
+    return;
+    }
+  if(!impl->meshes.try_emplace(std::string(name),std::move(mesh),charge).second)
+    throw std::logic_error("duplicate pending collision mesh");
+  stats.meshBytes+=charge;
+  stats.peakBytes=std::max(stats.peakBytes,used+charge);
+  }
+
+std::unique_ptr<ComponentStream::PreparedMesh> ComponentStream::takeMesh(std::string_view name) {
+  impl->checkThread();
+  auto it=impl->meshes.find(name);
+  if(it==impl->meshes.end()) return {};
+  auto entry=impl->meshes.extract(it);
+  impl->counters.meshBytes-=entry.mapped().charge;
+  ++impl->counters.meshReused;
+  return std::move(entry.mapped().mesh);
+  }
+
+ComponentStream::Ticket ComponentStream::request(EntityId id,Kind kind,Demand d) {
+  return impl->request({id,kind},d);
+  }
+
+const ProtoMesh* ComponentStream::acquireModel(std::string_view name,bool required) {
+  impl->checkThread();
+  if(!impl->dispatching) throw std::logic_error("model requested outside component publication");
+  if(auto found=impl->visuals.find(name);found!=impl->visuals.end()) {
+    ++found->second.users;
+    return found->second.model.get();
+    }
+  auto& job=impl->modelJob;
+  if(job && job->name!=name) {
+    // Urgent arrivals can replace a far request. Its cell keeps its cursor.
+    if(!required && job->ticket!=impl->dispatching) return nullptr;
+    impl->cancelModel(job->ticket);
+    }
+  auto ready=job ? nullptr : takeMesh(name);
+  if(ready && ready->packed) {
+    ++impl->counters.packsReused;
+    } else {
+    if(!job) {
+      if(!impl->worker.joinable()) impl->worker=std::thread([p=impl.get()]{ p->work(); });
+      job=std::make_shared<Impl::ModelJob>();
+      job->name=name;
+      job->ticket=impl->dispatching;
+      job->mesh=std::move(ready);
+      {
+      std::lock_guard lock(impl->mutex);
+      impl->submittedModel=job;
+      }
+      impl->changed.notify_one();
+      if(!required) return nullptr;
+      }
+    {
+    std::unique_lock lock(impl->mutex);
+    if(!required && !job->done) return nullptr;
+    LoadProbe::Publication::Scope wait(&LoadProbe::Publication::wait);
+    impl->changed.wait(lock,[&]{ return job->done; });
+    }
+    auto finished=std::move(job);
+    if(finished->error) std::rethrow_exception(finished->error);
+    ready=std::move(finished->mesh);
+    }
+  Resources::TextureLoadScope tail(true);
+  LoadProbe::Publication::Scope publish(&LoadProbe::Publication::model);
+  auto model=Resources::publishStaticVisual(name,ready->source,*ready->packed);
+  if(!model) throw std::runtime_error("cannot publish static model "+std::string(name));
+  ++impl->counters.modelsPrepared;
+  auto it=impl->visuals.emplace(std::string(name),Impl::Visual{std::move(model),1}).first;
+  return it->second.model.get();
+  }
+
+std::shared_ptr<ProtoMesh> ComponentStream::releaseModel(std::string_view name) {
+  impl->checkThread();
+  auto it=impl->visuals.find(name);
+  if(it==impl->visuals.end()) throw std::logic_error("unknown static model "+std::string(name));
+  if(--it->second.users) return {};
+  ++impl->counters.modelsReleased;
+  return std::move(impl->visuals.extract(it).mapped().model);
+  }
+
+void ComponentStream::adoptOwnerThread() { impl->thread=std::this_thread::get_id(); }
+
+ComponentStream::Ticket ComponentStream::schedule(Kind kind,Reason reason,int priority,Work work) {
+  if(reason==Reason::Support) throw std::invalid_argument("use commitCollision for required support");
+  return impl->schedule(kind,reason,priority,std::move(work));
+  }
+
+void ComponentStream::commitCollision(std::function<void()> commit) {
+  // A single reserved, synchronous slot. Never run unrelated callbacks under
+  // the terrain lock or leave a borrowed terrain transaction in the queue.
+  const auto ticket=impl->schedule(Kind::Collision,Reason::Support,0,[&](Time){ commit(); return true; });
+  impl->dispatch(ticket,Time::max());
+  }
+
+void ComponentStream::cancel(Ticket ticket) { impl->cancel(ticket); }
+
+ComponentStream::Status ComponentStream::status(Ticket ticket) const {
+  impl->sync();
+  auto it=impl->clients.find(ticket);
+  if(it==impl->clients.end()) return impl->prepared.count(ticket) ? Status::Pending : Status::Missing;
+  auto& slot=impl->slots.at(it->second);
+  if(!slot.error.empty()) return Status::Failed;
+  return slot.resident ? Status::Resident : Status::Pending;
+  }
+
+std::string ComponentStream::error(Ticket ticket) const {
+  impl->sync();
+  auto it=impl->clients.find(ticket);
+  return it==impl->clients.end() ? std::string{} : impl->slots.at(it->second).error;
+  }
+
+void ComponentStream::pump(Frame budget) { impl->pump(budget); }
+
+ComponentStream::Stats ComponentStream::stats() const {
+  impl->sync();
+  auto result=impl->counters;
+  result.bytes=impl->bytes->load()+result.meshBytes;
+  result.consumers=impl->consumers();
+  result.pending=impl->pending.size();
+  result.reading=bool(impl->flight);
+  return result;
+  }
+
+bool ComponentStream::soundChanges(std::vector<SoundLocation>& changes) {
+  impl->sync();
+  auto& feed=*impl->feed;
+  const bool reset=!feed.listening;
+  if(reset) {
+    feed.listening=true;
+    for(const auto& [id,obj]:impl->game.current().objects)
+      if(!obj.removed && obj.sound) feed.movedSounds.insert(id);
+    }
+  changes.clear();
+  for(auto id:feed.movedSounds) {
+    auto& chain=impl->soundChains[id];
+    for(auto key:chain) {
+      auto it=feed.soundParents.find(key);
+      it->second.erase(id);
+      if(it->second.empty()) feed.soundParents.erase(it);
+      }
+    const auto* obj=impl->game.find(id);
+    if(!obj) {
+      impl->soundChains.erase(id);
+      changes.push_back({id,{},-1,0});
+      continue;
+      }
+    auto where=position(impl->game,id);
+    chain=std::move(where.chain);
+    for(auto key:chain) feed.soundParents[key].insert(id);
+    const auto* row=impl->catalogue->find(obj->prototype);
+    changes.push_back({id,where.point,row->soundRadius,row->soundOrder});
+    }
+  feed.movedSounds.clear();
+  return reset;
+  }
+
+void ComponentStream::updateView(Ticket& ticket,EntityId id,Kind kind,const ChunkResidency& view) {
+  impl->sync();
+  using State=ChunkResidency::State;
+  auto old=State::Outside;
+  if(auto it=impl->clients.find(ticket);it!=impl->clients.end()) {
+    if(it->second!=Target{id,kind}) throw std::invalid_argument("wrong view component");
+    auto& slot=impl->slots.at(it->second);
+    auto& need=slot.needs.at(ticket);
+    old=need.reason==Reason::NearView ? State::Near : State::Far;
+    }
+  const auto cell=position(impl->game,id).cell;
+  const auto next=kind==Kind::Model ? view.cameraDesired(cell,old) : view.desired(cell,old);
+  if(next==State::Outside) { cancel(ticket); ticket=0; return; }
+  const auto reason=next==State::Near ? Reason::NearView : Reason::View;
+  if(old==State::Outside) ticket=request(id,kind,{reason});
+  else if(old!=next) {
+    const Target target{id,kind};
+    auto& slot=impl->slots.at(target);
+    impl->pending.erase(slot.order());
+    slot.needs.at(ticket).reason=reason;
+    impl->enqueue(target,slot);
+    }
+  }
+
+ComponentStream::Ticket ComponentStream::prefetch(EntityId id,Kind kind,double distance,double speed) {
+  impl->sync();
+  if(!(distance>=0 && speed>0) || !std::isfinite(speed)) return 0;
+  auto latency=impl->metrics(kind).latency;
+  const auto horizon=latency+std::chrono::microseconds(8334);
+  if(distance/speed>std::chrono::duration<double>(horizon).count()) return 0;
+  return request(id,kind,{Reason::Prefetch,0,0,Clock::now()+2*horizon});
+  }
+
+bool ComponentStream::advance(Ticket& held,Ticket next) {
+  if(!impl->ready(next)) return false;
+  if(held!=next) cancel(held);
+  held=next;
+  return true;
+  }
+
+bool ComponentStream::advance(Ticket& held,Ticket next,TerrainWindow& terrain,const TerrainDemand& demand) {
+  if(!impl->ready(next)) { terrain.prepare(demand); return false; }
+  if(!terrain.canAdvance(demand)) { ++impl->counters.stalls; return false; }
+  return advance(held,next);
+  }
+
+}

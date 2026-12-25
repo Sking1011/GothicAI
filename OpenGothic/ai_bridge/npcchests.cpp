@@ -24,12 +24,7 @@ namespace {
 
 constexpr float HomeRange = 1500;  // cm: a chest nobody owns this close to a point of its routine is the npc's
 
-std::string upper(std::string_view s) {
-  std::string out(s);
-  for(auto& c:out)
-    c = GothicText::asciiUpper(c);
-  return out;
-  }
+using AiNpc::upper;
 
 std::string npcSymbol(World& world, const Npc& npc) {
   return AiNpc::npcSymbol(world,npc);
@@ -115,11 +110,7 @@ void writeItems(World& world, Interactive& chest, rapidjson::Writer<rapidjson::S
 }
 
 std::string NpcChests::id(Interactive& chest) {
-  if(!chest.vobNameStr().empty())
-    return upper(chest.vobNameStr());
-  const auto p = chest.position();
-  return "MOB_" + std::to_string(int(std::lround(p.x))) + "_" + std::to_string(int(std::lround(p.y))) + "_" +
-         std::to_string(int(std::lround(p.z)));
+  return upper(chest.chestAddress());
   }
 
 Interactive* NpcChests::find(World& world, std::string_view id) {

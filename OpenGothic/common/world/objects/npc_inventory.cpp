@@ -31,7 +31,8 @@ Item* Npc::takeItem(Item& item) {
   if(npcTheft) {
     const auto current = HeroDeed::capture(*this,"take_item",nullptr,&item);
     const auto& actualOwner = current->owner.npc.empty() ? current->roomOwner.npc : current->owner.npc;
-    if(actualOwner!=serverDeedOwner)
+    const std::string_view expectedOwner = serverDeed ? std::string_view(serverDeed->owner) : std::string_view{};
+    if(actualOwner!=expectedOwner)
       return nullptr;
     }
   if(interactive()!=nullptr)
@@ -49,13 +50,14 @@ Item* Npc::takeItem(Item& item) {
   if(sq==nullptr)
     return nullptr;
 
-  if(npcTheft && serverDeedCount>0 && serverDeedCount<item.count()) {
-    auto deed = HeroDeed::capture(*this,"take_item",nullptr,&item,nullptr,serverDeedCount);
+  const size_t deedCount = serverDeed ? serverDeed->count : 0;
+  if(npcTheft && deedCount>0 && deedCount<item.count()) {
+    auto deed = HeroDeed::capture(*this,"take_item",nullptr,&item,nullptr,deedCount);
     deed->collectWitnesses(*this,nullptr);
-    auto* taken = addItem(item.clsId(),serverDeedCount);
+    auto* taken = addItem(item.clsId(),deedCount);
     if(taken==nullptr)
       return nullptr;
-    item.setCount(item.count()-serverDeedCount);
+    item.setCount(item.count()-deedCount);
     GameHost::inst().emitHeroDeed(*deed);
     implAniWait(uint64_t(animTime(sq)));
     return taken;
@@ -92,6 +94,7 @@ void Npc::onWldItemRemoved(const Item& itm) {
     simpleMovement.nativeItem=nullptr;
   aiQueue.onWldItemRemoved(itm);
   aiQueueOverlay.onWldItemRemoved(itm);
+  syncWorldItemRefTracking();
   }
 
 void Npc::addItem(size_t id, Interactive &chest, size_t count) {
@@ -123,7 +126,8 @@ void Npc::moveItem(size_t id, Interactive &to, size_t count) {
   }
 
 void Npc::sellItem(size_t id, Npc &to, size_t count) {
-  if(id==owner.rules().goldItemId())
+  const size_t currency = owner.rules().goldItemId();
+  if(currency==size_t(-1) || id==currency)
     return;
   int32_t price = invent.sellPriceOf(id);
   if(auto* mh = owner.modHost(); mh!=nullptr && mh->hasTradeQuoteHook()) {
@@ -134,11 +138,12 @@ void Npc::sellItem(size_t id, Npc &to, size_t count) {
     }
   const size_t moved = Inventory::transfer(to.invent,invent,this,id,count,owner);
   if(moved>0 && price>0)
-    invent.addItem(owner.rules().goldItemId(),size_t(price)*moved,owner);
+    invent.addItem(currency,size_t(price)*moved,owner);
   }
 
 void Npc::buyItem(size_t id, Npc &from, size_t count) {
-  if(id==owner.rules().goldItemId())
+  const size_t currency = owner.rules().goldItemId();
+  if(currency==size_t(-1) || id==currency)
     return;
 
   int32_t price = from.invent.buyPriceOf(id);
@@ -160,38 +165,14 @@ void Npc::buyItem(size_t id, Npc &from, size_t count) {
   if(moved==0)
     return;
   if(price>=0)
-    invent.delItem(owner.rules().goldItemId(),size_t( price)*moved,*this); else
-    invent.addItem(owner.rules().goldItemId(),size_t(-price)*moved,owner);
+    invent.delItem(currency,size_t( price)*moved,*this); else
+    invent.addItem(currency,size_t(-price)*moved,owner);
   }
 
 void Npc::dropItem(size_t id, size_t count) {
-  syncDeferredAnimation();
-  if(id==size_t(-1))
-    return;
-  size_t cnt = invent.itemCount(id);
-  if(count>cnt)
-    count = cnt;
-  if(count<1)
-    return;
-
-  auto sk = visual.visualSkeleton();
-  if(sk==nullptr)
-    return;
-
-  size_t rightHand = sk->findNode("ZS_RIGHTHAND");
-  if(rightHand==size_t(-1))
-    return;
-
-  if(!setAnim(Anim::ItmDrop))
-    return;
-
-  auto mat = visual.transform();
-  if(rightHand<visual.pose().boneCount())
-    mat = visual.pose().bone(rightHand);
-
-  auto it = owner.addItemDyn(id,mat,npcInstanceSymbol);
-  it->setCount(count);
-  invent.delItem(id,count,*this);
+  if(id!=size_t(-1))
+    if(auto* stack=invent.getItem(id))
+      dropItemByUid(stack->uid(),count);
   }
 
 void Npc::addItemByUid(modkit::ItemUid uid, Interactive& chest, size_t count) {
@@ -224,8 +205,9 @@ void Npc::moveItemByUid(modkit::ItemUid uid, Interactive& to, size_t count) {
   }
 
 void Npc::sellItemByUid(modkit::ItemUid uid, Npc& to, size_t count) {
+  const size_t currency = owner.rules().goldItemId();
   auto* it = invent.findByUid(uid);
-  if(it==nullptr || it->isGold())
+  if(it==nullptr || it->isGold() || currency==size_t(-1))
     return;
   int32_t price = it->sellCost();
   if(auto* mh = owner.modHost(); mh!=nullptr && mh->hasTradeQuoteHook()) {
@@ -234,12 +216,13 @@ void Npc::sellItemByUid(modkit::ItemUid uid, Npc& to, size_t count) {
     }
   const size_t  moved = Inventory::transferByUid(to.invent,invent,this,uid,count,owner);
   if(moved>0 && price>0)
-    invent.addItem(owner.rules().goldItemId(),size_t(price)*moved,owner);
+    invent.addItem(currency,size_t(price)*moved,owner);
   }
 
 void Npc::buyItemByUid(modkit::ItemUid uid, Npc& from, size_t count) {
+  const size_t currency = owner.rules().goldItemId();
   auto* it = from.invent.findByUid(uid);
-  if(it==nullptr || it->isGold())
+  if(it==nullptr || it->isGold() || currency==size_t(-1))
     return;
 
   int32_t price = it->buyCost();
@@ -259,8 +242,8 @@ void Npc::buyItemByUid(modkit::ItemUid uid, Npc& from, size_t count) {
   if(moved==0)
     return;
   if(price>=0)
-    invent.delItem(owner.rules().goldItemId(),size_t( price)*moved,*this); else
-    invent.addItem(owner.rules().goldItemId(),size_t(-price)*moved,owner);
+    invent.delItem(currency,size_t( price)*moved,*this); else
+    invent.addItem(currency,size_t(-price)*moved,owner);
   }
 
 void Npc::dropItemByUid(modkit::ItemUid uid, size_t count) {
@@ -293,13 +276,13 @@ void Npc::dropItemByUid(modkit::ItemUid uid, size_t count) {
   const bool fullStack = (count==cnt);
   auto clonedProps = src->cloneProps();
   auto it = owner.addItemDyn(clsId,mat,npcInstanceSymbol);
-  if(it!=nullptr) {
-    it->setCount(count);
-    if(clonedProps!=nullptr)
-      it->setProps(*clonedProps);
-    if(fullStack)
-      it->setUid(uid);
-    }
+  if(it==nullptr)
+    return;
+  it->setCount(count);
+  if(clonedProps!=nullptr)
+    it->setProps(*clonedProps);
+  if(fullStack)
+    it->setUid(uid);
   invent.delItemByUid(uid,count,*this);
   }
 

@@ -319,15 +319,13 @@ ENGINE
 )"
   if [[ ! -x "$task/build/opengothic/Gothic2Notr" || ! -x "$task/build/opengothic/gothic-body-runner" || ! -x "$task/build/opengothic/gothic-navpolicy-contract" ||
         "$(cat "$task/build/engine.sha256" 2>/dev/null)" != "$engine_hash" ]]; then
-    # CMake owns absolute source paths; retain a ready identical engine and
-    # rebuild only this task's directory when the engine source changes.
-    rm -rf -- "$task/build"
-    cmake -S "$source/OpenGothic" -B "$task/build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    source "$source/scripts/ryzen-build.sh"
+    ryzen_cmake -S "$source/OpenGothic" -B "$task/build" -G Ninja \
+    "${RYZEN_CACHE_FLAGS[@]}" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DCMAKE_CXX_FLAGS_RELEASE='-O2 -g0 -DNDEBUG' -DCMAKE_C_FLAGS_RELEASE='-O2 -g0 -DNDEBUG' \
     -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DINTERPROCEDURAL_OPTIMIZATION=OFF -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
     -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
-    cmake --build "$task/build" --target Gothic2Notr gothic-body-runner gothic-navpolicy-contract --parallel 8
+    ryzen_cmake --build "$task/build" --target Gothic2Notr gothic-body-runner gothic-navpolicy-contract --parallel 8
     printf '%s\n' "$engine_hash" > "$task/build/engine.sha256"
   fi
   "$task/build/opengothic/gothic-navpolicy-contract" --live-format

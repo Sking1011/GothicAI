@@ -1,3 +1,4 @@
+#include "savearchive.h"
 #include "gothic.h"
 #include "utils/ascii.h"
 #include "settings.h"
@@ -35,6 +36,7 @@
 
 #include "modkit/modcontent.h"
 #include "modkit/modgamerules.h"
+#include "modkit/rpg_story_programs.h"
 #include "modkit/worldadapter.h"
 #include "world/objects/npc.h"
 
@@ -212,9 +214,12 @@ World *Gothic::world() {
 void Gothic::setGame(std::unique_ptr<GameSession> &&w) {
   clearGame();
   game = std::move(w);
+  if(world()) world()->adoptComponentThread();
   }
 
 std::unique_ptr<GameSession> Gothic::clearGame() {
+  // called from within a tick too (a world change, the exit to the menu): the frame before may still be recorded
+  Resources::waitRecord();
   if(game!=nullptr)
     onSessionUnload();
   return std::move(game);
@@ -293,6 +298,14 @@ void Gothic::refreshModStackDirs(bool includeContentLayers) {
   const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
   const auto coreDir = modkit::findEngineCoreDir(cliCore);
 
+  {
+    std::map<std::string,std::filesystem::path> selected;
+    std::vector<modkit::ModManifest> ordered;
+    std::string error;
+    if(!modkit::discoverMods(modkit::activeModsRoot(cliMods),modkit::disabledModIdsFromEnv(),ordered,selected,
+                             error,false,standaloneGame ? standaloneDir : Resources::baseDir()))
+      throw BaseStore::Error(error);
+    }
   if(standaloneGame.has_value()) {
     if(!coreDir.empty()) {
       layers.push_back(coreDir);
@@ -699,6 +712,13 @@ const Tempest::Texture2d* Gothic::loadingBanner() const {
   return loadTex.isEmpty() ? &saveTex : &loadTex;
   }
 
+bool Gothic::prepareSoundFx(std::string_view name) {
+  std::lock_guard<std::mutex> guard(syncSnd);
+  if(sndFxCache.find(std::string(name))!=sndFxCache.end())
+    return true;
+  return SoundFx::prepare(name);
+  }
+
 SoundFx *Gothic::loadSoundFx(std::string_view name) {
   LoadProbe::Vobs::Scope probe("sound_load");
   if(name.empty())
@@ -712,7 +732,7 @@ SoundFx *Gothic::loadSoundFx(std::string_view name) {
     return &it->second;
 
   try {
-    auto ret = sndFxCache.emplace(name,SoundFx(name));
+    auto ret = sndFxCache.try_emplace(cname,soundBuffers,name);
     return &ret.first->second;
     }
   catch(...) {
@@ -731,8 +751,7 @@ SoundFx *Gothic::loadSoundWavFx(std::string_view name) {
     return &it->second;
 
   try {
-    auto snd = Resources::loadSoundBuffer(name);
-    auto ret = sndWavCache.emplace(name,SoundFx(std::move(snd)));
+    auto ret = sndWavCache.try_emplace(cname,soundBuffers,name,SoundFx::Source::File);
     return &ret.first->second;
     }
   catch(...) {
@@ -885,6 +904,7 @@ bool Gothic::finishLoading() {
 #endif
     if(pendingGame!=nullptr)
       game = std::move(pendingGame);
+    if(world()) world()->adoptComponentThread();
     saveTex = Texture2d();
     loadTex = Texture2d();
     onWorldLoaded();
@@ -938,6 +958,7 @@ void Gothic::implStartLoadSave(std::string_view banner,
       auto curState = one;
       auto err = (curState==LoadState::Loading) ? LoadState::FailedLoad : LoadState::FailedSave;
       try {
+        if(game && game->world()) game->world()->adoptComponentThread();
         next        = f(std::move(game));
         pendingGame = std::move(next);
         loadingFlag.compare_exchange_strong(curState,LoadState::Finalize);
@@ -989,10 +1010,11 @@ void Gothic::cancelLoading() {
     // while Gothic::inst() is valid, not ~Gothic after the instance is gone
     if(pendingGame!=nullptr)
       game = std::move(pendingGame);
+    if(world()) world()->adoptComponentThread();
     }
   }
 
-void Gothic::tick(uint64_t dt) {
+bool Gothic::tick(uint64_t dt) {
   if(pendingChapter){
     if(!isInDialog()) {
       onIntroChapter(chapter);
@@ -1003,8 +1025,7 @@ void Gothic::tick(uint64_t dt) {
   // before world tick: queued external AI commands apply in the same frame
   onTick(dt);
   settings.refreshPhysicsFlags();
-  if(game)
-    game->tick(dt);
+  return !game || game->tick(dt);
   }
 
 void Gothic::updateAnimation(uint64_t dt) {
@@ -1013,11 +1034,11 @@ void Gothic::updateAnimation(uint64_t dt) {
   }
 
 void Gothic::quickSave() {
-  save("save_slot_0.sav","Quick save");
+  save(SaveArchive::slotPath(0),"Quick save");
   }
 
 void Gothic::quickLoad() {
-  load("save_slot_0.sav");
+  load(SaveArchive::slotPath(0));
   }
 
 void Gothic::save(std::string_view slot, std::string_view name) {
@@ -1127,6 +1148,7 @@ std::string_view Gothic::menuMain() const {
   }
 
 void Gothic::setupSettings() {
+  Resources::waitRecord(); // the first of the handlers: recording reads the options they change
   Resources::configureTextures(Settings::getS("GAME","texture_budget_mb"),Settings::getS("GAME","texture_far_skip_mips"),
                                Settings::getS("GAME","texture_target_mb"),Settings::getS("GAME","texture_screen_mips"),
                                Settings::getS("GAME","texture_lookahead"));
@@ -1274,6 +1296,8 @@ void Gothic::showChapterBanner(std::string_view title, std::string_view subtitle
   std::string effSound(sound);
   int effTime = time;
   if(game != nullptr && game->rules() != nullptr) {
+    if(auto* mr = dynamic_cast<modkit::ModGameRules*>(game->rules()); mr && mr->storyPrograms())
+      mr->storyPrograms()->finishChapterChange();
     const int32_t curChapter = game->rules()->storyChapterValue();
     if(game->modHost().hasMods())
       modkit::RpgStoryRuntime::setChapter(game->modHost().stateStore(), curChapter);
@@ -1316,10 +1340,12 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
   if(game != nullptr && game->rules() != nullptr && game->modHost().hasMods()) {
     auto& mh = game->modHost();
     const int32_t curChapter  = game->rules()->storyChapterValue();
-    const int32_t prevChapter = modkit::RpgStoryRuntime::chapter(mh.stateStore());
-    if(mh.hasChapterEnterHook() && game->world() != nullptr) {
+    if(game->world() != nullptr && (mh.hasChapterEnterHook() || mh.hasEventListener("modkit:chapter_changed"))) {
       modkit::RealWorldAdapter adapter(*game->world());
       auto* mr = dynamic_cast<modkit::ModGameRules*>(game->rules());
+      auto* programs = mr ? mr->storyPrograms() : nullptr;
+      const auto stored = modkit::RpgStoryRuntime::chapter(mh.stateStore());
+      const auto prevChapter = programs ? programs->chapterBeforeIntroduction(curChapter, stored) : stored;
       if(mr != nullptr)
         adapter.setSymbolBridge(mr->symbolBridge());
       adapter.setDocumentHandler([rules = game->rules(), wrld = game->world()](const modkit::DocumentOpenSpec& spec) {
@@ -1336,20 +1362,21 @@ void Gothic::introducechapter(std::string_view title, std::string_view subtitle,
         else
           showChapterBanner("Chapter " + std::to_string(ch), "", "", "", 6000);
         });
-      modkit::ChapterEnterHookInput cin;
-      cin.hero      = adapter.heroId();
-      cin.chapter   = curChapter;
-      cin.heroGuild = game->world()->player() ? int32_t(game->world()->player()->guild()) : 0;
-      if(const auto* cd = game->contentRegistry().findChapterByNumber(curChapter); cd != nullptr && !cd->disabled)
-        cin.chapterId = cd->id;
-      if(mh.evaluateChapterEnter(adapter, cin).cancel) {
+      const bool accepted = mh.enterStockChapter(adapter, prevChapter, curChapter, [&] {
+        showChapterBanner(title, subtitle, img, sound, time);
+        return true;
+        });
+      if(!accepted) {
         if(prevChapter > 0) {
           if(mr != nullptr && mr->symbolBridge() != nullptr)
             mr->symbolBridge()->setInt("KAPITEL", prevChapter);
           modkit::RpgStoryRuntime::setChapter(mh.stateStore(), prevChapter);
           }
-        return;
+        // Restoring KAPITEL through the symbol bridge also mirrors the write.
+        if(programs)
+          programs->finishChapterChange();
         }
+      return;
       }
     }
   showChapterBanner(title, subtitle, img, sound, time);

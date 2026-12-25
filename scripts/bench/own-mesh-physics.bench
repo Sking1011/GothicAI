@@ -16,7 +16,7 @@ cam lift off
 destruction off
 sticking feature on
 walkmode walk
-own-mesh setup 24244 1 0
+own-mesh setup NEWWORLD.ZEN/base_gothic/24244 1 0
 clear 1800
 wait 500
 own-mesh clearance

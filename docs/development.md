@@ -12,6 +12,7 @@ This guide explains how to build, run and test the game and services. See the [p
 | `asr-service/` | Speech recognition service with interchangeable providers Voxtral Realtime on a GPU server (audio.cpp),  ChatGPT, OpenAI-compatible subscriptions API. `deploy/voxtral/` — deploying Voxtral on a GPU server |
 | `tts-service/` | Speech synthesis service for NPC voices with interchangeable providers: Inworld TTS-2 (default) OpenAI-compatible API key-and VoxCPM2 on GPU-server (audio.cppoff with 2026-10-27). `deploy/voxcpm/` — deployment on a GPU server |
 | `libs/chatgpt-auth/` | Entry via ChatGPT (OAuth PKCE) and shared token storage for server and ASR service |
+| `libs/gothic-common/` | Shared stdlib helpers (`.env` reader, ready-base resolver `base.py`, Audio2Face emotion constants) for server, launcher and services |
 | `launcher/core/` |  `gothic-launcher` Launcher Core: Upgrades Services and Game with One Team, Stores Settings and Keys |
 | `launcher/app/` | Launcher window (Tauri, Svelte): wizard, launch, log, settings, icon in the menu bar |
 | `docs/protocol.md` | Protocol game   server |
@@ -37,7 +38,11 @@ scripts/build-engine.sh
 
 `Gothic2Notr`  `gothic-body-runner` uses the database of the verified "Crow Night". Gambling goals are collected without an interpreter Daedalus. Start with custom DAT is rejected. The launcher prepares a staff database from the original data through `content-convert resolve`. Separate converter for mod transfer is planned for the future.
 
-The game accepts format preservation v57.  v56 saves are deflected before the world loads and remain on disk. Incompatible slots are marked in the menu, and the "Continue" in the launcher selects the latest slot of the current format. On the ready base, v3 `gothic-native-story-contract <абсолютная папка результата>` checks Bennett's wicket. For Cavalorne, the same goal has a regime `--cavalorn <абсолютная папка результата>`. `gothic-placed-items-contract` checks the physics of objects, Lares dialogue and reloading v57. `OPENGOTHIC_CONTRACT_NO_GAME_DATA=1` launches autonomous cases of physics. Synthetic `gothic-npc-day-contract` uses separate test programs and links the reference VM into a test binary.
+The game writes and accepts only **v65** ([SaveArchive::Current](../OpenGothic/common/savearchive.h)). Start a new game after upgrading. The launcher, menus, quick save (slot 0) and `-save N` use `world-components/save_slot_N.sav` under the selected game home. Slots in the old directory are left untouched. There is no migration or downgrade. A different version in the new directory is ineligible for loading or replacement.
+
+Stock Gothic II slots require the 64-byte ASCII SHA-256 of the selected edition's `GOTHIC.DAT` in `game/stock-program.sha256`. Continue selects the newest compatible slot. A missing marker or a different edition does not qualify. Standalone games skip slots with a stock marker and refuse to overwrite them. The [stage 6 checks](../reports/engine/2026-12-20-world-components/stage-6.md) cover version rejection, profile isolation and restoring a moving platform.
+
+On the ready base, v3 `gothic-native-story-contract <абсолютная папка результата>` checks Bennett's wicket. For Cavalorne, the same goal has a regime `--cavalorn <абсолютная папка результата>`. `gothic-placed-items-contract` checks the physics of objects, Lares dialogue and reloading v57. `OPENGOTHIC_CONTRACT_NO_GAME_DATA=1` launches autonomous cases of physics. Synthetic `gothic-npc-day-contract` uses separate test programs and links the reference VM into a test binary.
 
 ### Post-transition contracts v3
 

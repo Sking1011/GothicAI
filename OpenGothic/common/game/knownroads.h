@@ -74,8 +74,28 @@ class KnownRoads final {
     // nodes: lookahead is measured on the road from the actor's projection,
     // never along an off-road connector. route keeps the graph IDs.
     struct Guidance final {
+      struct SegmentCache final {
+        struct Segment final {
+          Tempest::Vec3 edge = {};
+          float quadLen = 0;
+          double arcD = 0;
+          double lenD = 0;
+          double arcF = 0;
+          double lenF = 0;
+          };
+        std::vector<Segment> segments;
+        std::vector<double>  endArcD;
+        std::vector<double>  endArcF;
+        double totalLengthD = 0;
+        double totalLengthF = 0;
+        const Tempest::Vec3* polylineData = nullptr;
+        size_t pointCount = 0;
+        Tempest::Vec3 frontPoint = {};
+        Tempest::Vec3 backPoint = {};
+        };
       Path route;
       std::vector<Tempest::Vec3> polyline;
+      SegmentCache segmentCache;
       Tempest::Vec3 goal = {}, carrot = {};
       double progressCm = 0;
       double knownLengthCm = 0;
@@ -130,17 +150,29 @@ class KnownRoads final {
                         const PassageCheck& passage = {}) const;
 
   private:
-    struct Search final {
+    using Seeds = std::vector<std::pair<size_t,double>>;
+    struct SearchScratch final {
       std::vector<double> distance;
       std::vector<size_t> previous;
+      std::vector<uint32_t> seenStamp;
+      std::vector<size_t> visited;
+      std::vector<std::pair<double,size_t>> heap;
+      Seeds seeds;
+      uint32_t stamp = 0;
+
+      void prepare(size_t nodeCount);
       };
-    using Seeds = std::vector<std::pair<size_t,double>>;
-    Search search(const Seeds& seeds, const std::vector<uint8_t>* allowed,
-                  bool majorOnly, double limit = std::numeric_limits<double>::infinity()) const;
-    void learnNeighborhood(Knowledge& knowledge, const std::vector<size_t>& centers) const;
-    void learnPath(Knowledge& knowledge, const Search& found, size_t end) const;
-    void learnMajor(Knowledge& knowledge, const std::vector<uint8_t>& neighborhood,
-                    size_t spawn) const;
+    void search(const Seeds& seeds, const std::vector<uint8_t>* allowed,
+                bool majorOnly, double limit, SearchScratch& scratch) const;
+    void pathInto(const Knowledge& knowledge, const Tempest::Vec3& start,
+                  const Tempest::Vec3& goal, Path& result, const PassageCheck& passage,
+                  size_t departure, SearchScratch& scratch) const;
+    void learnNeighborhood(Knowledge& knowledge, const std::vector<size_t>& centers,
+                           SearchScratch& scratch, std::vector<size_t>* learnedNodes = nullptr,
+                           bool markNodes = true) const;
+    void learnPath(Knowledge& knowledge, const SearchScratch& scratch, size_t end) const;
+    void learnMajor(Knowledge& knowledge, const std::vector<size_t>& neighborhoodNodes,
+                    size_t spawn, SearchScratch& scratch) const;
     void validate(const Knowledge& knowledge) const;
     size_t other(size_t edge, size_t node) const;
 

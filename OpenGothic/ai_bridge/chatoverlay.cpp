@@ -44,11 +44,40 @@ constexpr size_t   FeatQueue      = 4;      // more waiting than this: the oldes
 std::string fitTail(const GthFont& font, std::string text, int width) {
   if(font.textSize(text).w<=width)
     return text;
-  while(!text.empty() && font.textSize("..."+text).w>width) {
-    const size_t sp = text.find(' ',1);
-    text.erase(0,sp==std::string::npos ? GothicText::nextGrapheme(text,0) : sp);
+  // Collect valid cut offsets (word spaces, plus grapheme fallback for long single words) once,
+  // then binary-search the earliest suffix that fits with "..." in O(log L) font measurements.
+  std::vector<size_t> cuts;
+  cuts.reserve(32);
+  size_t pos = 0;
+  while(pos<text.size()) {
+    const size_t sp = text.find(' ',pos+1);
+    const size_t next = (sp==std::string::npos) ? GothicText::nextGrapheme(text,pos) : sp;
+    if(next<=pos)
+      break;
+    cuts.push_back(next);
+    pos = next;
     }
-  return "..."+text;
+  cuts.push_back(text.size());
+
+  const std::string_view sv(text);
+  std::string            probe;
+  probe.reserve(3+text.size());
+  auto fitsAt = [&](size_t offset) {
+    probe.assign("...");
+    probe.append(sv.substr(offset));
+    return font.textSize(probe).w<=width;
+    };
+
+  size_t lo = 0, hi = cuts.size()-1;
+  while(lo<hi) {
+    const size_t mid = lo + (hi-lo)/2;
+    if(fitsAt(cuts[mid]))
+      hi = mid; else
+      lo = mid+1;
+    }
+  probe.assign("...");
+  probe.append(sv.substr(cuts[lo]));
+  return probe;
   }
 
 float chatScale() {

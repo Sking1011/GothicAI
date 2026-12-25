@@ -29,9 +29,9 @@ Example:
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)] [string]$ExePath,
+    [string]$ExePath,
     [Parameter(Mandatory = $true)] [string]$GothicDir,
-    [Parameter(Mandatory = $true)] [string]$BaseDir,
+    [string]$BaseDir,
     [Parameter(Mandatory = $true)] [string]$ContentDir,
     [Parameter(Mandatory = $true)] [string]$BenchPath,
     [Parameter(Mandatory = $true)] [string]$OutDir,
@@ -103,14 +103,11 @@ function Find-NvidiaSmi {
 if ([string]::IsNullOrWhiteSpace($ContentDir)) {
     throw 'ContentDir must be a non-empty directory path (pass an explicit empty directory for stock runs so user content is never implicitly loaded).'
 }
-if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+if ($ExePath -and -not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
     throw "ExePath not found: $ExePath"
 }
 if (-not (Test-Path -LiteralPath $GothicDir -PathType Container)) {
     throw "GothicDir not found: $GothicDir"
-}
-if (-not (Test-Path -LiteralPath $BaseDir -PathType Container)) {
-    throw "BaseDir not found: $BaseDir"
 }
 if (-not (Test-Path -LiteralPath $ContentDir -PathType Container)) {
     throw "ContentDir not found: $ContentDir (create an explicit empty dir for stock runs or pass a populated content dir)"
@@ -128,13 +125,32 @@ if ($TimeoutSec -le 0) {
     throw "TimeoutSec must be > 0 (got $TimeoutSec)"
 }
 
-$exeResolved = (Resolve-Path -LiteralPath $ExePath).Path
 $gothicResolved = (Resolve-Path -LiteralPath $GothicDir).Path
+. (Join-Path $PSScriptRoot 'ryzen-storage.ps1')
+$runnerRoot = if ($env:RYZEN_WIN_ROOT) { $env:RYZEN_WIN_ROOT } else { 'D:\gothic-ai' }
+$runnerRoot = [IO.Path]::GetFullPath($runnerRoot).TrimEnd('\')
+$runnerOutput = [IO.Path]::GetFullPath($OutDir).StartsWith("$runnerRoot\", [StringComparison]::OrdinalIgnoreCase)
+$scratch = if ($runnerOutput) { Open-RunnerTemp $runnerRoot }
+$runtime = $null
+try {
+if (!$ExePath) {
+    if (!$runnerOutput) { throw 'Pass -ExePath outside the Ryzen runner root' }
+    $runtime = Join-Path $runnerRoot ("bench-" + [guid]::NewGuid().ToString('N'))
+    & "$PSScriptRoot\..\build-engine.ps1" -BenchmarkOutput $runtime -Jobs 12
+    $ExePath = Join-Path $runtime 'Gothic2Notr.exe'
+}
+$exeResolved = (Resolve-Path -LiteralPath $ExePath).Path
+if (!$PSBoundParameters.ContainsKey('BaseDir')) {
+    $BaseDir = Resolve-RunnerBase $runnerRoot $exeResolved $gothicResolved
+    Assert-RunnerSpace $runnerRoot
+}
+if (!(Test-Path -LiteralPath $BaseDir -PathType Container)) { throw "BaseDir not found: $BaseDir" }
 $baseResolved = (Resolve-Path -LiteralPath $BaseDir).Path
 $contentResolved = (Resolve-Path -LiteralPath $ContentDir).Path
 $benchResolved = (Resolve-Path -LiteralPath $BenchPath).Path
 
-if (-not (Test-Path -LiteralPath $OutDir)) {
+$newRun = !(Test-Path -LiteralPath $OutDir)
+if ($newRun) {
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 }
 $outResolved = (Resolve-Path -LiteralPath $OutDir).Path
@@ -234,6 +250,9 @@ public static class GothicBenchWin32
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
     public static IntPtr FindVisibleWindowByPid(int pid)
     {
         IntPtr found = IntPtr.Zero;
@@ -321,6 +340,12 @@ $clientVerified = $false
 $lastClientW = 0
 $lastClientH = 0
 
+# PowerShell 5.1 can virtualize both SetWindowPos and GetClientRect. Use physical
+# pixels for this thread only (DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2).
+$previousDpiContext = [GothicBenchWin32]::SetThreadDpiAwarenessContext([IntPtr](-4))
+if ($previousDpiContext -eq [IntPtr]::Zero) {
+    throw 'Unable to select physical pixels for benchmark window sizing'
+}
 try {
     if ($nvidiaSmiExe) {
         $smiArgs = @(
@@ -421,6 +446,7 @@ try {
         } catch {}
     }
 } finally {
+    [void][GothicBenchWin32]::SetThreadDpiAwarenessContext($previousDpiContext)
     if ($null -ne $smiProc) {
         try {
             if (-not $smiProc.HasExited) {
@@ -555,6 +581,9 @@ $meta = [ordered]@{
 }
 
 $metaPath = Join-Path $outResolved 'run_meta.json'
+if ($runnerOutput -and $newRun) {
+    $meta['ryzen_archive_id'] = [guid]::NewGuid().ToString('N')
+}
 Write-Utf8NoBom $metaPath (($meta | ConvertTo-Json -Depth 6) + "`n")
 
 Write-Host "run_perf_1440p: exit=$exitCode duration=${durationSec}s drawable=$finalDrawable done=$benchDone oom=$oomDetected post_bench_exit_allowed=$postBenchExitAllowed smi_peak_mib=$smiPeakUsed out=$outResolved"
@@ -575,3 +604,9 @@ if (($exitCode -ne 0 -and -not $postBenchExitAllowed) -or -not $benchDone) {
 }
 
 exit 0
+} finally {
+    Close-RunnerTemp $scratch
+    if ($runtime -and (Test-Path -LiteralPath $runtime)) {
+        Remove-Item -LiteralPath $runtime -Recurse -Force
+    }
+}

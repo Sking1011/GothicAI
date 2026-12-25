@@ -1,0 +1,46 @@
+# @headless
+# Same-world portal and scripted transfer. Hold each readiness signal independently.
+seed 73106
+world-check NEWWORLD.ZEN
+goto NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+wait 500
+teleport check here NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+teleport gate physics
+teleport portal NW_XARDAS_TOWER_VALLEY_091
+wait 200
+teleport check away
+# A duplicate must not replace the first destination.
+teleport portal NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+teleport gate view
+wait 300
+teleport check away
+character save transit
+teleport gate open
+streaming wait
+teleport check here NW_XARDAS_TOWER_VALLEY_091
+teleport ai NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+wait 300
+streaming wait
+teleport check here NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+teleport gate failure
+teleport portal NW_XARDAS_TOWER_VALLEY_091
+wait 200
+streaming wait
+teleport check here NW_BIGFARM_VORPOSTEN1_01_RIGHTFIELD_02
+teleport gate open
+
+# The rune is paid at the normal animation event, not when the view is released.
+teleport equip ITRU_TELEPORTSEAPORT
+wait 1600
+teleport gate view
+teleport cast
+wait 6000
+teleport check away
+teleport mana 390
+character save rune
+teleport gate open
+wait 100
+streaming wait
+teleport check here HAFEN
+wait 1200
+teleport mana 390

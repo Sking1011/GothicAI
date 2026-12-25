@@ -1,0 +1,6 @@
+function(add_falls_benchmark)
+  add_executable(FallsProbe EXCLUDE_FROM_ALL "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Falls.cpp")
+  target_link_libraries(FallsProbe PRIVATE engine-island-lib)
+  add_dependencies(FallsProbe island-data)
+endfunction()
+cmake_language(DEFER CALL add_falls_benchmark)

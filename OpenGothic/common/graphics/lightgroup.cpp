@@ -18,7 +18,6 @@
 #include "graphics/volumetriclights.h"
 #include "utils/string_frm.h"
 #include "utils/dbgpainter.h"
-#include "worlddata.h"
 
 using namespace Tempest;
 
@@ -183,18 +182,7 @@ uint64_t LightGroup::Light::effectPrefferedTime() const {
   return data.effectPrefferedTime();
   }
 
-LightGroup::LightGroup(const SceneGlobals& scene) {
-  try {
-    WorldData::ZenFile base;
-    if(Resources::loadBaseZen("LIGHTPRESETS.ZEN","light_presets",base)) {
-      presets = std::move(base.light_presets);
-      return;
-      }
-    Log::e("unable to load base light presets");
-    }
-  catch(...) {
-    Log::e("unable to load Zen-file: \"LIGHTPRESETS.ZEN\"");
-    }
+LightGroup::LightGroup(const SceneGlobals& scene) : presets(Resources::loadLightPresets()) {
   }
 
 LightGroup::Light LightGroup::add(const asset::LightPreset& vob) {
@@ -234,54 +222,31 @@ LightGroup::Light LightGroup::add(const asset::LightPreset& vob) {
   return lx;
   }
 
-LightGroup::Light LightGroup::add(const asset::VLight& vob) {
-  auto l = add(static_cast<const asset::LightPreset&>(vob));
-  // a base lamp's light may sit off the lamp's own place (vobs.d "offset_cm"; VobLight::moveEvent keeps it there)
-  const auto offset = VobLayer::lightOffset(vob);
-  l.setPosition(Vec3(vob.position.x+offset[0],vob.position.y+offset[1],vob.position.z+offset[2]));
-  if(const float sourceCm = VobLayer::lightSourceCm(vob); sourceCm!=VobLayer::DefaultLightSourceCm) {
-    std::lock_guard<std::mutex> guard(sync);
-    lightSourceDesc[l.id].setBaseSourceSize(sourceCm);
-    lightSourceData[l.id].sourceSize = sourceCm;
-    markAsDurtyNoSync(l.id);
+void LightGroup::Light::configureLamp(const asset::LightPreset& preset, const WorldEntities::LampExtra& lamp,
+                                     bool hasFire) {
+  if(!owner) return;
+  std::lock_guard<std::mutex> guard(owner->sync);
+  auto& desc=owner->lightSourceDesc[id];
+  auto& data=owner->lightSourceData[id];
+  if(lamp.sourceCm!=WorldEntities::DefaultLightSourceCm) {
+    desc.setBaseSourceSize(lamp.sourceCm);
+    data.sourceSize=lamp.sourceCm;
     }
-  if(const float nearLimit = VobLayer::lightNear(vob); nearLimit>0) {
-    // the lamp's own limit of the light near it in place of the common one (vobs.d "near", light.frag)
-    std::lock_guard<std::mutex> guard(sync);
-    lightSourceData[l.id].nearLimit = nearLimit;
-    markAsDurtyNoSync(l.id);
+  if(lamp.nearLimit>0)
+    data.nearLimit=lamp.nearLimit;
+  if(lamp.flicker.active()) {
+    desc.setFlicker(lamp.flicker,lamp.jitterCm,lamp.swayHz);
+    owner->animatedLights.insert(id);
+    owner->animatedDirty=true;
+    owner->spatialDirty=true;
     }
-  float jitterCm = 0, swayHz = 0;
-  bool hasFlicker = false;
-  if(const auto* flicker = VobLayer::flicker(vob, &jitterCm, &swayHz)) {
-    // the brightness of a lamp follows its emitter's flame signal (vobs.d "flicker_from")
-    std::lock_guard<std::mutex> guard(sync);
-    lightSourceDesc[l.id].setFlicker(*flicker, jitterCm, swayHz);
-    animatedLights.insert(l.id);
-    animatedDirty = true;
-    spatialDirty  = true;
-    hasFlicker = true;
-    }
-  if(!vob.cookie.empty()) {
-    std::lock_guard<std::mutex> guard(sync);
-    if(const uint32_t slot = cookieSlot(vob.cookie)) {
-      lightSourceData[l.id].cookie = float(slot);
-      markAsDurtyNoSync(l.id);
-      }
-    }
-  bool hasFireChild = false;
-  for(const auto& c : vob.children)
-    hasFireChild |= (c!=nullptr && c->visual!=nullptr && c->visual->type==asset::VisualType::PARTICLE_EFFECT);
-  const bool hasAni = !vob.color_animation_list.empty() || !vob.range_animation_scale.empty();
-  const float vScale = VolumetricLights::vobLightVolScale(
-      vob.is_static, hasAni, !vob.cookie.empty(), hasFlicker, hasFireChild,
-      vob.color.r / 255.f, vob.color.g / 255.f, vob.color.b / 255.f);
-  if(vScale != 1.f) {
-    std::lock_guard<std::mutex> guard(sync);
-    lightSourceData[l.id].volScale = vScale;
-    markAsDurtyNoSync(l.id);
-    }
-  return l;
+  if(!preset.cookie.empty())
+    data.cookie=float(owner->cookieSlot(preset.cookie));
+  const bool animated=!preset.color_animation_list.empty() || !preset.range_animation_scale.empty();
+  data.volScale=VolumetricLights::vobLightVolScale(
+      preset.is_static,animated,!preset.cookie.empty(),lamp.flicker.active(),hasFire,
+      preset.color.r/255.f,preset.color.g/255.f,preset.color.b/255.f);
+  owner->markAsDurtyNoSync(id);
   }
 
 uint32_t LightGroup::cookieSlot(std::string_view name) {

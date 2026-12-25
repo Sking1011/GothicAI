@@ -1,0 +1,404 @@
+# GothicAI Modding & Total Conversion Guide for AI Agents (SDK v4.0.0)
+
+> Self-contained specification for building, validating, testing, hot-reloading, and publishing **GothicAI** mods (`kind: "mod"`) and standalone RPG games / total conversions (`kind: "game"`) in **SDK v4.0.0** (backwards-compatible with `^1.x` and `^2.x`).
+>
+> Companion files in this repository:
+> - Luau type definitions (for `luau-analyze --defs=...`): `sdk/v4/gothic_sdk.d.luau`
+> - Auto-generated live-runtime API reference: `sdk/v4/api.md`
+> - 51 Draft 2020-12 JSON Schemas (enforced by `gothic-mod validate`): `sdk/v4/schemas/index.json`
+> - Reference mods & standalone games: `mods/examples/{ember_smithing,guild_renown,forge_trial,ember_combat,empty_game,ashvale_demo}`
+> - Community catalog registry: `mods/community-catalog.json`
+
+---
+
+## 1. Architecture & Strict Invariants
+
+The engine provides reusable subsystems independent of any game. The Mod Kit exposes them through the public SDK. Games and mods own gameplay and content, including Gothic II itself. Supporting any genre is the goal. SDK v4 currently focuses on action RPGs.
+
+1. Build the mechanic in a game or mod package using the facilities below. Package authors need no C++, Python or Daedalus edits for supported capabilities.
+2. If blocked, check whether the engine already provides the operation. If so, propose a reusable SDK extension with a minimal example.
+3. Only if that is insufficient, find or open an issue at https://github.com/kaifaty/GothicAI/issues describing the example, SDK alternatives, missing subsystem capability and verification steps. Commit the reusable change on a branch and link the PR to the issue. Expose it through the SDK. Keep game-specific rules in the package.
+
+Package facilities include the following:
+- **Data Stage Pass 1 (`data/*.json`)** — 22+ declarative game domains (`items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions`/`guilds`/`attitudes`, `rules` including `aivar_slots`/`guild_ecology`/`routine_behavior`/`combat_melee`/`combat_archery`, `worlds` including `initial_dead_bonus_items`/`nav_tolerances`, `physics_rules`, `npcs`, `mobs`, `spells`, `statuses`, `trades`, `trophies`, `placements`, `routines`, `activities`, `strings`, `ou`, `svm`).
+- **Declarative System UI (`ui/*.json`)** — HUD and system-screen layouts/themes (`ui_screens`, `ui_themes`) loaded in mod order without C++ or `MENU.DAT`.
+- **Data Stage Pass 2 (`patches/*.json`)** — granular cross-mod edits across all 27 domains with conflict tracking and provenance (`patchProvenance`).
+- **Content Overlay (`content/`)** — open-format visual, audio, font, animation, and media-table overlays (`.glb`, `.dds`, `.png`, `.wav`, `.ogg`, `.ttf`, `.gvideo`, `sfx.d/*.json`, `music.d/*.json`, `vfx.d/*.json`, `particles.d/*.json`, `meshes/meshes.json`, `animations/*.json`).
+- **AI WorldPack (`ai/*.json`)** — 16 declarative lore/persona/prompt/wrath/tool/policy files (`world.json`, `places.json`, `characters.json`, `lore.json`, `communities.json`, `gates.json`, `bandit_bounty.json`, `stash.json`, `quest_rewards.json`, `far_fight.json`, `svm_events.json`, `voices.json`, `prompts.json`, `wraths.json`, `tools.json`, `story_policy.json`) consumed by the AI server (`WorldPack` + `ModDesk v2`) with zero hardcoded Gothic assumptions.
+- **Sandboxed Luau (`scripts/*.luau`)** — deterministic hooks, events, atomic transactions, status effects, timers, and native Mod-UI panels/HUD/settings/hotkeys.
+
+### Hard Rules (Do Not Violate)
+1. **Valid `mod_id`:** `^[a-z][a-z0-9_]{0,63}$` (lowercase ASCII letters, digits, underscores).
+2. **Namespace ownership:** Every new entity ID you register (`items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions`, `worlds`, `npcs`, `mobs`, `spells`, `statuses`, `trades`, `trophies`, `placements`, `routines`, `activities`, `panels`, `hud`, `custom events`) MUST match `^[a-z][a-z0-9_]{0,63}:[a-z0-9_./-]{1,128}$` and begin with `<mod_id>:`. The `gothic:` / `base_gothic:` prefixes are reserved for the base game (and treated as canonical aliases of each other in patches).
+3. **Never copy or edit stock files:** Modify base-game or other-mod records ONLY via `patches/*.json` and declare the target mod in `dependencies` or `load_after`.
+4. **Atomic mutations only:** Mutate game state ONLY inside `world.transaction(function(tx) ... end)`. If any check fails or the callback throws/times out, the entire transaction rolls back cleanly.
+5. **Read-only synchronous hooks (`<= 0.25 ms`):** `trade.quote`, `damage.calculate`, `combat.formula`, `level.up`, `spell.cast`, `spell.mana`, `item.tooltip`, `dialog.can_show`, `dialog.choices`, `perception.assess`, `crime.report`, `combat.dodge` are strictly read-only. NEVER call `world.transaction`, `state.set`, `status.register/apply/remove/dispel`, `timers.*`, or `bridge.set_int` inside them (doing so aborts and increments the mod's fault counter; 5 consecutive faults quarantine the mod). Run side effects in `events.on("modkit:combat_hit", ...)`, `events.on("modkit:spell_cast", ...)`, or transactional hooks (`item.use_effect`, `spell.execute`, `dialog.exec`, `chapter.enter`, `trigger.fire`, `world.enter`, `world.leave`, `routine.enter/exit`, `ai_state.enter/exit`, `ai.tool_call`).
+6. **Sandbox & budgets:** Isolated `lua_State` per mod (`luaL_sandbox` + `luaL_sandboxthread`); no I/O, OS, `package`, `debug`, `loadfile`, `dofile`. Budgets: `8 MiB` RAM/mod, `50 ms` init/reload/migration, `2.0 ms` normal callback, `0.25 ms` sync read-only hooks, max event/trigger nesting depth `8`.
+7. **Scalar `ModState`:** `state.set(k, v)` and `tx:set_state(k, v)` accept ONLY scalars (`number | boolean | string`). Keys `cfg:*` and `hotkey:*` are reserved for `ui.register_setting` and `ui.register_hotkey`.
+8. **Idempotent hot reload (`mod reload --data`):** Register all `hooks.register`, `events.on`, and `ui.register_*` calls at top level of `scripts/main.luau` (and optional `scripts/items.luau`, `scripts/spells.luau`). On `--data` reload, `runtimeId`s, `ModState`, and active session progress are preserved.
+9. **UTF-8 everywhere:** All JSON and Luau UI strings use UTF-8 (Latin, Cyrillic `Ёё«»—…№`, punctuation supported natively via `assets/engine-core/fonts/` + fallback atlas).
+10. **Forbidden formats in git and `.gmod`:** Original Gothic proprietary files (`.vdf`, `.zen`, `.dat`, `.bik`, `.mrm`, `.mdm`, `.man`, `.mdh`, `.mms`, `.tex`, `.sgt`, `.dls`), `.sav`, and `.blend` are forbidden and rejected by `gothic-mod pack/verify`.
+
+---
+
+## 2. Package Layout & `mod.json` Manifest
+
+```text
+<mod_id>/
+  mod.json                  # Required manifest (sdk/v4/schemas/mod.manifest.schema.json)
+  data/                     # Data Stage Pass 1 (21+ domains, sdk/v4/schemas/data/*.schema.json)
+    items.json
+    recipes.json
+    quests.json
+    dialogs.json
+    chapters.json
+    triggers.json
+    factions.json           # factions, guild_config, guilds, attitudes, monster_attitudes
+    rules.json              # combat_formula, progression, trade, crime, transfer
+    worlds.json
+    npcs.json
+    mobs.json
+    spells.json
+    statuses.json
+    trades.json
+    trophies.json
+    placements.json
+    routines.json
+    activities.json         # activities, scheme_bodystates, perception_ranges
+    strings.json
+    ou.json
+    svm.json
+  ui/                       # Declarative system screens & themes (sdk/v4/schemas/ui.schema.json)
+    hud.json
+    themes.json
+  patches/                  # Data Stage Pass 2 (sdk/v4/schemas/patches.schema.json)
+    balance.json
+  scripts/
+    items.luau              # Optional per-ID item hooks (auto-loaded before main.luau)
+    spells.luau             # Optional per-ID spell hooks (auto-loaded before main.luau)
+    main.luau               # Runtime hooks, events, timers, panels, HUD, settings, hotkeys
+    migrations.luau         # Optional: migrate(from_schema, to_schema, state) -> state
+  content/                  # Optional VFS overlay (mounted in load order)
+    sounds/*.wav|*.ogg
+    music/*.ogg
+    sfx.d/*.json            # M1 SFX table (sdk/v4/schemas/media/sfx.schema.json)
+    music.d/*.json          # M1 music themes (sdk/v4/schemas/media/music.schema.json)
+    vfx.d/*.json            # M1 visual FX (sdk/v4/schemas/media/vfx.schema.json)
+    particles.d/*.json      # M1 particle emitters (sdk/v4/schemas/media/particles.schema.json)
+    meshes/meshes.json      # Skinned/static .glb overrides + animation profile ("ue65"/"base")
+    animations/*.json       # Custom shared animations (format v1)
+    textures/*.dds|*.png
+    materials.json
+    fonts/*.ttf|*.json
+  ai/                       # Optional AI WorldPack overlay (13 files, sdk/v4/schemas/ai/*.schema.json)
+    world.json
+    places.json
+    characters.json
+    lore.json
+    communities.json
+    ...
+```
+
+The manifest and catalogue must declare SDK 4.0. In `data/placements.json` use `kind: "entity"`, a durable package-local `id`, `world_id`, `pos` in cm and `components`. Set `model` and `collision` independently. A positive `mass_kg` requires a collision and creates a dynamic body. See `mods/examples/ashvale_demo/data/placements.json`. Keep keys stable across exports. A slot requires the gameplay packages, schemas and gameplay inputs captured at save time. Disable unused add-ons before starting a new game.
+
+### `mod.json` Example (`sdk_api: "^4.0"`)
+```json
+{
+  "id": "crimson_dawn",
+  "version": "1.0.0",
+  "kind": "mod",
+  "sdk_api": "^4.0",
+  "title": "Crimson Dawn",
+  "description": "Overhauls combat rules, tavern routines, UI theme, audio, and AI lore.",
+  "author": "AuthorName",
+  "state_schema": 1,
+  "dependencies": [],
+  "load_after": ["base_gothic"],
+  "conflicts": [],
+  "data": [
+    "data/items.json",
+    "data/rules.json",
+    "data/routines.json",
+    "data/activities.json",
+    "data/strings.json"
+  ],
+  "ui": ["ui/themes.json", "ui/hud.json"],
+  "patches": ["patches/balance.json"],
+  "scripts": ["scripts/main.luau"]
+}
+```
+- Load order is deterministic: topological sort by `dependencies` (hard requirement) and `load_after` (soft ordering if installed), tie-broken lexicographically by `id`.
+- For standalone RPG games / total conversions (`Gothic2Notr --game <dir_or_id>` with zero Gothic II files), set `"kind": "game"` and:
+  ```json
+  "game": {
+    "title": "My Standalone RPG",
+    "entry_world": "VALLEY.ZEN",
+    "start_waypoint": "START",
+    "player_archetype": "my_game:hero",
+    "ai_pack": "ai"
+  }
+  ```
+
+---
+
+## 3. Declarative Data Domains (Pass 1) & Pass 2 Patches
+
+Every file below is validated against its Draft 2020-12 JSON Schema in `sdk/v4/schemas/` via `python3 scripts/gothic_mod.py validate <dir>`.
+
+### Core Pass 1 Examples
+- **`data/items.json`** (`data/items.schema.json`): `id`, `name`, `description`, `visual`, `category` (`weapon_1h`, `weapon_2h`, `armor`, `potion`, `food`, `misc`, ...), `base_value`, `damage` (`edge`, `blunt`, `point`, `fire`, `magic`), `protection`, `stackable`, `ai_tags`, `default_props`, `on_equip`/`on_unequip`/`on_state`, and declarative `effects` (`use_effects`, `equip_effects`, `unequip_effects`, `armor_set`, `document`, `map_preset`, `hotkey_group`/`hotkey_priority`).
+- **`data/recipes.json`** (`data/recipes.schema.json`): `id`, `title`, `station_scheme` (`"BSANVIL"`, `"LAB"`, `"STOVE"`, `"RUNE"`), `ingredients` (`[{ "item", "count" }]`), `outputs`. Auto-populated in native `CraftingMenu` with 3D item preview.
+- **`data/spells.json`** (`data/spells.schema.json`) & **`data/statuses.json`** (`data/statuses.schema.json`): declarative mana/charge modes (`scroll_or_rune`, `charge_step`, `scroll_or_drain`, `custom`), `effect_kind` (`damage`, `heal`, `summon`, `transform`, `teleport`, `light`, `fear`, `status`, `custom`), status `tags`/`dispels_tags`/`blocked_by_tags`, `stack_policy`, `duration_ms`, `tick_interval_ms`, stat/speed/armor modifiers, `control_flag` (`freeze`, `sleep`, `flee`, `root`, ...).
+- **`data/rules.json`** (`data/rules.schema.json`): singleton gameplay rules:
+  ```json
+  {
+    "rules": {
+      "id": "crimson_dawn:rules",
+      "trade_multiplier": 0.45,
+      "combat_formula": { "mode": "gothic2", "min_damage": 5, "non_crit_divisor": 10 },
+      "progression": { "xp_per_victory": 10, "lp_per_level": 10, "hp_per_level": 12 },
+      "trade": { "buy_multiplier": 1.0, "sell_multiplier": 0.45, "currency_item": "gothic:itmi_gold" },
+      "crime": { "crime_expire_days": 3 }
+    }
+  }
+  ```
+- **`data/factions.json`** (`data/factions.schema.json`): `factions`, `guild_config`, `guilds` (traits, `is_tough_guy`, `calls_guards`, `jurisdiction`, `values`), `attitudes`, `monster_attitudes`.
+- **`data/routines.json`** & **`data/activities.json`** (`data/routines.schema.json`, `data/activities.schema.json`):
+  ```json
+  {
+    "routines": [
+      {
+        "id": "crimson_dawn:tavern_guard",
+        "npc_id": "crimson_dawn:guard_npc",
+        "rows": [
+          { "start_hour": 6,  "start_minute": 0, "end_hour": 22, "end_minute": 0, "state_id": "crimson_dawn:patrol", "waypoint": "WP_TAVERN_DOOR" },
+          { "start_hour": 22, "start_minute": 0, "end_hour": 6,  "end_minute": 0, "state_id": "crimson_dawn:rest",   "waypoint": "WP_TAVERN_BENCH" }
+        ]
+      }
+    ]
+  }
+  ```
+  ```json
+  {
+    "activities": [
+      {
+        "id": "crimson_dawn:patrol",
+        "kind": "point",
+        "approach": "waypoint",
+        "walk_mode": 1,
+        "enter_animation": "T_STAND_2_GUARD",
+        "timer_seconds": 30
+      }
+    ]
+  }
+  ```
+  Supported `activities[].kind`: `"mob"`, `"point"`, `"item"`, `"sleep"`, `"roam"`, `"monster_scheduler"`, `"movement"`, `"social"`, `"combat"`, `"custom"`.
+- **`data/quests.json`, `data/dialogs.json`, `data/chapters.json`, `data/triggers.json`**: full declarative narrative (chapter closures, dialog `requires_chapter_min/max`, `requires_flags`, `requires_known_dialogs`, 14 declarative `actions`, nested `choices`, unified `StoryIR` `condition_ir`/`steps_ir`/`prepend_steps_ir`/`append_steps_ir` backed by `ModStateStore`, `exec_hook`/`choices_hook`, world `triggers`). Works natively both with AI server and with `GOTHIC_AI=0`.
+- **`data/physics_rules.json`** (`data/physics_rules.schema.json`): declarative `movable`, `destructible`, and `cloth` asset classification rules (`replace_builtins` optional).
+- **`data/npcs.json`** (`data/npcs.schema.json`): `npcs` array (`id`, `name`, `symbol`, `level`, `guild`, `visual`, `attrs`, `protection`, `equipment`, `routine`, `ai_persona`).
+- **`data/worlds.json`, `data/mobs.json`, `data/trades.json`, `data/trophies.json`, `data/placements.json`, `data/strings.json`, `data/ou.json`, `data/svm.json`**: complete world (including `initial_dead_bonus_items` and `nav_tolerances`), economy, and localization domains.
+
+### `patches/*.json` (Data Stage Pass 2 — `patches.schema.json`)
+```json
+{
+  "patches": [
+    {
+      "domain": "rules",
+      "target": "rules",
+      "op": "merge",
+      "set": { "trade": { "sell_multiplier": 0.45 }, "combat_formula": { "min_damage": 6 } }
+    },
+    {
+      "domain": "items",
+      "target": "gothic:itmw_1h_bau_mace",
+      "op": "merge",
+      "set": { "base_value": 180, "damage": { "blunt": 22 } }
+    },
+    {
+      "domain": "recipes",
+      "target": "ember_smithing:forge_ember_blade",
+      "op": "add_ingredient",
+      "item": "crimson_dawn:ash_salt",
+      "count": 1
+    }
+  ]
+}
+```
+- Supported `op`: `"merge"`, `"set"`, `"remove"`, `"disable"`, `"array_add"`, `"array_remove"`, `"add_ingredient"`, `"remove_ingredient"`.
+- Supported `domain` (27): `items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions`, `guilds`, `guild_config`, `attitudes`, `monster_attitudes`, `rules`, `worlds`, `npcs`, `mobs`, `spells`, `statuses`, `trades`, `trophies`, `placements`, `routines`, `activities`, `strings`, `ou`, `svm`, `ui_screens`, `ui_themes`.
+- Singletons (`rules`, `guilds`) accept `"target": "rules"` / `"guilds"` or the active singleton ID; `gothic:*` and `base_gothic:*` are automatically canonicalized to the same target.
+- Every patch edit is recorded in `patchProvenance`; cross-mod overlaps on identical or prefix-overlapping fields (e.g. `damage` vs `damage.edge`) are surfaced in **Mod Hub -> Patches & Conflicts** (4th tab) and **Launcher -> Mods** (`ModsPanel.svelte`) with `load_after` resolution hints.
+
+---
+
+## 4. Declarative System UI (`ui/*.json`) & Media Overlays (`content/`)
+
+### `ui/themes.json` & `ui/screens.json` (`sdk/v4/schemas/ui.schema.json`)
+New screens and themes defined in `ui/*.json` (Pass 1) MUST use your own `<mod_id>:` namespace. To restyle or modify an existing stock/base screen (such as `gothic:hud` or a base game's screen), patch it in `patches/*.json` with `"domain": "ui_screens"` (or `"ui_themes"`):
+```json
+{
+  "ui_themes": [
+    {
+      "id": "crimson_dawn:theme",
+      "font_normal": "FONT_OLD_10_WHITE.TGA",
+      "text_color": "#F2E6D8",
+      "accent_color": "#C94A38",
+      "padding": 12,
+      "gap": 8
+    }
+  ]
+}
+```
+And to restyle and customize the rendered system HUD (`gothic:hud`, or `<game_id>:hud` in standalone games) via `patches/*.json`:
+```json
+{
+  "patches": [
+    {
+      "domain": "ui_screens",
+      "target": "gothic:hud",
+      "op": "merge",
+      "set": {
+        "theme_id": "crimson_dawn:theme",
+        "root": [
+          {
+            "id": "hp_bar",
+            "type": "bar",
+            "bind": "hero.hp",
+            "rect": { "x": 0.02, "y": 0.93, "w": 0.22, "h": 0.024, "coord_mode": "normalized" }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+For standalone `kind: "game"` packs, the rendered engine HUD is also addressed as `"gothic:hud"` (patch it via `patches/*.json` as above); for extra mod-owned HUD widgets at runtime, use `tx:set_hud(hud_spec)` from Luau.
+And for localized strings (`data/strings.json`, `sdk/v4/schemas/data/strings.schema.json`):
+```json
+{
+  "strings": [
+    { "id": "crimson_dawn:banner", "text": "Crimson Dawn Active" }
+  ]
+}
+```
+
+### M1 Audio, VFX, Music, Meshes & 65-Bone Animations (`content/`)
+- **SFX (`content/sfx.d/*.json` or `data/sfx.json`, `media/sfx.schema.json`):**
+  ```json
+  {
+    "sfx": [
+      { "name": "CRIMSON_CHIME", "file": "crimson_chime.wav", "vol": 100, "pitchVar": 2 }
+    ]
+  }
+  ```
+  `vol` (0–127, default `127`) and `pitchVar` / `pitchOff` are engine **integers** (`IsInt()`). Place the audio file at `content/sounds/crimson_chime.wav` (`.wav` or `.ogg`). Play from Luau with `tx:play_sound("CRIMSON_CHIME")`.
+- **Music (`content/music.d/*.json`), VFX (`content/vfx.d/*.json`), Particles (`content/particles.d/*.json`), Cameras (`data/cameras.json`), Fight AI (`data/fight_ai.json`)** — all validated by `sdk/v4/schemas/media/*.schema.json` and hot-reloadable via `mod reload --data`.
+- **Skinned glTF 2.0 characters & shared CC0 animations (`content/meshes/meshes.json`, `media/meshes.schema.json`):**
+  - Default engine-core libraries (`assets/engine-core/animations/`, CC0 1.0, 37 Action-RPG clips: idle, walk/walk-back, run, jump, fall, 1H/2H/fist attacks & parries, bow aim/shoot with `S_BOWAIM`/`S_BOWSHOOT` aliases, `T_CAST`/`T_HEA_CAST`, sneak, sit/standup, directional dodges, hit staggers, death, and 4 layer-2 dialog gestures):
+    - `humanoid_base.json`: 24-bone canonical UE/MPFB rig (default for 24-bone / generic humanoids).
+    - `humanoid_ue65.json`: optional 65-bone UE/MPFB rig (`53 game_engine` including 30 finger phalanges + `12 TWISTS` with analytical twist sharing `-1.0/-0.5/+0.5/+1.0`). Auto-selected when a glTF mesh contains UE/MPFB finger/twist bones, or forced via `"animations": "ue65"` (or `"animationProfile": "ue65"`) in `content/meshes/meshes.json`. Disable retargeting per-mesh with `"animations": false` or globally with `OPENGOTHIC_ANIM_RETARGET=0`.
+
+---
+
+## 5. AI WorldPack Overlay (`ai/*.json`)
+
+The AI server (`WorldPack`) reads up to 13 declarative JSON files from `<mod>/ai/` (validated by `sdk/v4/schemas/ai/*.schema.json`). Mods overlay base world/lore data without touching Python:
+- `ai/world.json`: `id`, `title`, `setting_en`, `setting_ru`, `hero_intro_en`, `hero_intro_ru`, `resident_fallback_en/ru`, `world_boundary_en/ru`, `is_gothic_default`.
+- `ai/places.json`: `{ "version": 2, "world": "WORLD.ZEN", "places": [{ "id": "square", "ru": "площадь", "where_ru": "на площади", "en": "square", "where_en": "at the square", "kind": "street" }], "points": { "WP_SQUARE_01": 0 } }` (each place requires `id`, `ru`, `where_ru`, `en`, `where_en`; `points` maps waypoint names to 0-based indices into `places`).
+- `ai/characters.json`: `{ "version": 1, "cards": { "<NPC_SYMBOL>": { "name": "...", "role": "...", "personality": "...", "speech_style": "..." } } }`.
+- `ai/lore.json`: `{ "version": 1, "world": "...", "names": {...}, "names_en": {...}, "npcs": { "<NPC_SYMBOL>": [{ "text": "..." }] }, "world_facts": [{ "text": "..." }] }` (each `npcs[sym]` value is an **array** of fact objects `{ "text": "...", "dialog"?: "" }` — or `{ "_op": "remove" }` to drop base lore — and each `world_facts` element is also a fact object).
+- Also supported: `communities.json`, `gates.json`, `bandit_bounty.json`, `stash.json`, `quest_rewards.json`, `far_fight.json`, `svm_events.json`, `voices.json`, `prompts.json`, `wraths.json` (data-driven `PatronWrathService` tempers), `tools.json` (active `ModDesk v2` conversational tools with declarative `fact`/`quest`/`reputation`/`intent`/`remember`/`give_item` effects), `story_policy.json` (world-specific guild/armor/currency/authoring policy).
+- Note: `mod reload --data` reloads engine data/UI/scripts live; changes to `ai/*.json` require reconnecting the AI server session or running `mod reload --full`.
+
+---
+
+## 6. Luau Runtime API Quick Reference (`SDK v4.0.0`)
+
+Full exact signatures are in `sdk/v4/gothic_sdk.d.luau` and `sdk/v4/api.md`.
+
+### Atomic Transactions: `world.transaction(fn) -> (boolean, string?)`
+- **Inventory & Stats:** `tx:consume_item(ent, item_id, count [, min_q [, min_temp]])`, `tx:give_item(ent, item_id, count [, props])`, `tx:set_item_props(ent, uid, props)`, `tx:modify_gold(ent, delta)`, `tx:add_xp(ent, amount)`, `tx:modify_attr(ent, attr, delta)` (`hp`, `hp_max`, `mana`, `mana_max`, `str`, `dex`), `tx:modify_talent(ent, talent, delta)` (`1h`, `2h`, `bow`, `crossbow`, `mage`).
+- **State, Once & Events:** `tx:set_state(key, scalar)`, `tx:once(key, fn)`, `tx:emit_event(name, payload?)`, `tx:toast(msg)`, `tx:print_screen(msg [, x [, y [, font [, sec]]]])`, `tx:print_notice(text)`.
+- **Quests, Story & AI Facts:** `tx:quest_start(id [, title [, section]])`, `tx:quest_entry(id, text)`, `tx:quest_status(id, status)`, `tx:set_flag(name, val)`, `tx:add_flag(name, delta)`, `tx:set_chapter(ch)`, `tx:mark_dialog_known(npc_sym, dialog_id)`, `tx:fire_trigger(trigger_fn)`, `tx:play_dialog_line(player, npc, text [, hero [, audio [, anim]]])`, `tx:call_story_ir(steps_json [, npc_sym])`, `tx:modify_reputation(faction_id, delta)`, `tx:set_routine(ent, routine_name)`, `tx:emit_fact(fact_id, text [, { scope, subject, tags }])`.
+- **World, Entities & Presentation:** `tx:spawn_npc(arch_id, pos_or_wp)`, `tx:despawn_npc(ent)`, `tx:kill_npc(ent)`, `tx:spawn_item(item_id, pos [, count])`, `tx:spawn_item_at(item_id, wp [, count])`, `tx:teleport(ent, pos_or_wp [, yaw])`, `tx:set_time(hour [, min])`, `tx:set_weather("clear"|"rain"|"snow")`, `tx:set_camera_mode("normal"|"first_person"|"dialog"|"free")`, `tx:play_sound(sfx_name [, pos])`, `tx:play_video(video_name)`, `tx:play_vfx(vfx_name [, origin [, target, ...]])`, `tx:play_ani(ent, ani_name)`, `tx:standup(ent [, quick])`, `tx:transform_npc(ent, npc_sym)`, `tx:transform_back(ent)`.
+- **Statuses & Native UI:** `tx:apply_status(ent, status_id [, opts])`, `tx:remove_status(ent, status_id)`, `tx:dispel_status(ent, tags)`, `tx:show_panel(panel_spec)`, `tx:close_panel()`, `tx:set_hud(hud_spec)`, `tx:remove_hud(hud_id)`, `tx:show_document(doc_spec_or_item_id)`.
+
+### Read-Only Queries (`query.*`)
+`hero_id()`, `item_count(e, id)`, `gold(e)`, `attr(e, name)`, `item_props(e, uid)`, `item_id(e, uid)`, `active_weapon(e)`, `quest_status(id)`, `reputation(faction)`, `has_fact(id)`, `npc_by_symbol(sym)`, `npc_symbol(e)`, `npc_alive(sym)`, `entity_pos(e)`, `entities_in_radius(x, y, z, r)`, `time_of_day()`, `world_id()`, `level(e)`, `rules()`, `spell(id)`, `npc_archetype(id)`, `guild(e)`, `is_player(e)`, `is_dead(e)`, `is_unconscious(e)`, `talent(e, name)`, `npc_flag(e [, flag])`, `has_transform(e)`, `chapter()`, `flag(name)`, `story_const(name)`, `knows_dialog([npc,] id)`, `string(id)`.
+
+### Status Effects (`status.*`), Timers (`timers.*`), State (`state.*`), Bridge (`bridge.*`)
+- `status`: `register(spec)`, `apply(e, id [, opts])`, `remove(e, id)`, `dispel(e, tags)` *(mutating — forbidden in read-only hooks)*; `has(e, id)`, `has_tag(e, tags)`, `stacks(e, id)`, `modifiers(e)` *(read-only)*.
+- `timers`: `timers.after(delay_ms, fn) -> id`, `timers.every(interval_ms, fn) -> id`, `timers.cancel(id) -> boolean`.
+- `state`: `state.get(key) -> scalar?`, `state.set(key, scalar)`. Bump `state_schema` and provide `scripts/migrations.luau` (`function migrate(from, to, st) return st end`) when changing saved keys.
+- `bridge`: `bridge.get_int(sym)`, `bridge.set_int(sym, val)`, `bridge.get_text(sym)` (optional G2 coexistence; safe no-op in standalone games).
+
+### Hooks (`hooks.register(name, [filter_id,] fn)`)
+| Hook | Budget / Mode | Purpose & Return |
+|---|---|---|
+| `damage.calculate`, `combat.formula` | `0.25 ms` read-only | `number \| { damage?, critical? } \| nil` |
+| `level.up` | `0.25 ms` read-only | `{ lp_gained?, hp_gained? } \| nil` |
+| `spell.mana` | `0.25 ms` read-only | `{ mana_cost?, status?, handled?, next_level?, fx_name? } \| nil` (`continue`/`cast`/`stop`/`next_level`/`dont_invest`/`no_manadec`) |
+| `spell.cast` | `0.25 ms` read-only | `boolean \| { cancel?, damage_scale?, bonus_damage? } \| nil` |
+| `trade.quote` | `0.25 ms` read-only | non-negative `number \| nil` |
+| `item.tooltip` | `0.25 ms` read-only | `{ { label, value? } } \| nil` |
+| `dialog.can_show`, `dialog.choices` | `0.25 ms` read-only | `boolean \| nil` / `{ { id, title, nr?, is_trade? } } \| nil` |
+| `loot.roll` | read-only | `{ { item, count, props? } } \| nil` |
+| `item.use`, `item.use_effect`, `item.equip`, `item.equip_rejected`, `item.unequip` | `2.0 ms` | `boolean \| nil` (supports per-ID `filter_id`) |
+| `spell.execute` | `2.0 ms` | `boolean \| nil` (supports per-ID `filter_id`) |
+| `recipe.can_craft`, `recipe.compute_props` | `2.0 ms` | `(false, reason) \| true` / `ItemInstanceProps \| nil` |
+| `dialog.exec`, `chapter.enter`, `trigger.fire` | `2.0 ms` | `boolean \| result_table \| nil` |
+| `world.enter`, `world.leave` | `2.0 ms` | `boolean \| { handled?, cancel? } \| nil` (supports `world` filter) |
+| `routine.enter`, `routine.exit` | `2.0 ms` | `boolean \| { cancel?, next_state? } \| nil` (supports `state_id` filter) |
+| `perception.assess`, `crime.report`, `combat.dodge` | `0.25 ms` read-only | fast-flag gated intercepts (`cancel?`, `next_state?`, `crime?`, `stamina_cost?`, `iframe_end_ms?`) |
+| `ai_state.enter`, `ai_state.exit`, `ai.tool_call` | `2.0 ms` | fast-flag gated AI state lifecycle and `ModDesk v2` tool handlers |
+
+### Events (`events.on(name, fn)`)
+- Modkit & UI: `modkit:item_crafted`, `modkit:dialog_chosen`, `modkit:quest_changed`, `modkit:reputation_changed`, `modkit:fact_recorded`, `modkit:combat_hit`, `modkit:spell_cast`, `modkit:open_panel`, `modkit:panel_action`, `modkit:panel_change`, `modkit:setting_changed`, `modkit:hotkey`, `modkit:world_loaded`, `modkit:zone_enter`, `modkit:zone_exit`, `modkit:npc_spawned`, `modkit:npc_death`, `modkit:interact`, `modkit:level_up`, `modkit:chapter_changed`, `modkit:tick`.
+- Simulation & Narrative: `quest.changed`, `status.changed`, `sim.damage`, `sim.npc_lifecycle`, plus custom `<mod_id>:<event>`.
+
+---
+
+## 7. Mod-UI & 4-Tab In-Game Mod Hub (`F11` / `Alt+M`)
+
+- **Mod Hub (`gothic:mod_hub`)** has 4 tabs: **Panels** (3D `icon_item` preview), **Settings & Keys**, **Mods**, and **Patches & Conflicts** (`provenance` inspector with domain/conflict filters, `load_after` hints, and **"Reload Data & Scripts"** button).
+- **Registrations (top level of `scripts/main.luau`):**
+  - `ui.register_panel({ id, title, description?, category?, icon_item? })` — `id` uses `<mod_id>:` prefix (max `8`/mod, `48` total)
+  - `ui.register_setting({ id, label, description?, kind = "toggle"|"slider"|"choice", default, min?, max?, step?, options? })` & `ui.get_setting(id)` — `id` is a short local key stored in `ModState` as `cfg:<id>` (max `16`/mod, `96` total)
+  - `ui.register_hotkey({ id, label, default_key?, panel_id? })` — `id` is a short local key stored in `ModState` as `hotkey:<id>` (max `6`/mod, `24` total; allowed pool: `F6`–`F10`, `Alt+1`–`Alt+9`, `Alt+G/H/J/K/L/N/P/R/U/Y`)
+- **Declarative Panels (`tx:show_panel`) & HUD (`tx:set_hud`):**
+  - Panel: `width 360..980`, `height 240..680`, max `96` nodes, max depth `6`, `tabs` <= `8`, `list` <= `48` (`1..12` visible), `input` <= `128` chars.
+  - 17 `UiNode` types: `vstack`, `hstack`, `card`, `text`, `kv`, `bar`, `badge`, `button`, `item_preview`, `image`, `divider`, `spacer`, `tabs`, `list`, `toggle`, `slider`, `input`. Tones: `normal`, `accent`, `muted`, `good`, `warn`.
+  - HUD: `width 120..420`, max `24` nodes/widget, `4`/mod, `12` total, 8 safe anchors (`top_left`, `top_center`, `top_right`, `middle_left`, `middle_right`, `bottom_left`, `bottom_center`, `bottom_right`).
+
+---
+
+## 8. CLI Workflow, Hot Reload & Publishing
+
+```bash
+# Scaffold, schema-validate (all 51 SDK v4 schemas), and headless-check (luau-analyze + gothic-mod-runner)
+python3 scripts/gothic_mod.py new my_mod --dir ./mods_work
+python3 scripts/gothic_mod.py validate ./mods_work
+python3 scripts/gothic_mod.py check ./mods_work
+
+# Build a standalone world from Blender .glb (chunks + Jolt collision + Recast navmesh + markers)
+python3 scripts/gothic_mod.py build-world ./valley.glb \
+  --out ./my_game/content/worlds/VALLEY --worlds-json ./my_game/data/worlds.json --mod-id my_game
+
+# Deterministic .gmod packaging & verification
+python3 scripts/gothic_mod.py pack ./mods_work/my_mod ./dist/my_mod-1.0.0.gmod
+python3 scripts/gothic_mod.py verify ./dist/my_mod-1.0.0.gmod
+
+# Catalog validation & GitHub Mod Store publishing
+python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json
+python3 scripts/gothic_mod.py pack-catalog <mods_dir> dist \
+  --base-url "https://github.com/<owner>/<repo>/releases/download/mods-catalog"
+
+# Export live-engine SDK SSOT (sdk/v4/gothic_sdk.d.luau + sdk/v4/api.md) & inspect component saves
+python3 scripts/gothic_mod.py sdk-export sdk/v4
+python3 scripts/gothic_mod.py inspect-save path/to/save_slot_1.sav --json
+```
+
+### In-Game Hot Reload (Marvin Console `F2` & Mod Hub)
+- `mod reload` (alias for `mod reload --data`): transactional state-preserving reload of `data/*.json`, `patches/*.json`, `ui/*.json`, `strings.json`, M1 audio/music/VFX/particle/camera/fight_ai tables, and `scripts/*.luau`. Preserves `runtimeId`s, `ModState`, and active session; rolls back on script error; rejects structural world/archetype/`state_schema` and item `equip_effects`/`unequip_effects`/`armor_set`/`on_equip_script`/`on_unequip_script` changes with a hint to use `--full`.
+- `mod reload --full`: rebuilds the full mod/content stack and restarts a fresh session (does not preserve unsaved in-memory progress; use after adding worlds, changing `state_schema` or item equip/unequip effects, modifying `content/` assets, or updating `ai/*.json`).
+- Other console commands: `mod list`, `mod hub`, `mod panel <id>`, `mod craft <recipe_id>`, `mod disable <id>`, `mod enable <id>`.

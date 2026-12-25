@@ -28,19 +28,19 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Iterable
+from collections.abc import Coroutine, Iterable
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from .chronicle import Chronicle, Fact
 from .contracts import GOLD
-from .game import GameError, GameLink
-from .gamedata import speech_instruction
+from .game import GameDisconnected, GameError, GameLink
+from .gamedata import script_symbol, speech_instruction
 from .gamedata.storygraph import Node, StoryGraph
 from .journal import Journal
 from .llm import LLMBackend, LLMError, Message, Tool, ToolCall, open_ahead
 from .people_knowledge import rumor_subject
-from .protocol import DialogChosen, GameMessage, Loading, Session, Snapshot
+from .protocol import DialogChosen, GameMessage, Hello, Loading, Session, Snapshot, WorldLoaded
 from .story import StoryPatches
 from .turn import ToolOutcome
 from .validator import DIRECTOR_PREFIX, Rules, Story, names_in, validate
@@ -51,6 +51,17 @@ if TYPE_CHECKING:
     from .director import Director
 
 log = logging.getLogger(__name__)
+
+Token = tuple[int, int, str | None, str | None]
+
+
+def _link_closed(link: Any) -> bool:
+    closed = getattr(link, "closed", None)
+    return bool(closed is not None and closed.is_set())
+
+
+def _world_generation(link: Any) -> int:
+    return int(getattr(link, "world_generation", 0) or 0)
 
 PROPOSE = "propose_amends"
 STORYLETS_PER_LIE = 2  # opened
@@ -302,6 +313,12 @@ class AmendsModel:
 class Amends:
     """Storylets of amends for revealed lies and crimes known to their victims."""
 
+    _world: int = 0
+    _loading: bool = False
+    _closed: bool = False
+    _seen_world_gen: int = 0
+    _session_seq: int = 0
+
     def __init__(
         self,
         link: GameLink,
@@ -329,20 +346,120 @@ class Amends:
         self.lies: dict[str, Lie | CrimeCase] = {}
         self.storylets: dict[str, Storylet] = {}  # by id
         self.looked: dict[str, list[str]] = {}  # lie -> npc's looked at for it
-        self._queue: asyncio.Queue[tuple[str, str, str] | None] = asyncio.Queue()
+        self._queue: asyncio.Queue[tuple[Any, ...] | None] = asyncio.Queue()
         self._background: set[asyncio.Task[Any]] = set()
         self._world = 0
         self._loading = False
+        self._closed = False
+        self._seen_world_gen = _world_generation(link)
+        self._session_seq = 0
+        self._paused_queue: list[tuple[str | None, str, str, str]] = []
+        self._opened_seq: dict[str, int] = {}
+        self._world_event: asyncio.Event = asyncio.Event()
         self._consider_lock = asyncio.Lock()
+        self._storylet_lock = asyncio.Lock()
         chronicle.on_fact.append(self._on_fact)
         link.listeners.append(self._on_message)
         if dialogue is not None:
             dialogue.extensions.append(self)
         self._load()
 
+    def _token(self) -> Token:
+        link = getattr(self, "link", None)
+        patches = getattr(self, "patches", None)
+        chronicle = getattr(self, "chronicle", None)
+        c_branch = chronicle.branch if chronicle is not None else None
+        p_branch = patches.branch if patches is not None else c_branch
+        return (self._world, _world_generation(link), p_branch, c_branch)
+
+    def _valid(self, token: Token) -> bool:
+        link = getattr(self, "link", None)
+        return (
+            not self._closed
+            and not self._loading
+            and not _link_closed(link)
+            and token[2] is not None
+            and token[2] == token[3]
+            and self._token() == token
+        )
+
+    def _cancel_background(self) -> None:
+        for task in tuple(self._background):
+            if not task.done() and not task.cancelling():
+                task.cancel()
+
+    def _reset_world(self, *, loading: bool, new_session: bool = False) -> None:
+        self._loading = loading
+        self._world += 1
+        self._seen_world_gen = _world_generation(getattr(self, "link", None))
+        self._world_event.set()
+        self._world_event = asyncio.Event()
+        self._cancel_background()
+        if new_session:
+            self._session_seq += 1
+            self._paused_queue.clear()
+
+    def _enqueue(self, key: str, npc: str, how: str) -> None:
+        chronicle = getattr(self, "chronicle", None)
+        branch = chronicle.branch if chronicle is not None else None
+        self._queue.put_nowait((key, npc, how, self._session_seq, branch))
+
+    def _drain_queue(self) -> list[tuple[str, str, str, int | None, str | None]]:
+        items: list[tuple[str, str, str, int | None, str | None]] = []
+        while not self._queue.empty():
+            item = self._queue.get_nowait()
+            if item is not None:
+                items.append(
+                    (
+                        item[0],
+                        item[1],
+                        item[2],
+                        item[3] if len(item) >= 5 else None,
+                        item[4] if len(item) >= 5 else None,
+                    )
+                )
+        return items
+
+    def _is_queued(self, key: str, npc: str) -> bool:
+        target = npc.upper()
+        return any(
+            item is not None and item[0] == key and item[1].upper() == target
+            for item in getattr(self._queue, "_queue", ())
+        )
+
+    def _schedule_reconcile(self) -> None:
+        token = self._token()
+        if self._valid(token):
+            self._spawn(self._reconcile(token))
+
+    async def close(self) -> None:
+        was_closed = self._closed
+        self._closed = True
+        if not was_closed:
+            self._world += 1
+            self._session_seq += 1
+            self._world_event.set()
+            if self._on_fact in self.chronicle.on_fact:
+                self.chronicle.on_fact.remove(self._on_fact)
+            if self._on_message in self.link.listeners:
+                self.link.listeners.remove(self._on_message)
+            extensions = getattr(self.dialogue, "extensions", None)
+            if isinstance(extensions, list) and self in extensions:
+                extensions.remove(self)
+            self._paused_queue.clear()
+            self._drain_queue()
+            self._queue.put_nowait(None)
+        tasks = tuple(self._background)
+        self._cancel_background()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
     # --- watching -----------------------------------------------------------------------------
 
     def _on_fact(self, f: Fact) -> None:
+        token = self._token()
+        if not self._valid(token):
+            return
         if f.get("fact") == "rumor" and rumor_subject(f) != "PLAYER":
             return
         match f.get("fact"):
@@ -358,7 +475,7 @@ class Amends:
                     witness_name=str(f.get("witness_name", "")),
                 )
                 self.lies.setdefault(lie.key, lie)
-                self._queue.put_nowait((lie.key, lie.victim, "lied"))
+                self._enqueue(lie.key, lie.victim, "lied")
             case "rumor":
                 if f.get("crime"):
                     self._queue_crime(f.get("to", ""), f["crime"])
@@ -366,18 +483,18 @@ class Amends:
                 key = (
                     f"{f.get('kind', 'found_out')}:{f.get('about') or f.get('from', '')}:{f.get('quest', '')}"
                 )
-                self._queue.put_nowait((key, f.get("to", ""), f.get("from_name") or ""))
+                self._enqueue(key, f.get("to", ""), f.get("from_name") or "")
             case "crime_seen":
                 self._queue_crime(f.get("npc", ""), f.get("crime", ""))
             case "testimony" if self.crimes is not None:
                 for crime in self.crimes.testimony_crimes(f):
                     self._queue_crime(f.get("npc", ""), crime)
             case "deal" if f.get("forgive"):
-                self._spawn(self._forgiven(f))
+                self._spawn(self._forgiven(f, token=token))
             case "forgiven" if self.crimes is not None:
-                self._spawn(self._forgiven(f))
+                self._spawn(self._forgiven(f, token=token))
             case "silenced" | "died" | "blamed" if self.crimes is not None:
-                self._spawn(self._withdraw_crimes(self._world))
+                self._spawn(self._withdraw_crimes(token=token))
 
     def _queue_crime(self, npc: str, crime_id: str) -> None:
         knowledge = self._crime_knowledge(npc, crime_id)
@@ -388,7 +505,7 @@ class Amends:
         how = (
             "видел сам" if knowledge.degree == "seen" else f"слышал от {self.crimes.names(knowledge.source)}"
         )
-        self._queue.put_nowait((case.key, case.victim, how))
+        self._enqueue(case.key, case.victim, how)
 
     def _crime_case(self, crime: Fact) -> CrimeCase:
         assert self.crimes is not None
@@ -421,47 +538,175 @@ class Amends:
         )
 
     def _on_message(self, msg: GameMessage) -> None:
-        if isinstance(msg, (Loading, Session)):
-            # StoryPatches records acknowledgements in the current branch. Stop old
-            # dialog callbacks before an acknowledgement can cross a load boundary.
-            for task in tuple(self._background):
-                if not task.done() and not task.cancelling():
-                    task.cancel()
+        if self._closed:
+            return
         match msg:
+            case Hello():
+                self._reset_world(loading=False, new_session=True)
+                self._drain_queue()
             case Loading():
-                self._world += 1
-                self._loading = True
+                chronicle = getattr(self, "chronicle", None)
+                branch = chronicle.branch if chronicle is not None else None
+                session_seq = self._session_seq
+                self._reset_world(loading=True, new_session=False)
+                for key, npc, how, item_session, item_branch in self._drain_queue():
+                    if (
+                        branch is not None
+                        and (item_session is None or item_session == session_seq)
+                        and (item_branch is None or item_branch == branch)
+                    ):
+                        self._paused_queue.append((branch, key, npc, how))
             case Session():
-                self._world += 1
-                self._loading = False
+                self._reset_world(loading=False, new_session=True)
                 self._load()
+                self._schedule_reconcile()
+            case WorldLoaded():
+                if self._loading or self._seen_world_gen != _world_generation(self.link):
+                    session_seq = self._session_seq
+                    branch = self.chronicle.branch
+                    drained = self._drain_queue()
+                    self._reset_world(loading=False, new_session=False)
+                    seen_items: set[tuple[str, str]] = set()
+                    if self.patches.branch == branch and branch is not None:
+                        for b, key, npc, how in self._paused_queue:
+                            if b != branch or key not in self.lies:
+                                continue
+                            upper_npc = npc.upper()
+                            if any(x.upper() == upper_npc for x in self.looked.get(key, ())):
+                                continue
+                            if (key, upper_npc) not in seen_items:
+                                seen_items.add((key, upper_npc))
+                                self._enqueue(key, npc, how)
+                        for key, npc, how, item_session, item_branch in drained:
+                            if key not in self.lies:
+                                continue
+                            if (item_session is not None and item_session != session_seq) or (
+                                item_branch is not None and item_branch != branch
+                            ):
+                                continue
+                            upper_npc = npc.upper()
+                            if any(x.upper() == upper_npc for x in self.looked.get(key, ())):
+                                continue
+                            if (key, upper_npc) not in seen_items:
+                                seen_items.add((key, upper_npc))
+                                self._enqueue(key, npc, how)
+                    self._paused_queue.clear()
+                    if self.crimes is not None and self.patches.branch == branch and branch is not None:
+                        for crime in self.crimes.facts():
+                            victim = (crime.get("victim") or crime.get("owner", "")).upper()
+                            key = f"crime:{crime['id']}"
+                            if (key, victim) in seen_items or self._is_queued(key, victim):
+                                continue
+                            if any(x.upper() == victim for x in self.looked.get(key, ())):
+                                continue
+                            if any(
+                                s.lie == key and s.npc.upper() == victim and s.stage != "done"
+                                for s in self.storylets.values()
+                            ):
+                                continue
+                            self._queue_crime(victim, crime["id"])
+                    self._schedule_reconcile()
             case DialogChosen(made=True):
+                token = self._token()
+                if not self._valid(token):
+                    return
+                node = script_symbol(msg.node)
                 for s in list(self.storylets.values()):
-                    if msg.node == s.talk and s.stage == "open":
-                        self._spawn(self._told(s))
-                    elif msg.node == s.pay and s.stage != "done":
-                        self._spawn(self._paid(s))
+                    if node == script_symbol(s.talk) and s.stage == "open":
+                        self._spawn(self._told(s, token=token))
+                    elif node == script_symbol(s.pay) and s.stage != "done":
+                        self._spawn(self._paid(s, token=token))
 
     async def run(self) -> None:
-        while True:
-            item = await self._queue.get()
+        while not self._closed and not _link_closed(self.link):
+            pre_session = self._session_seq
+            pre_branch = self.chronicle.branch
+            closed = getattr(self.link, "closed", None)
+            if closed is not None and callable(getattr(closed, "wait", None)):
+                get_task = asyncio.create_task(self._queue.get())
+                closed_task = asyncio.create_task(closed.wait())
+                try:
+                    done, pending = await asyncio.wait(
+                        {get_task, closed_task}, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    for task in pending:
+                        task.cancel()
+                    if pending:
+                        await asyncio.gather(*pending, return_exceptions=True)
+                    if self._closed or _link_closed(self.link) or closed_task in done:
+                        break
+                    item = get_task.result()
+                except asyncio.CancelledError:
+                    for task in (get_task, closed_task):
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.gather(get_task, closed_task, return_exceptions=True)
+                    raise
+            else:
+                item = await self._queue.get()
             if item is None:
+                if self._closed or _link_closed(self.link):
+                    break
                 continue
-            key, npc, how = item
+            if len(item) >= 5:
+                key, npc, how, item_session, item_branch = item[0], item[1], item[2], item[3], item[4]
+            else:
+                key, npc, how, item_session, item_branch = item[0], item[1], item[2], pre_session, pre_branch
+            if item_session != self._session_seq or item_branch != self.chronicle.branch:
+                continue
+            if self._loading:
+                if self.chronicle.branch is not None:
+                    self._paused_queue.append((self.chronicle.branch, key, npc, how))
+                continue
+            if key not in self.lies or any(x.upper() == npc.upper() for x in self.looked.get(key, ())):
+                continue
+            branch = self.chronicle.branch
+            session_seq = self._session_seq
+            start_world = self._world
+            made: Storylet | None = None
             try:
-                await self.consider(key, npc.upper(), how)
+                made = await self.consider(key, npc.upper(), how)
             except (GameError, TimeoutError) as err:
-                log.warning("amends: %s", err)
+                if (
+                    not isinstance(err, GameDisconnected)
+                    and not self._closed
+                    and not _link_closed(self.link)
+                    and not self._loading
+                    and self._session_seq == session_seq
+                ):
+                    log.warning("amends: %s", err)
+            if (
+                made is None
+                and not self._closed
+                and not _link_closed(self.link)
+                and self._session_seq == session_seq
+                and self.chronicle.branch == branch
+                and branch is not None
+                and self._world != start_world
+                and key in self.lies
+                and not any(x.upper() == npc.upper() for x in self.looked.get(key, ()))
+            ):
+                if self._loading:
+                    if not any(
+                        b == branch and k == key and n.upper() == npc.upper()
+                        for b, k, n, _ in self._paused_queue
+                    ):
+                        self._paused_queue.append((branch, key, npc, how))
+                elif not self._is_queued(key, npc):
+                    self._enqueue(key, npc, how)
 
     # --- a storylet ---------------------------------------------------------------------------
 
     async def consider(self, key: str, npc: str, how: str) -> Storylet | None:
         """Whether `npc`, who has learnt of the grievance `key`, asks the hero to make amends."""
-        world = self._world
+        npc = npc.upper()
+        token = self._token()
+        if not self._valid(token):
+            return None
         async with self._consider_lock:
-            if world != self._world or self._loading:
+            if not self._valid(token):
                 return None
-            return await self._consider(key, npc, how, world=world)
+            return await self._consider(key, npc, how, token=token)
 
     def active_crime(self, npc: str, crime_id: str) -> bool:
         """The victim still knows an unresolved grievance against the hero."""
@@ -470,12 +715,15 @@ class Amends:
     async def demand(self, npc: str, crime_id: str) -> Storylet | None:
         """A meeting rule requires compensation; reuse the usual validated Amends dialog and payment."""
         npc = npc.upper()
-        world = self._world
+        token = self._token()
+        if not self._valid(token):
+            return None
         async with self._consider_lock:
-            if world != self._world or self._loading:
+            if not self._valid(token):
                 return None
             if (knowledge := self._crime_knowledge(npc, crime_id)) is None:
                 return None
+            assert self.crimes is not None
             case = self._crime_case(knowledge.crime)
             self.lies.setdefault(case.key, case)
             existing = next(
@@ -491,13 +739,36 @@ class Amends:
                 "видел сам" if knowledge.degree == "seen"
                 else f"слышал от {self.crimes.names(knowledge.source)}"
             )
-            return await self._consider(case.key, npc, how, world=world, required=True)
+            return await self._consider(case.key, npc, how, token=token, required=True)
+
+    def _resolve_token(self, world: int | None, token: Token | None) -> Token:
+        if token is not None:
+            return token
+        if world is None:
+            return self._token()
+        link = getattr(self, "link", None)
+        patches = getattr(self, "patches", None)
+        chronicle = getattr(self, "chronicle", None)
+        c_branch = chronicle.branch if chronicle is not None else None
+        p_branch = patches.branch if patches is not None else c_branch
+        return (world, _world_generation(link), p_branch, c_branch)
 
     async def _consider(
-        self, key: str, npc: str, how: str, *, world: int, required: bool = False
+        self,
+        key: str,
+        npc: str,
+        how: str,
+        *,
+        world: int | None = None,
+        token: Token | None = None,
+        required: bool = False,
     ) -> Storylet | None:
+        token = self._resolve_token(world, token)
+        if not self._valid(token):
+            return None
+        npc = npc.upper()
         lie = self.lies.get(key)
-        looked = self.looked.setdefault(key, [])
+        looked = self.looked.get(key, ())
         opened = sum(1 for s in self.storylets.values() if s.lie == key)
         if lie is None or not npc or (npc in looked and not required):
             return None
@@ -513,18 +784,23 @@ class Amends:
         if not stakes and isinstance(lie, Lie):
             return None  # nothing he comes to it for: no reason to write a storylet
         self.model.warm()
-        await self.director.pacing.wait(self.director.busy)
+        await self.director.pacing.wait(self.director.busy, wake=self._world_event)
+        if not self._valid(token):
+            return None
         try:
             story = await self.director.story()
-            if world != self._world or not story.state.alive(npc):
+            if not self._valid(token) or not story.state.alive(npc):
                 return None
-            if isinstance(lie, CrimeCase) and self._crime_knowledge(npc, lie.crime) is None:
+            if isinstance(lie, CrimeCase) and not self.active_crime(npc, lie.crime):
                 return None
             stakes = [s for s in stakes if story.can_offer(s.id)]
             if not stakes and isinstance(lie, Lie):
                 return None
-            looked.append(npc)
             price = await self._crime_price(lie) if isinstance(lie, CrimeCase) else None
+            if not self._valid(token):
+                return None
+            if isinstance(lie, CrimeCase) and not self.active_crime(npc, lie.crime):
+                return None
             limit = MAX_GOLD
             if isinstance(lie, CrimeCase):
                 limit = min(MAX_GOLD, price) if price else (50 if lie.kind == "theft" else MAX_GOLD)
@@ -550,8 +826,10 @@ class Amends:
             # With no model (LLM=off) a required meeting demand is the rule's own, as the model's fallback.
             attempts = 0 if required and self.model.llm.name == "off" else ATTEMPTS
             for attempt in range(1, attempts + 1):
+                if not self._current(brief, token):
+                    return None
                 proposal = await self.model.propose(brief, previous, errors)
-                if not self._current(brief, world):
+                if not self._current(brief, token):
                     return None
                 log.info("amends: %s for %s, proposal %d: %s", npc, key, attempt, proposal)
                 if proposal is None:
@@ -561,26 +839,38 @@ class Amends:
                     if required:
                         errors, previous = ["правило встречи требует kind: amends"], proposal
                         continue
+                    looked_list = self.looked.setdefault(key, [])
+                    if npc not in looked_list:
+                        looked_list.append(npc)
                     self.chronicle.record(
                         {"fact": "amends_none", "lie": key, "npc": npc, "reason": proposal.reason}
                     )
                     return None
-                made, errors = await self._try(proposal, brief, story, world=world)
+                made, errors = await self._try(proposal, brief, story, token=token)
                 if made is not None:
                     return made
+                if not self._current(brief, token):
+                    return None
                 previous = proposal
+                looked_list = self.looked.setdefault(key, [])
+                if npc not in looked_list:
+                    looked_list.append(npc)
                 self.chronicle.record({"fact": "amends_rejected", "lie": key, "npc": npc, "why": errors})
-            if required and self._current(brief, world):
-                made, errors = await self._try(self._fallback(brief), brief, story, world=world)
-                if made is None and self._current(brief, world):
+            if required and self._current(brief, token):
+                made, errors = await self._try(self._fallback(brief), brief, story, token=token)
+                if made is None and self._current(brief, token):
+                    looked_list = self.looked.setdefault(key, [])
+                    if npc not in looked_list:
+                        looked_list.append(npc)
                     self.chronicle.record({"fact": "amends_rejected", "lie": key, "npc": npc, "why": errors})
                 return made
             return None
         finally:
-            self.director.pacing.stepped()
+            if self._valid(token):
+                self.director.pacing.stepped()
 
-    def _current(self, brief: Brief, world: int) -> bool:
-        return world == self._world and not self._loading and (
+    def _current(self, brief: Brief, token: Token) -> bool:
+        return self._valid(token) and (
             not isinstance(brief.lie, CrimeCase) or self.active_crime(brief.npc, brief.lie.crime)
         )
 
@@ -637,9 +927,15 @@ class Amends:
         return sum(int(item["count"]) * value for item, value in zip(items, values, strict=True))
 
     async def _try(
-        self, p: Proposal, brief: Brief, story: Story, *, world: int | None = None
+        self,
+        p: Proposal,
+        brief: Brief,
+        story: Story,
+        *,
+        world: int | None = None,
+        token: Token | None = None,
     ) -> tuple[Storylet | None, list[str]]:
-        world = self._world if world is None else world
+        token = self._resolve_token(world, token)
         errors = []
         stakes = {s.id for s in brief.stakes}
         if p.kind != "amends":
@@ -692,13 +988,15 @@ class Amends:
             "effects": pay_effects,
         }
         ops = [{"op": "add_node", "node": talk}, *({"op": "disable", "node": c} for c in p.close)]
+        if not self._current(brief, token):
+            return None, ["знание или ветка изменились"]
         story = await self.director.with_symbols(
             story, names_in([*ops, {"op": "add_node", "node": pay}]) | {to}
         )
         errors = validate([*ops, {"op": "add_node", "node": pay}], story, self.rules)
         if errors:
             return None, errors
-        if not self._current(brief, world):
+        if not self._current(brief, token):
             return None, ["знание или ветка изменились"]
         sent: list[dict[str, Any]] = []
 
@@ -706,29 +1004,37 @@ class Amends:
             undo = [{"op": "remove_node", "node": talk["id"]}]
             undo.extend({"op": "enable", "node": op["node"]} for op in sent if op["op"] == "disable")
             for op in undo:
-                if world != self._world:
+                if not self._valid(token):
                     return
                 try:
-                    await self._apply(op)
+                    await self._apply(op, token=token)
                 except (TimeoutError, ConnectionError) as error:
                     log.warning("amends rollback %s: %s", talk["id"], error)
 
         try:
             for op in ops:
-                if not self._current(brief, world):
-                    await rollback()
+                if not self._current(brief, token):
+                    if sent:
+                        await rollback()
                     return None, ["знание или ветка изменились"]
                 # Sending may change the native graph before its acknowledgement arrives.
                 # Track attempted writes so cancellation also undoes that in-flight operation.
                 sent.append(op)
                 await self.patches.apply(op)
-            if not self._current(brief, world):
-                await rollback()
+            if not self._current(brief, token):
+                if sent:
+                    await rollback()
                 return None, ["знание или ветка изменились"]
         except asyncio.CancelledError:
             if sent:
                 await asyncio.shield(rollback())
             raise
+        except (GameError, TimeoutError, ConnectionError) as err:
+            if sent:
+                await rollback()
+            if isinstance(err, GameDisconnected) or not self._current(brief, token):
+                return None, ["знание или ветка изменились"]
+            return None, [str(err) or "ошибка применения изменений"]
         s = Storylet(
             base,
             brief.lie.key,
@@ -745,7 +1051,12 @@ class Amends:
             p.description,
         )
         self.storylets[s.id] = s
-        self.chronicle.record({"fact": "amends_open", **asdict(s), "reason": p.reason})
+        looked_list = self.looked.setdefault(s.lie, [])
+        if brief.npc not in looked_list:
+            looked_list.append(brief.npc)
+        seq = self.chronicle.record({"fact": "amends_open", **asdict(s), "reason": p.reason})
+        if seq is not None:
+            self._opened_seq[s.id] = seq
         self.journal.add("amends_open", npc=s.npc, name=s.name, lie=s.lie, close=s.close, gold=s.gold)
         if self.dialogue is not None:
             what = "дело" if isinstance(brief.lie, CrimeCase) else "ложь"
@@ -758,111 +1069,232 @@ class Amends:
         log.info("amends: %s opened (%s): %s", s.id, ", ".join(s.close), p.reason)
         return s, []
 
-    async def _told(self, s: Storylet) -> None:
+    async def _told(self, s: Storylet, *, token: Token | None = None) -> None:
         """The talk is over: the amends are offered."""
-        world = self._world
-        if self._loading:
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
+        async with self._storylet_lock:
+            await self._told_locked(s, token)
+
+    async def _told_locked(self, s: Storylet, token: Token) -> None:
+        if not self._valid(token) or self.storylets.get(s.id) is not s or s.stage != "open":
             return
         if s.lie.startswith("crime:") and self.crimes is not None and not self.active_crime(s.npc, s.lie[6:]):
-            await self._withdraw_crimes(world)
+            await self._withdraw_crimes_locked(token)
+            return
+        if script_symbol(s.pay) not in self.patches_nodes():
+            try:
+                await self.patches.apply({"op": "add_node", "node": s.pay_node})
+            except (GameError, TimeoutError, ConnectionError) as err:
+                if not isinstance(err, GameDisconnected) and self._valid(token):
+                    log.warning("amends: %s: %s", s.id, err)
+                return
+        if not self._valid(token) or self.storylets.get(s.id) is not s or s.stage != "open":
+            return
+        if s.lie.startswith("crime:") and self.crimes is not None and not self.active_crime(s.npc, s.lie[6:]):
+            await self._withdraw_crimes_locked(token)
             return
         s.stage = "told"
-        try:
-            await self.patches.apply({"op": "add_node", "node": s.pay_node})
-        except GameError as err:
-            log.warning("amends: %s: %s", s.id, err)
-            return
-        if world == self._world and not self._loading:
-            self.chronicle.record({"fact": "amends_told", "id": s.id})
+        self.chronicle.record({"fact": "amends_told", "id": s.id})
 
-    async def _withdraw_crimes(self, world: int) -> None:
+    async def _withdraw_crimes(
+        self, world: int | None = None, *, token: Token | None = None
+    ) -> None:
+        """A silenced or dead victim no longer has a native important demand waiting."""
+        token = self._resolve_token(world, token)
+        if not self._valid(token):
+            return
+        async with self._storylet_lock:
+            await self._withdraw_crimes_locked(token)
+
+    async def _withdraw_crimes_locked(self, token: Token) -> None:
         """A silenced or dead victim no longer has a native important demand waiting."""
         for s in list(self.storylets.values()):
-            if world != self._world:
+            if not self._valid(token):
                 return
-            if not s.lie.startswith("crime:") or s.stage == "done" or self.active_crime(s.npc, s.lie[6:]):
+            if (
+                self.storylets.get(s.id) is not s
+                or not s.lie.startswith("crime:")
+                or s.stage == "done"
+                or self.active_crime(s.npc, s.lie[6:])
+            ):
+                continue
+            for node in (s.talk, s.pay):
+                if not self._valid(token):
+                    return
+                if script_symbol(node) in self.patches_nodes():
+                    await self._apply({"op": "remove_node", "node": node}, token=token)
+                    if not self._valid(token):
+                        return
+            for closed in s.close:
+                if not self._valid(token):
+                    return
+                ok = await self._apply({"op": "enable", "node": closed}, token=token)
+                if not ok or not self._valid(token):
+                    return
+            if not self._valid(token) or self.storylets.get(s.id) is not s or s.stage == "done":
                 continue
             s.stage = "done"
-            for node in (s.talk, s.pay):
-                if world != self._world:
-                    return
-                if node in self.patches_nodes():
-                    await self._apply({"op": "remove_node", "node": node})
-            for closed in s.close:
-                if world != self._world:
-                    return
-                await self._apply({"op": "enable", "node": closed})
-            if world == self._world:
-                self.chronicle.record({"fact": "amends_withdrawn", "id": s.id})
+            self.chronicle.record({"fact": "amends_withdrawn", "id": s.id})
 
-    async def _paid(self, s: Storylet) -> None:
+    async def _paid(self, s: Storylet, *, token: Token | None = None) -> None:
         """The hero made amends: the npc's dialogs open again; so do those of the others asking the same of
         him for the same lie (one confession to Lobart is enough for Hilda too)."""
-        world = self._world
-        await self._settle(s, paid=True, world=world)
-        for other in list(self.storylets.values()):
-            if world != self._world or self._loading:
-                return
-            if other.lie == s.lie and other.to == s.to and other.stage != "done" and other.gold <= s.gold:
-                for node in (other.talk, other.pay):
-                    if world != self._world or self._loading:
-                        return
-                    if node in self.patches_nodes():
-                        await self._apply({"op": "remove_node", "node": node})
-                await self._settle(other, world=world)
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
+        async with self._storylet_lock:
+            await self._paid_locked(s, token)
 
-    async def _forgiven(self, f: Fact) -> None:
+    async def _paid_locked(self, s: Storylet, token: Token) -> None:
+        if not self._valid(token) or self.storylets.get(s.id) is not s or s.stage == "done":
+            return
+        await self._settle_locked(s, token=token, paid=True)
+        if not self._valid(token) or s.stage != "done":
+            return
+        for other in list(self.storylets.values()):
+            if not self._valid(token):
+                return
+            if (
+                self.storylets.get(other.id) is not other
+                or other is s
+                or other.id == s.id
+                or not (
+                    other.lie == s.lie
+                    and script_symbol(other.to) == script_symbol(s.to)
+                    and other.stage != "done"
+                    and other.gold <= s.gold
+                )
+            ):
+                continue
+            for node in (other.talk, other.pay):
+                if not self._valid(token):
+                    return
+                if script_symbol(node) in self.patches_nodes():
+                    await self._apply({"op": "remove_node", "node": node}, token=token)
+                    if not self._valid(token):
+                        return
+            await self._settle_locked(other, token=token)
+
+    async def _forgiven(
+        self, f: Fact, *, token: Token | None = None, fact_seq: int | None = None
+    ) -> None:
         """The npc forgave a grievance in a deal: the storylets that it asked for, or
         that were to be made at it, are settled; their dialogs of the talk and the amends leave the menu."""
-        world = self._world
-        npc = f.get("npc", "")
+        token = self._token() if token is None else token
+        if not self._valid(token):
+            return
+        async with self._storylet_lock:
+            await self._forgiven_locked(f, token, fact_seq=fact_seq)
+
+    async def _forgiven_locked(
+        self, f: Fact, token: Token, *, fact_seq: int | None = None
+    ) -> None:
+        npc = script_symbol(str(f.get("npc") or ""))
         keys = [f"crime:{f['crime']}"] if f.get("fact") == "forgiven" else f.get("forgive", [])
         for key in keys:
             if key.startswith("crime:") and f.get("fact") != "forgiven":
                 continue  # wait for the deal's actual transfer and its canonical forgiven fact
             for s in list(self.storylets.values()):
-                if world != self._world or self._loading:
+                if not self._valid(token):
                     return
-                if s.lie != key or s.stage == "done" or npc not in (s.npc, s.to):
+                if (
+                    self.storylets.get(s.id) is not s
+                    or s.lie != key
+                    or s.stage == "done"
+                    or npc not in (script_symbol(s.npc), script_symbol(s.to))
+                    or f.get("amends") == s.id
+                ):
+                    continue
+                if (
+                    fact_seq is not None
+                    and (opened := self._opened_seq.get(s.id)) is not None
+                    and fact_seq <= opened
+                ):
                     continue
                 for node in (s.talk, s.pay):
-                    if world != self._world or self._loading:
+                    if not self._valid(token):
                         return
-                    if node in self.patches_nodes():
-                        await self._apply({"op": "remove_node", "node": node})
-                if world != self._world or self._loading:
-                    return
-                s.gold = int(f.get("gold", 0))  # what was agreed on in the end
+                    if script_symbol(node) in self.patches_nodes():
+                        await self._apply({"op": "remove_node", "node": node}, token=token)
+                        if not self._valid(token):
+                            return
+                agreed_gold = int(f.get("gold", 0))  # what was agreed on in the end
                 if f.get("fact") == "forgiven":
-                    s.gold = sum(
+                    agreed_gold = sum(
                         int(item.get("count", 0))
                         for item in f.get("hero_gives", [])
                         if item.get("item") == GOLD
                     )
-                await self._settle(s, world=world)
+                await self._settle_locked(s, token=token, gold=agreed_gold)
 
     def patches_nodes(self) -> set[str]:
-        return {op["node"]["id"] for op in self.patches.ops() if op.get("op") == "add_node"}
+        nodes: set[str] = set()
+        for op in self.patches.ops():
+            kind = op.get("op")
+            if kind == "add_node":
+                node = op.get("node")
+                node_id = node.get("id") if isinstance(node, dict) else None
+                if node_id:
+                    nodes.add(script_symbol(str(node_id)))
+            elif kind == "remove_node":
+                node_id = op.get("node")
+                if node_id:
+                    nodes.discard(script_symbol(str(node_id)))
+        return nodes
 
-    async def _apply(self, op: dict[str, Any]) -> None:
+    async def _apply(self, op: dict[str, Any], *, token: Token | None = None) -> bool:
+        if token is not None and not self._valid(token):
+            return False
         try:
             await self.patches.apply(op)
-        except GameError as err:
-            log.warning("amends: %s: %s", op, err)
+            return token is None or self._valid(token)
+        except (GameError, TimeoutError, ConnectionError) as err:
+            if not isinstance(err, GameDisconnected) and (token is None or self._valid(token)):
+                log.warning("amends: %s: %s", op, err)
+            return False
 
-    async def _settle(self, s: Storylet, *, paid: bool = False, world: int | None = None) -> None:
-        world = self._world if world is None else world
-        if world != self._world or self._loading:
+    async def _settle(
+        self,
+        s: Storylet,
+        *,
+        paid: bool = False,
+        world: int | None = None,
+        token: Token | None = None,
+        gold: int | None = None,
+    ) -> None:
+        token = self._resolve_token(world, token)
+        if not self._valid(token):
             return
-        s.stage = "done"
+        async with self._storylet_lock:
+            await self._settle_locked(s, token=token, paid=paid, gold=gold)
+
+    async def _settle_locked(
+        self, s: Storylet, *, token: Token, paid: bool = False, gold: int | None = None
+    ) -> None:
+        if not self._valid(token) or self.storylets.get(s.id) is not s or s.stage == "done":
+            return
         for c in s.close:
-            if world != self._world or self._loading:
+            if not self._valid(token):
                 return
-            await self._apply({"op": "enable", "node": c})
-        if world != self._world or self._loading:
+            ok = await self._apply({"op": "enable", "node": c}, token=token)
+            if not ok or not self._valid(token):
+                return
+        if not self._valid(token) or self.storylets.get(s.id) is not s or s.stage == "done":
             return
+        if gold is not None:
+            s.gold = gold
+        s.stage = "done"
         lie = self.lies.get(s.lie)
-        fact = {"fact": "amends", "id": s.id, "npc": s.npc, "to": s.to, "gold": s.gold, "lie": s.lie}
+        fact: dict[str, Any] = {
+            "fact": "amends",
+            "id": s.id,
+            "npc": s.npc,
+            "to": s.to,
+            "gold": s.gold,
+            "lie": s.lie,
+        }
         # Saved storylets remain payable when --no-crimes disables new crime triggers.
         crime = s.lie.removeprefix("crime:") if s.lie.startswith("crime:") else ""
         if crime:
@@ -887,18 +1319,60 @@ class Amends:
                 s.npc, s.name, f"Герой загладил вину ({_price(s)}). Твои дела для него снова открыты"
             )
             if s.to != s.npc:
-                paid = f" и заплатил тебе {s.gold} золотых" if s.gold else ""
-                self.dialogue.remember(s.to, s.to_name, f"Герой пришёл к тебе повиниться за ложь{paid}")
+                paid_text = f" и заплатил тебе {s.gold} золотых" if s.gold else ""
+                self.dialogue.remember(
+                    s.to, s.to_name, f"Герой пришёл к тебе повиниться за ложь{paid_text}"
+                )
+
+    async def _reconcile(self, token: Token) -> None:
+        if not self._valid(token):
+            return
+        patches_bg = getattr(self.patches, "_background", None)
+        if patches_bg:
+            await asyncio.gather(
+                *(asyncio.shield(t) for t in tuple(patches_bg)),
+                return_exceptions=True,
+            )
+            if not self._valid(token):
+                return
+        async with self._storylet_lock:
+            if not self._valid(token):
+                return
+            await self._withdraw_crimes_locked(token)
+            for seq, f in self.chronicle.entries():
+                if not self._valid(token):
+                    return
+                if (f.get("fact") == "deal" and f.get("forgive")) or (
+                    f.get("fact") == "forgiven" and self.crimes is not None
+                ):
+                    await self._forgiven_locked(f, token, fact_seq=seq)
+            told_nodes = {
+                script_symbol(str(op.get("node") or ""))
+                for op in self.patches.ops()
+                if op.get("op") == "told"
+            }
+            for s in list(self.storylets.values()):
+                if not self._valid(token):
+                    return
+                if s.stage != "done" and script_symbol(s.pay) in told_nodes:
+                    await self._paid_locked(s, token)
+                elif s.stage == "open" and script_symbol(s.talk) in told_nodes:
+                    await self._told_locked(s, token)
 
     # --- the save branch --------------------------------------------------------------------
 
     def _load(self) -> None:
+        if self._closed:
+            return
         self.lies.clear()
         self.storylets.clear()
         self.looked.clear()
-        while not self._queue.empty():
-            self._queue.get_nowait()
-        for f in self.chronicle.facts():
+        self._drain_queue()
+        if hasattr(self, "_paused_queue"):
+            self._paused_queue.clear()
+        if hasattr(self, "_opened_seq"):
+            self._opened_seq.clear()
+        for seq, f in self.chronicle.entries():
             match f.get("fact"):
                 case "crime" if self.crimes is not None:
                     case = self._crime_case(f)
@@ -919,7 +1393,11 @@ class Amends:
                     fields = {k: f[k] for k in Storylet.__dataclass_fields__ if k in f}
                     s = Storylet(**fields)
                     self.storylets[s.id] = s
-                    self.looked.setdefault(s.lie, []).append(s.npc)
+                    looked = self.looked.setdefault(s.lie, [])
+                    if s.npc not in looked:
+                        looked.append(s.npc)
+                    if hasattr(self, "_opened_seq"):
+                        self._opened_seq[s.id] = seq
                 case "amends_none" | "amends_rejected":
                     looked = self.looked.setdefault(f.get("lie", ""), [])
                     if f.get("npc") not in looked:
@@ -939,7 +1417,10 @@ class Amends:
                 return str(f.get("reward", ""))
         return ""
 
-    def _spawn(self, coro: Any) -> None:
+    def _spawn(self, coro: Coroutine[Any, Any, Any]) -> None:
+        if self._closed:
+            coro.close()
+            return
         task = asyncio.create_task(coro)
         self._background.add(task)
         task.add_done_callback(self._background.discard)

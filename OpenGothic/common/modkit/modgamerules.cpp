@@ -22,6 +22,7 @@
 #include "resources.h"
 #include "settings.h"
 #include "utils/ascii.h"
+#include "utils/hotpath.h"
 #include "utils/string_frm.h"
 #include "utils/utf8.h"
 #include "world/aiqueue.h"
@@ -312,6 +313,7 @@ void ModGameRules::initDefaults() {
   // Baseline Action-RPG guild traits, physics values, attitudes, and standalone state machine.
   guildTable.rebuild(nullptr);
   routineTable.rebuild(nullptr, {}, true);
+  rebuildStateTraits();
 
   fNorm  = makeFocus(800.f,  300.f, 350.f, 60.f);
   fMelee = makeFocus(1000.f, 200.f, 250.f, 65.f);
@@ -321,6 +323,46 @@ void ModGameRules::initDefaults() {
   perRanges = PerDist{};
   for(auto& r : perRanges.range)
     r = 1500;
+
+  // Cache static combat FSM state IDs and pre-build reusable runtime callback templates.
+  cachedFnZsTalk = RpgCombatFsmRuntime::findFunction("ZS_TALK");
+
+  auto randCb = [this](uint32_t max, const Npc* actor) { return rand(max, actor); };
+  auto saySvmOverlayCb = [this](Npc& speaker, Npc* listener, std::string_view line, bool overlay) {
+    std::string_view key = line;
+    if(key.starts_with('$'))
+      key.remove_prefix(1);
+    if(!key.empty() && !messageFromSvm(key, speaker.handle().voice).empty()) {
+      Npc& target = listener ? *listener : speaker;
+      speaker.aiPush(overlay ? AiQueue::aiOutputSvmOverlay(target, key, 0)
+                             : AiQueue::aiOutputSvm(target, key, 0));
+      }
+    };
+
+  combatCbTemplate           = RpgCombatFsmRuntime::Callbacks{};
+  combatCbTemplate.guilds    = &guildTable;
+  combatCbTemplate.randFn    = randCb;
+  combatCbTemplate.levelUpFn = levelUpFn;
+  combatCbTemplate.saySvm    = saySvmOverlayCb;
+
+  routineCbTemplate            = RpgRoutineRuntime::RunCallbacks{};
+  routineCbTemplate.randFn     = randCb;
+  routineCbTemplate.getRuleInt = [this](std::string_view name) { return symbolBridge()->getInt(name).value_or(0); };
+  routineCbTemplate.setRuleInt = [this](std::string_view name, int32_t value) { symbolBridge()->setInt(name, value); };
+  routineCbTemplate.saySvm     = [this](Npc& speaker, Npc* listener, std::string_view line) {
+    std::string_view key = line;
+    if(key.starts_with('$'))
+      key.remove_prefix(1);
+    if(!key.empty() && !messageFromSvm(key, speaker.handle().voice).empty())
+      speaker.aiPush(AiQueue::aiOutputSvm(listener ? *listener : speaker, key, 0));
+    };
+  routineCbTemplate.onEnter = routineEnterFn;
+  routineCbTemplate.onExit  = routineExitFn;
+
+  perceptionCbTemplate        = RpgPerceptionRuntime::Callbacks{};
+  perceptionCbTemplate.guilds = &guildTable;
+  perceptionCbTemplate.randFn = randCb;
+  perceptionCbTemplate.saySvm = saySvmOverlayCb;
   }
 
 void ModGameRules::setContentRegistry(const ContentRegistry* reg) {
@@ -493,7 +535,46 @@ void ModGameRules::applyWorldNavTolerances(std::string_view worldName) {
   MoveAlgo::resetNavTolerances();
   }
 
+static bool asciiContainsLower(std::string_view haystack, std::string_view needle) {
+  if(needle.empty() || haystack.size() < needle.size())
+    return false;
+  for(size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
+    bool match = true;
+    for(size_t j = 0; j < needle.size(); ++j) {
+      if(GothicText::asciiLower(haystack[i + j]) != GothicText::asciiLower(needle[j])) {
+        match = false;
+        break;
+        }
+      }
+    if(match)
+      return true;
+    }
+  return false;
+  }
+
+// The one place where the names of states get their meaning. Runs whenever the tables behind the ids change.
+void ModGameRules::rebuildStateTraits() {
+  stateTraits.clear();
+  const auto add = [this](ScriptFn init, std::string_view name) {
+    if(const auto traits = AiStateTraits::named(name); init.isValid() && traits != AiStateTraits{})
+      stateTraits.insert_or_assign(init.ptr, traits);
+    };
+  routineTable.forEachState(add);
+  const bool story = storyProgramRunner && storyProgramRunner->isLoaded();
+  for(const auto& row : AiStateTraits::stock()) {
+    add(RpgCombatFsmRuntime::findFunction(row.name), row.name);
+    if(const auto id = story ? storyProgramRunner->scriptFunctionId(row.name) : std::nullopt; id && *id != 0)
+      add(ScriptFn(*id), row.name);
+    }
+  }
+
+AiStateTraits ModGameRules::aiStateTraits(ScriptFn init) const {
+  const auto it = stateTraits.find(init.ptr);
+  return it != stateTraits.end() ? it->second : AiStateTraits{};
+  }
+
 void ModGameRules::syncPatchCaches() {
+  rebuildStateTraits();
   patchedUiStringKeys.clear();
   patchedOuStringKeys.clear();
   removedStringKeys.clear();
@@ -501,9 +582,35 @@ void ModGameRules::syncPatchCaches() {
   disabledNpcRuntimeIds.clear();
   npcInventoryReplacedIds.clear();
   msgTimings.clear();
+  cachedGoldItemId = size_t(-1);
+  cachedPlayerRuntimeId.reset();
+  cachedHasNpcAtPlayerFallbackId = false;
+  wolfGuildMask.reset();
+  banditGuildMask.reset();
+  combatCbTemplate.registry   = registry;
+  combatCbTemplate.rules      = registry != nullptr ? &registry->rules() : nullptr;
+  perceptionCbTemplate.rules  = combatCbTemplate.rules;
 
   if(registry == nullptr)
     return;
+
+  if(!registry->rules().trade.currencyItem.empty()) {
+    if(auto id = registry->runtimeIdOfItem(registry->rules().trade.currencyItem))
+      cachedGoldItemId = size_t(*id);
+    }
+  cachedPlayerRuntimeId = registry->runtimeIdOfNpc(config.playerArchetype);
+  cachedHasNpcAtPlayerFallbackId = (registry->findNpcByRuntimeId(kPlayerSymbolId) != nullptr);
+
+  for(const auto& [id, arch] : registry->npcs()) {
+    (void)id;
+    if(arch.disabled || arch.guild >= GuildRecord::count)
+      continue;
+    if(asciiContainsLower(arch.id, "wolf") || asciiContainsLower(arch.faction, "wolf"))
+      wolfGuildMask.set(arch.guild);
+    if(asciiContainsLower(arch.faction, "bandit") || asciiContainsLower(arch.faction, "raider") ||
+       asciiContainsLower(arch.id, "bandit") || asciiContainsLower(arch.id, "raider"))
+      banditGuildMask.set(arch.guild);
+    }
 
   auto toUpperSuffix = [this](std::string_view canonicalId) {
     const size_t colon = canonicalId.find(':');
@@ -606,12 +713,10 @@ std::string ModGameRules::normalizeSymbol(std::string_view name) const {
 bool ModGameRules::isPlayerInstanceId(size_t instance) const noexcept {
   if(instance == size_t(-1))
     return false;
-  if(registry != nullptr) {
-    if(auto pid = registry->runtimeIdOfNpc(config.playerArchetype)) {
-      if(instance == size_t(*pid))
-        return true;
-      return instance == kPlayerSymbolId && registry->findNpcByRuntimeId(kPlayerSymbolId) == nullptr;
-      }
+  if(cachedPlayerRuntimeId.has_value()) {
+    if(instance == size_t(*cachedPlayerRuntimeId))
+      return true;
+    return instance == kPlayerSymbolId && !cachedHasNpcAtPlayerFallbackId;
     }
   return instance == kPlayerSymbolId;
   }
@@ -738,6 +843,7 @@ std::shared_ptr<NpcRecord> ModGameRules::makeDefaultNpcRecord(size_t instance) c
   }
 
 size_t ModGameRules::findSymbolIndex(std::string_view name) {
+  HotPath::slow("GameRules::findSymbolIndex");
   if(name.empty())
     return size_t(-1);
   if(registry != nullptr) {
@@ -782,6 +888,8 @@ std::optional<size_t> ModGameRules::findItemInstance(std::string_view name) {
       return size_t(arch->runtimeId);
     }
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
+    if(registry != nullptr && registry->isItemDisabled(name))
+      return std::nullopt;
     if(const auto kind = storyProgramRunner->symbolKind(name); kind && *kind == StorySymbolKind::Item) {
       if(const auto idx = storyProgramRunner->symbolIndex(name); idx && *idx > 0)
         return size_t(*idx);
@@ -791,6 +899,7 @@ std::optional<size_t> ModGameRules::findItemInstance(std::string_view name) {
   }
 
 std::optional<int32_t> ModGameRules::intConstant(std::string_view name) const {
+  HotPath::slow("GameRules::intConstant");
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
     if(const auto c = storyProgramRunner->intConstant(name))
       return c;
@@ -816,6 +925,7 @@ void ModGameRules::skipImportantInfos(Npc& npc, Npc& player) {
   }
 
 std::string_view ModGameRules::symbolName(size_t id) {
+  HotPath::slow("GameRules::symbolName");
   if(id == size_t(-1))
     return {};
   if(registry != nullptr) {
@@ -850,6 +960,7 @@ std::string_view ModGameRules::symbolName(size_t id) {
   }
 
 ScriptFn ModGameRules::findFunction(std::string_view name) {
+  HotPath::slow("GameRules::findFunction");
   if(ScriptFn fn = routineTable.findPhaseFunction(name); fn.isValid())
     return fn;
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
@@ -864,6 +975,7 @@ ScriptFn ModGameRules::findFunction(std::string_view name) {
   }
 
 int32_t ModGameRules::intSymbol(std::string_view name, int32_t fallback) {
+  HotPath::slow("GameRules::intSymbol");
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
     if(const auto v = storyProgramRunner->globalInt(name))
       return *v;
@@ -878,6 +990,7 @@ int32_t ModGameRules::intSymbol(std::string_view name, int32_t fallback) {
   }
 
 std::string_view ModGameRules::stringSymbol(std::string_view name) {
+  HotPath::slow("GameRules::stringSymbol");
   static constexpr char kEmptyString[] = "";
   const std::string upper = normalizeSymbol(name);
   if(removedStringKeys.contains(upper))
@@ -912,27 +1025,19 @@ auto ModGameRules::npcRecord(size_t id) -> std::shared_ptr<NpcRecord> {
   }
 
 size_t ModGameRules::goldItemId() const {
-  if(registry != nullptr) {
-    if(!registry->rules().trade.currencyItem.empty()) {
-      if(auto id = registry->runtimeIdOfItem(registry->rules().trade.currencyItem))
-        return size_t(*id);
-      }
-    const std::string fallback = std::string(registry->activeGameNamespace()) + ":itmi_gold";
-    if(auto id = registry->runtimeIdOfItem(fallback))
-      return size_t(*id);
-    }
-  return size_t(-1);
+  return cachedGoldItemId;
   }
 
 std::string_view ModGameRules::currencyName() const {
-  if(registry != nullptr) {
-    const size_t gid = goldItemId();
-    if(gid != size_t(-1)) {
-      if(const auto* it = registry->findItemByRuntimeId(uint32_t(gid)); it != nullptr && !it->record.name.empty())
-        return it->record.name;
-      }
-    }
-  return "Gold";
+  const size_t gid = goldItemId();
+  if(registry == nullptr || gid == size_t(-1))
+    return {};
+  const auto* item = registry->findItemByRuntimeId(uint32_t(gid));
+  if(item == nullptr)
+    return {};
+  if(item->record.name.empty())
+    return item->id;
+  return item->record.name;
   }
 
 uint32_t ModGameRules::lockPickId() const {
@@ -1095,12 +1200,11 @@ auto ModGameRules::loadNpc(Serialize& fin, Npc* owner, uint32_t& kind) -> std::s
   uint32_t symbol = 0;
   fin.read(symbol);
   const uint32_t originalSymbol = symbol;
-  const bool savedAsModNpc = (originalSymbol >= ContentRegistry::ModNpcIdBase);
   if(config.remapSavedNpcId)
     symbol = config.remapSavedNpcId(originalSymbol);
   kind = symbol;
   rec->setRecordIdentity(kind);
-  fin.readNpc(*rec, savedAsModNpc ? Serialize::RecordSource::Mod : Serialize::RecordSource::Gothic);
+  fin.readNpc(*rec);
   if(owner != nullptr) {
     rec->user_ptr = owner;
     npcOwners[rec.get()] = owner;
@@ -1154,11 +1258,12 @@ void ModGameRules::detachNpc(const std::shared_ptr<NpcRecord>& npc, Npc& owner) 
 Npc* ModGameRules::findNpc(NpcRecord* npc) {
   if(npc == nullptr)
     return nullptr;
+  // Fast O(1) path: user_ptr is kept synchronized with npcOwners in createNpc/loadNpc/restoreNpc/detachNpc.
+  if(auto* inst = static_cast<NpcInstance*>(npc); inst->user_ptr != nullptr)
+    return static_cast<Npc*>(inst->user_ptr);
   auto it = npcOwners.find(npc);
   if(it != npcOwners.end())
     return it->second;
-  if(auto* inst = static_cast<NpcInstance*>(npc); inst->user_ptr != nullptr)
-    return static_cast<Npc*>(inst->user_ptr);
   return nullptr;
   }
 
@@ -1198,19 +1303,17 @@ auto ModGameRules::loadItem(Serialize& fin, Item& owner, uint32_t& kind) -> std:
   uint32_t symbol = 0;
   fin.read(symbol);
   const uint32_t originalSymbol = symbol;
-  const bool savedAsModItem = (originalSymbol >= ContentRegistry::ModItemIdBase);
   if(config.remapSavedItemId)
     symbol = config.remapSavedItemId(originalSymbol);
-  const auto source = savedAsModItem ? Serialize::RecordSource::Mod : Serialize::RecordSource::Gothic;
   if(isItemDisabledOrRemoved(symbol)) {
     ItemRecord scratch{};
-    fin.readItem(scratch, source);
+    fin.readItem(scratch);
     kind = uint32_t(-1);
     return std::make_shared<ItemInstance>();
     }
   kind = symbol;
   auto rec = createItem(symbol);
-  fin.readItem(*rec, source);
+  fin.readItem(*rec);
   static_cast<ItemInstance*>(rec.get())->user_ptr = &owner;
   return rec;
   }
@@ -1239,6 +1342,7 @@ const AiState& ModGameRules::aiState(ScriptFn id) {
   if(storyProgramRunner && storyProgramRunner->isLoaded() && id.isValid()) {
     if(auto it = stockCombatStates.find(id.ptr); it != stockCombatStates.end())
       return it->second;
+    HotPath::Event event; // once per state, the result is kept
     if(const std::string_view sym = storyProgramRunner->symbolName(uint32_t(id.ptr)); !sym.empty()) {
       if(const ScriptFn cfn = RpgCombatFsmRuntime::findFunction(sym); cfn.isValid()) {
         if(const auto* st = RpgCombatFsmRuntime::aiState(cfn)) {
@@ -1260,6 +1364,7 @@ const AiState& ModGameRules::aiState(ScriptFn id) {
 
 void ModGameRules::invokeState(const std::shared_ptr<NpcRecord>& actor, const std::shared_ptr<NpcRecord>& other,
                                const char* name) {
+  HotPath::Event event;
   if(name == nullptr || *name == '\0')
     return;
   const ScriptFn fn = findFunction(name);
@@ -1268,6 +1373,7 @@ void ModGameRules::invokeState(const std::shared_ptr<NpcRecord>& actor, const st
   }
 
 int ModGameRules::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
+  HotPath::Event event;
   if(npc == nullptr || !fn.isValid())
     return 0;
   if(routineTable.hasRoutine(fn)) {
@@ -1276,39 +1382,23 @@ int ModGameRules::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
     }
 
   auto makeCombatCb = [&](Npc* actor) {
-    RpgCombatFsmRuntime::Callbacks ccb;
-    ccb.registry    = registry;
-    ccb.rules       = registry != nullptr ? &registry->rules() : nullptr;
-    ccb.guilds      = &guildTable;
+    RpgCombatFsmRuntime::Callbacks ccb = combatCbTemplate;
     ccb.bridge      = symbolBridge();
     ccb.otherActor  = other;
     ccb.victimActor = victim;
     ccb.heroActor   = actor->world().player();
-    ccb.randFn      = [this](uint32_t max, const Npc* a) { return rand(max, a); };
-    ccb.levelUpFn   = levelUpFn;
     if(storyProgramRunner && storyProgramRunner->isLoaded()) {
       ccb.settleInventory = [this, other](Npc& targetNpc, bool death) {
         storyProgramRunner->settleNpcInventory(targetNpc, other, death);
         };
       }
-    ccb.saySvm      = [this](Npc& speaker, Npc* listener, std::string_view line, bool overlay) {
-      std::string_view key = line;
-      if(key.starts_with('$'))
-        key.remove_prefix(1);
-      if(!key.empty() && !messageFromSvm(key, speaker.handle().voice).empty()) {
-        Npc& target = listener ? *listener : speaker;
-        speaker.aiPush(overlay ? AiQueue::aiOutputSvmOverlay(target, key, 0)
-                               : AiQueue::aiOutputSvm(target, key, 0));
-        }
-      };
     return ccb;
     };
 
   if(routineTable.hasPhase(fn)) {
-    RpgRoutineRuntime::RunCallbacks cb;
+    RpgRoutineRuntime::RunCallbacks cb = routineCbTemplate;
     cb.otherActor = other;
     cb.heroActor  = npc->world().player();
-    cb.randFn     = [this](uint32_t max, const Npc* actor) { return rand(max, actor); };
     cb.perceptionHelper = [this, npc](std::string_view preset) {
       RpgPerceptionRuntime::applyPresetByName(npc->world(), *npc, preset,
                                               registry != nullptr ? &registry->rules() : nullptr);
@@ -1316,19 +1406,6 @@ int ModGameRules::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
     cb.createItem = [npc](int32_t itemId) {
       if(itemId > 0)
         npc->addItem(uint32_t(itemId), 1);
-      };
-    cb.getRuleInt = [this](std::string_view name) {
-      return symbolBridge()->getInt(name).value_or(0);
-      };
-    cb.setRuleInt = [this](std::string_view name, int32_t value) {
-      symbolBridge()->setInt(name, value);
-      };
-    cb.saySvm = [this](Npc& speaker, Npc* listener, std::string_view line) {
-      std::string_view key = line;
-      if(key.starts_with('$'))
-        key.remove_prefix(1);
-      if(!key.empty() && !messageFromSvm(key, speaker.handle().voice).empty())
-        speaker.aiPush(AiQueue::aiOutputSvm(listener ? *listener : speaker, key, 0));
       };
     cb.combatFsmDispatch = [&](World& w, Npc& n, std::string_view pName, int& outRes) {
       if(pName == "ZS_TALK" && storyProgramRunner && storyProgramRunner->isLoaded())
@@ -1338,13 +1415,11 @@ int ModGameRules::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
         return false;
       return RpgCombatFsmRuntime::dispatch(w, n, other, victim, cfn, outRes, makeCombatCb(&n));
       };
-    cb.onEnter = routineEnterFn;
-    cb.onExit  = routineExitFn;
     return routineTable.runPhase(npc->world(), *npc, fn, cb);
     }
 
   if(RpgCombatFsmRuntime::isCombatStateFn(fn)) {
-    if(RpgCombatFsmRuntime::phaseName(fn) == "ZS_TALK" && storyProgramRunner && storyProgramRunner->isLoaded())
+    if(fn == cachedFnZsTalk && storyProgramRunner && storyProgramRunner->isLoaded())
       storyProgramRunner->assignAmbientInfos(npc->handlePtr());
     int res = 0;
     RpgCombatFsmRuntime::dispatch(npc->world(), *npc, other, victim, fn, res, makeCombatCb(npc));
@@ -1357,22 +1432,9 @@ int ModGameRules::invokeState(Npc* npc, Npc* other, Npc* victim, ScriptFn fn) {
       RpgCombatFsmRuntime::runTimedSpellVictim(npc->world(), *npc, percName, res, makeCombatCb(npc));
       return res;
       }
-    RpgPerceptionRuntime::Callbacks pcb;
-    pcb.rules      = registry != nullptr ? &registry->rules() : nullptr;
-    pcb.guilds     = &guildTable;
+    RpgPerceptionRuntime::Callbacks pcb = perceptionCbTemplate;
     pcb.bridge     = symbolBridge();
     pcb.currentDay = int32_t(npc->world().time().day());
-    pcb.randFn     = [this](uint32_t max, const Npc* a) { return rand(max, a); };
-    pcb.saySvm     = [this](Npc& speaker, Npc* listener, std::string_view line, bool overlay) {
-      std::string_view key = line;
-      if(key.starts_with('$'))
-        key.remove_prefix(1);
-      if(!key.empty() && !messageFromSvm(key, speaker.handle().voice).empty()) {
-        Npc& target = listener ? *listener : speaker;
-        speaker.aiPush(overlay ? AiQueue::aiOutputSvmOverlay(target, key, 0)
-                               : AiQueue::aiOutputSvm(target, key, 0));
-        }
-      };
     RpgPerceptionRuntime::dispatch(npc->world(), *npc, other, victim, percName, pcb);
     return 0;
     };
@@ -1402,6 +1464,7 @@ const ActivityEvents::Record* ModGameRules::eventActivity(ScriptFn init) {
   }
 
 void ModGameRules::runActivityGesture(Npc& npc, const ActivityEvents::Record& activity) {
+  HotPath::Event event;
   auto randFn = [this](uint32_t max, const Npc* actor) { return rand(max, actor); };
   RpgRoutineRuntime::GestureCallbacks gcb;
   gcb.onPortal = [this](Npc& actor, const ActivityDefinitions::PointActivity::PortalEvent& pe, int32_t) {
@@ -1440,6 +1503,7 @@ std::optional<gtime> ModGameRules::monsterRoutineWindowEnd(const Npc& npc, Scrip
   }
 
 bool ModGameRules::exchangeNpcRoutine(Npc& npc, std::string_view routineName) {
+  HotPath::Event event;
   if(const ScriptFn rtnId = routineTable.findRoutineId(routineName); rtnId.isValid()) {
     npc.clearRoutine();
     routineTable.applyRoutineToNpc(npc.world(), npc, rtnId);
@@ -1473,6 +1537,7 @@ RpgEffectEnv ModGameRules::makeEffectEnv(World& wrld) const {
   }
 
 void ModGameRules::onUseItem(Npc& npc, Item& item) {
+  HotPath::Event event;
   if(registry == nullptr)
     return;
   const auto* arch = registry->findItemByRuntimeId(uint32_t(item.clsId()));
@@ -1493,6 +1558,7 @@ void ModGameRules::onUseItem(Npc& npc, Item& item) {
   }
 
 void ModGameRules::onEquipItem(Npc& npc, Item& item, bool equip) {
+  HotPath::Event event;
   if(registry == nullptr)
     return;
   const auto* arch = registry->findItemByRuntimeId(uint32_t(item.clsId()));
@@ -1501,6 +1567,7 @@ void ModGameRules::onEquipItem(Npc& npc, Item& item, bool equip) {
   itemRuntime.executeEquipChange(npc, item, *arch, equip, makeEffectEnv(npc.world()));
   }
 int ModGameRules::invokeCond(Npc& npc, std::string_view func) {
+  HotPath::Event event;
   if(mobsiCondFn) {
     if(const auto overridden = mobsiCondFn(npc, func))
       return *overridden;
@@ -1514,6 +1581,7 @@ int ModGameRules::invokeCond(Npc& npc, std::string_view func) {
   return 1;
   }
 void ModGameRules::invokePickLock(Npc& npc, int success, int brokenOpen) {
+  HotPath::Event event;
   const auto& rules = (registry != nullptr) ? registry->rules() : defaultRules;
   const auto& ps    = rules.picklockSounds;
   std::string_view sound = ps.move;
@@ -1541,6 +1609,7 @@ void ModGameRules::invokePickLock(Npc& npc, int success, int brokenOpen) {
     }
   }
 void ModGameRules::invokeRefreshAtInsert(Npc& npc) {
+  HotPath::Event event;
   auto& record = npc.handle();
   if(record.attribute[ATR_HITPOINTS] <= 0)
     return;
@@ -1570,6 +1639,7 @@ void ModGameRules::invokeRefreshAtInsert(Npc& npc) {
     }
   }
 void ModGameRules::invokeWorldTrigger(std::string_view fn) {
+  HotPath::Event event;
   if(worldTriggerHandledFn && worldTriggerHandledFn(fn))
     return;
   if(worldTriggerFn)
@@ -1586,6 +1656,7 @@ void ModGameRules::invokeWorldTrigger(std::string_view fn) {
   }
 
 void ModGameRules::useInteractive(const std::shared_ptr<NpcRecord>& actor, std::string_view func) {
+  HotPath::Event event;
   if(func.empty())
     return;
   Npc* npc = findNpc(actor.get());
@@ -1598,44 +1669,6 @@ void ModGameRules::useInteractive(const std::shared_ptr<NpcRecord>& actor, std::
     }
   }
 
-bool ModGameRules::isDead(const Npc& npc) {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isDeadState(st) || st == RpgCombatFsmRuntime::findFunction("ZS_DEAD"))
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid())
-    return storyProgramRunner->symbolName(uint32_t(st.ptr)) == "ZS_DEAD";
-  return false;
-  }
-
-bool ModGameRules::isUnconscious(const Npc& npc) {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isUnconsciousState(st) || st == RpgCombatFsmRuntime::findFunction("ZS_UNCONSCIOUS"))
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid())
-    return storyProgramRunner->symbolName(uint32_t(st.ptr)) == "ZS_UNCONSCIOUS";
-  return false;
-  }
-
-bool ModGameRules::isTalk(const Npc& npc) {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isTalkState(st) || st == RpgCombatFsmRuntime::findFunction("ZS_TALK"))
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid())
-    return storyProgramRunner->symbolName(uint32_t(st.ptr)) == "ZS_TALK";
-  return false;
-  }
-
-bool ModGameRules::isAttack(const Npc& npc) const {
-  const ScriptFn st = npc.currentState();
-  if(routineTable.isAttackState(st) || st == RpgCombatFsmRuntime::findFunction("ZS_ATTACK") ||
-     st == RpgCombatFsmRuntime::findFunction("ZS_MM_ATTACK"))
-    return true;
-  if(storyProgramRunner && storyProgramRunner->isLoaded() && st.isValid()) {
-    const std::string_view sym = storyProgramRunner->symbolName(uint32_t(st.ptr));
-    return sym == "ZS_ATTACK" || sym == "ZS_MM_ATTACK";
-    }
-  return false;
-  }
 ScriptFn ModGameRules::playerPercAssessMagic() { return findFunction("B_ASSESSMAGIC"); }
 const PerDist& ModGameRules::percRanges() const { return perRanges; }
 
@@ -1651,37 +1684,10 @@ bool ModGameRules::isFriendlyFire(const Npc& src, const Npc& dst) const {
   return guildTable.isFriendlyFire(src, dst);
   }
 
-static bool asciiContainsLower(std::string_view haystack, std::string_view needle) {
-  if(needle.empty() || haystack.size() < needle.size())
-    return false;
-  for(size_t i = 0; i + needle.size() <= haystack.size(); ++i) {
-    bool match = true;
-    for(size_t j = 0; j < needle.size(); ++j) {
-      const char a = char(std::tolower(static_cast<unsigned char>(haystack[i + j])));
-      const char b = char(std::tolower(static_cast<unsigned char>(needle[j])));
-      if(a != b) {
-        match = false;
-        break;
-        }
-      }
-    if(match)
-      return true;
-    }
-  return false;
-  }
-
 bool ModGameRules::isGuildWolf(uint32_t guild) const {
   if(guildTable.isGuildWolf(guild))
     return true;
-  if(registry == nullptr)
-    return false;
-  for(const auto& [id, arch] : registry->npcs()) {
-    if(arch.disabled || arch.guild != guild)
-      continue;
-    if(asciiContainsLower(arch.id, "wolf") || asciiContainsLower(arch.faction, "wolf"))
-      return true;
-    }
-  return false;
+  return guild < wolfGuildMask.size() && wolfGuildMask.test(guild);
   }
 
 bool ModGameRules::isHumanGuild(uint32_t guild) const {
@@ -1691,16 +1697,7 @@ bool ModGameRules::isHumanGuild(uint32_t guild) const {
 bool ModGameRules::isBanditGuild(uint32_t guild) const {
   if(guildTable.isBanditGuild(guild))
     return true;
-  if(registry == nullptr)
-    return false;
-  for(const auto& [id, arch] : registry->npcs()) {
-    if(arch.disabled || arch.guild != guild)
-      continue;
-    if(asciiContainsLower(arch.faction, "bandit") || asciiContainsLower(arch.faction, "raider") ||
-       asciiContainsLower(arch.id, "bandit") || asciiContainsLower(arch.id, "raider"))
-      return true;
-    }
-  return false;
+  return guild < banditGuildMask.size() && banditGuildMask.test(guild);
   }
 
 std::string_view ModGameRules::guildName(uint32_t guild) const {
@@ -1739,6 +1736,7 @@ DamageValue ModGameRules::damageValueWithSpell(Npc& src, Npc& other, const Bulle
   auto randFn = [this](uint32_t max, const Npc* actor) {
     return const_cast<ModGameRules*>(this)->rand(max, actor);
     };
+  HotPath::Event event; // a hit
   const std::string_view srcSym = symbolName(src.instanceSymbol());
   const std::string_view dstSym = symbolName(other.instanceSymbol());
   return RpgDamageCalculator::damageValue(
@@ -1824,13 +1822,24 @@ int32_t ModGameRules::directRuneManaCost(int32_t spellId) {
   return SpellRuntime::directRuneManaCost(spellId, registry, modHostPtr);
   }
 int ModGameRules::invokeMana(Npc& npc, Npc* target, int mana) {
-  return SpellRuntime::evaluateMana(npc, target, mana, false, makeEffectEnv(npc.world()));
+  if(npc.inTransit())
+    return SPL_SENDSTOP;
+  const int32_t before=npc.attribute(ATR_MANA);
+  const auto status=SpellRuntime::evaluateMana(npc, target, mana, false, makeEffectEnv(npc.world()));
+  if(npc.isPlayer() && status==SPL_SENDCAST && registry && npc.activeWeapon()) {
+    const auto* def=registry->findSpellByRuntimeId(npc.activeWeapon()->spellId());
+    if(def && def->effectKind=="teleport" && !def->teleportWaypoint.empty())
+      if(const auto* to=npc.world().findPoint(def->teleportWaypoint,true))
+        npc.world().prepareTeleport(*to,before-npc.attribute(ATR_MANA));
+    }
+  return status;
   }
 int ModGameRules::invokeManaRelease(Npc& npc, Npc* target, int mana) {
   return SpellRuntime::evaluateMana(npc, target, mana, true, makeEffectEnv(npc.world()));
   }
 void ModGameRules::invokeSpell(Npc& npc, Npc* target, Item& item) {
-  SpellRuntime::executeCast(npc, target, item, makeEffectEnv(npc.world()));
+  if(!npc.inTransit())
+    SpellRuntime::executeCast(npc, target, item, makeEffectEnv(npc.world()));
   }
 CollideMask ModGameRules::canNpcCollideWithSpell(Npc& npc, Npc* shooter, int32_t spellId) {
   return SpellRuntime::canNpcCollideWithSpell(npc, shooter, spellId, registry, symbolBridge());
@@ -1945,9 +1954,9 @@ uint32_t ModGameRules::messageTime(std::string_view id) const {
     return 0;
     }
   {
-    auto s = Resources::loadSoundBuffer(audioCue);
-    if(s.timeLength() > 0)
-      time = uint32_t(s.timeLength());
+    const uint64_t length = Resources::loadSpeech(audioCue, false)->sound.timeLength();
+    if(length > 0)
+      time = uint32_t(length);
     }
   if(time == 0) {
     const std::string_view txt = messageByName(id);
@@ -1982,25 +1991,7 @@ void ModGameRules::emitHeroFeedback(Npc* actor, std::string_view msgKey, std::st
     }
   }
 
-void ModGameRules::applyBeliarWeaponPenalty(Npc& hero) {
-  const auto& rules   = (registry != nullptr) ? registry->rules() : defaultRules;
-  const auto& penalty = rules.crime.beliarPenalty;
-  const auto  res     = RpgHeroControls::computeBeliarPenalty(hero.attribute(ATR_HITPOINTS), rules);
-  if(res.lostHp <= 0)
-    return;
-  const std::string_view vfxName = penalty.vfx.empty() ? std::string_view("spellFX_BELIARSRAGE") : std::string_view(penalty.vfx);
-  if(const VisualFx* vfx = GameServices::inst().loadVisualFx(vfxName))
-    hero.startEffect(hero, *vfx);
-  hero.handle().attribute[ATR_HITPOINTS] = res.nextHp;
-  }
-
 void ModGameRules::printCannotUseError(Npc& npc, int32_t attribute, int32_t value) {
-  if(attribute == ATR_MANAMAX && value == 666666) {
-    applyBeliarWeaponPenalty(npc);
-    if(npc.isPlayer())
-      GameHost::inst().emitPrint(uiText("PRINT_ADDON_BELIARSCOURSE_MISSING", "Beliar's curse prevents equipping this weapon"));
-    return;
-    }
   static constexpr std::string_view captions[] = {
     "PRINT_HITPOINTS_MISSING", "PRINT_HITPOINTS_MAX_MISSING", "PRINT_MANA_MISSING",
     "PRINT_MANA_MAX_MISSING", "PRINT_STRENGTH_MISSING", "PRINT_DEXTERITY_MISSING",
@@ -2261,43 +2252,57 @@ void ModGameRules::syncStockRoutineIds() {
   syncPatchCaches();
   }
 
-bool ModGameRules::hasKnownDialog(std::string_view dialogId) const {
-  if(dialogId.empty())
-    return false;
-  if(knownDialogs.contains(std::string(dialogId)))
-    return true;
+namespace {
+
+std::string normalizeDialogKeyBareLower(std::string_view dialogId) {
   std::string lower;
   lower.reserve(dialogId.size());
   for(char c : dialogId)
     lower.push_back(GothicText::asciiLower(c));
-  if(knownDialogs.contains(lower))
-    return true;
   constexpr std::string_view kBasePrefix = "base_gothic:";
   constexpr std::string_view kGothPrefix = "gothic:";
-  std::string_view bare = lower;
-  if(bare.starts_with(kBasePrefix))
-    bare.remove_prefix(kBasePrefix.size());
-  else if(bare.starts_with(kGothPrefix))
-    bare.remove_prefix(kGothPrefix.size());
-  if(knownDialogs.contains("base_gothic:" + std::string(bare)))
+  if(lower.starts_with(kBasePrefix))
+    return lower.substr(kBasePrefix.size());
+  if(lower.starts_with(kGothPrefix))
+    return lower.substr(kGothPrefix.size());
+  return lower;
+  }
+
+} // namespace
+
+bool ModGameRules::hasKnownDialog(std::string_view dialogId) const {
+  if(dialogId.empty())
+    return false;
+  if(knownDialogs.contains(dialogId))
     return true;
-  std::string upper;
-  upper.reserve(bare.size());
-  for(char c : bare)
-    upper.push_back(GothicText::asciiUpper(c));
-  return knownDialogs.contains(upper);
+  // Stack-allocated lowercase + prefix-strip fast path avoids heap allocation on hot dialog filters.
+  char buf[256];
+  if(dialogId.size() <= sizeof(buf)) {
+    for(size_t i = 0; i < dialogId.size(); ++i)
+      buf[i] = GothicText::asciiLower(dialogId[i]);
+    std::string_view bare(buf, dialogId.size());
+    constexpr std::string_view kBasePrefix = "base_gothic:";
+    constexpr std::string_view kGothPrefix = "gothic:";
+    if(bare.starts_with(kBasePrefix))
+      bare.remove_prefix(kBasePrefix.size());
+    else if(bare.starts_with(kGothPrefix))
+      bare.remove_prefix(kGothPrefix.size());
+    return knownDialogsBareLower.contains(bare);
+    }
+  return knownDialogsBareLower.contains(normalizeDialogKeyBareLower(dialogId));
   }
 
 void ModGameRules::markKnownDialog(std::string_view dialogId) {
   if(dialogId.empty())
     return;
-  knownDialogs.insert(std::string(dialogId));
+  knownDialogs.emplace(dialogId);
   std::string lower;
   lower.reserve(dialogId.size());
   for(char c : dialogId)
     lower.push_back(GothicText::asciiLower(c));
   if(lower.find(':') == std::string::npos)
-    knownDialogs.insert("base_gothic:" + lower);
+    knownDialogs.emplace("base_gothic:" + lower);
+  knownDialogsBareLower.emplace(normalizeDialogKeyBareLower(dialogId));
   }
 
 IStoryScriptHost* ModGameRules::declarativeStoryHost() {
@@ -2344,8 +2349,8 @@ void ModGameRules::saveQuests(Serialize& fout) {
   fout.write(guildTable.attitudes());
   }
 
-void ModGameRules::loadQuests(Serialize& fin, ModStateStore& store) {
-  storyRuntime.questLog().load(fin, store);
+void ModGameRules::loadQuests(Serialize& fin) {
+  storyRuntime.questLog().load(fin);
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
     storyProgramRunner->loadKnownDialogs(fin);
     } else {
@@ -2416,11 +2421,14 @@ void ModGameRules::loadRulesState(Serialize& fin) {
   uint32_t dlgCount = 0;
   fin.read(dlgCount);
   knownDialogs.clear();
+  knownDialogsBareLower.clear();
   for(uint32_t i = 0; i < dlgCount; ++i) {
     std::string d;
     fin.read(d);
-    if(!d.empty())
+    if(!d.empty()) {
+      knownDialogsBareLower.emplace(normalizeDialogKeyBareLower(d));
       knownDialogs.insert(std::move(d));
+      }
     }
   }
 

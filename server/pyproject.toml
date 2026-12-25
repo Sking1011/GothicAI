@@ -8,6 +8,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "chatgpt-auth",
+    "gothic-common",
     "httpx>=0.28.1",
     "numpy>=2.5.4",
     "openai>=3.28.0",
@@ -22,6 +23,7 @@ gothic-ai = "gothic_ai.cli:main"
 
 [tool.uv.sources]
 chatgpt-auth = { path = "../libs/chatgpt-auth", editable = true }
+gothic-common = { path = "../libs/gothic-common", editable = true }
 
 [tool.uv.build-backend]
 module-name = "gothic_ai"

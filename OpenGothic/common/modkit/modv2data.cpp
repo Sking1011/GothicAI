@@ -1,10 +1,10 @@
 #include "contentregistry.h"
+#include "contentregistry_internal.h"
 #include "world/statuseffects.h"
 
 #include <rapidjson/document.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <filesystem>
 
@@ -12,39 +12,10 @@ namespace modkit {
 
 namespace {
 
-std::string strOf(const rapidjson::Value& obj, const char* key, std::string_view fallback = {}) {
-  if(auto it = obj.FindMember(key); it != obj.MemberEnd() && it->value.IsString())
-    return std::string(it->value.GetString(), it->value.GetStringLength());
-  return std::string(fallback);
-  }
-
-std::string lowerAscii(std::string_view s) {
-  std::string out(s.size(), '\0');
-  for(size_t i = 0; i < s.size(); ++i)
-    out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i])));
-  return out;
-  }
-
-uint32_t parseStatusTag(std::string_view raw) {
-  const std::string tag = lowerAscii(raw);
-  if(tag == "buff")     return StatusTag::Buff;
-  if(tag == "debuff")   return StatusTag::Debuff;
-  if(tag == "fire")     return StatusTag::Fire;
-  if(tag == "frost")    return StatusTag::Frost;
-  if(tag == "poison")   return StatusTag::Poison;
-  if(tag == "bleed")    return StatusTag::Bleed;
-  if(tag == "wet")      return StatusTag::Wet;
-  if(tag == "electric") return StatusTag::Electric;
-  if(tag == "stun")     return StatusTag::Stun;
-  if(tag == "slow")     return StatusTag::Slow;
-  if(tag == "haste")    return StatusTag::Haste;
-  if(tag == "shield")   return StatusTag::Shield;
-  if(tag == "dot")      return StatusTag::DoT;
-  if(tag == "hot")      return StatusTag::HoT;
-  if(tag == "magic")    return StatusTag::Magic;
-  if(tag == "alchemy")  return StatusTag::Alchemy;
-  return StatusTag::None;
-  }
+using detail::findWithAlias;
+using detail::readVec3;
+using detail::strOf;
+using detail::syncSpellDamageTypeFromMask;
 
 uint32_t readJsonTagMask(const rapidjson::Value& obj, const char* key) {
   auto it = obj.FindMember(key);
@@ -65,77 +36,13 @@ uint32_t readJsonTagMask(const rapidjson::Value& obj, const char* key) {
   return 0u;
   }
 
-uint8_t parseStackPolicyName(std::string_view raw) {
-  const std::string p = lowerAscii(raw);
-  if(p == "stack")             return static_cast<uint8_t>(StatusStackPolicy::Stack);
-  if(p == "replace_strongest") return static_cast<uint8_t>(StatusStackPolicy::ReplaceStrongest);
-  if(p == "independent")       return static_cast<uint8_t>(StatusStackPolicy::Independent);
-  return static_cast<uint8_t>(StatusStackPolicy::Refresh);
-  }
-
-bool readVec3(const rapidjson::Value& val, Vec3f& out) {
-  if(val.IsArray() && val.Size() == 3 &&
-     val[0].IsNumber() && val[1].IsNumber() && val[2].IsNumber()) {
-    out = Vec3f{float(val[0].GetDouble()), float(val[1].GetDouble()), float(val[2].GetDouble())};
-    return true;
-    }
-  if(val.IsObject() &&
-     val.HasMember("x") && val["x"].IsNumber() &&
-     val.HasMember("y") && val["y"].IsNumber() &&
-     val.HasMember("z") && val["z"].IsNumber()) {
-    out = Vec3f{float(val["x"].GetDouble()), float(val["y"].GetDouble()), float(val["z"].GetDouble())};
-    return true;
-    }
-  return false;
-  }
-
 std::string lowerStem(std::string_view p) {
-  std::string s = std::filesystem::path(std::string(p)).stem().string();
-  for(auto& c : s)
-    c = char(std::tolower(static_cast<unsigned char>(c)));
-  return s;
-  }
-
-template<class Map>
-typename Map::const_iterator findWithAlias(const Map& map, std::string_view id) {
-  if(auto it = map.find(id); it != map.end())
-    return it;
-  if(const auto alias = ContentRegistry::canonicalAliasId(id); !alias.empty())
-    return map.find(alias);
-  return map.end();
-  }
-
-std::string_view damageBitName(uint32_t bitIdx) noexcept {
-  switch(bitIdx) {
-    case 0: return "barrier";
-    case 1: return "blunt";
-    case 2: return "edge";
-    case 3: return "fire";
-    case 4: return "fly";
-    case 5: return "magic";
-    case 6: return "point";
-    case 7: return "fall";
-    default: return {};
-    }
-  }
-
-void syncDamageTypeFieldsFromMask(SpellDef& def, uint32_t mask, bool explicitZero) {
-  def.damageTypeMask = mask;
-  def.hasExplicitDamageTypeMask = true;
-  def.damageTypes.clear();
-  for(uint32_t i = 0; i < 8; ++i) {
-    if((mask & (1u << i)) != 0)
-      def.damageTypes.emplace_back(damageBitName(i));
-    }
-  if(!def.damageTypes.empty())
-    def.damageType = def.damageTypes.front();
-  else if(explicitZero)
-    def.damageType = "none";
+  return detail::toLowerAscii(std::filesystem::path(std::string(p)).stem().string());
   }
 
 bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::string& error) {
   if(val.IsString()) {
-    const std::string raw = lowerAscii(std::string_view(val.GetString(), val.GetStringLength()));
+    const std::string raw = detail::toLowerAscii(std::string_view(val.GetString(), val.GetStringLength()));
     const uint32_t bit = SpellDef::damageBitForName(raw);
     def.damageType = raw.rfind("dam_", 0) == 0 ? raw.substr(4) : raw;
     def.damageTypes.clear();
@@ -147,7 +54,7 @@ bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::strin
     }
   if(val.IsUint()) {
     const uint32_t mask = val.GetUint();
-    syncDamageTypeFieldsFromMask(def, mask, mask == 0);
+    syncSpellDamageTypeFromMask(def, mask, mask == 0);
     return true;
     }
   if(val.IsArray()) {
@@ -155,7 +62,7 @@ bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::strin
     std::vector<std::string> names;
     for(const auto& el : val.GetArray()) {
       if(el.IsString()) {
-        std::string s = lowerAscii(std::string_view(el.GetString(), el.GetStringLength()));
+        std::string s = detail::toLowerAscii(std::string_view(el.GetString(), el.GetStringLength()));
         if(s.rfind("dam_", 0) == 0)
           s.erase(0, 4);
         const uint32_t bit = SpellDef::damageBitForName(s);
@@ -173,7 +80,7 @@ bool parseSpellDamageType(const rapidjson::Value& val, SpellDef& def, std::strin
     def.hasExplicitDamageTypeMask = true;
     def.damageTypes = std::move(names);
     if(def.damageTypes.empty() && mask != 0)
-      syncDamageTypeFieldsFromMask(def, mask, false);
+      syncSpellDamageTypeFromMask(def, mask, false);
     else
       def.damageType = def.damageTypes.empty() ? std::string("none") : def.damageTypes.front();
     return true;
@@ -312,7 +219,7 @@ bool ContentRegistry::registerStockNpc(std::string canonicalId, uint32_t fixedId
     error = "Duplicate npc alias id: '" + canonicalId + "'";
     return false;
     }
-  if(npcIdByRuntime.find(fixedId) != npcIdByRuntime.end()) {
+  if(npcByRuntime.find(fixedId) != npcByRuntime.end()) {
     error = "Duplicate stock npc runtime id: " + std::to_string(fixedId);
     return false;
     }
@@ -321,8 +228,9 @@ bool ContentRegistry::registerStockNpc(std::string canonicalId, uint32_t fixedId
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
   const std::string key = def.id;
-  npcsById.emplace(key, std::move(def));
-  npcIdByRuntime.emplace(fixedId, key);
+  auto [insIt, inserted] = npcsById.emplace(key, std::move(def));
+  if(inserted)
+    npcByRuntime.emplace(fixedId, &insIt->second);
   return true;
   }
 
@@ -349,13 +257,14 @@ bool ContentRegistry::registerNpc(NpcArchetypeDef def, std::string& error) {
     }
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
-  while(npcIdByRuntime.find(nextModNpcId) != npcIdByRuntime.end())
+  while(npcByRuntime.find(nextModNpcId) != npcByRuntime.end())
     ++nextModNpcId;
   const uint32_t rtId = nextModNpcId++;
   def.runtimeId = rtId;
   const std::string key = def.id;
-  npcsById.emplace(key, std::move(def));
-  npcIdByRuntime.emplace(rtId, key);
+  auto [insIt, inserted] = npcsById.emplace(key, std::move(def));
+  if(inserted)
+    npcByRuntime.emplace(rtId, &insIt->second);
   return true;
   }
 
@@ -381,6 +290,7 @@ bool ContentRegistry::registerMob(MobDef def, std::string& error) {
     return false;
     }
   mobsById.emplace(def.id, std::move(def));
+  ++mobDataRevision;
   return true;
   }
 
@@ -405,7 +315,7 @@ bool ContentRegistry::registerStockSpell(std::string canonicalId, int32_t fixedI
     error = "Duplicate spell alias id: '" + canonicalId + "'";
     return false;
     }
-  if(spellIdByRuntime.find(fixedId) != spellIdByRuntime.end()) {
+  if(spellByRuntime.find(fixedId) != spellByRuntime.end()) {
     error = "Duplicate stock spell runtime id: " + std::to_string(fixedId);
     return false;
     }
@@ -414,8 +324,9 @@ bool ContentRegistry::registerStockSpell(std::string canonicalId, int32_t fixedI
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
   const std::string key = def.id;
-  spellsById.emplace(key, std::move(def));
-  spellIdByRuntime.emplace(fixedId, key);
+  auto [insIt, inserted] = spellsById.emplace(key, std::move(def));
+  if(inserted)
+    spellByRuntime.emplace(fixedId, &insIt->second);
   return true;
   }
 
@@ -442,13 +353,14 @@ bool ContentRegistry::registerSpell(SpellDef def, std::string& error) {
     }
   if(def.ownerMod.empty())
     def.ownerMod = std::string(namespaceOf(def.id));
-  while(spellIdByRuntime.find(nextModSpellId) != spellIdByRuntime.end())
+  while(spellByRuntime.find(nextModSpellId) != spellByRuntime.end())
     ++nextModSpellId;
   const int32_t rtId = nextModSpellId++;
   def.runtimeId = rtId;
   const std::string key = def.id;
-  spellsById.emplace(key, std::move(def));
-  spellIdByRuntime.emplace(rtId, key);
+  auto [insIt, inserted] = spellsById.emplace(key, std::move(def));
+  if(inserted)
+    spellByRuntime.emplace(rtId, &insIt->second);
   return true;
   }
 
@@ -533,10 +445,8 @@ const NpcArchetypeDef* ContentRegistry::findNpc(std::string_view canonicalId) co
   }
 
 const NpcArchetypeDef* ContentRegistry::findNpcByRuntimeId(uint32_t runtimeId) const {
-  auto it = npcIdByRuntime.find(runtimeId);
-  if(it == npcIdByRuntime.end())
-    return nullptr;
-  return findNpc(it->second);
+  auto it = npcByRuntime.find(runtimeId);
+  return it != npcByRuntime.end() ? it->second : nullptr;
   }
 
 const NpcArchetypeDef* ContentRegistry::findNpcBySymbolOrId(std::string_view idOrSymbol) const {
@@ -544,10 +454,7 @@ const NpcArchetypeDef* ContentRegistry::findNpcBySymbolOrId(std::string_view idO
     return nullptr;
   if(const auto* direct = findNpc(idOrSymbol))
     return direct;
-  std::string lower;
-  lower.reserve(idOrSymbol.size());
-  for(char c : idOrSymbol)
-    lower.push_back(char(std::tolower(static_cast<unsigned char>(c))));
+  const std::string lower = detail::toLowerAscii(idOrSymbol);
   if(lower.find(':') != std::string::npos)
     return findNpc(lower);
   return findNpc("base_gothic:" + lower);
@@ -571,10 +478,8 @@ const SpellDef* ContentRegistry::findSpell(std::string_view canonicalId) const {
   }
 
 const SpellDef* ContentRegistry::findSpellByRuntimeId(int32_t runtimeId) const {
-  auto it = spellIdByRuntime.find(runtimeId);
-  if(it == spellIdByRuntime.end())
-    return nullptr;
-  return findSpell(it->second);
+  auto it = spellByRuntime.find(runtimeId);
+  return it != spellByRuntime.end() ? it->second : nullptr;
   }
 
 const SpellDef* ContentRegistry::findSpellBySymbolOrId(std::string_view idOrSymbol) const {
@@ -582,7 +487,7 @@ const SpellDef* ContentRegistry::findSpellBySymbolOrId(std::string_view idOrSymb
     return nullptr;
   if(const auto* direct = findSpell(idOrSymbol))
     return direct;
-  std::string lower = lowerAscii(idOrSymbol);
+  std::string lower = detail::toLowerAscii(idOrSymbol);
   if(lower.find(':') != std::string::npos)
     return findSpell(lower);
   if(lower.rfind("spl_", 0) == 0) {
@@ -602,10 +507,13 @@ const StatusEffectDef* ContentRegistry::findStatusEffect(std::string_view canoni
   return it != statusesById.end() ? &it->second : nullptr;
   }
 
-bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view jsonText, std::string& error) {
-  rapidjson::Document doc;
-  doc.Parse<rapidjson::kParseValidateEncodingFlag>(jsonText.data(), jsonText.size());
-  if(doc.HasParseError() || !doc.IsObject()) {
+bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr, std::string& error) {
+  if(docPtr == nullptr) {
+    error = "Invalid v2 data JSON for mod '" + modId + "'";
+    return false;
+    }
+  const auto& doc = *static_cast<const rapidjson::Document*>(docPtr);
+  if(!doc.IsObject()) {
     error = "Invalid v2 data JSON for mod '" + modId + "'";
     return false;
     }
@@ -1077,7 +985,7 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
         def.disabled = it->value.GetBool();
       if(auto it = sVal.FindMember("spell_type"); it != sVal.MemberEnd()) {
         if(it->value.IsString())
-          def.spellType = lowerAscii(std::string_view(it->value.GetString(), it->value.GetStringLength()));
+          def.spellType = detail::toLowerAscii(std::string_view(it->value.GetString(), it->value.GetStringLength()));
         else if(it->value.IsInt()) {
           const int32_t st = it->value.GetInt();
           def.spellType = (st == 0) ? "good" : (st == 1 ? "neutral" : "bad");
@@ -1188,7 +1096,7 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
       def.spec.dispelsTags     = readJsonTagMask(stVal, "dispels_tags");
       def.spec.blockedByTags   = readJsonTagMask(stVal, "blocked_by_tags");
       if(auto it = stVal.FindMember("stack_policy"); it != stVal.MemberEnd() && it->value.IsString())
-        def.spec.stackPolicy = parseStackPolicyName(std::string_view(it->value.GetString(), it->value.GetStringLength()));
+        def.spec.stackPolicy = static_cast<uint8_t>(parseStatusStackPolicy(std::string_view(it->value.GetString(), it->value.GetStringLength())));
       if(auto it = stVal.FindMember("max_stacks"); it != stVal.MemberEnd() && it->value.IsUint())
         def.spec.maxStacks = static_cast<uint16_t>(std::clamp(it->value.GetUint(), 1u, 1000u));
       if(auto it = stVal.FindMember("duration_ms"); it != stVal.MemberEnd() && it->value.IsUint64())
@@ -1387,8 +1295,13 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
         def.trade.buyMultiplier = std::clamp(float(v->value.GetDouble()), 0.0f, 10.f);
       if(auto v = tr.FindMember("sell_multiplier"); v != tr.MemberEnd() && v->value.IsNumber())
         def.syncTradeSellMultiplier(std::clamp(float(v->value.GetDouble()), 0.01f, 10.f));
-      if(auto v = tr.FindMember("currency_item");   v != tr.MemberEnd() && v->value.IsString())
+      if(auto v = tr.FindMember("currency_item"); v != tr.MemberEnd()) {
+        if(!v->value.IsString() || v->value.GetStringLength() == 0) {
+          error = "trade.currency_item must be a non-empty item ID";
+          return false;
+          }
         def.trade.currencyItem.assign(v->value.GetString(), v->value.GetStringLength());
+        }
       }
     if(auto it = rVal.FindMember("crime"); it != rVal.MemberEnd() && it->value.IsObject()) {
       const auto& cr = it->value;
@@ -1492,7 +1405,13 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
       if(auto v = tf.FindMember("item_taken_y");          v != tf.MemberEnd() && v->value.IsInt())    def.transfer.itemTakenY = v->value.GetInt();
       if(auto v = tf.FindMember("gold_given_y");          v != tf.MemberEnd() && v->value.IsInt())    def.transfer.goldGivenY = v->value.GetInt();
       if(auto v = tf.FindMember("gold_taken_y");          v != tf.MemberEnd() && v->value.IsInt())    def.transfer.goldTakenY = v->value.GetInt();
-      if(auto v = tf.FindMember("default_lockpick_item"); v != tf.MemberEnd() && v->value.IsString()) def.transfer.defaultLockpickItem.assign(v->value.GetString(), v->value.GetStringLength());
+      if(auto v = tf.FindMember("default_lockpick_item"); v != tf.MemberEnd()) {
+        if(!v->value.IsString() || v->value.GetStringLength() == 0) {
+          error = "transfer.default_lockpick_item must be a non-empty item ID";
+          return false;
+          }
+        def.transfer.defaultLockpickItem.assign(v->value.GetString(), v->value.GetStringLength());
+        }
       if(auto v = tf.FindMember("notice_keys");           v != tf.MemberEnd() && v->value.IsObject()) {
         for(auto m = v->value.MemberBegin(); m != v->value.MemberEnd(); ++m) {
           if(m->value.IsString())
@@ -1700,7 +1619,11 @@ bool ContentRegistry::loadV2DataJson(const std::string& modId, std::string_view 
       }
     }
 
-  if(auto vpIt = doc.FindMember("vob_physics"); vpIt != doc.MemberEnd() && vpIt->value.IsObject()) {
+  if(doc.HasMember("vob_physics")) {
+    error = "SDK 4 uses placements for entities and physics_rules for classification";
+    return false;
+    }
+  if(auto vpIt = doc.FindMember("physics_rules"); vpIt != doc.MemberEnd() && vpIt->value.IsObject()) {
     const auto& vp = vpIt->value;
     vobPhysicsRules.hasConfig = true;
     if(auto rb = vp.FindMember("replace_builtins"); rb != vp.MemberEnd() && rb->value.IsBool())
@@ -1843,10 +1766,11 @@ void ContentRegistry::clearV2() {
   nextModSpellId = ModSpellIdBase;
   worldsById.clear();
   npcsById.clear();
-  npcIdByRuntime.clear();
+  npcByRuntime.clear();
   mobsById.clear();
+  ++mobDataRevision;
   spellsById.clear();
-  spellIdByRuntime.clear();
+  spellByRuntime.clear();
   statusesById.clear();
   activeRulesDef      = RulesDef{};
   hasRulesDef         = false;

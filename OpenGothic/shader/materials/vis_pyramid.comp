@@ -1,0 +1,78 @@
+#version 450
+#extension GL_ARB_separate_shader_objects : enable
+#extension GL_GOOGLE_include_directive : enable
+#include "common.glsl"
+#include "materials/vis_pyramid.glsl"
+
+// Pass 0: depth of the frame so far (min of the z-buffer and visBuf64) -> mips 0..3, one group per texel of mip 3.
+// Pass 1: mip 3 -> mips 4..6. Texels past the screen are never read as a surface.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#ifdef UPPER
+layout(binding = 0, r32f) uniform readonly  image2D src; // mip 3
+layout(binding = 1, r32f) uniform writeonly image2D dst0;
+layout(binding = 2, r32f) uniform writeonly image2D dst1;
+layout(binding = 3, r32f) uniform writeonly image2D dst2;
+#else
+layout(binding = 0)       uniform sampler2D zbuffer;
+layout(binding = 1, std430) readonly buffer VisBuf64 { uvec2 visBuf64[]; };
+layout(binding = 2, r32f) uniform writeonly image2D dst0;
+layout(binding = 3, r32f) uniform writeonly image2D dst1;
+layout(binding = 4, r32f) uniform writeonly image2D dst2;
+layout(binding = 5, r32f) uniform writeonly image2D dst3;
+#endif
+layout(push_constant, std430) uniform Push { ivec2 screen; ivec2 groups; } push;
+
+const float NONE = -1e30;
+shared float tile[8][8];
+
+float reduce(ivec2 p) {
+  return max(max(tile[2*p.x][2*p.y],tile[2*p.x+1][2*p.y]), max(tile[2*p.x][2*p.y+1],tile[2*p.x+1][2*p.y+1]));
+  }
+
+void main() {
+  const ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+  const ivec2 lc = ivec2(gl_LocalInvocationID.xy);
+  float z = NONE;
+#ifdef UPPER
+  for(int i=0; i<4; ++i) {
+    const ivec2 p = 2*id + ivec2(i&1,i>>1);
+    if(all(lessThan(p,push.groups)))
+      z = max(z, imageLoad(src,p).x);
+    }
+#else
+  for(int i=0; i<16; ++i) {
+    const ivec2 p = 4*id + ivec2(i&3,i>>2);
+    if(any(greaterThanEqual(p,push.screen)))
+      continue;
+    float d = texelFetch(zbuffer,p,0).r;
+    const uint key = visBuf64[uint(p.y)*uint(push.screen.x)+uint(p.x)].y;
+    if(key!=0u)
+      d = min(d, uintBitsToFloat(0xFFFFFFFFu-key));
+    z = max(z, packHiZ(d)+VIS_PYRAMID_BIAS);
+    }
+#endif
+  imageStore(dst0, id, vec4(z));
+  tile[lc.x][lc.y] = z;
+  barrier();
+  if(all(lessThan(lc,ivec2(4)))) {
+    z = reduce(lc);
+    imageStore(dst1, ivec2(gl_WorkGroupID.xy)*4+lc, vec4(z));
+    }
+  barrier();
+  if(all(lessThan(lc,ivec2(4))))
+    tile[lc.x][lc.y] = z;
+  barrier();
+  if(all(lessThan(lc,ivec2(2)))) {
+    z = reduce(lc);
+    imageStore(dst2, ivec2(gl_WorkGroupID.xy)*2+lc, vec4(z));
+    }
+#ifndef UPPER
+  barrier();
+  if(all(lessThan(lc,ivec2(2))))
+    tile[lc.x][lc.y] = z;
+  barrier();
+  if(lc==ivec2(0))
+    imageStore(dst3, ivec2(gl_WorkGroupID.xy), vec4(reduce(lc)));
+#endif
+  }

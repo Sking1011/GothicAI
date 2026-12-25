@@ -55,8 +55,6 @@ inline std::vector<Zone> load(const std::filesystem::path& worldContentDir) {
   std::sort(files.begin(), files.end());
 
   for(const auto& path : files) {
-    if(out.size()>=MaxZones)
-      break;
     std::ifstream in(path, std::ios::binary);
     if(!in)
       continue;
@@ -69,8 +67,6 @@ inline std::vector<Zone> load(const std::filesystem::path& worldContentDir) {
       continue;
       }
     for(const auto& item : doc["zones"].GetArray()) {
-      if(out.size()>=MaxZones)
-        break;
       if(!item.IsObject() || !item.HasMember("center") || !item["center"].IsArray() || item["center"].Size()!=3)
         continue;
       auto num = [&](const char* k, float def, float lo, float hi) -> float {

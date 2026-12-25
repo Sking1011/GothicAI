@@ -541,7 +541,7 @@ TriggerFireHookResult ModHost::evaluateTriggerFire(IWorldAdapter& world, const T
     return res;
 
   std::vector<IndexedHookRef> targets;
-  collectHooksForKeys("trigger.fire", {in.triggerId, in.vobFunction}, targets);
+  collectHooksForKeys("trigger.fire", {in.triggerId, in.handler}, targets);
   if(targets.empty())
     return res;
 
@@ -563,7 +563,7 @@ TriggerFireHookResult ModHost::evaluateTriggerFire(IWorldAdapter& world, const T
         lua_newtable(s);
         lua_pushnumber(s, double(c->in->hero.raw));                               lua_rawsetfield(s, -2, "hero");
         lua_pushlstring(s, c->in->triggerId.data(), c->in->triggerId.size());     lua_rawsetfield(s, -2, "trigger_id");
-        lua_pushlstring(s, c->in->vobFunction.data(), c->in->vobFunction.size()); lua_rawsetfield(s, -2, "vob_function");
+        lua_pushlstring(s, c->in->handler.data(), c->in->handler.size()); lua_rawsetfield(s, -2, "handler");
         lua_pushlstring(s, c->in->world.data(), c->in->world.size());             lua_rawsetfield(s, -2, "world");
         return 1;
         },
@@ -1121,6 +1121,33 @@ void ModHost::collectDialogSubChoices(IWorldAdapter& world, std::string_view dia
   std::stable_sort(out.begin(), out.end(), [](const ModDialogChoice& a, const ModDialogChoice& b) {
     return a.nr < b.nr;
     });
+  }
+
+bool ModHost::enterStockChapter(IWorldAdapter& world, int32_t previous, int32_t next,
+                                const std::function<bool()>& apply) {
+  // B_KAPITELWECHSEL can call INTRODUCECHAPTER inside the approved transition.
+  if(enteringStockChapter == next)
+    return apply();
+
+  ChapterEnterHookInput in;
+  in.hero      = world.heroId();
+  in.heroGuild = world.guild(in.hero);
+  in.chapter   = next;
+  if(activeRegistry != nullptr) {
+    if(const auto* cd = activeRegistry->findChapterByNumber(next); cd != nullptr && !cd->disabled)
+      in.chapterId = cd->id;
+    }
+  if(evaluateChapterEnter(world, in).cancel)
+    return false;
+
+  {
+    ScopeValue<int32_t> guard(enteringStockChapter, next);
+    if(!apply())
+      return false;
+  }
+  if(previous != next && world.currentChapter() == next)
+    emitEvent(world, ModEvent{"modkit:chapter_changed", {{"chapter", int64_t(next)}}});
+  return true;
   }
 
 bool ModHost::advanceStoryChapter(IWorldAdapter& world, int32_t newChapter) {

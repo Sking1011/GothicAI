@@ -968,157 +968,156 @@ def _add_llm_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--npc", default=_DEFAULT_CLI_NPC, help="default npc for commands and scenarios")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(prog="gothic-ai")
-    parser.add_argument("-v", "--verbose", action="store_true")
-    sub = parser.add_subparsers(dest="command", required=True)
+_SCENARIO_CHOICES: tuple[str, ...] = (
+    "m0",
+    "m1",
+    "websocket",
+    "m2",
+    "m3",
+    "m4",
+    "m5",
+    "m5b",
+    "neural",
+    "neural-companion",
+    "neural-group",
+    "neural-talk",
+    "neural-still",
+    "bandit_parley",
+    "road_bandits",
+    "bandit_hold",
+    "bandit_bounty",
+    "neural-load",
+    "neural-soak",
+    "memprobe",
+    "load_rewind",
+    "m5c",
+    "m5e",
+    "svm_lines",
+    "combat_barks",
+    "mercy",
+    "hero_yield",
+    "humiliate",
+    "surrender_live",
+    "live_lies",
+    "live_npc",
+    "live_director",
+    "live_deals",
+    "orders",
+    "fight_reactions_wolf",
+    "fight_reactions_sight",
+    "fight_reactions_bandits",
+    "fight_reactions_flee",
+    "companion",
+    "wolf",
+    "wolf_load",
+    "calm",
+    "ground",
+    "hearing",
+    "cave",
+    "knows",
+    "lead",
+    "meet",
+    "meet_missed",
+    "errand",
+    "errand_fork",
+    "errand_far",
+    "errand_give",
+    "chests",
+    "chests_lobart",
+    "group",
+    "interject",
+    "remembers",
+    "m6",
+    "see",
+    "seen",
+    "trace",
+    "broken",
+    "witness",
+    "places",
+    "graph",
+    "programs",
+    "lie",
+    "wrath",
+    "repair",
+    "death_load",
+    "feats",
+    "feat_fame",
+    "authored",
+    "occasions",
+    "questlog",
+    "crimes",
+    "crime_react",
+    "npc_deeds",
+    "npc_director",
+    "npc_will",
+    "npc_far",
+    "body_found",
+    "blood_found",
+    "frame",
+    "crime_meet",
+    "crime_ally",
+    "check_walk",
+    "follow_back",
+    "crime_talk",
+    "trace_crime",
+    "cover",
+    "cover_subject",
+    "cheat",
+    "crime_director",
+    "crime_law",
+    "quest_law",
+    "showrunner",
+    "showrunner_live",
+    "vanilla_line",
+    "vanilla_line_live",
+    "own",
+    "trigger",
+    "stages",
+    "own_amend",
+    "requires",
+    "chain",
+    "own_repair",
+    "cast",
+    "person",
+    "character",
+    "vlie",
+    "vgive",
+    "vspare",
+    "gate",
+    "gate_vouch",
+    "greg",
+    "vcheck",
+    "rumor",
+    "amends",
+    "deal",
+    "deal_demo",
+    "contract",
+    "debt",
+    "xardas_money",
+    "initiative",
+    "gossip",
+    "gossip_demo",
+    "face_cues_demo",
+    "face_eyes_demo",
+    "face_brows_demo",
+    "face_listen_demo",
+    "day",
+    "noise",
+    "amends_deal",
+    "haggle",
+    "rescue",
+    "rescue_self",
+    "tts",
+)
 
+
+def _add_serve_parser(sub: Any) -> None:
     p = sub.add_parser("serve", help="wait for the game and drive npc's")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=47817)
     p.add_argument(
         "--scenario",
-        choices=[
-            "m0",
-            "m1",
-            "websocket",
-            "m2",
-            "m3",
-            "m4",
-            "m5",
-            "m5b",
-            "neural",
-            "neural-companion",
-            "neural-group",
-            "neural-talk",
-            "neural-still",
-            "bandit_parley",
-            "road_bandits",
-            "bandit_hold",
-            "bandit_bounty",
-            "neural-load",
-            "neural-soak",
-            "memprobe",
-            "load_rewind",
-            "m5c",
-            "m5e",
-            "svm_lines",
-            "combat_barks",
-            "mercy",
-            "hero_yield",
-            "humiliate",
-            "surrender_live",
-            "live_lies",
-            "live_npc",
-            "live_director",
-            "live_deals",
-            "orders",
-            "fight_reactions_wolf",
-            "fight_reactions_sight",
-            "fight_reactions_bandits",
-            "fight_reactions_flee",
-            "companion",
-            "wolf",
-            "wolf_load",
-            "calm",
-            "ground",
-            "hearing",
-            "cave",
-            "knows",
-            "lead",
-            "meet",
-            "meet_missed",
-            "errand",
-            "errand_fork",
-            "errand_far",
-            "errand_give",
-            "chests",
-            "chests_lobart",
-            "group",
-            "interject",
-            "remembers",
-            "m6",
-            "see",
-            "seen",
-            "trace",
-            "broken",
-            "witness",
-            "places",
-            "graph",
-            "programs",
-            "lie",
-            "wrath",
-            "repair",
-            "death_load",
-            "feats",
-            "feat_fame",
-            "authored",
-            "occasions",
-            "questlog",
-            "crimes",
-            "crime_react",
-            "npc_deeds",
-            "npc_director",
-            "npc_will",
-            "npc_far",
-            "body_found",
-            "blood_found",
-            "frame",
-            "crime_meet",
-            "crime_ally",
-            "check_walk",
-            "follow_back",
-            "crime_talk",
-            "trace_crime",
-            "cover",
-            "cover_subject",
-            "cheat",
-            "crime_director",
-            "crime_law",
-            "quest_law",
-            "showrunner",
-            "showrunner_live",
-            "vanilla_line",
-            "vanilla_line_live",
-            "own",
-            "trigger",
-            "stages",
-            "own_amend",
-            "requires",
-            "chain",
-            "own_repair",
-            "cast",
-            "person",
-            "character",
-            "vlie",
-            "vgive",
-            "vspare",
-            "gate",
-            "gate_vouch",
-            "greg",
-            "vcheck",
-            "rumor",
-            "amends",
-            "deal",
-            "deal_demo",
-            "contract",
-            "debt",
-            "xardas_money",
-            "initiative",
-            "gossip",
-            "gossip_demo",
-            "face_cues_demo",
-            "face_eyes_demo",
-            "face_brows_demo",
-            "face_listen_demo",
-            "day",
-            "noise",
-            "amends_deal",
-            "haggle",
-            "rescue",
-            "rescue_self",
-            "tts",
-        ],
+        choices=_SCENARIO_CHOICES,
         help="run a scenario when the game connects (the ordinary showrunner loop stays off)",
     )
     p.add_argument("--exit-after", action="store_true", help="exit when the scenario finishes")
@@ -1360,28 +1359,8 @@ def main() -> None:
     _add_voice_args(p)
     _add_llm_args(p)
 
-    p = sub.add_parser("cards", help="generate character cards; wait for the game to connect")
-    p.add_argument("--only", help="only these NPC symbols, comma separated; rewrite their existing cards")
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=47817)
-    p.add_argument(
-        "--story-graph", help="storygraph JSON (default: built from the game's scripts and cached)"
-    )
-    _add_llm_args(p)
 
-    p = sub.add_parser("llm-test", help="send one message to the LLM and measure latency")
-    p.add_argument("text", nargs="?", default="")
-    p.add_argument("--name", default="Ксардас", help="npc display name for the persona")
-    p.add_argument("--tools", action="store_true", help="offer the npc action tools")
-    p.add_argument("--situation", help="situation note sent before the message")
-    p.add_argument("--json", action="store_true", help="one JSON object on stdout instead of the stream")
-    p.add_argument(
-        "--probe-tools",
-        action="store_true",
-        help="check that a turn goes on after a tool result (reasoning carried, tool_choice none, cache)",
-    )
-    _add_llm_args(p)
-
+def _add_replay_parsers(sub: Any) -> None:
     p = sub.add_parser("replay", help="run a recorded npc turn again, with another model or prompt")
     p.add_argument("file", nargs="?", help="trace file (default: the newest in --trace-dir)")
     p.add_argument("--turn", help="turn id or its prefix (default: the last turn in the file)")
@@ -1416,6 +1395,17 @@ def main() -> None:
     p.add_argument("--npc", help="only this npc id")
     p.add_argument("--out", help="write comparison results to a JSONL file")
 
+
+def _add_world_parsers(sub: Any) -> None:
+    p = sub.add_parser("cards", help="generate character cards; wait for the game to connect")
+    p.add_argument("--only", help="only these NPC symbols, comma separated; rewrite their existing cards")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=47817)
+    p.add_argument(
+        "--story-graph", help="storygraph JSON (default: built from the game's scripts and cached)"
+    )
+    _add_llm_args(p)
+
     p = sub.add_parser(
         "places", help="the book of places: group a world dump (SCENARIO=places) and name them"
     )
@@ -1435,6 +1425,34 @@ def main() -> None:
     p.add_argument(
         "--world-pack",
         help="optional WorldPack directory for places, storygraph, and lore prompt",
+    )
+    _add_llm_args(p)
+
+    p = sub.add_parser("memory", help="list save branches, or show what an npc remembers in one")
+    p.add_argument("branch", nargs="?")
+    p.add_argument("--npc", default=_DEFAULT_CLI_NPC)
+    p.add_argument("--memory-db", default=str(DEFAULT_MEMORY_DB))
+
+    p = sub.add_parser("lines", help="print an npc's original dialog lines")
+    p.add_argument("npc")
+    p.add_argument("--game-dir", default=os.environ.get("GOTHIC_DIR", DEFAULT_GAME_DIR))
+
+    p = sub.add_parser("voices", help="the TTS voices of npc's as JSON: their ids and descriptions")
+    p.add_argument("npc", nargs="+")
+    p.add_argument("--game-dir", default=os.environ.get("GOTHIC_DIR", DEFAULT_GAME_DIR))
+
+
+def _add_diagnostic_parsers(sub: Any) -> None:
+    p = sub.add_parser("llm-test", help="send one message to the LLM and measure latency")
+    p.add_argument("text", nargs="?", default="")
+    p.add_argument("--name", default="Ксардас", help="npc display name for the persona")
+    p.add_argument("--tools", action="store_true", help="offer the npc action tools")
+    p.add_argument("--situation", help="situation note sent before the message")
+    p.add_argument("--json", action="store_true", help="one JSON object on stdout instead of the stream")
+    p.add_argument(
+        "--probe-tools",
+        action="store_true",
+        help="check that a turn goes on after a tool result (reasoning carried, tool_choice none, cache)",
     )
     _add_llm_args(p)
 
@@ -1460,20 +1478,19 @@ def main() -> None:
     p.add_argument("--game-dir", default=os.environ.get("GOTHIC_DIR", DEFAULT_GAME_DIR))
     p.add_argument("--json", action="store_true", help="one JSON object on stdout")
 
-    p = sub.add_parser("memory", help="list save branches, or show what an npc remembers in one")
-    p.add_argument("branch", nargs="?")
-    p.add_argument("--npc", default=_DEFAULT_CLI_NPC)
-    p.add_argument("--memory-db", default=str(DEFAULT_MEMORY_DB))
 
-    p = sub.add_parser("lines", help="print an npc's original dialog lines")
-    p.add_argument("npc")
-    p.add_argument("--game-dir", default=os.environ.get("GOTHIC_DIR", DEFAULT_GAME_DIR))
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="gothic-ai")
+    parser.add_argument("-v", "--verbose", action="store_true")
+    sub = parser.add_subparsers(dest="command", required=True)
+    _add_serve_parser(sub)
+    _add_world_parsers(sub)
+    _add_diagnostic_parsers(sub)
+    _add_replay_parsers(sub)
+    return parser
 
-    p = sub.add_parser("voices", help="the TTS voices of npc's as JSON: their ids and descriptions")
-    p.add_argument("npc", nargs="+")
-    p.add_argument("--game-dir", default=os.environ.get("GOTHIC_DIR", DEFAULT_GAME_DIR))
 
-    args = parser.parse_args()
+def _validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     scenario = getattr(args, "scenario", None)
     if getattr(args, "llm", None) == "auto":
         if scenario is None:
@@ -1488,52 +1505,65 @@ def main() -> None:
         parser.error("cards requires --llm chatgpt|openai|local")
     if scenario in OFF | GIVEN and args.llm != "off":
         parser.error(f"scenario {scenario} requires --llm off")
+
+
+def _configure_logging(verbose: bool) -> None:
     logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
+        level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(levelname).1s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
     for noisy in ("httpx", "httpx2", "httpcore", "openai", "websockets"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
+
+def _dispatch_command(args: argparse.Namespace) -> int:
+    match args.command:
+        case "serve":
+            return asyncio.run(serve(args))
+        case "llm-test":
+            return asyncio.run(llm_test(args))
+        case "replay":
+            return asyncio.run(replay(args))
+        case "replay-first-words":
+            return asyncio.run(replay_first_words(args))
+        case "replay-svm-lines":
+            return asyncio.run(replay_svm_lines(args))
+        case "places":
+            return asyncio.run(places_cmd(args))
+        case "lore":
+            return asyncio.run(lore_cmd(args))
+        case "cards":
+            return asyncio.run(cards_cmd(args))
+        case "login":
+            return asyncio.run(login_chatgpt())
+        case "logout":
+            TokenStore().delete()
+            print("ChatGPT credentials removed")
+            return 0
+        case "lines":
+            return lines(args)
+        case "voices":
+            return voices(args)
+        case "voice-test":
+            return asyncio.run(voice_test(args))
+        case "mics":
+            return mics(args)
+        case "speech-test":
+            return asyncio.run(speech_test(args))
+        case "memory":
+            return show_memory(args)
+        case _:
+            return 2
+
+
+def main() -> None:
+    parser = _build_parser()
+    args = parser.parse_args()
+    _validate_args(parser, args)
+    _configure_logging(args.verbose)
     try:
-        match args.command:
-            case "serve":
-                code = asyncio.run(serve(args))
-            case "llm-test":
-                code = asyncio.run(llm_test(args))
-            case "replay":
-                code = asyncio.run(replay(args))
-            case "replay-first-words":
-                code = asyncio.run(replay_first_words(args))
-            case "replay-svm-lines":
-                code = asyncio.run(replay_svm_lines(args))
-            case "places":
-                code = asyncio.run(places_cmd(args))
-            case "lore":
-                code = asyncio.run(lore_cmd(args))
-            case "cards":
-                code = asyncio.run(cards_cmd(args))
-            case "login":
-                code = asyncio.run(login_chatgpt())
-            case "logout":
-                TokenStore().delete()
-                print("ChatGPT credentials removed")
-                code = 0
-            case "lines":
-                code = lines(args)
-            case "voices":
-                code = voices(args)
-            case "voice-test":
-                code = asyncio.run(voice_test(args))
-            case "mics":
-                code = mics(args)
-            case "speech-test":
-                code = asyncio.run(speech_test(args))
-            case "memory":
-                code = show_memory(args)
-            case _:
-                code = 2
+        code = _dispatch_command(args)
     except LLMError as err:
         print(f"error: {err}", file=sys.stderr)
         code = 1

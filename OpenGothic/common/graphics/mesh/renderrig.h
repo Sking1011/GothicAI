@@ -7,6 +7,7 @@
 #include "ikmath.h"
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -213,9 +214,12 @@ class RenderRig final {
     void             encodeDqsPalette(const Tempest::Matrix4x4* pose, size_t count, Tempest::Matrix4x4* out) const;
     // Runtime switch: enabled by default; set OPENGOTHIC_SKIN_DQS=0 to fall back to classic LBS.
     static bool      dqsEnabled();
+    uint64_t         cacheId() const noexcept { return cacheUid; }
 
   private:
     RenderRig() = default;
+    static uint64_t  nextCacheId() noexcept;
+    uint64_t         cacheUid = nextCacheId();
 
     enum class Role : uint8_t { Plain, Thigh, Calf, Foot, Phalanx, Twist, ArmUpper, ArmLower, ArmHand };
     static constexpr size_t None    = size_t(-1);

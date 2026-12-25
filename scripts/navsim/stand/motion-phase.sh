@@ -27,9 +27,10 @@ if [[ ! -f "$embree/lib/cmake/embree-4.4.0/embree-config.cmake" ]]; then
   rm "$task/deps/embree.tar.gz"
 fi
 flags='-O3 -DNDEBUG -march=x86-64-v3 -ffp-contract=off'
-cmake -S "$stand/native" -B "$task/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+source "$source_root/scripts/ryzen-build.sh"
+ryzen_cmake -S "$stand/native" -B "$task/build" -G Ninja "${RYZEN_CACHE_FLAGS[@]}" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$embree" -DCMAKE_CXX_FLAGS_RELEASE="$flags" > "$task/cmake.log"
-cmake --build "$task/build" --target navsim_stand --parallel "$threads"
+ryzen_cmake --build "$task/build" --target navsim_stand --parallel "$threads"
 export NAVSIM_STAND_LIB="$task/build/libnavsim_stand.so"
 [[ -x "$task/.venv/bin/python" ]] || uv venv -q "$task/.venv"
 uv pip install -q --python "$task/.venv/bin/python" numpy pytest

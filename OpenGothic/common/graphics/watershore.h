@@ -4,6 +4,7 @@
 #include <Tempest/Vec>
 
 #include <cstdint>
+#include <future>
 #include <mutex>
 #include <string_view>
 #include <unordered_map>
@@ -33,6 +34,7 @@ class WaterShore final {
     static constexpr float EmptyDistCm   = 1.0e4f;
 
     struct Tri {
+      bool operator==(const Tri&) const = default;
       float x[3] = {};
       float y[3] = {};
       float z[3] = {};
@@ -95,7 +97,14 @@ class WaterShore final {
     float              lastCamX    = 0.f;
     float              lastCamZ    = 0.f;
     Params             curParams;
-    std::vector<float> stagingRg;
+    struct Map {
+      float ox=0,oz=0;
+      std::vector<Tri> tris;
+      std::vector<float> pixels;
+      bool active=false;
+      };
+    Map built;
+    std::future<Map> pending;
     Tempest::Texture2d mapTexRing[3];
     uint32_t           texSlot     = 0;
   };

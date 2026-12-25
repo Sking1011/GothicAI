@@ -360,9 +360,16 @@ void Encoder<CommandBuffer>::upscaleTemporal(const Attachment& color, const ZBuf
       throw std::system_error(Tempest::GraphicsErrc::InvalidTexture);
     reactiveTex = reactive->tImpl.impl.handler;
     }
+  TemporalUpscaleDesc d = desc;
+  if(d.inputW==0 || d.inputH==0) {
+    d.inputW = uint32_t(color.w());
+    d.inputH = uint32_t(color.h());
+    }
+  d.outputW = uint32_t(dst.w());
+  d.outputH = uint32_t(dst.h());
   impl->upscaleTemporal(*color.tImpl.impl.handler, *depth.tImpl.impl.handler, *motion.tImpl.impl.handler,
-                        *dst.tImpl.impl.handler, desc, reactiveTex);
-  // MetalFX closes whatever encoder was open
+                        *dst.tImpl.impl.handler, d, reactiveTex);
+  // MetalFX closes whatever encoder was open, DLSS leaves its own pipeline bound
   state.curPipeline = nullptr;
   state.curCompute  = nullptr;
   state.stage       = None;
@@ -375,6 +382,12 @@ void Encoder<CommandBuffer>::aliasBarrier() {
   state.curPipeline = nullptr;
   state.curCompute  = nullptr;
   state.stage       = None;
+  }
+
+void Encoder<CommandBuffer>::measureGpuTime() {
+  if(state.stage==Rendering)
+    return;
+  impl->measureGpuTime();
   }
 
 void Encoder<CommandBuffer>::forkAsyncCompute(CommandBuffer& asyncCmd) {

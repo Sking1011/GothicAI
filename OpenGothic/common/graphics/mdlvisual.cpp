@@ -148,7 +148,10 @@ void MdlVisual::setVisual(const Skeleton *v) {
   skInst->setSkeleton(v);
   gazeValid = skInst->gazeIk().isValid();
 
-  skeleton = v;
+  skeleton        = v;
+  rightHandBoneId = v!=nullptr ? v->findNode("ZS_RIGHTHAND") : size_t(-1);
+  leftHandBoneId  = v!=nullptr ? v->findNode("ZS_LEFTHAND")  : size_t(-1);
+  rootBoneId      = v!=nullptr ? v->findRole(BoneRole::Root) : size_t(-1);
   const bool rigChanged = bindBodyRig();
   hitZones.setSkeleton(v);
   setObjMatrix(pos); // invalidate obj matrix
@@ -466,17 +469,25 @@ void MdlVisual::updateHelmetHairVisibility() {
     head.view.setHeadPartVisible(*hm,"hair",!helmetHidesHair);
   }
 
-void MdlVisual::fitHitZones() {
+void MdlVisual::collectHitZoneShapes(std::vector<HitZones::Shape>& shape,
+                                     std::vector<std::vector<Vec3>>& byNode,
+                                     bool zeroHands) const {
+  shape.clear();
+  byNode.clear();
   // the zones as thick as the body is: its mesh by bone, its parts on the bones of their names, the head's
   // mesh on its bone
-  std::vector<HitZones::Shape> shape;
   // a body on its render rig: the points of a rig bone go to its Gothic node (RenderRig::sourceOf), from the rig posed
   // as Gothic's bind pose into that node's bind frame; the zones stay Gothic's
-  std::vector<std::vector<Vec3>> byNode;
-  std::vector<Matrix4x4>         rigBind;
-  size_t                         rigCount = 0;
+  std::vector<Matrix4x4> rigBind;
+  size_t                 rigCount = 0;
   if(auto p = view.protoMesh(); p!=nullptr && bodyRig!=nullptr && skeleton!=nullptr) {
-    skinOf(skeleton->tr.data(),skeleton->tr.size(),rigBind,rigCount);
+    if(zeroHands) {
+      rigBind.resize(bodyRig->bones());
+      rigCount = bodyRig->solve(skeleton->tr.data(),skeleton->tr.size(),rigBind.data(),RenderRig::Hands{})
+                 ? rigBind.size() : size_t(0);
+      } else {
+      skinOf(skeleton->tr.data(),skeleton->tr.size(),rigBind,rigCount);
+      }
     byNode.resize(skeleton->tr.size());
     for(size_t r=0; r<p->nodePoints.size() && r<rigCount; ++r) {
       const size_t node = bodyRig->sourceOf(r);
@@ -499,6 +510,49 @@ void MdlVisual::fitHitZones() {
     }
   if(auto p = head.view.protoMesh(); p!=nullptr && skeleton!=nullptr)
     shape.push_back({nullptr,skeleton->BIP01_HEAD,&p->points});
+  }
+
+void MdlVisual::fitHitZones() {
+  if(!HitZones::isFitEnabled() || skeleton==nullptr || !hitZones.isValid()) {
+    hitZones.clearFit();
+    return;
+    }
+
+  const auto* bodyProto = view.protoMesh();
+  const auto* headProto = head.view.protoMesh();
+  bool defaultHands = (bodyRig==nullptr);
+  if(!defaultHands) {
+    const auto& rc = skInst->reachIk();
+    defaultHands = (rigHold<=0.f && rigWorld<=0.f &&
+                    rc.weight(0)<=0.f && rc.weight(1)<=0.f &&
+                    rc.openHandWeight(0)<=0.f && rc.openHandWeight(1)<=0.f);
+    }
+
+  if(defaultHands) {
+    if(bodyProto==nullptr && headProto==nullptr) {
+      hitZones.clearFit();
+      return;
+      }
+    const Skeleton::HitZonesFitKey key{
+      bodyProto!=nullptr ? bodyProto->cacheId() : uint64_t(0),
+      headProto!=nullptr ? headProto->cacheId() : uint64_t(0),
+      (bodyProto!=nullptr && bodyRig!=nullptr) ? bodyRig->cacheId() : uint64_t(0)
+      };
+    auto cached = skeleton->hitZonesFitCache().getOrBuild<HitZones::FittedRadii>(
+      key,
+      [this](size_t& bytes) {
+        std::vector<HitZones::Shape>   shape;
+        std::vector<std::vector<Vec3>> byNode;
+        collectHitZoneShapes(shape,byNode,true);
+        return hitZones.buildFit(shape,bytes);
+        });
+    hitZones.applyFit(std::move(cached));
+    return;
+    }
+
+  std::vector<HitZones::Shape>   shape;
+  std::vector<std::vector<Vec3>> byNode;
+  collectHitZoneShapes(shape,byNode,false);
   hitZones.fit(shape);
   }
 
@@ -944,7 +998,7 @@ void MdlVisual::setTorch(bool t, World& owner) {
   torch.view.reset(new ObjVisual());
   torch.view->setVisual(*hitem,owner,false);
   addTextureOwner(*torch.view);
-  torch.boneId = (skeleton==nullptr ? size_t(-1) : skeleton->findNode("ZS_LEFTHAND"));
+  torch.boneId = leftHandBoneId;
 
   auto& pose = *skInst;
   auto  p    = pos;
@@ -1048,8 +1102,8 @@ bool MdlVisual::updateAnimation(Npc* npc, Interactive* mobsi, World& world, uint
       pose.setHalt(halt>0.f ? solver.solveAnim(AnimationSolver::Idle,npc->weaponState(),npc->walkMode(),pose) : nullptr,halt);
     }
   if(npc!=nullptr) {
-    pose.bowDrawIk().setTrackMetrics(npc->isPlayer());
-    pose.aimIk().setTrackMetrics(npc->isPlayer() || npc==Aim::probeNpc);
+    pose.setBowDrawTrackMetrics(npc->isPlayer());
+    pose.setAimTrackMetrics(npc->isPlayer() || npc==Aim::probeNpc);
     pose.footIk().setCaptureAnkles(!npc->usesSimplifiedMovement());
     if(groomRig && !groomRig->hairV2.view.isEmpty())
       groomRig->hairV2.view.setWaterImmersion(npc->isDive() ? 1.f : (npc->isSwim() ? 0.9f : 0.f));
@@ -1140,7 +1194,7 @@ Vec3 MdlVisual::mapWeaponBone() const {
   if(fgtMode==WeaponState::Bow || fgtMode==WeaponState::CBow)
     return mapBone(ammunition.boneId);
   if(fgtMode==WeaponState::Mage && skeleton!=nullptr)
-    return mapBone(skeleton->findNode("ZS_RIGHTHAND"));
+    return mapBone(rightHandBoneId);
   return {pos.at(3,0), pos.at(3,1), pos.at(3,2)};
   }
 
@@ -1451,11 +1505,8 @@ Tempest::Vec3 MdlVisual::displayPosition() const {
 
 float MdlVisual::viewDirection() const {
   auto p = pos;
-  if(nullptr!=skeleton) {
-    size_t nodeId = skeleton->findRole(BoneRole::Root);
-    if(nodeId!=size_t(-1))
-      p = pose().bone(nodeId);
-    }
+  if(nullptr!=skeleton && rootBoneId!=size_t(-1))
+    p = pose().bone(rootBoneId);
   float rx = p.at(2,0);
   float rz = p.at(2,2);
   return float(std::atan2(rz,rx)) * 180.f / float(M_PI) - 90.f;

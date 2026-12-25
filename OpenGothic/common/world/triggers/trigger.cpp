@@ -6,7 +6,7 @@
 
 using namespace Tempest;
 
-Trigger::Trigger(Vob* parent, World &world, const asset::VirtualObject& d, Flags flags)
+Trigger::Trigger(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& d, Flags flags)
   :AbstractTrigger(parent,world,d,flags) {
   }
 

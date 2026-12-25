@@ -31,6 +31,12 @@ struct StaticMesh {
   bool hasVertexColors = false; // Explicit white still counts for LOD matching.
   };
 
+// Both the visual and collision packers need the same replacement policy.
+struct StaticMeshSource {
+  StaticMesh mesh;
+  bool replaced = false;
+  };
+
 struct SkinWeight {
   float weight;
   Vec3 position;

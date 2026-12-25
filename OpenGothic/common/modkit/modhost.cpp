@@ -46,58 +46,108 @@ bool readTextFile(const std::filesystem::path& path, std::string& out, std::stri
 
 } // namespace
 
+namespace {
+
+inline int64_t steadyNowNs() noexcept {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+           std::chrono::steady_clock::now().time_since_epoch()).count();
+  }
+
+} // namespace
+
 void ModHost::Watchdog::start() {
   if(worker.joinable())
     return;
-  stop = false;
+  stop.store(false, std::memory_order_release);
+  sleeping.store(false, std::memory_order_release);
+  firing.store(false, std::memory_order_release);
+  activeEpoch.store(0, std::memory_order_release);
+  targetL.store(nullptr, std::memory_order_release);
+  deadlineNs.store(0, std::memory_order_release);
   worker = std::thread([this]() {
 #if defined(__APPLE__)
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
 #endif
-    std::unique_lock<std::mutex> lock(mtx);
-    while(!stop) {
-      if(!armed) {
-        cv.wait(lock, [this]() { return stop || armed; });
+    // Stay awake for a short burst window (~20 ms) while hooks are firing so arm()/disarm()
+    // execute completely lock-free without futex wakeups; sleep on wakeCv when truly idle.
+    constexpr uint32_t kIdlePollsBeforeSleep = 200u;
+    uint32_t idlePolls = 0;
+    while(!stop.load(std::memory_order_acquire)) {
+      uint64_t ep = activeEpoch.load(std::memory_order_acquire);
+      if(ep == 0) {
+        if(idlePolls < kIdlePollsBeforeSleep) {
+          ++idlePolls;
+          std::this_thread::sleep_for(std::chrono::microseconds(100));
+          continue;
+          }
+        std::unique_lock<std::mutex> lock(wakeMtx);
+        sleeping.store(true, std::memory_order_seq_cst);
+        if(stop.load(std::memory_order_acquire) || activeEpoch.load(std::memory_order_seq_cst) != 0) {
+          sleeping.store(false, std::memory_order_relaxed);
+          idlePolls = 0;
+          continue;
+          }
+        wakeCv.wait(lock, [this]() {
+          return stop.load(std::memory_order_acquire) || activeEpoch.load(std::memory_order_acquire) != 0;
+          });
+        sleeping.store(false, std::memory_order_relaxed);
+        idlePolls = 0;
         continue;
         }
-      if(cv.wait_until(lock, deadline, [this]() { return stop || !armed; }))
+      idlePolls = 0;
+      const int64_t dl  = deadlineNs.load(std::memory_order_acquire);
+      const int64_t now = steadyNowNs();
+      if(dl > 0 && now >= dl) {
+        firing.store(true, std::memory_order_release);
+        if(activeEpoch.compare_exchange_strong(ep, 0, std::memory_order_acq_rel)) {
+          if(lua_State* L = targetL.load(std::memory_order_acquire))
+            lua_callbacks(L)->interrupt = &ModHost::watchdogInterrupt;
+          }
+        firing.store(false, std::memory_order_release);
         continue;
-      if(armed && targetL != nullptr) {
-        lua_callbacks(targetL)->interrupt = &ModHost::watchdogInterrupt;
-        armed = false;
         }
+      const int64_t remUs = (dl > now) ? std::clamp<int64_t>((dl - now) / 1000, 20, 200) : 20;
+      std::this_thread::sleep_for(std::chrono::microseconds(remUs));
       }
     });
   }
 
 void ModHost::Watchdog::shutdown() {
+  stop.store(true, std::memory_order_release);
+  activeEpoch.store(0, std::memory_order_release);
+  deadlineNs.store(0, std::memory_order_release);
   {
-    std::lock_guard<std::mutex> lock(mtx);
-    stop  = true;
-    armed = false;
+    std::lock_guard<std::mutex> lock(wakeMtx);
   }
-  cv.notify_all();
+  wakeCv.notify_all();
   if(worker.joinable())
     worker.join();
   }
 
 void ModHost::Watchdog::arm(lua_State* L, uint32_t budgetUs) {
   lua_callbacks(L)->interrupt = nullptr;
-  {
-    std::lock_guard<std::mutex> lock(mtx);
-    targetL  = L;
-    deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(budgetUs);
-    armed    = true;
-  }
-  cv.notify_one();
+  const int64_t dl = steadyNowNs() + int64_t(budgetUs) * 1000;
+  targetL.store(L, std::memory_order_relaxed);
+  deadlineNs.store(dl, std::memory_order_release);
+  armedEpoch = ++nextEpoch;
+  if(armedEpoch == 0)
+    armedEpoch = ++nextEpoch;
+  activeEpoch.store(armedEpoch, std::memory_order_seq_cst);
+  if(sleeping.load(std::memory_order_seq_cst)) {
+    std::lock_guard<std::mutex> lock(wakeMtx);
+    wakeCv.notify_one();
+    }
   }
 
 void ModHost::Watchdog::disarm(lua_State* L) {
-  {
-    std::lock_guard<std::mutex> lock(mtx);
-    armed   = false;
-    targetL = nullptr;
-  }
+  deadlineNs.store(0, std::memory_order_relaxed);
+  uint64_t expected = armedEpoch;
+  if(!activeEpoch.compare_exchange_strong(expected, 0, std::memory_order_acq_rel)) {
+    // The watchdog worker won the CAS for this epoch and is finishing lua_callbacks(L)->interrupt.
+    while(firing.load(std::memory_order_acquire))
+      std::this_thread::yield();
+    }
+  targetL.store(nullptr, std::memory_order_relaxed);
   lua_callbacks(L)->interrupt = nullptr;
   }
 
@@ -149,6 +199,7 @@ void ModHost::closeModLua(ModRuntime& mod) {
     mod.L = nullptr;
     }
   mod.trampolineRef = LUA_NOREF;
+  mod.behaviors.clear();
   mod.eventRefs.clear();
   mod.hookRefs.clear();
   mod.registeredPanels.clear();
@@ -222,6 +273,8 @@ void ModHost::bindSdkGlobals(ModRuntime& mod, lua_State* L) {
     lua_pushlightuserdata(L, &mod);
     lua_pushcclosure(L, fn, dbgName, 1);
     };
+
+  bindComponents(mod,L);
 
   // events.on(name, fn)
   lua_newtable(L);
@@ -434,6 +487,8 @@ void ModHost::bindSdkGlobals(ModRuntime& mod, lua_State* L) {
   pushFn([](lua_State* s) -> int {
     auto* rt = runtimeFromUpvalue(s);
     auto* host = rt->host;
+    if(host->componentFrame)
+      return componentTransaction(s);
     if(host->inReadOnlyHook)
       luaL_error(s, "world.transaction is forbidden inside a read-only synchronous hook");
     luaL_checktype(s, 1, LUA_TFUNCTION);
@@ -855,7 +910,7 @@ bool ModHost::populateRegistryFromManifests(const std::vector<ModManifest>& mani
                                             ContentRegistry& registry,
                                             bool registerGothicStockBase,
                                             std::vector<std::string>& warnings,
-                                            std::string& error) const {
+                                            std::string& error) {
   if(registerGothicStockBase)
     registry.registerStockBase();
   for(const auto& m : manifests) {
@@ -1099,12 +1154,9 @@ bool ModHost::reloadScripts(std::string& report) {
   }
 
 bool ModHost::reloadData(ContentRegistry& registry,
-                         const std::filesystem::path& gameDir,
                          const std::filesystem::path& modsRoot,
-                         bool registerGothicStockBaseFallback,
                          std::vector<std::string>& warnings,
                          std::string& report,
-                         std::function<void(ContentRegistry&)> stockRegistrar,
                          bool* requiresFullReload) {
   if(requiresFullReload != nullptr)
     *requiresFullReload = false;
@@ -1117,10 +1169,10 @@ bool ModHost::reloadData(ContentRegistry& registry,
   std::string nextAiPackRel;
 
   const auto disabledIds = disabledModIdsFromEnv();
-  if(!gameDir.empty()) {
+  if(!activeGamePath.empty()) {
     ModManifest gameManifest;
     std::filesystem::path resolvedGameDir;
-    if(!resolveStandaloneGame(gameDir.string(), {}, gameManifest, resolvedGameDir, err)) {
+    if(!resolveStandaloneGame(activeGamePath.string(), {}, gameManifest, resolvedGameDir, err)) {
       report = "Reload data failed: " + err;
       return false;
       }
@@ -1145,17 +1197,15 @@ bool ModHost::reloadData(ContentRegistry& registry,
     }
 
   ContentRegistry staged;
-  if(stockRegistrar)
-    stockRegistrar(staged);
 
   if(!nextManifests.empty()) {
     if(!populateRegistryFromManifests(nextManifests, nextDirs, staged,
-                                      registerGothicStockBaseFallback, warnings, err)) {
+                                      activeGamePath.empty(), warnings, err)) {
       report = "Reload data failed: " + err;
       return false;
       }
     } else {
-    if(registerGothicStockBaseFallback)
+    if(activeGamePath.empty())
       staged.registerStockBase();
     if(!staged.freeze(err)) {
       report = "Reload data failed: " + err;

@@ -15,6 +15,7 @@
 
 #include "aibridge.h"
 #include "commandline.h"
+#include "game/bodycontroller.h"
 #include "game/chronicle.h"
 #include "game/gamehost.h"
 #include "game/gamerules.h"
@@ -26,20 +27,25 @@
 #include "gothic.h"
 #include "gothicglb.h"
 #include "jsonwriter.h"
+#include "linelibrary.h"
 #include "modbridge.h"
 #include "modkit/contentregistry.h"
 #include "modkit/modgamerules.h"
 #include "modkit/modhost.h"
 #include "modkit/modnarrative.h"
 #include "npcfind.h"
+#include "npccontroller.h"
 #include "npcview.h"
 #include "resources.h"
 #include "storyeffects.h"
+#include "storyworld.h"
+#include "voicebuffer.h"
 #include "tools/mod_worldbuilder.h"
 #include "world/world.h"
 
 #include <rapidjson/document.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -50,6 +56,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -87,7 +94,7 @@ void writeTextFile(const fs::path& p, std::string_view text) {
   out.write(text.data(), std::streamsize(text.size()));
   }
 
-void writeSelfContainedAshvaleGlb(const fs::path& path) {
+void writeSelfContainedAshvaleGlb(const fs::path& path, bool crate = false) {
   constexpr int   N    = 8;
   constexpr float Half = 50.f;
   constexpr float Step = (2.f * Half) / float(N);
@@ -121,8 +128,14 @@ void writeSelfContainedAshvaleGlb(const fs::path& path) {
       }
     }
 
+  if(crate) {
+    pos = {-0.4f,0,-0.4f, 0.4f,0,-0.4f, 0,0,0.4f, 0,0.8f,0};
+    nrm.resize(12);
+    uv.resize(8);
+    idx = {0,1,2, 0,3,1, 1,3,2, 2,3,0};
+    }
   gothicglb::GlbBuilder glb;
-  const std::string minMax = ",\"min\":[-50,0,-50],\"max\":[50,0,50]";
+  const std::string minMax = crate ? R"(,"min":[-0.4,0,-0.4],"max":[0.4,0.8,0.4])" : ",\"min\":[-50,0,-50],\"max\":[50,0,50]";
   const size_t aPos = glb.accessor(pos, 5126, "VEC3", 3, false, 34962, minMax);
   const size_t aNrm = glb.accessor(nrm, 5126, "VEC3", 3, false, 34962);
   const size_t aUv  = glb.accessor(uv,  5126, "VEC2", 2, false, 34962);
@@ -429,7 +442,7 @@ void testRpgContractsAndBaseGothicHello(const fs::path& repoRoot, const fs::path
     writeTextFile(baseDir / "mod.json", R"({
   "id": "base_gothic",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Gothic II",
   "game": {
@@ -444,7 +457,7 @@ void testRpgContractsAndBaseGothicHello(const fs::path& repoRoot, const fs::path
     writeTextFile(extraDir / "khorinis_addon" / "mod.json", R"({
   "id": "khorinis_addon",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1
 })");
     writeTextFile(extraDir / "khorinis_addon" / "ai" / "voices.json", R"({"npc_profiles":{}})");
@@ -484,7 +497,7 @@ void testRpgContractsAndBaseGothicHello(const fs::path& repoRoot, const fs::path
     writeTextFile(emptyAiBase / "mod.json", R"({
   "id": "base_gothic",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "kind": "game",
   "title": "Gothic II",
   "game": {
@@ -530,6 +543,11 @@ void testStandaloneSessionAndAiBridgeLifecycle(const fs::path& repoRoot, const f
   const fs::path glbPath  = tmpRoot / "ashvale_bridge_scene.glb";
   const fs::path worldOut = stagedGame / "content" / "worlds" / "ASHVALE";
   writeSelfContainedAshvaleGlb(glbPath);
+  // The staged package places a dynamic crate at the forge.
+  const auto meshes = stagedGame / "content" / "meshes";
+  fs::create_directories(meshes);
+  writeSelfContainedAshvaleGlb(meshes / "ash_crate.glb", true);
+  writeTextFile(meshes / "meshes.json", R"({"ASH_CRATE":{"glb":"ash_crate.glb"}})");
 
   modkit::WorldBuildOptions opts;
   opts.glbPath         = glbPath;
@@ -543,7 +561,7 @@ void testStandaloneSessionAndAiBridgeLifecycle(const fs::path& repoRoot, const f
   writeTextFile(addonDir / "mod.json", R"({
   "id": "ashvale_ai_addon",
   "version": "1.0.0",
-  "sdk_api": "^2.0",
+  "sdk_api": "^4.0",
   "state_schema": 1
 })");
   writeTextFile(addonDir / "ai" / "voices.json", R"({
@@ -646,9 +664,27 @@ void testStandaloneSessionAndAiBridgeLifecycle(const fs::path& repoRoot, const f
     {
       rapidjson::Document viewReq(rapidjson::kArrayType);
       viewReq.PushBack("ASH_BRAN", viewReq.GetAllocator());
-      NpcView viewProbe([](std::string&&) {});
+      std::vector<std::string> emittedViews;
+      NpcView viewProbe([&](std::string&& s) { emittedViews.push_back(std::move(s)); });
       const std::string viewJson = viewProbe.views(*world, viewReq);
       CHECK(viewJson.find("ASH_BRAN") != std::string::npos);
+
+      // Time-sliced NpcView::tick processes at most 2 viewers/tick and emits once the batch completes.
+      // Move hero to WP_ASH_SQUARE (0, 50, 0) where ASH_MIRA, ASH_BRAN, and ASH_VARD are within 2000 cm.
+      if(Npc* pl = world->player()) {
+        const auto savedPos = pl->position();
+        pl->setPosition(0.f, 50.f, 0.f);
+        viewProbe.tick(*world);
+        CHECK(emittedViews.empty()); // 3 nearby viewers -> first tick handles 2, batch not emitted yet
+        viewProbe.tick(*world);
+        CHECK(emittedViews.size() == 1u); // second tick finishes the 3rd viewer and emits npc_views
+        if(!emittedViews.empty()) {
+          const auto vdoc = parseJson(emittedViews.back());
+          CHECK(std::string_view(vdoc["type"].GetString()) == "npc_views");
+          CHECK(vdoc["views"].IsArray() && vdoc["views"].Size() == 3u);
+          }
+        pl->setPosition(savedPos);
+        }
     }
     if(gothic.consoleCommandFn) {
       std::string reply;
@@ -656,6 +692,57 @@ void testStandaloneSessionAndAiBridgeLifecycle(const fs::path& repoRoot, const f
       CHECK(reply.rfind("attached ASH_BRAN", 0) == 0);
       reply.clear();
       CHECK(gothic.consoleCommandFn("ai detach ASH_BRAN", reply));
+      }
+
+    // 4. EntityId safety regression: remove an NPC while tagged in StoryWorld and attached in NpcController.
+    if(Npc* bran = AiNpc::findNpc(*world, "ASH_BRAN")) {
+      std::vector<std::string> storyMsgs;
+      StoryWorld storyProbe([&](std::string&& s) { storyMsgs.push_back(std::move(s)); },
+                            [](World&, Npc&) {});
+      const auto tagDoc = parseJson(R"({"type":"story_tag","tag":"probe_tag","npcs":["ASH_BRAN"]})");
+      CHECK(storyProbe.tag(*world, tagDoc) == 1);
+
+      std::vector<std::string> ctrlMsgs;
+      NpcController ctrlProbe([&](std::string&& s) { ctrlMsgs.push_back(std::move(s)); });
+      std::string attachErr;
+      CHECK(ctrlProbe.attach(*world, "ASH_BRAN", attachErr));
+      CHECK(ctrlProbe.isAttached("ASH_BRAN"));
+
+      // Remove the NPC from the world BEFORE any tick() runs.
+      world->removeNpc(*bran);
+      CHECK(AiNpc::findNpc(*world, "ASH_BRAN") == nullptr);
+
+      // NpcController::action() must validate EntityId liveness and reject cleanly without UAF.
+      ctrlMsgs.clear();
+      const auto actDoc = parseJson(R"({"type":"action","id":"act1","npc":"ASH_BRAN","action":"wait","args":{"ms":500}})");
+      ctrlProbe.action(*world, actDoc);
+      CHECK(!ctrlProbe.isAttached("ASH_BRAN"));
+      bool sawRejected = false;
+      bool sawDetached = false;
+      for(const auto& m : ctrlMsgs) {
+        const auto d = parseJson(m);
+        const std::string_view ty = d["type"].GetString();
+        if(ty == "action_result" && std::string_view(d["status"].GetString()) == "rejected")
+          sawRejected = true;
+        if(ty == "detached" && std::string_view(d["reason"].GetString()) == "lost")
+          sawDetached = true;
+        }
+      CHECK(sawRejected);
+      CHECK(sawDetached);
+
+      // StoryWorld::tick() must resolve tagged EntityIds safely and report alive=0, dead=1 without UAF.
+      storyMsgs.clear();
+      storyProbe.tick(*world);
+      bool sawStoryWorld = false;
+      for(const auto& m : storyMsgs) {
+        const auto d = parseJson(m);
+        if(std::string_view(d["type"].GetString()) == "story_world" && d["tags"].IsArray() && d["tags"].Size() == 1u) {
+          CHECK(d["tags"][0]["alive"].GetInt() == 0);
+          CHECK(d["tags"][0]["dead"].GetInt() == 1);
+          sawStoryWorld = true;
+          }
+        }
+      CHECK(sawStoryWorld);
       }
     }
 
@@ -772,6 +859,117 @@ void testG2Optional(const fs::path& repoRoot, const fs::path& g2Path) {
   std::cout << "PASS: --g2 live G2 session & storyHost() verified\n";
   }
 
+void testVoiceBufferConcurrency() {
+  // 1. Exact chunk-boundary spanning and tail zero-padding.
+  {
+    VoiceBuffer vb(22050);
+    std::vector<int16_t> expected;
+    const size_t sizes[] = {100u, 250u, 700u};
+    int16_t val = 1;
+    for(size_t sz : sizes) {
+      std::vector<int16_t> chunk(sz);
+      for(size_t i = 0; i < sz; ++i) {
+        chunk[i] = val++;
+        expected.push_back(chunk[i]);
+        }
+      vb.append(reinterpret_cast<const uint8_t*>(chunk.data()), chunk.size() * sizeof(int16_t));
+      }
+    vb.finish();
+    CHECK(vb.isFinished());
+    CHECK(!vb.isDrained());
+    CHECK(vb.durationMs() == uint64_t(expected.size()) * 1000u / 22050u);
+
+    std::vector<int16_t> got;
+    int16_t frame[300];
+    while(!vb.isDrained()) {
+      vb.render(frame, 300u);
+      got.insert(got.end(), frame, frame + 300u);
+      }
+    CHECK(got.size() >= expected.size());
+    for(size_t i = 0; i < expected.size(); ++i)
+      CHECK(got[i] == expected[i]);
+    for(size_t i = expected.size(); i < got.size(); ++i)
+      CHECK(got[i] == 0);
+    CHECK(vb.lipTrack()->isFinished());
+    }
+
+  // 2. Concurrent producer (append + finish) and audio consumer (render) across 64 chunks.
+  {
+    VoiceBuffer vb(16000);
+    constexpr size_t kChunks = 64u;
+    constexpr size_t kChunkSamples = 512u;
+    std::atomic<size_t> recordedSamples{0};
+    vb.record([&](const int16_t*, size_t n) {
+      recordedSamples.fetch_add(n, std::memory_order_relaxed);
+      });
+
+    std::thread producer([&]() {
+      std::vector<int16_t> block(kChunkSamples);
+      for(size_t c = 0; c < kChunks; ++c) {
+        for(size_t i = 0; i < kChunkSamples; ++i)
+          block[i] = int16_t(((c * kChunkSamples + i) % 1000u) + 1u);
+        vb.append(reinterpret_cast<const uint8_t*>(block.data()), block.size() * sizeof(int16_t));
+        }
+      vb.finish();
+      });
+
+    int16_t out[256];
+    size_t nonZero = 0;
+    while(!vb.isDrained()) {
+      vb.render(out, 256u);
+      for(int16_t s : out)
+        if(s != 0)
+          ++nonZero;
+      }
+    producer.join();
+    CHECK(vb.isFinished());
+    CHECK(vb.isDrained());
+    CHECK(nonZero == kChunks * kChunkSamples);
+    CHECK(vb.durationMs() == (kChunks * kChunkSamples * 1000u) / 16000u);
+    CHECK(vb.lipTrack()->isFinished());
+    CHECK(recordedSamples.load(std::memory_order_relaxed) >= kChunks * kChunkSamples);
+    }
+  std::cout << "PASS: VoiceBuffer chunked PCM & multithreaded concurrency verified\n";
+  }
+
+void testJsonBuilderAndLineLibraryHelpers() {
+  // JsonBuilder escapes quotes, backslashes, and control characters in arrays/objects.
+  JsonBuilder b;
+  b.startArray()
+   .object()
+     .str("name","WP_\"QUOTE\"\\SLASH")
+     .str("room","SECTOR\nLINE")
+     .integer("x",42)
+     .boolean("fp",false)
+   .end()
+   .endArray();
+  const auto encoded = b.finish();
+  rapidjson::Document doc;
+  doc.Parse(encoded.data(),encoded.size());
+  CHECK(!doc.HasParseError() && doc.IsArray() && doc.Size()==1);
+  CHECK(std::string_view(doc[0]["name"].GetString())=="WP_\"QUOTE\"\\SLASH");
+  CHECK(std::string_view(doc[0]["room"].GetString())=="SECTOR\nLINE");
+  CHECK(doc[0]["x"].GetInt()==42);
+  CHECK(!doc[0]["fp"].GetBool());
+
+  // LineLibrary::add() returns Line& directly without requiring follow-up find() scans.
+  LineLibrary lib;
+  auto& added = lib.add("AIB_TEST_1","ASH_MIRA","Hello world");
+  added.mood   = "friendly";
+  added.filler = true;
+  added.to     = "ASH_BRAN";
+  auto* found = lib.find("AIB_TEST_1");
+  CHECK(found==&added);
+  CHECK(found->mood=="friendly" && found->filler && found->to=="ASH_BRAN");
+
+  // BodyController::hasPendingEvents() reports empty cleanly without serializing JSON.
+  BodyController::reset("contract_test");
+  BodyController::drainJson();
+  CHECK(!BodyController::hasPendingEvents());
+
+  std::cout << "PASS: JsonBuilder escaping, LineLibrary::add() ref, BodyController::hasPendingEvents()\n";
+  }
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -788,6 +986,8 @@ int main(int argc, char** argv) {
 
   try {
     const fs::path repoRoot(MODKIT_REPO_ROOT);
+    testVoiceBufferConcurrency();
+    testJsonBuilderAndLineLibraryHelpers();
     testRpgContractsAndBaseGothicHello(repoRoot, tmpRoot);
     testStandaloneSessionAndAiBridgeLifecycle(repoRoot, tmpRoot);
     if(!g2Path.empty())

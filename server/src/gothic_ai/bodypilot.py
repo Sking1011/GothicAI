@@ -227,6 +227,7 @@ class FightSummary:
     engine_p99_us: float | None = None
     selected_actions: tuple[tuple[str, int], ...] = ()
     accepted_actions: tuple[tuple[str, int], ...] = ()
+    heartbeat_timeouts: int = 0
 
 
 @dataclass(frozen=True)
@@ -2047,6 +2048,7 @@ class BodyFight:
                                    if self._selected_actions[name]),
             accepted_actions=tuple((name, self._accepted_actions[name]) for name in BODY_ACTIONS
                                    if self._accepted_actions[name]),
+            heartbeat_timeouts=self._heartbeat_timeouts,
         )
         log.info(
             "neural-body end npc=%s target_kind=%s target_name=%s reason=%s end_trigger=%s "

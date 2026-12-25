@@ -106,7 +106,8 @@ vec4 raySampleScene(const vec3 rayOrigin, const vec3 rayDirection) {
 
   //const float mip    = log2(rayT / 500.0);
   const float mip    = computeTextureLOD(rayT,rayDirection,norm);
-  const vec3  diff   = textureLod(sampler2D(textures[nonuniformEXT(id)], smp),uv,mip).rgb;
+  const vec3  diff   = hit.crown ? crownColor(uv0).rgb
+                                 : textureLod(sampler2D(textures[nonuniformEXT(id)], smp),uv,mip).rgb;
 
 #if defined(LIGHTING)
   float lamb   = max(dot(norm, scene.sunDir), 0);

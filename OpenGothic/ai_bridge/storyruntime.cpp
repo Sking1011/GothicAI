@@ -380,8 +380,10 @@ std::string StoryRuntime::checkExpr(const ExprP& e) {
           error = storygraph::ident(x.name) + " takes " + std::to_string(fn->parameters.size()) + " arguments";
         break;
       case Expr::Fn:
-        if(const auto& helper = preparedHelpers.at(x.name); helper.params!=x.args.size())
-          error = storygraph::ident(x.name) + " takes " + std::to_string(helper.params) + " arguments";
+        if(const auto it = preparedHelpers.find(x.name); it==preparedHelpers.end())
+          error = "no helper " + storygraph::ident(x.name);
+        else if(it->second.params!=x.args.size())
+          error = storygraph::ident(x.name) + " takes " + std::to_string(it->second.params) + " arguments";
         break;
       default:
         break;

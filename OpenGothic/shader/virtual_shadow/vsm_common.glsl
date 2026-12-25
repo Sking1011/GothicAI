@@ -9,6 +9,21 @@
 const int VSM_PAGE_SIZE     = 128;
 const int VSM_PAGE_TBL_SIZE = 32;  // small for testing, 64 can be better
 const int VSM_PAGE_MIPS     = 16;
+const int VSM_CROWN_DIRTY   = 1 << 30; // cacheTags.z, outside the physical slot index
+const int VSM_CROWN_TURN    = 1 << 29; // the same, but the page may be shown as it is for some frames more
+const int VSM_CROWN_LATE    = 1 << 28; // the same, until the page's own turn (vsmPageTurn)
+const int VSM_CROWN_FLAGS   = VSM_CROWN_DIRTY | VSM_CROWN_TURN | VSM_CROWN_LATE;
+const uint VSM_LATE_TURNS   = 16u;     // frames a late page may wait. VsmCache::LateTurns
+const float VSM_DEPTH_STEPS = 256.0;   // the sun's depth range snaps by 1/256 of itself. VsmSunGrid::DepthSnapCm
+const uint VsmSkinnedCrown = 1u << 14u;
+const uint VsmRestedCrown  = 1u << 15u;
+// The static pages of the finest mips refreshed in one frame, halved after each frame that did not fit
+const int  VSM_NEAR_MIPS   = 2;
+const uint VSM_NEAR_PAGES  = 256u;
+const uint VSM_NEAR_SHIFTS = 5u;
+const int  VSM_NEAR_TURNS  = 16; // frames to refresh every near page around a moving camera, VsmCache::NearTurns
+const uint VsmCrownTexels  = 21u;       // push.flags of cullVsm, two bits: log2 of the sun texels a crown's cut may be off by
+const uint VsmNearCrowns   = 1u << 20u; // push.flags of cullVsm: crowns at rest are cached at mips 0 and 1 too
 // Receiver depth is written with its low 16 bits clear. On the fog caster mips the low bit is
 // set for fog-only marks and remains clear where the GBuffer marked a receiver before fog.
 const uint VSM_FOG_ONLY_DEPTH_BIT = 1u;
@@ -377,6 +392,11 @@ float vsmApplyProjective(float fragZ) {
 
   const float refZ  = (fragZ - (fragZ*k + kw))/fragZ;
   return refZ;
+  }
+
+// The turn of a sun page among VSM_LATE_TURNS frames. Neighbours get different turns.
+uint vsmPageTurn(ivec2 world) {
+  return uint((world.x&1)|((world.y&1)<<1)|((world.x&2)<<1)|((world.y&2)<<2));
   }
 
 #endif

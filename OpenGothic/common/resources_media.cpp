@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -177,6 +178,48 @@ bool readSoundFileBytes(const std::filesystem::path& path, std::vector<uint8_t>&
   out.resize(static_cast<size_t>(pos));
   file.seekg(0, std::ios::beg);
   return static_cast<bool>(file.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(pos)));
+  }
+
+std::filesystem::path findSoundOverride(std::string_view name, const std::vector<std::filesystem::path>& dirs) {
+  std::filesystem::path contentSound;
+  static constexpr std::array<std::string_view, 4> kSoundSubDirs = {"sounds", "sound", "sfx", "speech"};
+  const bool hasExt = hasAnyExtensionInBasename(name);
+  const bool isWav  = FileExt::hasExt(name, "WAV");
+  const bool isOgg  = FileExt::hasExt(name, "OGG");
+
+  for(auto it = dirs.rbegin(); it != dirs.rend() && contentSound.empty(); ++it) {
+    for(std::string_view subDir : kSoundSubDirs) {
+      contentSound = resolveInContentDir(*it, subDir, name);
+      if(!contentSound.empty())
+        break;
+      if(!hasExt) {
+        std::string cand(name);
+        cand += ".ogg";
+        contentSound = resolveInContentDir(*it, subDir, cand);
+        if(!contentSound.empty())
+          break;
+        cand.resize(name.size());
+        cand += ".wav";
+        contentSound = resolveInContentDir(*it, subDir, cand);
+        if(!contentSound.empty())
+          break;
+        } else if(isWav && name.size() > 4) {
+        std::string cand(name.substr(0, name.size() - 4));
+        cand += ".ogg";
+        contentSound = resolveInContentDir(*it, subDir, cand);
+        if(!contentSound.empty())
+          break;
+        } else if(isOgg && name.size() > 4) {
+        std::string cand(name.substr(0, name.size() - 4));
+        cand += ".wav";
+        contentSound = resolveInContentDir(*it, subDir, cand);
+        if(!contentSound.empty())
+          break;
+        }
+      }
+    }
+
+  return contentSound;
   }
 
 } // namespace
@@ -346,75 +389,165 @@ std::filesystem::path Resources::resolveMusicAsset(std::string_view fileOrName,
   return {};
   }
 
+bool Resources::prepareSoundBuffers(const std::vector<std::string_view>& names) {
+  if(names.empty())
+    return true;
+  std::lock_guard<std::recursive_mutex> guard(inst->sync);
+  const auto* first=inst->baseAudio.find(names.front());
+  if(first==nullptr)
+    return true;
+
+  // One effect at a time. Never wait here or let a discarded request block
+  // the game thread when replacing its future.
+  auto& pending=inst->pendingAudio;
+  if(pending.valid()) {
+    if(pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
+      return false;
+    if(inst->pendingAudioPayload==first->payload) {
+      inst->preparedAudio=pending.get();
+      return true;
+      }
+    }
+
+  uint64_t remaining=2*1024*1024;
+  std::vector<std::pair<std::string,AudioData::Sound>> files;
+  for(auto name:names) {
+    auto* source=inst->baseAudio.find(name);
+    if(source==nullptr || source->size>remaining)
+      break;
+    remaining-=source->size;
+    files.emplace_back(name,*source);
+    }
+  if(files.empty())
+    return true;
+
+  // Only copied base metadata crosses threads. Overrides, decoding and the
+  // choice of variant still run through the normal loading path.
+  inst->preparedAudio.clear();
+  pending={};
+  try {
+    pending=std::async(std::launch::async,[dir=inst->baseAudio.dir, files=std::move(files)] {
+      AudioData::Index index;
+      index.dir=dir;
+      AudioBatch batch;
+      for(auto& [name,source]:files) {
+        try {
+          std::vector<uint8_t> bytes;
+          AudioData::readPayload(index,source,name,bytes);
+          batch.emplace(source.payload,std::move(bytes));
+          }
+        catch(const std::runtime_error&) {
+          // A failed hint is retried and reported only if the base file wins.
+          }
+        }
+      return batch;
+      });
+    inst->pendingAudioPayload=first->payload;
+    }
+  catch(const std::system_error&) {
+    return true; // No worker available. Use the normal synchronous read.
+    }
+  return false;
+  }
+
+std::function<Tempest::Sound()> Resources::soundReader(std::string name) {
+  // A mod callback may call back into the game. Only copied bytes, search
+  // roots and the selected base record are safe to hand to an audio worker.
+  std::lock_guard<std::recursive_mutex> guard(inst->sync);
+  std::vector<uint8_t> data;
+  auto& fn=GameServices::inst().externalSoundFn;
+  const bool supplied=fn && fn(name,data);
+  auto* base=inst->baseAudio.find(name);
+  return [name=std::move(name),data=std::move(data),supplied,dirs=contentDirs(),
+          dir=inst->baseAudio.dir,source=base ? *base : AudioData::Sound{}]() mutable {
+    if(!supplied) {
+      const auto overridePath=findSoundOverride(name,dirs);
+      if(!overridePath.empty()) {
+        if(!readSoundFileBytes(overridePath,data))
+          throw std::runtime_error("unable to read sound override: "+name);
+        }
+      else {
+        if(source.payload.empty()) return Tempest::Sound{};
+        AudioData::Index index;
+        index.dir=dir;
+        AudioData::readPayload(index,source,name,data);
+        }
+      }
+    Tempest::MemReader rd(data.data(),data.size());
+    return Tempest::Sound(rd);
+    };
+  }
+
 Tempest::Sound Resources::implLoadSoundBuffer(std::string_view name) {
   if(name.empty())
     return Tempest::Sound();
 
   auto& external = GameServices::inst().externalSoundFn;
-  if(!(external && external(name,fBuff))) {
-    std::filesystem::path contentSound;
-    static constexpr std::array<std::string_view, 4> kSoundSubDirs = {"sounds", "sound", "sfx", "speech"};
-    const bool hasExt = hasAnyExtensionInBasename(name);
-    const bool isWav  = FileExt::hasExt(name, "WAV");
-    const bool isOgg  = FileExt::hasExt(name, "OGG");
-    const auto dirs   = contentDirs();
-
-    for(auto it = dirs.rbegin(); it != dirs.rend() && contentSound.empty(); ++it) {
-      for(std::string_view subDir : kSoundSubDirs) {
-        contentSound = resolveInContentDir(*it, subDir, name);
-        if(!contentSound.empty())
-          break;
-        if(!hasExt) {
-          std::string cand(name);
-          cand += ".ogg";
-          contentSound = resolveInContentDir(*it, subDir, cand);
-          if(!contentSound.empty())
-            break;
-          cand.resize(name.size());
-          cand += ".wav";
-          contentSound = resolveInContentDir(*it, subDir, cand);
-          if(!contentSound.empty())
-            break;
-          } else if(isWav && name.size() > 4) {
-          std::string cand(name.substr(0, name.size() - 4));
-          cand += ".ogg";
-          contentSound = resolveInContentDir(*it, subDir, cand);
-          if(!contentSound.empty())
-            break;
-          } else if(isOgg && name.size() > 4) {
-          std::string cand(name.substr(0, name.size() - 4));
-          cand += ".wav";
-          contentSound = resolveInContentDir(*it, subDir, cand);
-          if(!contentSound.empty())
-            break;
-          }
-        }
+  if(external && external(name,fBuff))
+    return decodeSound(name,fBuff);
+  const auto source = locateSound(name);
+  if(source.file.empty() && source.base!=nullptr) {
+    // Bytes that prepareSoundBuffers() has already read. Only this thread takes them.
+    try {
+      if(pendingAudio.valid() && pendingAudioPayload==source.base->payload)
+        preparedAudio=pendingAudio.get();
       }
-
-    if(!contentSound.empty()) {
-      if(!readSoundFileBytes(contentSound, fBuff)) {
-        Tempest::Log::e("unable to read sound \"", FileUtil::pathToUtf8(contentSound), "\"");
-        return Tempest::Sound();
-        }
+    catch(const std::exception&) {
+      // Read it again below, which reports the error.
+      }
+    if(auto bytes=preparedAudio.extract(source.base->payload); !bytes.empty()) {
+      fBuff=std::move(bytes.mapped());
       if(census)
-        census->replaced(name, FileUtil::pathToUtf8(contentSound.generic_string()));
-      } else {
-      const auto* source = baseAudio.find(name);
-      if(source==nullptr)
-        return Tempest::Sound();
-      try {
-        AudioData::readPayload(baseAudio,*source,name,fBuff);
-        }
-      catch(const std::exception& error) {
-        Tempest::Log::e("base: ",error.what());
-        if(census) census->missing(name,error.what());
-        return Tempest::Sound();
-        }
-      if(census) census->audioLoaded(name,*source);
+        census->audioLoaded(name,*source.base);
+      return decodeSound(name,fBuff);
       }
     }
+  return readSound(name,source,fBuff);
+  }
+
+Resources::SoundSource Resources::locateSound(std::string_view name) const {
+  SoundSource source;
+  source.file = findSoundOverride(name,contentDirs());
+  if(source.file.empty())
+    source.base = baseAudio.find(name);
+  return source;
+  }
+
+Tempest::Sound Resources::readSound(std::string_view name, const SoundSource& source, std::vector<uint8_t>& buffer) {
+  if(!source.file.empty()) {
+    if(!readSoundFileBytes(source.file, buffer)) {
+      Tempest::Log::e("unable to read sound \"", FileUtil::pathToUtf8(source.file), "\"");
+      return Tempest::Sound();
+      }
+    if(census) {
+      std::lock_guard<std::recursive_mutex> g(sync);
+      census->replaced(name, FileUtil::pathToUtf8(source.file.generic_string()));
+      }
+    } else {
+    if(source.base==nullptr)
+      return Tempest::Sound();
+    try {
+      AudioData::readPayload(baseAudio,*source.base,name,buffer);
+      }
+    catch(const std::exception& error) {
+      Tempest::Log::e("base: ",error.what());
+      if(census) {
+        std::lock_guard<std::recursive_mutex> g(sync);
+        census->missing(name,error.what());
+        }
+      return Tempest::Sound();
+      }
+    if(census) {
+      std::lock_guard<std::recursive_mutex> g(sync);
+      census->audioLoaded(name,*source.base);
+      }
+    }
+  return decodeSound(name,buffer);
+  }
+
+Tempest::Sound Resources::decodeSound(std::string_view name, const std::vector<uint8_t>& bytes) {
   try {
-    Tempest::MemReader rd(fBuff.data(),fBuff.size());
+    Tempest::MemReader rd(bytes.data(),bytes.size());
     return Tempest::Sound(rd);
     }
   catch(...) {
@@ -422,4 +555,38 @@ Tempest::Sound Resources::implLoadSoundBuffer(std::string_view name) {
     Tempest::Log::e("unable to load sound \"",cname,"\"");
     return Tempest::Sound();
     }
+  }
+
+// The voice of the bridge is asked for as its line begins and never kept: until then the line can be hushed, and
+// another one can come under the same name
+static bool externalSpeech(std::string_view name, std::vector<uint8_t>& bytes) {
+  auto& external = GameServices::inst().externalSoundFn;
+  return external && external(name,bytes);
+  }
+
+bool Resources::requestSpeech(std::string_view name) {
+  std::vector<uint8_t> bytes;
+  if(name.empty() || externalSpeech(name,bytes))
+    return true;
+  return inst->speech.request(name,[&]() -> SpeechLoader::Job {
+    // The file is looked for here: the content folders belong to the main thread
+    std::lock_guard<std::recursive_mutex> g(inst->sync);
+    auto source = inst->locateSound(name);
+    if(source.file.empty() && source.base==nullptr)
+      return nullptr;
+    return [r=inst,cue=std::string(name),source=std::move(source)] {
+      std::vector<uint8_t> buffer;
+      return r->readSound(cue,source,buffer);
+      };
+    });
+  }
+
+std::shared_ptr<const SpeechLoader::Line> Resources::loadSpeech(std::string_view name, bool lips) {
+  std::vector<uint8_t> bytes;
+  const bool external = externalSpeech(name,bytes);
+  if(auto line = external ? nullptr : inst->speech.find(name))
+    return line;
+  auto sound = external ? decodeSound(name,bytes) : loadSoundBuffer(name);
+  auto track = lips && !sound.isEmpty() ? LipSync::Track::fromSound(sound,name) : nullptr;
+  return std::make_shared<const SpeechLoader::Line>(std::move(sound),std::move(track));
   }

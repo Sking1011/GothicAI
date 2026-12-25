@@ -1,99 +1,28 @@
 #include "contentregistry.h"
+#include "contentregistry_internal.h"
 
 #include <rapidjson/document.h>
 
 #include <algorithm>
-#include <cctype>
+#include <cmath>
 
 namespace modkit {
 
 namespace {
 
-template <class MapT>
-auto findWithAlias(const MapT& map, std::string_view id) -> typename MapT::const_iterator {
-  if(auto it = map.find(id); it != map.end())
-    return it;
-  const std::string alias = ContentRegistry::canonicalAliasId(id);
-  if(alias != id) {
-    if(auto it = map.find(alias); it != map.end())
-      return it;
-    }
-  return map.end();
-  }
-
-template <class MapT>
-bool hasWithAlias(const MapT& map, std::string_view id) {
-  return findWithAlias(map, id) != map.end();
-  }
-
-std::string strOf(const rapidjson::Value& obj, const char* key, std::string_view fallback = {}) {
-  if(auto it = obj.FindMember(key); it != obj.MemberEnd() && it->value.IsString())
-    return std::string(it->value.GetString(), it->value.GetStringLength());
-  return std::string(fallback);
-  }
-
-std::string strOfAny(const rapidjson::Value& obj, const char* key1, const char* key2,
-                     std::string_view fallback = {}) {
-  if(auto it = obj.FindMember(key1); it != obj.MemberEnd() && it->value.IsString())
-    return std::string(it->value.GetString(), it->value.GetStringLength());
-  return strOf(obj, key2, fallback);
-  }
-
-bool eqIgnoreCase(std::string_view a, std::string_view b) noexcept {
-  if(a.size() != b.size())
-    return false;
-  for(size_t i = 0; i < a.size(); ++i) {
-    if(std::tolower(static_cast<unsigned char>(a[i])) !=
-       std::tolower(static_cast<unsigned char>(b[i])))
-      return false;
-    }
-  return true;
-  }
-
-bool readVec3(const rapidjson::Value& val, Vec3f& out) {
-  if(val.IsArray() && val.Size() == 3 &&
-     val[0].IsNumber() && val[1].IsNumber() && val[2].IsNumber()) {
-    out = Vec3f{float(val[0].GetDouble()), float(val[1].GetDouble()), float(val[2].GetDouble())};
-    return true;
-    }
-  if(val.IsObject() &&
-     val.HasMember("x") && val["x"].IsNumber() &&
-     val.HasMember("y") && val["y"].IsNumber() &&
-     val.HasMember("z") && val["z"].IsNumber()) {
-    out = Vec3f{float(val["x"].GetDouble()), float(val["y"].GetDouble()), float(val["z"].GetDouble())};
-    return true;
-    }
-  return false;
-  }
+using detail::eqIgnoreCase;
+using detail::findWithAlias;
+using detail::hasWithAlias;
+using detail::readVec3;
+using detail::strOf;
+using detail::strOfAny;
 
 bool parseTradeGrantArray(const rapidjson::Value& obj, const char* key,
                           std::vector<TradeGrantDef>& out, std::string& error) {
   auto it = obj.FindMember(key);
   if(it == obj.MemberEnd())
     return true;
-  if(!it->value.IsArray()) {
-    error = std::string("Trade field '") + key + "' must be an array";
-    return false;
-    }
-  for(const auto& entry : it->value.GetArray()) {
-    if(!entry.IsObject()) {
-      error = std::string("Trade field '") + key + "' entry must be an object";
-      return false;
-      }
-    TradeGrantDef grant;
-    grant.itemId     = strOfAny(entry, "item_id", "item");
-    grant.itemSymbol = strOf(entry, "item_symbol");
-    if(grant.itemId.empty() && grant.itemSymbol.empty()) {
-      error = std::string("Trade grant in '") + key + "' requires 'item_id' or 'item_symbol'";
-      return false;
-      }
-    if(auto aIt = entry.FindMember("amount"); aIt != entry.MemberEnd() && aIt->value.IsUint())
-      grant.amount = std::max(1u, aIt->value.GetUint());
-    else if(auto cIt = entry.FindMember("count"); cIt != entry.MemberEnd() && cIt->value.IsUint())
-      grant.amount = std::max(1u, cIt->value.GetUint());
-    out.push_back(std::move(grant));
-    }
-  return true;
+  return detail::parseTradeGrantArray(it->value, out, false, key, error);
   }
 
 bool validateDomainOwnership(bool frozen, std::string_view kindLabel,
@@ -243,6 +172,24 @@ const TradeDef* ContentRegistry::findTrade(std::string_view canonicalId) const {
   }
 
 std::vector<const TradeDef*> ContentRegistry::tradesForTrader(std::string_view traderIdOrSymbol) const {
+  if(frozen) {
+    const std::string low = detail::toLowerAscii(traderIdOrSymbol);
+    const std::string res = detail::toLowerAscii(resolveCanonicalId(traderIdOrSymbol));
+    auto it1 = frozenTradesByTrader.find(low);
+    if(res == low)
+      return it1 != frozenTradesByTrader.end() ? it1->second : std::vector<const TradeDef*>{};
+    auto it2 = frozenTradesByTrader.find(res);
+    if(it1 == frozenTradesByTrader.end())
+      return it2 != frozenTradesByTrader.end() ? it2->second : std::vector<const TradeDef*>{};
+    if(it2 == frozenTradesByTrader.end())
+      return it1->second;
+    std::vector<const TradeDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const TradeDef* a, const TradeDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string targetResolved = resolveCanonicalId(traderIdOrSymbol);
   std::vector<const TradeDef*> out;
   for(const auto& [id, def] : tradesById) {
@@ -261,6 +208,24 @@ const TrophyDef* ContentRegistry::findTrophy(std::string_view canonicalId) const
   }
 
 std::vector<const TrophyDef*> ContentRegistry::trophiesForTarget(std::string_view targetOrSpecies) const {
+  if(frozen) {
+    const std::string low = detail::toLowerAscii(targetOrSpecies);
+    const std::string res = detail::toLowerAscii(resolveCanonicalId(targetOrSpecies));
+    auto it1 = frozenTrophiesByTarget.find(low);
+    if(res == low)
+      return it1 != frozenTrophiesByTarget.end() ? it1->second : std::vector<const TrophyDef*>{};
+    auto it2 = frozenTrophiesByTarget.find(res);
+    if(it1 == frozenTrophiesByTarget.end())
+      return it2 != frozenTrophiesByTarget.end() ? it2->second : std::vector<const TrophyDef*>{};
+    if(it2 == frozenTrophiesByTarget.end())
+      return it1->second;
+    std::vector<const TrophyDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const TrophyDef* a, const TrophyDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string targetResolved = resolveCanonicalId(targetOrSpecies);
   std::vector<const TrophyDef*> out;
   for(const auto& [id, def] : trophiesById) {
@@ -279,6 +244,24 @@ const PlacementDef* ContentRegistry::findPlacement(std::string_view canonicalId)
   }
 
 std::vector<const PlacementDef*> ContentRegistry::placementsForWorld(std::string_view worldIdOrName) const {
+  if(frozen) {
+    const std::string low = detail::toLowerAscii(worldIdOrName);
+    const std::string res = detail::toLowerAscii(resolveCanonicalId(worldIdOrName));
+    auto it1 = frozenPlacementsByWorld.find(low);
+    if(res == low)
+      return it1 != frozenPlacementsByWorld.end() ? it1->second : std::vector<const PlacementDef*>{};
+    auto it2 = frozenPlacementsByWorld.find(res);
+    if(it1 == frozenPlacementsByWorld.end())
+      return it2 != frozenPlacementsByWorld.end() ? it2->second : std::vector<const PlacementDef*>{};
+    if(it2 == frozenPlacementsByWorld.end())
+      return it1->second;
+    std::vector<const PlacementDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const PlacementDef* a, const PlacementDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string worldResolved = resolveCanonicalId(worldIdOrName);
   std::vector<const PlacementDef*> out;
   for(const auto& [id, def] : placementsById) {
@@ -297,6 +280,24 @@ const RoutineDef* ContentRegistry::findRoutine(std::string_view canonicalId) con
   }
 
 std::vector<const RoutineDef*> ContentRegistry::routinesForNpc(std::string_view npcIdOrSymbol) const {
+  if(frozen) {
+    const std::string low = detail::toLowerAscii(npcIdOrSymbol);
+    const std::string res = detail::toLowerAscii(resolveCanonicalId(npcIdOrSymbol));
+    auto it1 = frozenRoutinesByNpc.find(low);
+    if(res == low)
+      return it1 != frozenRoutinesByNpc.end() ? it1->second : std::vector<const RoutineDef*>{};
+    auto it2 = frozenRoutinesByNpc.find(res);
+    if(it1 == frozenRoutinesByNpc.end())
+      return it2 != frozenRoutinesByNpc.end() ? it2->second : std::vector<const RoutineDef*>{};
+    if(it2 == frozenRoutinesByNpc.end())
+      return it1->second;
+    std::vector<const RoutineDef*> merged = it1->second;
+    for(const auto* p : it2->second)
+      if(std::find(merged.begin(), merged.end(), p) == merged.end())
+        merged.push_back(p);
+    std::sort(merged.begin(), merged.end(), [](const RoutineDef* a, const RoutineDef* b) { return a->id < b->id; });
+    return merged;
+    }
   const std::string npcResolved = resolveCanonicalId(npcIdOrSymbol);
   std::vector<const RoutineDef*> out;
   for(const auto& [id, def] : routinesById) {
@@ -333,11 +334,14 @@ std::string_view ContentRegistry::findStringText(std::string_view canonicalId,
   return {};
   }
 
-bool ContentRegistry::loadDomainsJson(const std::string& modId, std::string_view jsonText,
-                                      std::string& error) {
-  rapidjson::Document doc;
-  doc.Parse(jsonText.data(), jsonText.size());
-  if(doc.HasParseError() || !doc.IsObject()) {
+bool ContentRegistry::loadDomainsDoc(const std::string& modId, const void* docPtr,
+                                     std::string& error) {
+  if(docPtr == nullptr) {
+    error = "Invalid JSON in mod domain data file";
+    return false;
+    }
+  const auto& doc = *static_cast<const rapidjson::Document*>(docPtr);
+  if(!doc.IsObject()) {
     error = "Invalid JSON in mod domain data file";
     return false;
     }
@@ -462,7 +466,41 @@ bool ContentRegistry::loadDomainsJson(const std::string& modId, std::string_view
       def.worldId        = strOfAny(pVal, "world_id", "world");
       def.kind           = strOf(pVal, "kind", "mob");
       def.archetypeId    = strOfAny(pVal, "archetype_id", "archetype");
-      def.vobName        = strOf(pVal, "vob_name");
+      if((def.kind!="entity" && def.kind!="npc" && def.kind!="mob" && def.kind!="item") || (def.kind!="entity" && pVal.HasMember("components"))) {
+        error=def.id+": use kind entity with components";
+        return false;
+        }
+      if(def.kind=="entity") {
+        for(const auto& field:pVal.GetObject()) {
+          const std::string_view k(field.name.GetString(),field.name.GetStringLength());
+          if(k=="id" || k=="kind" || k=="pos" || k=="world_id" || k=="components") continue;
+          if(k=="disabled" && field.value.IsBool()) continue;
+          if(k=="yaw" && field.value.IsNumber() && std::isfinite(field.value.GetFloat())) continue;
+          error=def.id+": invalid entity field "+std::string(k);
+          return false;
+          }
+        const auto parts=pVal.FindMember("components");
+        if(def.id.find('/')!=std::string::npos || !pVal.HasMember("world_id") || def.worldId.empty() || !pVal.HasMember("pos") || parts==pVal.MemberEnd() || !parts->value.IsObject()) {
+          error=def.id+": expected world_id, pos and components";
+          return false;
+          }
+        for(const auto& field:parts->value.GetObject()) {
+          const std::string name(field.name.GetString(),field.name.GetStringLength());
+          if((name=="model" || name=="collision") && field.value.IsString() && field.value.GetStringLength()>0)
+            (name=="model" ? def.model : def.collision).assign(field.value.GetString(),field.value.GetStringLength());
+          else if(name=="mass_kg" && field.value.IsNumber() && std::isfinite(field.value.GetFloat()) && field.value.GetFloat()>0)
+            def.massKg=field.value.GetFloat();
+          else {
+            error=def.id+": invalid component field "+name;
+            return false;
+            }
+          }
+        if((def.model.empty() && def.collision.empty()) || (def.massKg>0 && def.collision.empty())) {
+          error=def.id+": missing model or collision, mass_kg requires collision";
+          return false;
+          }
+        }
+      def.placementKey        = strOf(pVal, "placement_key");
       def.waypoint       = strOf(pVal, "waypoint");
       def.keyItem        = strOf(pVal, "key_item");
       def.pickLockCombo  = strOf(pVal, "pick_lock_combo");
@@ -667,9 +705,7 @@ bool ContentRegistry::loadDomainsJson(const std::string& modId, std::string_view
       }
     for(auto m = sbIt->value.MemberBegin(); m != sbIt->value.MemberEnd(); ++m) {
       if(m->value.IsInt()) {
-        std::string key(m->name.GetString(), m->name.GetStringLength());
-        for(char& c : key)
-          c = char(std::toupper(static_cast<unsigned char>(c)));
+        std::string key = detail::toUpperAscii(std::string_view(m->name.GetString(), m->name.GetStringLength()));
         schemeBodystateMap[std::move(key)] = m->value.GetInt();
         }
       }
@@ -749,6 +785,13 @@ bool ContentRegistry::validateDomainsFreeze(std::string& error) const {
   for(const auto& [id, p] : placementsById) {
     if(p.disabled)
       continue;
+    if(p.kind=="entity" && (!p.pos || !std::isfinite(p.pos->x) || !std::isfinite(p.pos->y) ||
+                           !std::isfinite(p.pos->z) || !std::isfinite(p.yaw) ||
+                           p.worldId.empty() || (p.model.empty() && p.collision.empty()) ||
+                           (p.massKg>0 && p.collision.empty()))) {
+      error="Invalid entity placement after patches: "+id;
+      return false;
+      }
     if(isValidCanonicalId(p.worldId) && findWorld(p.worldId) == nullptr) {
       error = "Placement '" + id + "' references unknown world '" + p.worldId + "'";
       return false;

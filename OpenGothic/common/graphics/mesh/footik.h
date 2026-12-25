@@ -4,10 +4,11 @@
 #include <Tempest/Vec>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
-#include <vector>
 
 class Skeleton;
 class DynamicWorld;
@@ -20,6 +21,13 @@ class DynamicWorld;
 // tilted to the ground normal as a whole (surface_align) while IK is on.
 class FootIk final {
   public:
+    FootIk();
+    ~FootIk();
+    FootIk(const FootIk&);
+    FootIk& operator=(const FootIk&);
+    FootIk(FootIk&&) noexcept;
+    FootIk& operator=(FootIk&&) noexcept;
+
     // legs: hind (or the only) pair first, then the front pair; left before right
     enum Leg : uint8_t {
       Left       = 0,
@@ -97,17 +105,15 @@ class FootIk final {
     static Probe   playerProbe; // filled every frame while probing
 
     void           setSkeleton(const Skeleton* sk);
-    bool           isValid() const { return valid; }
-    bool           isQuadruped() const { return valid && quadruped; }
+    bool           isValid() const { return rig != nullptr; }
+    bool           isQuadruped() const;
     void           setCaptureAnkles(bool v) { captureAnkles = v; }
     // Bitmask of skeleton bone indices on the ancestor paths of the leg chains (empty if >64 bones or invalid)
-    uint64_t                    legAncestorMask() const { return legMaskSingleWord ? legMask[0] : 0; }
-    std::array<uint64_t, 2>     legAncestorMask128() const { return legMask; }
-    bool                        hasLegAncestor(size_t bone) const {
-      return bone < 128 && ((legMask[bone >> 6] & (uint64_t(1) << (bone & 63))) != 0);
-      }
+    uint64_t                    legAncestorMask() const;
+    std::array<uint64_t, 2>     legAncestorMask128() const;
+    bool                        hasLegAncestor(size_t bone) const;
 
-    float          legScale() const { return scale; }
+    float          legScale() const;
     auto           mkGroundInput(Input in, const DynamicWorld& physics, const Tempest::Matrix4x4& obj,
                                   bool alignedToGround, const class AimWalk* walk) const -> Input;
     // Moves the smoothed state toward the input; true if the pose has to be rebuilt
@@ -120,17 +126,16 @@ class FootIk final {
 
     void           debugLog(std::string_view name, const Input& in, bool verbose);
     void           probe(Probe& p, const Input& in) const;
+    bool           hasDebugStateAllocated() const noexcept { return bool(debug); }
 
   private:
-    struct Chain final {
-      size_t              thigh = size_t(-1);
-      size_t              calf  = size_t(-1);
-      size_t              foot  = size_t(-1);
-      size_t              toe   = size_t(-1);
-      std::vector<size_t> thighTree, calfTree, footTree;
-      bool                front    = false; // a front leg: upper arm, forearm, hand, finger
-      float               bendSign = 1;     // a nearly straight leg bends forward (knee) or backward (elbow)
+    friend struct FootIkRigContract;
+    friend struct FootIkDebugLazyContract;
+    struct Rig;
+    static std::shared_ptr<const Rig> buildRig(const Skeleton* sk);
+    static int setLogLevelForContract(int level);
 
+    struct LegState final {
       Tempest::Vec3       animAnkle  = {};
       Tempest::Vec3       animHip    = {};
       Tempest::Vec3       animToe    = {};
@@ -144,41 +149,44 @@ class FootIk final {
       Tempest::Vec3       heading    = {1,0,0};  // horizontal direction of the toes in the animation
       Tempest::Vec3       outDir     = {0,0,0};  // horizontal direction away from the other leg
       float               outward    = 0;        // radians the leg turns outward on a slope, smoothed
-      float               kneeDev    = 0;  // debug: degrees between the animated and the solved knee bend
-      float               tilt       = 0;  // debug: degrees the foot is tilted to the ground
-      float               roll       = 0;  // debug: degrees the foot is rolled sideways
-      float               yaw        = 0;  // debug: degrees the toes turned outward (+) from the animation
-      Tempest::Vec3       dbgAnim [4] = {};  // debug: thigh, calf, foot, toe before IK
-      Tempest::Vec3       dbgFinal[4] = {};  // debug: the same after IK
       };
 
-    float offset(const Chain& c, float floorY) const;
-    float swingOffset(const Chain& c, float floorY, float lowAnkle, float body) const;
-    void  solve(Tempest::Matrix4x4* tr, const Chain& c, const Tempest::Vec3& target,
+    struct DebugState;
+    struct DebugPtr final {
+      std::unique_ptr<DebugState> ptr;
+
+      DebugPtr();
+      ~DebugPtr();
+      DebugPtr(const DebugPtr& other);
+      DebugPtr& operator=(const DebugPtr& other);
+      DebugPtr(DebugPtr&& other) noexcept;
+      DebugPtr& operator=(DebugPtr&& other) noexcept;
+
+      explicit operator bool() const noexcept { return ptr!=nullptr; }
+      DebugState* get() const noexcept { return ptr.get(); }
+      DebugState* operator->() const noexcept { return ptr.get(); }
+      DebugState& operator*() const noexcept { return *ptr; }
+      void reset() noexcept;
+      DebugState& ensure();
+      };
+
+    float offset(const LegState& c, float floorY) const;
+    float swingOffset(const LegState& c, float floorY, float lowAnkle, float body) const;
+    void  solve(Tempest::Matrix4x4* tr, size_t legIdx, const Tempest::Vec3& target,
                 const Tempest::Vec3& normal, float outward, float toeOff) const;
 
-    const Skeleton* skeleton = nullptr;
-    Chain    legs[MaxLegs];
-    size_t   numLegs    = 0;
-    bool     quadruped  = false;
-    float    scale      = 1;    // leg length relative to a human: step heights scale with it
-    Tempest::Vec3 forward = {};  // four legs: horizontal direction from the hips to the shoulders
-    float    spread     = 0;    // a foot further than this from the origin: the pose is not valid yet
-    float    pelvis     = 0;  // how far the body is lowered, relative to the floor, smoothed
-    float    crouch     = 0;  // cm of the target on purpose (crouched to aim)
-    float    chest      = 0;  // four legs: how far the shoulders are lowered
-    float    roll       = 0;  // four legs: radians the body leans to its left side (+) across a slope, smoothed
-    float    pairWidth[2] = {}; // four legs: distance between the hips and between the shoulders
-    float    lastFloor  = 0;
-    float    lastDFloor = 0;  // how much the floor moved in the last frame
-    float    dbgTarget  = 0;
-    uint32_t dbgBad     = 0;
-    float    dbgLimit   = 0;
-    float    weight     = 0;
-    bool     valid      = false;
-    bool     captureAnkles = true;
-    std::array<uint64_t, 2> legMask = {{0, 0}};
-    bool     legMaskSingleWord = false;
-    uint64_t logTimer   = 0;
-    uint64_t logTime    = 0;
+    const Skeleton*            skeleton = nullptr;
+    std::shared_ptr<const Rig> rig;
+    LegState                   legs[MaxLegs];
+    Tempest::Vec3              forward = {};  // four legs: horizontal direction from the hips to the shoulders
+    float                      pelvis     = 0;  // how far the body is lowered, relative to the floor, smoothed
+    float                      crouch     = 0;  // cm of the target on purpose (crouched to aim)
+    float                      chest      = 0;  // four legs: how far the shoulders are lowered
+    float                      roll       = 0;  // four legs: radians the body leans to its left side (+) across a slope, smoothed
+    float                      pairWidth[2] = {}; // four legs: distance between the hips and between the shoulders
+    float                      lastFloor  = 0;
+    float                      lastDFloor = 0;  // how much the floor moved in the last frame
+    float                      weight     = 0;
+    bool                       captureAnkles = true;
+    DebugPtr                   debug;
   };

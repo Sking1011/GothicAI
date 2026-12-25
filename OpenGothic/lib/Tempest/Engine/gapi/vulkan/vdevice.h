@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <Tempest/AbstractGraphicsApi>
 #include <Tempest/RenderState>
 #include <Tempest/AccelerationStructure>
@@ -21,6 +22,7 @@
 #include "gapi/vulkan/vdescriptorallocator.h"
 #include "gapi/vulkan/vsamplercache.h"
 #include "gapi/vulkan/vpipelinecache.h"
+#include "gapi/vulkan/vdlss.h"
 #include "gapi/uploadengine.h"
 #include "exceptions/exception.h"
 #include "utility/compiller_hints.h"
@@ -360,6 +362,8 @@ class VDevice : public AbstractGraphicsApi::Device {
       bool     hasDeviceAddress   = false;
       bool     hasDynRendering    = false;
       bool     hasDescIndexing    = false;
+      bool     hasCoarseShading  = false;
+      bool     hasWideShading    = false;
       bool     hasBarycentrics    = false;
       bool     hasSpirv_1_4       = false;
       bool     hasDebugMarker     = false;
@@ -399,6 +403,9 @@ class VDevice : public AbstractGraphicsApi::Device {
     void                    waitIdle() override;
     void                    savePipelineCache() override;
     AbstractGraphicsApi::MemoryBudget memoryBudget() override;
+    AbstractGraphicsApi::GpuTime      lastGpuTime() override;
+    void                              keepImageMemory(bool keep) override;
+    AbstractGraphicsApi::ImageMemory  keptImageMemory() override;
     std::shared_ptr<VFence> submit(VCommandBuffer& cmd);
 
     static std::vector<VkExtensionProperties> extensionsList(VkPhysicalDevice dev);
@@ -418,6 +425,8 @@ class VDevice : public AbstractGraphicsApi::Device {
       }
 
     using DataMgr = UploadEngine<VDevice,VCommandBuffer,VBuffer>;
+    void                    uploadMesh(const std::function<void()>& record) override;
+    DataMgr::Commands*      meshCommands();
     DataMgr&                dataMgr() const { return *data; }
 
     VBuffer&                dummySsbo();
@@ -459,11 +468,17 @@ class VDevice : public AbstractGraphicsApi::Device {
     VPipelineCache          pipelineCache;
 
     VkProps                 props = {};
+#if defined(TEMPEST_BUILD_DLSS)
+    std::unique_ptr<VDlss>  dlss;           // Encoder::upscaleTemporal; null where it cannot run
+    bool                    dlssExtensions = false;
+#endif
 #if defined(OPENGOTHIC_ENABLE_FRAME_PROFILE) && OPENGOTHIC_ENABLE_FRAME_PROFILE
     bool                    profilePipelineStatistics=false;
-    uint32_t                profileTimestampBits=0;   // timestampValidBits of the graphics queue family
-    double                  profileTimestampPeriod=0; // nanoseconds per timestamp tick
 #endif
+    uint32_t                timestampBits   = 0; // timestampValidBits of the graphics queue family
+    double                  timestampPeriod = 0; // nanoseconds per timestamp tick
+    std::atomic<uint64_t>   gpuTimeNs{0};        // lastGpuTime, written by VCommandBuffer::collectGpuTime
+    std::atomic<uint32_t>   gpuTimeSerial{0};
 
     PFN_vkGetPhysicalDeviceMemoryProperties2KHR vkGetPhysicalDeviceMemoryProperties2 = nullptr;
 

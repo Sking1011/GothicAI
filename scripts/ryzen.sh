@@ -4,6 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="${RYZEN_SOURCE_ROOT:-$ROOT}"
 RYZEN_HOST="${RYZEN_HOST:-ryzen}"
 DEV_UBUNTU=0
 # memory.peak of 219 Ryzen builds (with page cache): median 1.72, max 9.52 GiB.
@@ -320,12 +321,13 @@ build_storygraph() {
     # Standalone execcheck.cpp uses std::find without <algorithm>. Supply the header
     # in the build flags so the wrapper works on GCC 15 without editing engine sources.
     source "$ROOT/scripts/ryzen-build.sh"
-    cmake -S "$ROOT/OpenGothic/ai_bridge/storygraph" -B "$build" -G Ninja \
+    ryzen_cmake -S "$ROOT/OpenGothic/ai_bridge/storygraph" -B "$build" -G Ninja \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       "${RYZEN_CMAKE_FLAGS[@]}" \
       -DCMAKE_CXX_FLAGS='-include algorithm' \
       >"$build/configure.log" 2>&1 || { local rc=$?; cat "$build/configure.log"; return "$rc"; }
-    cmake --build "$build" --target storygraph --parallel "${RYZEN_JOBS:-12}" \
+    rm -f "$build/source.sha256"
+    ryzen_cmake --build "$build" --target storygraph --parallel "${RYZEN_JOBS:-12}" \
       >"$build/build.log" 2>&1 || { local rc=$?; tail -80 "$build/build.log"; return "$rc"; }
     tail -3 "$build/build.log"
     printf '%s\n' "$digest" >"$build/source.sha256"
@@ -343,9 +345,11 @@ engine_ready() {
     export RYZEN_GAME_BIN="$cached/Gothic2Notr"
     return
   fi
-  [[ -x "$state/build/opengothic/Gothic2Notr" && -x "$state/build/opengothic/content-convert" && -f "$state/build/source.sha256" && -f "$state/build/CMakeCache.txt" ]] && \
+  local settings="$state/build/runner-settings.txt"
+  if [[ ! -f "$settings" ]]; then settings="$state/build/CMakeCache.txt"; fi
+  [[ -x "$state/build/opengothic/Gothic2Notr" && -x "$state/build/opengothic/content-convert" && -f "$state/build/source.sha256" && -f "$settings" ]] && \
      [[ "$(cat "$state/build/source.sha256")" == "$digest" ]] && \
-     grep -qx 'OPENGOTHIC_ENABLE_APP_CADENCE:BOOL=ON' "$state/build/CMakeCache.txt" || return 1
+     grep -qx 'OPENGOTHIC_ENABLE_APP_CADENCE:BOOL=ON' "$settings" || return 1
   [[ "$require_runner" != 1 || -x "$state/build/opengothic/gothic-body-runner" ]] || return 1
   export RYZEN_GAME_BIN="$state/build/opengothic/Gothic2Notr"
 }
@@ -376,8 +380,10 @@ import re
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-server = int(re.search(r'^PROTOCOL_VERSION\s*=\s*(\d+)',
-                      (root / 'server/src/gothic_ai/protocol.py').read_text(), re.M)[1])
+proto = root / 'server/src/gothic_ai/protocol/core.py'
+if not proto.is_file():
+    proto = root / 'server/src/gothic_ai/protocol.py'
+server = int(re.search(r'^PROTOCOL_VERSION\s*=\s*(\d+)', proto.read_text(), re.M)[1])
 engine = int(re.search(r'\bProtocolVersion\s*=\s*(\d+)\s*;',
                       (root / 'OpenGothic/ai_bridge/aibridge.cpp').read_text())[1])
 if server != engine:
@@ -500,19 +506,20 @@ build_engine() {
     mkdir -p "$state/build"
     # Reconfigure on tree changes: OpenGothic's source globs need this for new .cpp files.
     source "$ROOT/scripts/ryzen-build.sh"
-    cmake -S "$ROOT/OpenGothic" -B "$state/build" -G Ninja \
+    ryzen_cmake -S "$ROOT/OpenGothic" -B "$state/build" -G Ninja \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       "${RYZEN_CMAKE_FLAGS[@]}" \
       -DOPENGOTHIC_ENABLE_APP_CADENCE=ON -DOPENGOTHIC_ENABLE_FRAME_PROFILE="$frame_profile" \
       -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib" \
       >"$state/build/configure.log" 2>&1 || { local rc=$?; cat "$state/build/configure.log"; return "$rc"; }
+    rm -f "$state/build/source.sha256"
     local targets=(Gothic2Notr)
     if [[ "$require_runner" == 1 ]]; then
       targets+=(gothic-body-runner)
     else
       rm -f "$state/build/opengothic/gothic-body-runner"
     fi
-    cmake --build "$state/build" --target "${targets[@]}" --parallel "$jobs" \
+    ryzen_cmake --build "$state/build" --target "${targets[@]}" --parallel "$jobs" \
       >"$state/build/build.log" 2>&1 || { local rc=$?; tail -80 "$state/build/build.log"; return "$rc"; }
     tail -5 "$state/build/build.log"
     printf '%s\n' "$digest" >"$state/build/source.sha256"
@@ -711,7 +718,7 @@ if [[ "$ACTION" == bench ]]; then
   LOG_DIR="$2"
   if [[ -z "${WORLD:-}" && -z "${SAVE:-}" ]]; then
     COMMON="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
-    SAVE="$(dirname "$COMMON")/save_slot_1.sav"
+    SAVE="$(dirname "$COMMON")/world-components/save_slot_1.sav"
   fi
 elif [[ "$ACTION" != pytest && $# != 0 ]]; then
   echo 'Only pytest and bench accept arguments' >&2
@@ -1362,7 +1369,7 @@ disk_usage
 $(if [[ "$ACTION" == bench ]]; then printf 'export BENCH_HEADLESS=%q\n' "$BENCH_HEADLESS"; fi)
 $(if [[ "${base_project:-}" == 1 ]]; then echo 'export RYZEN_PREPARE_NATIVE_BASE=1'; fi)
 $(if [[ -n "${GQ_HOME+set}" ]]; then printf 'export GQ_HOME=%q\n' "$GQ_HOME"; fi)
-$(printf 'exec python3 -u -c %q %q %q' "$(cat "$ROOT/scripts/ryzen-lock.py")" "$STATE" "$REMOTE_HOME/gothic-ai/bin/gq")"
+$(printf 'exec python3 -u -c %q %q %q' "$(cat "${RYZEN_RUNNER:-$ROOT/scripts}/ryzen-lock.py")" "$STATE" "$REMOTE_HOME/gothic-ai/bin/gq")"
 printf -v bootstrap_command 'bash -c %q' "$bootstrap"
 : >"$OUTPUT"
 ssh -o BatchMode=yes -o ConnectTimeout=10 \
@@ -1438,7 +1445,7 @@ run_quick() {
   # would close that pipe on command completion and cancel the job at once.
   # Keep fd 8 in the wrapper: even SIGKILL of this shell must not release the
   # worktree lock while its gq job is still alive. tee must not retain that fd.
-  "$ROOT/scripts/gq" --host "$RYZEN_HOST" run "${GQ_ARGS[@]}" -- env "RYZEN_RUN_ID=$QUEUE_RUN" "$@" \
+  "${RYZEN_RUNNER:-$ROOT/scripts}/gq" --host "$RYZEN_HOST" run "${GQ_ARGS[@]}" -- env "RYZEN_RUN_ID=$QUEUE_RUN" "$@" \
     > >(exec 8>&-; tee -a "$OUTPUT") 2>&1 &
   GQ_PID=$!
   # A dropped control connection releases the snapshot lock. Stop our job too,
@@ -1633,9 +1640,12 @@ rsync -a --checksum --no-times --delete \
   --exclude=.claude/ --exclude=.codex/ --exclude=.DS_Store --exclude=node_modules/ \
   --exclude='.env*' --exclude=secrets/ --exclude='*.local.toml' --exclude='*.sqlite*' --exclude='*.log' \
   --exclude='*.sav' --exclude='*.vdf' --exclude='*.VDF' --exclude='*.o' --exclude='*.a' \
-  --exclude=/.bench/ --exclude=/.shorts/ --exclude=/.ryzen/ --exclude=/game/ --exclude=/data/ \
+  --exclude=/.bench/ --exclude=/.bench-out/ --exclude=/.shorts/ --exclude=/.ryzen/ --exclude=/game/ --exclude=/data/ \
   --exclude=/tts-samples/ --exclude=/site/_build/ \
   "$ROOT/" "$RYZEN_HOST:$REMOTE/source/"
+if [[ -n "${RYZEN_RUNNER:-}" ]]; then
+  rsync -ac "$RYZEN_RUNNER/ryzen.sh" "$RYZEN_RUNNER/ryzen-build.sh" "$RYZEN_HOST:$REMOTE/source/scripts/"
+fi
 
 if [[ "$ACTION" == pytest ]]; then
   GQ_ARGS=(--class quick --threads 4 --mem 6G --max "${RYZEN_MAX:-20m}" --name pytest)

@@ -89,6 +89,12 @@ void fixNpcFloorPosition(World& world, Npc& npc, float angle0, float distBias) {
     return;
   auto& dyn  = *dynPtr;
   auto  pos0 = npc.position();
+  // Distant routines keep the baked waypoint or interaction anchor. The
+  // returning physical actor resolves the live floor in updateSimpleMovement.
+  if(!npc.isPlayer() && !dyn.terrainReady(pos0,pos0,800.f+distBias)) {
+    npc.updateTransform();
+    return;
+    }
 
   if(!npc.hasCollision()) {
     auto ray = dyn.ray(pos0 + Tempest::Vec3(0, 100, 0), pos0 + Tempest::Vec3(0, -200, 0));

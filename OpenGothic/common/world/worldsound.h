@@ -1,18 +1,24 @@
 #pragma once
 
+#include <cstddef>
+#include <functional>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include <Tempest/SoundDevice>
 #include <Tempest/SoundEffect>
 #include <Tempest/Point>
 
 #include "asset/worldtypes.h"
-
-#include <mutex>
-
 #include "game/rpgvocabulary.h"
 #include "graphics/mesh/lipsync.h"
 
+class gtime;
 class GameSession;
 class TriggerEvent;
 class World;
@@ -20,21 +26,31 @@ class Npc;
 class Sound;
 class SoundFx;
 
+namespace WorldEntities { struct Sound; struct Music; }
+
 class WorldSound final {
   public:
+    class Components;
     WorldSound(GameSession& game, World& world);
     ~WorldSound();
 
-    void    setDefaultZone(const asset::VZoneMusic& vob);
-    void    addZone       (const asset::VZoneMusic& vob);
-    void    addSound      (const asset::VSound&     vob);
+    void    enableComponentStream();
+    Components* streamSources() { return components.get(); }
+    void    addZone(const WorldEntities::Music& music,const asset::Aabb& bounds);
+    void    addSound(const WorldEntities::Sound& sound,const Tempest::Vec3& position);
 
     // `voice`: the loudness of the line, for lip sync
     Sound   addDlgSound(std::string_view s, const Tempest::Vec3& pos, float range, uint64_t &timeLen,
                         std::shared_ptr<LipSync::Track>* voice = nullptr);
 
+    // The npc is about to say this line: true - say it, its sound is here; false - it is being loaded, ask in the next
+    // tick. OPENGOTHIC_SPEECH_ASYNC=0: always true, the line is loaded as it begins
+    static bool prepareSpeech(std::string_view s);
+
     void    aiOutput(const Tempest::Vec3& pos, std::string_view outputname);
 
+    bool    wantsAttachment(const WorldEntities::Sound& source,const Tempest::Vec3& position) const;
+    void    updateAttachment(Sound& voice,const WorldEntities::Sound& source,const Tempest::Vec3& position);
     void    tick(Npc& player);
     bool    execTriggerEvent(const TriggerEvent& e);
 
@@ -44,8 +60,14 @@ class WorldSound final {
     static const float talkRange;
 
   private:
+    friend struct WorldDataContract;
+    std::vector<std::pair<std::string,bool>> sourceSnapshot() const;
+
     struct WSound;
     struct Zone;
+
+    Zone* zoneAt(const Tempest::Vec3& position);
+    static bool daytime(gtime time);
 
     struct Effect {
       Tempest::SoundEffect eff;
@@ -72,6 +94,31 @@ class WorldSound final {
 
     using PEffect = std::shared_ptr<Effect>;
 
+    struct StringHash {
+      using is_transparent = void;
+      size_t operator()(std::string_view sv) const noexcept {
+        return std::hash<std::string_view>{}(sv);
+        }
+      };
+
+    using FreeSlotMap = std::unordered_map<std::string, PEffect, StringHash, std::equal_to<>>;
+
+    struct WorldEffDebugSnapshot {
+      bool     active           = false;
+      uint64_t restartTimeout   = 0;
+      size_t   pending0         = 0;
+      size_t   pending1         = 0;
+      bool     currentEmpty     = true;
+      bool     inActiveList     = false;
+      bool     queuedReactivate = false;
+      size_t   nextReactivated  = kInvalidIdx;
+      };
+
+    static constexpr size_t kInvalidIdx = std::numeric_limits<size_t>::max();
+
+    static bool needsTick(const WSound& w) noexcept;
+    void        debugWorldEffSnapshots(std::vector<WorldEffDebugSnapshot>& out) const;
+
     void    tickSoundZone(Npc& player);
     void    tickSlot(std::vector<PEffect>& eff);
     void    tickSlot(Effect& slot);
@@ -95,19 +142,27 @@ class WorldSound final {
 
     Tempest::Vec3                           plPos;
 
-    std::unordered_map<std::string,PEffect> freeSlot;
+    FreeSlotMap                             freeSlot;
     std::vector<PEffect>                    effect;
     std::vector<PEffect>                    effect3d; // snd_play3d
     std::vector<WSound>                     worldEff;
+    std::unordered_map<std::string, std::vector<size_t>, StringHash, std::equal_to<>> worldEffByName;
+    std::vector<size_t>                     activeWorldEff;
     std::vector<size_t>                     nearbyWorldEff;
+    size_t                                  reactivatedHead = kInvalidIdx;
     Tempest::Vec3                           cachedEffPos = {-1000000,-1000000,-1000000};
     bool                                    worldEffDirty = true;
     bool                                    worldSoundsDirty = true;
     bool                                    worldSoundsEnabled = true;
+    size_t                                  lastTickFreeSlotVisited = 0;
+    size_t                                  lastTickWorldEffVisited = 0;
+    size_t                                  lastExecTriggerVisited = 0;
 
+    std::unique_ptr<Components>              components;
     std::mutex                              sync;
 
     static const float maxDist;
 
   friend class Sound;
+  friend struct WorldSoundContract;
   };

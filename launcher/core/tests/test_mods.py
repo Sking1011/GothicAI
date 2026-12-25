@@ -2,6 +2,8 @@ import ast
 import hashlib
 import io
 import json
+import os
+import subprocess
 import sys
 import zipfile
 from dataclasses import replace
@@ -9,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from gothic_launcher import checks, cli, mods
+from gothic_launcher import checks, cli, mod_archives, mod_patches, mods
 from gothic_launcher.commands import Layout, Ports, child_env, game, services
 from gothic_launcher.control import Control
 from gothic_launcher.mods import (
@@ -39,7 +41,7 @@ LAYOUT = Layout(
 def _write_mod(root: Path, mod_id: str, **extra) -> Path:
     mod_dir = root / mod_id
     mod_dir.mkdir(parents=True, exist_ok=True)
-    manifest = {"id": mod_id, "version": "1.0.0", "sdk_api": "1.0.0", **extra}
+    manifest = {"id": mod_id, "version": "1.0.0", "sdk_api": "^4.0", **extra}
     (mod_dir / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
     return mod_dir
 
@@ -110,7 +112,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     archive = _pack_zip(
         tmp_path / "ember_v1.gmod",
         {
-            "ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "^4.0"}),
             "ember_mod/content/meshes/meshes.json": '{"OWN_BLADE":{"glb":"blade.glb"}}',
             "ember_mod/scripts/init.luau": "-- hello\n",
         },
@@ -123,7 +125,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     archive_v2 = _pack_zip(
         tmp_path / "ember_v2.zip",
         {
-            "mod.json": json.dumps({"id": "ember_mod", "version": "1.1.0", "sdk_api": "1.0.0"}),
+            "mod.json": json.dumps({"id": "ember_mod", "version": "1.1.0", "sdk_api": "^4.0"}),
             "scripts/init.luau": "-- v2\n",
         },
     )
@@ -131,11 +133,27 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     assert info2.version == "1.1.0" and info2.has_content is False
     assert (mods_dir / "ember_mod" / "scripts" / "init.luau").read_text(encoding="utf-8") == "-- v2\n"
 
+    folder = _write_mod(mods_dir, "fixture", data=["data/placements.json"])
+    (folder / "data").mkdir()
+    entity = {"kind": "entity", "id": "fixture:box", "world_id": "TEST.ZEN", "pos": [0, 0, 0],
+              "components": {"model": "BOX", "mass_kg": 18}}
+    payload = json.dumps({"placements": [entity]})
+    (folder / "data/placements.json").write_text(payload, encoding="utf-8")
+    archive = _pack_zip(tmp_path / "fixture.gmod", {
+        "mod.json": (folder / "mod.json").read_bytes(), "data/placements.json": payload,
+    })
+    with pytest.raises(ModError, match="mass_kg") as rejected:
+        install_archive(archive, mods_dir)
+    assert any(str(rejected.value) in err for err in inspect_mods(mods_dir).errors)
+    _write_mod(mods_dir, "old_mod", sdk_api="^3.0")
+    assert any("sdk_api" in err for err in inspect_mods(mods_dir).errors)
+    assert not inspect_mods(mods_dir, disabled=["old_mod", "fixture"]).errors
+
     # Reject path traversal.
     bad_traversal = _pack_zip(
         tmp_path / "traversal.gmod",
         {
-            "evil/mod.json": json.dumps({"id": "evil", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "evil/mod.json": json.dumps({"id": "evil", "version": "1.0.0", "sdk_api": "^4.0"}),
             "../outside.txt": "nope",
         },
     )
@@ -146,7 +164,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     bad_asset = _pack_zip(
         tmp_path / "forbidden.gmod",
         {
-            "stolen/mod.json": json.dumps({"id": "stolen", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "stolen/mod.json": json.dumps({"id": "stolen", "version": "1.0.0", "sdk_api": "^4.0"}),
             "stolen/content/Worlds.vdf": b"VDF",
         },
     )
@@ -157,7 +175,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     bad_json = _pack_zip(
         tmp_path / "broken_json.gmod",
         {
-            "broken/mod.json": json.dumps({"id": "broken", "version": "1.0.0", "sdk_api": "1.0.0"}),
+            "broken/mod.json": json.dumps({"id": "broken", "version": "1.0.0", "sdk_api": "^4.0"}),
             "broken/content/meshes/meshes.json": "{not json",
         },
     )
@@ -167,7 +185,7 @@ def test_install_archive_validates_replaces_and_rejects_unsafe(tmp_path: Path) -
     # Reject symlink member.
     symlink_zip = tmp_path / "symlink.gmod"
     with zipfile.ZipFile(symlink_zip, "w") as zf:
-        zf.writestr("sym/mod.json", json.dumps({"id": "sym", "version": "1.0.0", "sdk_api": "1.0.0"}))
+        zf.writestr("sym/mod.json", json.dumps({"id": "sym", "version": "1.0.0", "sdk_api": "^4.0"}))
         zi = zipfile.ZipInfo("sym/link")
         zi.external_attr = (0o120777 << 16)
         zf.writestr(zi, "/etc/passwd")
@@ -249,7 +267,7 @@ async def test_control_rpc_mods_lifecycle(tmp_path: Path, monkeypatch) -> None:
 
     pkg = _pack_zip(
         tmp_path / "forge.gmod",
-        {"forge_mod/mod.json": json.dumps({"id": "forge_mod", "version": "1.0.0", "sdk_api": "1.0.0"})},
+        {"forge_mod/mod.json": json.dumps({"id": "forge_mod", "version": "1.0.0", "sdk_api": "^4.0"})},
     )
     res = await call(c, "mods.install", path=str(pkg))
     assert res["installed"]["id"] == "forge_mod"
@@ -274,7 +292,7 @@ def test_cli_mods_subcommands(tmp_path: Path, monkeypatch, capsys) -> None:
 
     pkg = _pack_zip(
         tmp_path / "demo.gmod",
-        {"demo_mod/mod.json": json.dumps({"id": "demo_mod", "version": "1.2.0", "sdk_api": "1.0.0"})},
+        {"demo_mod/mod.json": json.dumps({"id": "demo_mod", "version": "1.2.0", "sdk_api": "^4.0"})},
     )
 
     for argv in (
@@ -309,7 +327,7 @@ def test_inspect_real_repo_example_mods_and_manifest_variants(tmp_path: Path) ->
     assert inv.load_order.index("forge_trial") < inv.load_order.index("ember_combat")
     by_id = {m.id: m for m in inv.mods}
     assert by_id["ember_smithing"].has_content is True
-    assert by_id["forge_trial"].sdk_api == "^1.0"
+    assert by_id["forge_trial"].sdk_api == "^4.0"
 
     # Standalone game packages (kind="game") are excluded from regular Gothic mod discovery,
     # and sorted first when include_games=True (matching C++ ContentRegistry).
@@ -329,9 +347,9 @@ def test_inspect_real_repo_example_mods_and_manifest_variants(tmp_path: Path) ->
 
     # Dict-style dependencies + base_gothic always-first ordering match C++ ContentRegistry.
     custom = tmp_path / "custom"
-    _write_mod(custom, "zeta_mod", sdk_api="^1.0", dependencies={"alpha_dep": "^1.0"})
-    _write_mod(custom, "alpha_dep", sdk_api="1.0")
-    _write_mod(custom, "base_gothic", sdk_api="1.0.0")
+    _write_mod(custom, "zeta_mod", sdk_api="^4.0", dependencies={"alpha_dep": "^1.0"})
+    _write_mod(custom, "alpha_dep", sdk_api="^4.0")
+    _write_mod(custom, "base_gothic", sdk_api="^4.0")
     inv2 = inspect_mods(custom)
     assert inv2.errors == []
     assert inv2.load_order == ["base_gothic", "alpha_dep", "zeta_mod"]
@@ -343,7 +361,7 @@ async def test_mods_dir_pointing_to_file_is_rejected_and_ensure_dir_creates(
     monkeypatch.setattr(checks, "CHATGPT_TOKENS", tmp_path / "chatgpt.json")
     pkg = _pack_zip(
         tmp_path / "ember.gmod",
-        {"ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "1.0.0"})},
+        {"ember_mod/mod.json": json.dumps({"id": "ember_mod", "version": "1.0.0", "sdk_api": "^4.0"})},
     )
 
     # inspect_mods and install_archive produce friendly errors when mods_dir is a file.
@@ -398,7 +416,7 @@ def test_verify_export_and_install_from_url(tmp_path: Path) -> None:
         mods_dir,
         "ember_dist",
         version="1.2.3",
-        sdk_api="^1.3",
+        sdk_api="^4.0",
         title="Ember Dist",
         description="Distribution test mod",
     )
@@ -479,7 +497,7 @@ async def test_control_rpc_and_cli_export_and_url_install(tmp_path: Path, monkey
 
     pkg = _pack_zip(
         tmp_path / "remote_mod.gmod",
-        {"remote_mod/mod.json": json.dumps({"id": "remote_mod", "version": "1.0.0", "sdk_api": "^1.3"})},
+        {"remote_mod/mod.json": json.dumps({"id": "remote_mod", "version": "1.0.0", "sdk_api": "^4.0"})},
     )
     raw = pkg.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
@@ -535,24 +553,22 @@ async def test_control_rpc_and_cli_export_and_url_install(tmp_path: Path, monkey
 
 def test_sdk_v2_manifest_accepted_by_launcher(tmp_path: Path) -> None:
     mods_dir = tmp_path / "mods_v2"
-    _write_mod(mods_dir, "valoria_addon", version="0.1.0", sdk_api="^2.0", title="Valoria Addon")
-    _write_mod(mods_dir, "valoria_exact", version="0.1.0", sdk_api="2.0.0", title="Valoria Exact")
+    _write_mod(mods_dir, "valoria_addon", version="0.1.0", sdk_api="^4.0", title="Valoria Addon")
+    _write_mod(mods_dir, "valoria_exact", version="0.1.0", sdk_api="^4.0", title="Valoria Exact")
     inv = inspect_mods(mods_dir)
     assert inv.errors == []
     assert sorted(inv.load_order) == ["valoria_addon", "valoria_exact"]
 
 
-def test_sdk_v3_manifest_compat_and_rejection(tmp_path: Path) -> None:
-    mods_ok = tmp_path / "mods_v3_ok"
-    _write_mod(mods_ok, "legacy_v1", version="1.0.0", sdk_api="^1.4", title="Legacy v1")
-    _write_mod(mods_ok, "modern_v2", version="1.0.0", sdk_api="^2.0", title="Modern v2")
-    _write_mod(mods_ok, "next_v3", version="1.0.0", sdk_api="^3.0", title="Next v3")
-    _write_mod(mods_ok, "exact_v3", version="1.0.0", sdk_api="3.0.0", title="Exact v3")
+def test_sdk_v4_manifest_compat_and_rejection(tmp_path: Path) -> None:
+    mods_ok = tmp_path / "mods_v4_ok"
+    _write_mod(mods_ok, "next_v4", sdk_api="^4.0")
+    _write_mod(mods_ok, "exact_v4", sdk_api="4.0.0")
     inv = inspect_mods(mods_ok)
     assert inv.errors == []
-    assert sorted(inv.load_order) == ["exact_v3", "legacy_v1", "modern_v2", "next_v3"]
+    assert sorted(inv.load_order) == ["exact_v4", "next_v4"]
 
-    for idx, bad_ver in enumerate(("0.9.0", "^0.9", "4.0", "^4.0", "4.0.0", "v3.0")):
+    for idx, bad_ver in enumerate(("0.9.0", "^1.0", "^2.0", "^3.0", "4.1.0", "v4.0")):
         mods_bad = tmp_path / f"mods_bad_{idx}"
         _write_mod(mods_bad, f"bad_mod_{idx}", version="1.0.0", sdk_api=bad_ver)
         inv_bad = inspect_mods(mods_bad)
@@ -570,12 +586,12 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert fields_conflict("damage.edge", "*")
 
     mods_dir = tmp_path / "mods_patch"
-    mod_a = _write_mod(mods_dir, "patch_a", version="1.0.0", sdk_api="^3.0", patches=["patches/01_a.json"])
+    mod_a = _write_mod(mods_dir, "patch_a", version="1.0.0", sdk_api="^4.0", patches=["patches/01_a.json"])
     mod_b = _write_mod(
         mods_dir,
         "patch_b",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         load_after=["patch_a"],
         patches=["patches/02_b.json"],
     )
@@ -689,11 +705,17 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     conflict_keys = {(c.domain, c.target_id, c.field, c.previous_mod_id, c.mod_id) for c in diag.conflicts}
     assert ("items", "base_gothic:itmw_1h_sld_sword", "damage.edge", "patch_a", "patch_b") in conflict_keys
     assert ("items", "base_gothic:itmi_apple", "damage.edge", "patch_a", "patch_b") in conflict_keys
-    assert ("recipes", "base_gothic:rec_sword", "ingredients[base_gothic:itmi_ore]", "patch_a", "patch_b") in conflict_keys
+    assert (
+        "recipes",
+        "base_gothic:rec_sword",
+        "ingredients[base_gothic:itmi_ore]",
+        "patch_a",
+        "patch_b",
+    ) in conflict_keys
     assert ("rules", "base_gothic:rules", "progression.lp_per_level", "patch_a", "patch_b") in conflict_keys
     assert ("guilds", "guild_config", "max_guilds", "patch_a", "patch_b") in conflict_keys
 
-    # strings default text normalization (`ou` -> `strings`, `text` -> `text.default`) and `disable` (`disabled`)
+    # strings default text normalization (`ou` -> `strings`, `text` -> `text.default`) and `disable`
     str_entries = [p for p in diag.provenance if p.target_id == "base_gothic:str_greet"]
     assert [(p.domain, p.field, p.op) for p in str_entries] == [
         ("strings", "text.default", "merge"),
@@ -717,7 +739,15 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (rem_a / "patches").mkdir(parents=True)
     (rem_b / "patches").mkdir(parents=True)
     (rem_a / "patches" / "p.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 2}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": "value",
+                "value": 2,
+            }]
+        }),
         encoding="utf-8",
     )
     (rem_b / "patches" / "p.json").write_text(
@@ -737,7 +767,7 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         sg_mods,
         "my_game",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         kind="game",
         game={"entry_world": "w.zen"},
         patches=["patches/game_balance.json"],
@@ -746,17 +776,33 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         sg_mods,
         "my_addon",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         patches=["patches/addon_balance.json"],
     )
     (game_dir / "patches").mkdir()
     (addon_dir / "patches").mkdir()
     (game_dir / "patches" / "game_balance.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 100}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "my_game:sword",
+                "op": "set",
+                "field": "value",
+                "value": 100,
+            }]
+        }),
         encoding="utf-8",
     )
     (addon_dir / "patches" / "addon_balance.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "my_game:sword", "op": "set", "field": "value", "value": 250}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "my_game:sword",
+                "op": "set",
+                "field": "value",
+                "value": 250,
+            }]
+        }),
         encoding="utf-8",
     )
     sg_inv = inspect_mods(sg_mods, active_game_dir=game_dir)
@@ -768,19 +814,39 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
 
     # Regression 1: Same-mod child edit before parent `set` still detects earlier cross-mod child conflict.
     pc_mods = tmp_path / "pc_mods"
-    pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
-    pc_b = _write_mod(pc_mods, "pc_b", version="1.0.0", sdk_api="^3.0", load_after=["pc_a"], patches=["patches/b.json"])
+    pc_a = _write_mod(pc_mods, "pc_a", version="1.0.0", sdk_api="^4.0", patches=["patches/a.json"])
+    pc_b = _write_mod(
+        pc_mods, "pc_b", version="1.0.0", sdk_api="^4.0", load_after=["pc_a"], patches=["patches/b.json"]
+    )
     (pc_a / "patches").mkdir()
     (pc_b / "patches").mkdir()
     (pc_a / "patches" / "a.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "merge", "set": {"damage": {"edge": 50}}}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmw_1h_sld_sword",
+                "op": "merge",
+                "set": {"damage": {"edge": 50}},
+            }]
+        }),
         encoding="utf-8",
     )
     (pc_b / "patches" / "b.json").write_text(
         json.dumps({
             "patches": [
-                {"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "merge", "set": {"damage": {"blunt": 10}}},
-                {"domain": "items", "target": "base_gothic:itmw_1h_sld_sword", "op": "set", "field": "damage", "value": {"edge": 90, "blunt": 20}},
+                {
+                    "domain": "items",
+                    "target": "base_gothic:itmw_1h_sld_sword",
+                    "op": "merge",
+                    "set": {"damage": {"blunt": 10}},
+                },
+                {
+                    "domain": "items",
+                    "target": "base_gothic:itmw_1h_sld_sword",
+                    "op": "set",
+                    "field": "damage",
+                    "value": {"edge": 90, "blunt": 20},
+                },
             ]
         }),
         encoding="utf-8",
@@ -794,9 +860,23 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
 
     # Regression 2: Domain inference reads manifest-declared custom filenames (e.g. data/weapons.json).
     inf_mods = tmp_path / "inf_mods"
-    inf_base = _write_mod(inf_mods, "inf_base", version="1.0.0", sdk_api="^3.0", data=["data/weapons.json"])
-    inf_p1 = _write_mod(inf_mods, "inf_p1", version="1.0.0", sdk_api="^3.0", load_after=["inf_base"], patches=["patches/p1.json"])
-    inf_p2 = _write_mod(inf_mods, "inf_p2", version="1.0.0", sdk_api="^3.0", load_after=["inf_p1"], patches=["patches/p2.json"])
+    inf_base = _write_mod(inf_mods, "inf_base", version="1.0.0", sdk_api="^4.0", data=["data/weapons.json"])
+    inf_p1 = _write_mod(
+        inf_mods,
+        "inf_p1",
+        version="1.0.0",
+        sdk_api="^4.0",
+        load_after=["inf_base"],
+        patches=["patches/p1.json"],
+    )
+    inf_p2 = _write_mod(
+        inf_mods,
+        "inf_p2",
+        version="1.0.0",
+        sdk_api="^4.0",
+        load_after=["inf_p1"],
+        patches=["patches/p2.json"],
+    )
     (inf_base / "data").mkdir()
     (inf_base / "data" / "weapons.json").write_text(
         json.dumps({"items": [{"id": "inf_base:claymore", "name": "Claymore"}]}),
@@ -806,11 +886,26 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (inf_p2 / "patches").mkdir()
     # p1 omits `domain`; p2 specifies `domain: "items"` -> must infer "items" and detect conflict.
     (inf_p1 / "patches" / "p1.json").write_text(
-        json.dumps({"patches": [{"target": "inf_base:claymore", "op": "set", "field": "base_value", "value": 300}]}),
+        json.dumps({
+            "patches": [{
+                "target": "inf_base:claymore",
+                "op": "set",
+                "field": "base_value",
+                "value": 300,
+            }]
+        }),
         encoding="utf-8",
     )
     (inf_p2 / "patches" / "p2.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "inf_base:claymore", "op": "set", "field": "base_value", "value": 450}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "inf_base:claymore",
+                "op": "set",
+                "field": "base_value",
+                "value": 450,
+            }]
+        }),
         encoding="utf-8",
     )
     inf_inv = inspect_mods(inf_mods)
@@ -826,11 +921,26 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (ing_a / "patches").mkdir(parents=True)
     (ing_b / "patches").mkdir(parents=True)
     (ing_a / "patches" / "p.json").write_text(
-        json.dumps({"patches": [{"domain": "recipes", "target": "base_gothic:rec_x", "op": "add_ingredient", "item": "gothic:itmi_gold", "count": 1}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "recipes",
+                "target": "base_gothic:rec_x",
+                "op": "add_ingredient",
+                "item": "gothic:itmi_gold",
+                "count": 1,
+            }]
+        }),
         encoding="utf-8",
     )
     (ing_b / "patches" / "p.json").write_text(
-        json.dumps({"patches": [{"domain": "recipes", "target": "base_gothic:rec_x", "op": "remove_ingredient", "item": "base_gothic:itmi_gold"}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "recipes",
+                "target": "base_gothic:rec_x",
+                "op": "remove_ingredient",
+                "item": "base_gothic:itmi_gold",
+            }]
+        }),
         encoding="utf-8",
     )
     ing_diag = scan_patch_provenance([("ing_a", ing_a), ("ing_b", ing_b)])
@@ -842,7 +952,14 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (huge_dir / "patches").mkdir(parents=True)
     huge_set = {f"k_{i}": i for i in range(8000)}
     (huge_dir / "patches" / "huge.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "merge", "set": huge_set}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "merge",
+                "set": huge_set,
+            }]
+        }),
         encoding="utf-8",
     )
     huge_diag = scan_patch_provenance([("huge_mod", huge_dir)])
@@ -851,16 +968,32 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
 
     # Regression 5: Undeclared files in patches/ are ignored when mod.json omits `patches`.
     un_mods = tmp_path / "undeclared_mods"
-    un_a = _write_mod(un_mods, "un_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
-    un_b = _write_mod(un_mods, "un_b", version="1.0.0", sdk_api="^3.0", load_after=["un_a"])
+    un_a = _write_mod(un_mods, "un_a", version="1.0.0", sdk_api="^4.0", patches=["patches/a.json"])
+    un_b = _write_mod(un_mods, "un_b", version="1.0.0", sdk_api="^4.0", load_after=["un_a"])
     (un_a / "patches").mkdir()
     (un_b / "patches").mkdir()
     (un_a / "patches" / "a.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 5}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": "value",
+                "value": 5,
+            }]
+        }),
         encoding="utf-8",
     )
     (un_b / "patches" / "scratch.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": "value", "value": 99}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": "value",
+                "value": 99,
+            }]
+        }),
         encoding="utf-8",
     )
     un_inv = inspect_mods(un_mods)
@@ -872,7 +1005,15 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     (deep_dir / "patches").mkdir(parents=True)
     deep_field = ".".join(["a"] * 8000)
     (deep_dir / "patches" / "deep.json").write_text(
-        json.dumps({"patches": [{"domain": "items", "target": "base_gothic:itmi_gold", "op": "set", "field": deep_field, "value": 1}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "items",
+                "target": "base_gothic:itmi_gold",
+                "op": "set",
+                "field": deep_field,
+                "value": 1,
+            }]
+        }),
         encoding="utf-8",
     )
     deep_diag = scan_patch_provenance([("deep_mod", deep_dir)], max_edits=1)
@@ -885,7 +1026,7 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         rules_mods,
         "demo",
         version="1.0.0",
-        sdk_api="^3.0",
+        sdk_api="^4.0",
         kind="game",
         game={"entry_world": "w.zen"},
         data=["data/rules.json"],
@@ -895,16 +1036,33 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
         json.dumps({"rules": {"id": "demo:rules", "lp_per_level": 10}}),
         encoding="utf-8",
     )
-    r_a = _write_mod(rules_mods, "r_a", version="1.0.0", sdk_api="^3.0", patches=["patches/a.json"])
-    r_b = _write_mod(rules_mods, "r_b", version="1.0.0", sdk_api="^3.0", load_after=["r_a"], patches=["patches/b.json"])
+    r_a = _write_mod(rules_mods, "r_a", version="1.0.0", sdk_api="^4.0", patches=["patches/a.json"])
+    r_b = _write_mod(
+        rules_mods, "r_b", version="1.0.0", sdk_api="^4.0", load_after=["r_a"], patches=["patches/b.json"]
+    )
     (r_a / "patches").mkdir()
     (r_b / "patches").mkdir()
     (r_a / "patches" / "a.json").write_text(
-        json.dumps({"patches": [{"domain": "rules", "target": "rules", "op": "merge", "set": {"lp_per_level": 12}}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "rules",
+                "target": "rules",
+                "op": "merge",
+                "set": {"lp_per_level": 12},
+            }]
+        }),
         encoding="utf-8",
     )
     (r_b / "patches" / "b.json").write_text(
-        json.dumps({"patches": [{"domain": "rules", "target": "demo:rules", "op": "set", "field": "lp_per_level", "value": 15}]}),
+        json.dumps({
+            "patches": [{
+                "domain": "rules",
+                "target": "demo:rules",
+                "op": "set",
+                "field": "lp_per_level",
+                "value": 15,
+            }]
+        }),
         encoding="utf-8",
     )
     r_inv = inspect_mods(rules_mods, active_game_dir=r_game)
@@ -913,7 +1071,8 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     assert r_inv.patches.conflicts[0].previous_mod_id == "r_a"
     assert r_inv.patches.conflicts[0].mod_id == "r_b"
 
-    # Regression 8 (#2191): _expand_patch_fields respects remaining max_edits budget and oversized patch files are skipped.
+    # Regression 8 (#2191): _expand_patch_fields respects remaining max_edits budget,
+    # and oversized patch files are skipped.
     huge_set = {f"k{i}": i for i in range(500)}
     bounded_fields = mods._expand_patch_fields(
         "items", "merge", {"target": "base_gothic:itmi_gold", "set": huge_set}, max_fields=7
@@ -926,3 +1085,91 @@ def test_patch_provenance_parity_and_conflicts(tmp_path: Path) -> None:
     big_file.write_bytes(b" " * (mods.MAX_PATCH_FILE_BYTES + 16))
     big_diag = scan_patch_provenance([("big_patch_mod", big_dir)])
     assert big_diag.total_edits == 0
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        ("gothic_launcher.mod_patches", "gothic_launcher.mod_archives"),
+        ("gothic_launcher.mod_archives", "gothic_launcher.mod_patches"),
+    ],
+)
+def test_mods_split_imports_reexports_and_all(order: tuple[str, str]) -> None:
+    src_dir = str(Path(__file__).resolve().parents[1] / "src")
+    existing_py_path = os.environ.get("PYTHONPATH")
+    py_path = os.pathsep.join([src_dir, existing_py_path]) if existing_py_path else src_dir
+    script = (
+        "import importlib, sys; "
+        f"first, second = {order!r}; "
+        "importlib.import_module(first); "
+        "assert 'gothic_launcher.mods' not in sys.modules; "
+        "importlib.import_module(second); "
+        "assert 'gothic_launcher.mods' not in sys.modules; "
+        "mods_mod = importlib.import_module('gothic_launcher.mods'); "
+        "assert hasattr(mods_mod, 'inspect_mods')"
+    )
+    subprocess.run(
+        [sys.executable, "-c", script],
+        check=True,
+        env={**os.environ, "PYTHONPATH": py_path},
+        capture_output=True,
+        text=True,
+    )
+
+    patch_public = (
+        "MAX_INFER_JSON_BYTES",
+        "MAX_PATCH_FIELD_DEPTH",
+        "MAX_PATCH_FIELD_LEN",
+        "MAX_PATCH_FILE_BYTES",
+        "MAX_PATCH_PROVENANCE_EDITS",
+        "PatchConflictEntry",
+        "PatchDiagnostics",
+        "PatchProvenanceEntry",
+        "canonical_alias_id",
+        "fields_conflict",
+        "is_field_prefix_conflict",
+        "scan_patch_provenance",
+    )
+    archive_public = (
+        "ArchiveMeta",
+        "DETERMINISTIC_ZIP_TIME",
+        "ExportResult",
+        "FORBIDDEN_PACK_EXTS",
+        "MAX_ARCHIVE_DOWNLOAD_BYTES",
+        "MAX_ARCHIVE_UNCOMPRESSED_BYTES",
+        "SHA256_RE",
+        "export_mod",
+        "install_archive",
+        "install_from_url",
+        "normalize_sha256",
+        "remove_mod",
+        "sha256_file",
+        "verify_archive",
+    )
+    retained_public = (
+        "MODS_DIR",
+        "MOD_ID_RE",
+        "SDK_API_RE",
+        "ModError",
+        "ModInfo",
+        "ModInventory",
+        "effective_mods_dir",
+        "ensure_mods_dir",
+        "has_installed_mods",
+        "installed_games",
+        "resolve_game_profile",
+        "inspect_mods",
+        "toggle_mod",
+    )
+
+    for name in (*patch_public, "_expand_patch_fields"):
+        assert getattr(mods, name) is getattr(mod_patches, name)
+    for name in (*archive_public, "urllib"):
+        assert getattr(mods, name) is getattr(mod_archives, name)
+    assert mods.urllib.request is mod_archives.urllib.request
+
+    expected_all = set(retained_public) | set(patch_public) | set(archive_public)
+    assert set(mods.__all__) == expected_all
+    assert all(hasattr(mods, name) for name in mods.__all__)
+    assert "_expand_patch_fields" not in mods.__all__
+    assert "urllib" not in mods.__all__

@@ -19,7 +19,7 @@ static Size tileCount(Size sz, int s) {
   }
 
 void Renderer::toggleGi() {
-  auto& device = Resources::device();
+  Resources::waitIdle();
   if(!Shaders::options().doRtScene)
     return;
 
@@ -30,7 +30,6 @@ void Renderer::toggleGi() {
   else
     settings.giMethod = GiMethod::None;
 
-  device.waitIdle();
   setupSettings();
   }
 
@@ -89,7 +88,7 @@ void Renderer::prepareLightsBvh(Tempest::Encoder<Tempest::CommandBuffer>& cmd, W
     uint32_t numLightsPot;
     uint32_t numLights;
     } push = {};
-  const uint32_t numLights = uint32_t(wview.lights().size());
+  const uint32_t numLights = uint32_t(wview.lights().publishedCount()); // size() belongs to the tick, which may add or free lamps
   push.numLightsPot = nextPot(numLights);
   push.numLights    = numLights;
 
@@ -383,6 +382,7 @@ void Renderer::surfelsTrace(Tempest::Encoder<Tempest::CommandBuffer>& cmd, World
 // Probes of -gi 1 independent of the view (step 2b of the ray-tracing revisit, step-2b.md «2б-1: сделано»):
 // - giExpire: s, a probe nobody uses (no pixel, no sample of another probe) for longer is freed;
 // - giReserve: places kept free for a frame's allocations, the probes of the oldest use go first to keep them;
+//   near the limit hits get no new probes, over it probes no pixel takes are freed (probe_aux.comp, balanceHits);
 // - giHitRadius: cm, a hit of a probe's ray this close to the camera without a probe requests one;
 // - giMaxRequests: requests a frame (the probes allocated at hits in the next frame);
 // - giOffPeriod: a probe no pixel takes is relit and integrated once in so many frames.
@@ -751,11 +751,9 @@ void Renderer::prepareGiAmbientHalf(Encoder<CommandBuffer>& cmd, const WorldView
   auto& halfDiffSky = usesImage2d(gi.halfDiffSky, TextureFormat::RGBA16F, halfSize);
   auto& halfDepth   = usesImage2d(gi.halfDepth,   TextureFormat::R32F,    halfSize);
   auto& halfNormal  = usesImage2d(gi.halfNormal,  TextureFormat::R32U,    halfSize);
-  if(useOrm) {
+  // Keep the image until resetViewport() so crossing a shoreline doesn't stall on a new allocation.
+  if(useOrm)
     usesImage2d(gi.halfFolCrown, TextureFormat::RGBA16F, halfSize);
-    } else if(!gi.halfFolCrown.isEmpty()) {
-    Resources::recycle(std::move(gi.halfFolCrown));
-    }
 
   const auto& scene = wview.sceneGlobals();
   cmd.setFramebuffer({});

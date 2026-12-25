@@ -113,6 +113,7 @@ void statsScale(World& w, const std::string& label) {
   std::map<std::string,size_t> zs;
   std::map<int,size_t>         routine;
   size_t dead=0, down=0;
+  size_t logical=0, logicalBodies=0, nearSuspended=0;
   for(uint32_t i=0; i<w.npcCount(); ++i) {
     const auto* npc = w.npcById(i);
     if(npc==nullptr)
@@ -125,6 +126,12 @@ void statsScale(World& w, const std::string& label) {
     ++routine[npc->currentRoutineIndex()];
     dead += npc->isDead() ? 1:0;
     down += npc->isDown() ? 1:0;
+    if(npc->logicalPhysics()) {
+      ++logical;
+      logicalBodies+=size_t(!npc->bodySuspended() || npc->ragdollBody()!=nullptr || npc->livingBody()!=nullptr);
+      }
+    else if(npc->bodySuspended())
+      ++nearSuspended;
     }
   const auto& tiers = w.npcSimTierStats();
   const auto  t     = w.time();
@@ -134,6 +141,9 @@ void statsScale(World& w, const std::string& label) {
       << ",\"world_ms\":" << t.toInt()
       << ",\"day\":" << t.day() << ",\"hour\":" << t.hour() << ",\"minute\":" << t.minute()
       << ",\"dead\":" << dead << ",\"down\":" << down
+      << ",\"logical\":" << logical << ",\"logical_bodies\":" << logicalBodies
+      << ",\"other_suspended\":" << nearSuspended
+      << ",\"far_fighters\":" << tiers.farFighters << ",\"far_strikes\":" << tiers.farStrikes
       << ",\"tiers\":\"" << tiers.probeFields() << "\""
       << ",\"zs\":{";
   bool first=true;

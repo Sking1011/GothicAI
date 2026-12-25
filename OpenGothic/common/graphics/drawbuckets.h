@@ -24,6 +24,8 @@ class DrawBuckets {
       const AnimMesh*   animMesh   = nullptr;
       const TreeBough::Page* boughPage = nullptr;
       Material          mat;
+      // Static draws share the same pipelines for the lifetime of this bucket.
+      uint16_t          staticCommand = uint16_t(-1);
 
       const Tempest::StorageBuffer& iboBuffer() const;
       const Tempest::StorageBuffer& vboBuffer() const;
@@ -56,6 +58,7 @@ class DrawBuckets {
         ~Id();
 
         uint32_t toInt() const { return id; }
+        Id share() const { return Id(owner,id); }
 
         Bucket& operator *  () { return  owner->bucketsCpu[id]; }
         Bucket* operator -> () { return &owner->bucketsCpu[id]; }
@@ -148,6 +151,7 @@ class DrawBuckets {
       BK2_CARPET           = 0x400, // near volumetric carpet slices under grass (grass_layers.glsl; packed in dispParams)
       BK2_NO_SHADOW        = 0x800, // undergrowth material casts no shadow map geometry (graphics/foliagebush.h)
       BK2_BUSH_OPT         = 0x1000,// undergrowth opts packed in BucketGpu::dispFadePacked (graphics/foliagebush.h)
+      BK2_CROWN_RAYS       = 0x2000,// rays meet this crown at the density of its needles (StaticMesh::crownRays)
       };
 
     struct BucketGpu final {

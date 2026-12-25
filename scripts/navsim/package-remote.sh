@@ -59,7 +59,7 @@ for target in "/mnt/shared/gothic-ai/nav-sim-research/stand/package/$revision" \
 done
 [[ ! -e "$raw" ]] || { echo "S4a output already exists: $raw" >&2; exit 2; }
 trap 'rm -rf "$build" "$task/venv-$revision"' EXIT
-export TMPDIR="$task/tmp/$revision" UV_CACHE_DIR="$task/uv-cache" CCACHE_DIR="$task/ccache"
+export TMPDIR="$task/tmp/$revision" UV_CACHE_DIR="$task/uv-cache"
 export VULKAN_SDK="$HOME/gothic-ai/body-baseline/toolchain/vulkan-1.4.341.0"
 export PATH="$HOME/.local/bin:$VULKAN_SDK/bin:$PATH"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
@@ -74,11 +74,11 @@ uv venv --python 3.12 "$task/venv-$revision"
 uv pip install --python "$python" numpy
 source scripts/ryzen-build.sh
 build_runner() {
-  cmake -S "$1/OpenGothic" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  ryzen_cmake -S "$1/OpenGothic" -B "$2" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${RYZEN_CMAKE_FLAGS[@]}" -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
     -DPython3_EXECUTABLE="$python" \
     -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
-  cmake --build "$2" --target gothic-body-runner content-convert "${@:3}" --parallel 4
+  ryzen_cmake --build "$2" --target gothic-body-runner content-convert "${@:3}" --parallel 4
 }
 game_environment() {
   unset OPENGOTHIC_BASE OPENGOTHIC_BASE_FINGERPRINT OPENGOTHIC_BASE_CACHE OPENGOTHIC_BASE_STORE OPENGOTHIC_VIDEOS_FINGERPRINT

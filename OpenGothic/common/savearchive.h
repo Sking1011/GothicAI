@@ -23,28 +23,15 @@
 
 class SaveArchive {
   public:
-    enum Version : uint16_t {
-      UnifiedStory = 60,
-      Utf8Text     = 59,
-      Current      = UnifiedStory, // keep the launcher's SAVE_VERSION in sync
-      MinVersion   = UnifiedStory,
+    static constexpr uint16_t Current = 65; // Keep the launcher's SAVE_VERSION in sync.
+    static constexpr std::string_view SlotDirectory = "world-components";
+    static std::string slotPath(uint32_t slot);
 
-      Last_2025  = 53,
-      Last_2024  = 49,
-      Last_2023  = 46,
-      Last_2022  = 41,
-      Last_2021  = 36,
-      First      = 36, // first zip-based version
-      };
     SaveArchive(Tempest::ODevice& fout);
     SaveArchive(Tempest::IDevice&  fin);
     SaveArchive(SaveArchive&&)=delete;
     ~SaveArchive() noexcept(false);
 
-    uint16_t version()              const { return wldVer; }
-    void     setVersion(uint16_t v)       { wldVer = v;    }
-    uint16_t globalVersion()        const { return curVer; }
-    void     setGlobalVersion(uint16_t v) { curVer = v;    }
     std::string_view worldName() const   { return wldName; }
 
     template<class ... Args>
@@ -245,8 +232,7 @@ class SaveArchive {
     bool   implSetEntry(std::string_view e);
     uint32_t implDirectorySize(std::string_view e);
 
-    uint16_t                 curVer = Version::Current;
-    uint16_t                 wldVer = Version::Current;
+
 
     std::unordered_set<std::string> outFileList;
 

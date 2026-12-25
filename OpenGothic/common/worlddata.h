@@ -4,8 +4,12 @@
 
 #include <array>
 #include "asset/worldtypes.h"
+#include "asset/flame.h"
+#include "worldentities.h"
+#include "sceneinstance.h"
 
 // Non-mesh .ZEN data, shared by the converter and the engine base loader.
+// Independent placement keys and component blocks live in worldentities.h.
 // Coordinates are Gothic centimetres. See docs/asset-migration.md.
 namespace WorldData {
 
@@ -22,7 +26,9 @@ struct Data {
   WorldChunkSource source;
   std::string name;
   asset::Aabb bbox = asset::Aabb::zero();
-  std::vector<std::shared_ptr<asset::VirtualObject>> vobs;
+  std::vector<std::shared_ptr<WorldEntities::SceneEntry>> scene;
+  // Standalone world.json supplies points and lights without source objects.
+  std::vector<WorldEntities::Placement> authored;
   std::shared_ptr<asset::WayNet> waynet;
   // Raw mesh polygon references are omitted, as specified for bsp.bin.
   asset::BspTree bsp {};
@@ -36,14 +42,45 @@ Data read(const std::filesystem::path& dir, const std::filesystem::path& overrid
 // Also samples isIndoor on a grid of at most 400 cm spacing at three heights.
 // Empty on equality, otherwise includes the first differing field and values.
 std::string compare(const Data& expected, const Data& actual);
-size_t vobCount(const std::vector<std::shared_ptr<asset::VirtualObject>>& vobs);
+
+// Dialog tracks share keys by local index, including across presets.
+struct DialogCamera {
+  std::string name;
+  asset::Vec3 position;
+  asset::Mat3 rotation;
+  asset::CameraSettings settings {};
+  std::vector<uint32_t> positions, targets;
+  };
+
+// Parent-first order. Positions in a stock group share the archive frame.
+// Layer roots are authored in socket space and can add a world-up offset.
+struct Attachment {
+  std::string key;
+  uint32_t parent = UINT32_MAX;
+  WorldEntities::Pose pose {};
+  std::string mesh, particle;
+  bool collision = false;
+  std::optional<asset::VisualDecal> sprite;
+  asset::SpriteAlignment facing = asset::SpriteAlignment::NONE;
+  int32_t bias = 0;
+  std::optional<asset::LightPreset> light;
+  std::optional<WorldEntities::Sound> sound;
+  // Content layer overrides, never part of a stock file.
+  float up = 0;
+  WorldEntities::LampExtra lamp;
+  };
+
+struct AttachmentGroup {
+  std::vector<Attachment> nodes;
+  bool slotLocal = false;
+  };
 
 struct ZenFile {
   WorldChunkSource source;
-  // "world" for meshless bundles, "cameras", or "light_presets".
   std::string kind;
-  std::vector<std::shared_ptr<asset::VirtualObject>> vobs;
-  std::shared_ptr<asset::WayNet> waynet;
+  AttachmentGroup group;
+  std::vector<DialogCamera> cameras;
+  std::vector<asset::CameraKey> cameraKeys;
   std::vector<asset::LightPreset> light_presets;
   // Only for kind "cutscene_library" (OU.BIN/OU.DAT): the library's roots in archive order, before
   // CutsceneLibrary::load sorts them. Other kinds never write or read this member.

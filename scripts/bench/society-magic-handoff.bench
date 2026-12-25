@@ -17,7 +17,7 @@ stats npc KDF_511_DARON mana 400 circle 6 hpmax 2400 hp 2400
 npcfight-record begin exchange NONE_100_XARDAS KDF_511_DARON
 npcfight-handoff arm_magic NONE_100_XARDAS KDF_511_DARON ITRU_INSTANTFIREBALL SPL_COST_INSTANTFIREBALL
 fight NONE_100_XARDAS KDF_511_DARON
-fight KDF_511_DARON NONE_100_XARDAS
+freeze KDF_511_DARON
 npcfight-handoff wait native_hit
 npcfight-handoff wait native_projectile
 wait 100

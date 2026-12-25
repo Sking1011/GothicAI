@@ -232,14 +232,42 @@ uint32_t RtScene::bucketId(const Texture2d* t, const StorageBuffer* v, const Sto
   auto it = buckets.find(key);
   if(it!=buckets.end())
     return it->second;
-  const uint32_t id = uint32_t(bucketTex.size());
+  uint32_t id = uint32_t(bucketTex.size());
+  if(freeBuckets.empty()) {
+    bucketTex.push_back(key.tex);
+    bucketVbo.push_back(key.vbo);
+    bucketIbo.push_back(key.ibo);
+    }
+  else {
+    id=freeBuckets.back();
+    freeBuckets.pop_back();
+    bucketTex[id]=key.tex;
+    bucketVbo[id]=key.vbo;
+    bucketIbo[id]=key.ibo;
+    bucketsUploaded=size_t(-1);
+    }
   buckets.emplace(key, id);
-  bucketTex.push_back(key.tex);
-  bucketVbo.push_back(key.vbo);
-  bucketIbo.push_back(key.ibo);
   if(key.tex!=nullptr)
     textureUsers[key.tex].push_back(id);
   return id;
+  }
+
+void RtScene::forget(const StaticMesh& mesh) {
+  // All instances were detached. Their slots leave the TLAS before the next
+  // descriptor build. Never keep buffer addresses across a model reload.
+  for(size_t id=0;id<bucketVbo.size();++id) {
+    if(bucketVbo[id]!=&mesh.vboBuffer()) continue;
+    buckets.erase(BucketKey{bucketTex[id],bucketVbo[id],bucketIbo[id]});
+    if(auto it=textureUsers.find(bucketTex[id]);it!=textureUsers.end()) {
+      std::erase(it->second,uint32_t(id));
+      if(it->second.empty()) textureUsers.erase(it);
+      }
+    bucketTex[id]=nullptr;
+    bucketVbo[id]=nullptr;
+    bucketIbo[id]=nullptr;
+    freeBuckets.push_back(uint32_t(id));
+    bucketsUploaded=size_t(-1);
+    }
   }
 
 RtScene::RtObjectDesc RtScene::objectDesc(const Geometry& geom, Material::AlphaFunc alpha, Material::TwoSided sides) {
@@ -255,6 +283,9 @@ RtScene::RtObjectDesc RtScene::objectDesc(const Geometry& geom, Material::AlphaF
     desc.bits |= 0x4;
   if(sides==Material::TwoSided::Flip)
     desc.bits |= 0x8;
+  // the texture coordinates hold the colour of a crown's box
+  if(geom.crown)
+    desc.bits |= 0x10;
   return desc;
   }
 
@@ -344,11 +375,14 @@ void RtScene::setSlot(uint32_t slot, const Matrix4x4& pos, const AccelerationStr
   const bool opaqueVoxelProxy = (mat.alpha == Material::AlphaTest) &&
                                 (mesh.pagedAsset != nullptr && mesh.pagedAsset->hasVoxels);
   const auto rtAlpha = opaqueVoxelProxy ? Material::Solid : mat.alpha;
+  // The bodies are closed: with two sides a ray from inside one, or a probe in it, would never see the sky.
+  const bool crown     = mesh.isRtBoxes(firstIndex);
+  const auto sides     = crown ? Material::TwoSided::Off : mat.twoSided;
 
   RtInstance ix;
   ix.mat   = pos;
   ix.blas  = &blas;
-  ix.flags = instanceFlags(mat.isWaterfallBody() ? Material::Solid : rtAlpha, mat.twoSided);
+  ix.flags = instanceFlags(mat.isWaterfallBody() ? Material::Solid : rtAlpha, sides);
 
   if(!visible)
     ix.mask = 0;
@@ -361,8 +395,9 @@ void RtScene::setSlot(uint32_t slot, const Matrix4x4& pos, const AccelerationStr
   else
     ix.mask = CullMask::CM_Unknown;
 
-  const Geometry geom = {mat.tex, &mesh.vboBuffer(), &mesh.rtIbo(), mesh.rtFirstIndex(firstIndex), iboLength};
-  writeSlot(slot, ix, rtAlpha, mat.twoSided, &geom, 1);
+  const Geometry geom = {mat.tex, &mesh.vboBuffer(), &mesh.rtIbo(), mesh.rtFirstIndex(firstIndex), iboLength,
+                         crown};
+  writeSlot(slot, ix, rtAlpha, sides, &geom, 1);
   }
 
 void RtScene::setLandscapeSlot(uint32_t slot, const AccelerationStructure& blas, Material::AlphaFunc alpha,
@@ -452,7 +487,7 @@ void RtScene::commit(Encoder<CommandBuffer>& cmd, uint8_t fId) {
   auto& device = Resources::device();
   const char* reason = nullptr;
 
-  if(dirtySlots.empty() && !tlas.isEmpty())
+  if(dirtySlots.empty() && !tlas.isEmpty() && bucketsUploaded==bucketTex.size())
     return;
 
   // an instance at least: no TLAS of nothing, the spare one holds zeros (inactive)

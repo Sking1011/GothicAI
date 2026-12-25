@@ -215,6 +215,72 @@ inline float mipSunCosThreshold(uint32_t mip) {
   return float(std::cos(rad));
   }
 
+// vsm_cache_sync.comp. World pages are indexed independently of the camera's snapped origin.
+struct SyncPush {
+  enum Phase : uint32_t { Sync, Probe, Apply, Mark };
+  uint32_t mipEpoch[TableMips] = {};
+  uint32_t resetEpoch = 0; // tags of an older epoch do not own a physical slot
+  Phase    phase = Sync;
+  uint32_t lo16 = 0, hi16 = 0;
+
+  static constexpr uint32_t pack(int32_t x, int32_t y) {
+    return uint32_t(uint16_t(x)) | (uint32_t(uint16_t(y)) << 16u);
+    }
+
+  bool project(const Tempest::Matrix4x4& view, Tempest::Point pageOrigin, const double lo[3], const double hi[3]) {
+    // The translation in VsmSunGrid::build cancels the page origin, up to the sun anchor's shift. Project the
+    // world AABB onto the two light axes and keep a page on either side for quantization and rounding.
+    int32_t first[2], last[2];
+    for(int i=0; i<2; ++i) {
+      double a = (VsmSunGrid::PageTableSize/2)*double(view.at(3,i)) + double(i==0 ? pageOrigin.x : pageOrigin.y);
+      double b = a;
+      for(int j=0; j<3; ++j) {
+        const double axis = (VsmSunGrid::PageTableSize/2)*double(view.at(j,i));
+        a += axis * (axis<0 ? hi[j] : lo[j]);
+        b += axis * (axis<0 ? lo[j] : hi[j]);
+        }
+      if(!(a>=-32767 && a<=b && b<32767))
+        return false;
+      first[i] = int32_t(std::floor(a))-1;
+      last [i] = int32_t(std::floor(b))+1;
+      }
+    lo16 = pack(first[0], first[1]);
+    hi16 = pack(last [0], last [1]);
+    phase = Probe;
+    return true;
+    }
+  };
+static_assert(sizeof(SyncPush)==80);
+
+constexpr uint32_t NearTurns = 16; // VSM_NEAR_TURNS
+constexpr uint32_t LateTurns = 16; // VSM_LATE_TURNS
+
+// OPENGOTHIC_VSM_LATE_TURNS=0: every page of a mip is redrawn in the frame the sun has turned by its tolerance, and
+// all of them when the depth range snaps.
+inline uint32_t lateTurns() {
+  static const uint32_t turns = [] {
+    const char* v = std::getenv("OPENGOTHIC_VSM_LATE_TURNS");
+    return v!=nullptr && std::string_view(v)=="0" ? 0u : LateTurns;
+    }();
+  return turns;
+  }
+
+// The same shader with NEAR_BUDGET: crowns at rest are cached on the finest mips too.
+struct NearSyncPush {
+  SyncPush sync;
+  float    nearReach = 0;
+  uint32_t nearTurn  = 0;
+  uint32_t frame     = 0;
+  uint32_t lateTurns = 0; // 0: a late page is redrawn at once
+  int32_t  depthStep = 0; // VsmSunGrid::View::depthStep
+  uint32_t reset     = 0; // the slots were handed out anew this frame
+  uint32_t lateLag[TableMips/4] = {}; // Controller::lateLag of every mip, a byte each
+  };
+static_assert(sizeof(NearSyncPush)==120);
+
+// Counters of vsm_cache_retry.comp and the ring of slots that pages out of sight have given back.
+constexpr uint32_t NearBudgetWords = 8 + MaxSunPhysicalPages;
+
 // CPU epoch controller tracking sun direction (per-mip staggered), depth snap anchor, world/static revision, and displacement state.
 class Controller final {
   public:
@@ -223,35 +289,64 @@ class Controller final {
     uint32_t mipEpoch(uint32_t mip) const { return mip < TableMips ? mipEpoch_[mip] : epoch_; }
     const std::array<uint32_t, TableMips>& mipEpochs() const { return mipEpoch_; }
     bool     hardReset() const { return lastHardReset_; }
+
+    // How far behind the mip's epoch a page may be to wait for its turn: two refreshes of this very mip. The epoch is
+    // common to all mips, so the distance between two refreshes of one depends on the others.
+    uint32_t lateLag(uint32_t mip) const { return std::min(mipEpoch_[mip] - mipBefore_[mip][1], 255u); }
+    void     lateLags(uint32_t (&out)[TableMips/4]) const {
+      for(uint32_t m=0; m<TableMips; ++m)
+        out[m/4u] = (m%4u==0u ? 0u : out[m/4u]) | (lateLag(m) << (8u*(m%4u)));
+      }
     uint32_t dirtyMipMask() const { return lastDirtyMipMask_; }
+    const char* resetCause() const { return resetCause_; }
     bool     valid() const { return valid_; }
 
     void invalidate() {
       valid_ = false;
       }
 
+    // Only a complete sequence of bounded additions can retain this epoch. update()
+    // still checks the original sun direction, depth anchor and displacement mode.
+    bool advance(uint64_t from, uint64_t rev) {
+      if(!valid_ || from!=staticRev_ || rev<=from)
+        return false;
+      staticRev_ = rev;
+      return true;
+      }
+
+    uint64_t revision() const { return staticRev_; }
+
     // Updates cache validity for the current frame. Returns true if any mip was invalidated.
     // hardReset() is true only when all mips and the physical slot allocator must reset (world/depth/disp/forced).
     // Gradual sun rotation invalidates only dirty mips in-place (preserving warm far mips and physical slots).
     bool update(const Tempest::Vec3& sunDir, float sunDepthTz, uint64_t staticRev,
-                bool dispEnabled, bool forceInvalidate = false) {
+                bool dispEnabled, bool forceInvalidate = false, bool gradual = false) {
       const float len = std::sqrt(sunDir.x*sunDir.x + sunDir.y*sunDir.y + sunDir.z*sunDir.z);
       const Tempest::Vec3 dir = len > 1e-6f ? Tempest::Vec3(sunDir.x/len, sunDir.y/len, sunDir.z/len)
                                             : Tempest::Vec3(0.f, 1.f, 0.f);
       const bool depthMatch = valid_ && std::abs(sunDepthTz - depthTz_) < 1e-6f;
+      // gradual: a streamed object makes every page late, once a round of turns however many arrive in it.
+      const bool lateCasters = gradual && valid_ && staticRev != staticRev_ && dispEnabled == dispEnabled_;
+      if(lateCasters)
+        staticRev_ = staticRev;
       const bool revMatch   = valid_ && (staticRev == staticRev_) && (dispEnabled == dispEnabled_);
       // Once cumulative sun rotation reaches the coarsest mip tolerance (0.80 deg by default),
       // promote to a full hard reset so inactive toroidal slots from earlier camera views are reclaimed.
       const float resetDot  = dir.x*resetSunDir_.x + dir.y*resetSunDir_.y + dir.z*resetSunDir_.z;
       const bool  fullSun   = valid_ && (resetDot < mipSunCosThreshold(TableMips - 1u));
+      // gradual: pages out of sight give their slots back (vsm_cache_sync.comp), so only a jump of the clock resets.
+      if(gradual && valid_)
+        resetSunDir_ = dir;
 
       if(!valid_ || forceInvalidate || !depthMatch || !revMatch || fullSun) {
+        resetCause_ = !valid_ || forceInvalidate ? "forced" : !revMatch ? "casters" : !depthMatch ? "depth" : "sun";
         ++epoch_;
         if(epoch_ == 0u)
           epoch_ = 1u;
         resetEpoch_ = epoch_;
         resetSunDir_ = dir;
         mipEpoch_.fill(epoch_);
+        mipBefore_.fill({epoch_, epoch_});
         mipSunDir_.fill(dir);
         depthTz_          = sunDepthTz;
         staticRev_        = staticRev;
@@ -259,10 +354,20 @@ class Controller final {
         valid_            = true;
         lastHardReset_    = true;
         lastDirtyMipMask_ = (1u << TableMips) - 1u;
+        castersLate_      = false;
+        castersAge_       = 0u;
         return true;
         }
 
-      uint32_t dirtyMask = 0u;
+      castersLate_ |= lateCasters;
+      castersAge_   = std::min(castersAge_ + 1u, LateTurns);
+      const bool allLate = castersLate_ && castersAge_ >= LateTurns;
+      if(allLate) {
+        castersLate_ = false;
+        castersAge_  = 0u;
+        }
+
+      uint32_t dirtyMask = allLate ? (1u << TableMips) - 1u : 0u;
       for(uint32_t m = 0u; m < TableMips; ++m) {
         const auto& ref = mipSunDir_[m];
         const float dot = dir.x*ref.x + dir.y*ref.y + dir.z*ref.z;
@@ -281,6 +386,7 @@ class Controller final {
         resetEpoch_       = 1u;
         resetSunDir_      = dir;
         mipEpoch_.fill(1u);
+        mipBefore_.fill({1u, 1u});
         mipSunDir_.fill(dir);
         lastHardReset_    = true;
         lastDirtyMipMask_ = (1u << TableMips) - 1u;
@@ -288,6 +394,7 @@ class Controller final {
         }
       for(uint32_t m = 0u; m < TableMips; ++m) {
         if((dirtyMask & (1u << m)) != 0u) {
+          mipBefore_[m] = {mipEpoch_[m], mipBefore_[m][0]};
           mipEpoch_[m]  = epoch_;
           mipSunDir_[m] = dir;
           }
@@ -300,11 +407,15 @@ class Controller final {
     uint32_t                             resetEpoch_       = 0u;
     Tempest::Vec3                        resetSunDir_      = {0.f, 1.f, 0.f};
     std::array<uint32_t, TableMips>      mipEpoch_         = {};
+    std::array<std::array<uint32_t,2>, TableMips> mipBefore_ = {}; // the mip's two epochs before
     std::array<Tempest::Vec3, TableMips> mipSunDir_        = {};
     float                                depthTz_          = 0.f;
     uint64_t                             staticRev_        = 0u;
     bool                                 dispEnabled_      = false;
     bool                                 valid_            = false;
+    bool                                 castersLate_      = false; // casters changed, the pages do not know yet
+    uint32_t                             castersAge_       = 0u;    // frames since the last such round
+    const char*                          resetCause_       = "";
     bool                                 lastHardReset_    = false;
     uint32_t                             lastDirtyMipMask_ = 0u;
   };

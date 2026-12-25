@@ -220,29 +220,21 @@ void capturePrograms(Catalog& catalog, DaedalusVm& vm, const storygraph::Bytecod
   for(const auto& name : BaseImport::itemUseFunctions(base/"definitions"/game/"items.json"))
     addRoot(name);
 
-  // World triggers and MOBSI callbacks are named by the imported VOB data.
-  const auto visit = [&](const auto& visit, const asset::VirtualObject& vob) -> void {
-    if(const auto* trigger = dynamic_cast<const asset::VTriggerScript*>(&vob))
-      addRoot(trigger->function);
-    if(const auto* mob = dynamic_cast<const asset::VInteractiveObject*>(&vob)) {
-      addRoot(mob->condition_function);
-      if(!mob->on_state_change_function.empty())
-        for(int32_t state=0; state<=mob->state_count; ++state)
-          addRoot(mob->on_state_change_function+"_S"+std::to_string(state));
-      }
-    for(const auto& child : vob.children)
-      if(child!=nullptr)
-        visit(visit,*child);
-    };
+  // Include all callbacks referenced by the compiled scene.
   const auto worldsDir = std::filesystem::is_directory(base/"content"/"worlds")
                            ? (base/"content"/"worlds") : (base/"worlds");
   for(const auto& dir : std::filesystem::directory_iterator(worldsDir)) {
     if(!dir.is_directory())
       continue;
     const auto world = WorldData::read(dir.path());
-    for(const auto& vob : world.vobs)
-      if(vob!=nullptr)
-        visit(visit,*vob);
+    for(const auto& row:world.scene) {
+      if(row->action && !row->action->function.empty()) addRoot(row->action->function);
+      if(!row->use) continue;
+      addRoot(row->use->condition);
+      if(!row->use->onState.empty())
+        for(int32_t state=0;state<=row->use->states;++state)
+          addRoot(row->use->onState+"_S"+std::to_string(state));
+      }
     }
 
   std::set<uint32_t> visited;

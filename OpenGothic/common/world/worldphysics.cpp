@@ -1,9 +1,38 @@
 #include "world.h"
+#include "graphics/worldview.h"
+#include "physics/terrainwindow.h"
+#include "physics/terrainobjects.h"
 #include "game/rpgvocabulary.h"
 #include "objects/item.h"
 #include "objects/npc.h"
 
 #include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+TerrainDemand World::terrainDemand(const Tempest::Vec3& position,float reachCm,float speedCmSec,
+                                   float leadSeconds,float maxStepCm) {
+  if(!(reachCm>=0 && speedCmSec>=0 && leadSeconds>=0 && maxStepCm>=0))
+    throw std::invalid_argument("invalid terrain demand");
+  const auto cell=[](double value) {
+    const auto index=std::floor(value/ChunkId::Size);
+    if(!(index>=INT32_MIN && index<=INT32_MAX))
+      throw std::invalid_argument("terrain demand out of bounds");
+    return int32_t(index);
+    };
+  const auto corner=[&](double radius) {
+    return ChunkId{cell(position.x+radius),cell(position.z+radius)};
+    };
+  // Keep one neighbouring cell for small windows. At player scale the
+  // leading 16 m gives the readers 800 ms at 20 m/s, in either direction.
+  const double reserve=std::max({double(ChunkId::Size)-reachCm,1600.,double(speedCmSec)*leadSeconds+maxStepCm});
+  const auto objects=[&](double radius) {
+    return ChunkId{TerrainObjects::cell(position.x+radius),TerrainObjects::cell(position.z+radius)};
+    };
+  const double extent=double(reachCm)+800.;
+  return {corner(-reachCm),corner(reachCm),corner(-reachCm-reserve),corner(reachCm+reserve),
+          objects(-extent),objects(extent)};
+  }
 
 void World::setOriginalClothVisible(bool visible) {
   if(view()!=nullptr)

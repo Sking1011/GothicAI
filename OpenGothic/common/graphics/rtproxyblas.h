@@ -25,6 +25,17 @@ inline ClusterLod::ProxyBudget defaultBudget() {
   return b;
   }
 
+// How rays see a crown of voxels: a small closed body per voxel with the density and the colour of its needles, and the
+// light of the probes takes no baked shade of the crown on top. OPENGOTHIC_RT_CROWN=0: full cells with two sides and one
+// texel of the needles, with the baked shade.
+inline bool crownRays() {
+  static const bool on = [] {
+    const char* raw = std::getenv("OPENGOTHIC_RT_CROWN");
+    return raw==nullptr || std::string_view(raw)!="0";
+    }();
+  return on;
+  }
+
 inline bool parseBool(const char* raw, bool& out) {
   if(raw==nullptr || *raw=='\0')
     return false;

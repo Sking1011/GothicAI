@@ -25,20 +25,41 @@ bool DynamicWorld::NpcItem::bodySuspended() const {
   return obj!=nullptr && obj->suspended;
   }
 
+bool DynamicWorld::NpcItem::isLogical() const {
+  return obj!=nullptr && obj->logical;
+  }
+
+bool DynamicWorld::NpcItem::collisionRequested() const {
+  return obj!=nullptr && obj->enable;
+  }
+
+void DynamicWorld::NpcItem::setLogical(bool logical) {
+  if(!obj || obj->logical==logical)
+    return;
+  obj->logical=logical;
+  if(logical)
+    suspendBody();
+  else
+    resumeBody();
+  }
+
 void DynamicWorld::NpcItem::suspendBody() {
   if(!hasBody())
     return;
   // Keep the placement and dimensions for read-only queries and ordinary saves.
   owner->npcList->del(obj);
   obj->frozen = size_t(-1);
+  obj->floorHitCache = {};
   resetVirtual();
   obj->shape = nullptr;
   obj->suspended = true;
   }
 
-void DynamicWorld::NpcItem::resumeBody() {
-  if(!bodySuspended())
+void DynamicWorld::NpcItem::resumeBody(PhysicsDemand::Site site) {
+  if(!bodySuspended() || obj->logical)
     return;
+  PhysicsDemand::Query query(owner->demand(),"resume-npc",obj->pos,obj->pos,obj->radius,site);
+  query.woke(1);
   obj->createShape();
   owner->npcList->add(obj);
   owner->npcList->onMove(*obj);
@@ -47,7 +68,7 @@ void DynamicWorld::NpcItem::resumeBody() {
 
 void DynamicWorld::NpcItem::setPosition(const Tempest::Vec3& pos, bool keepSuspended) {
   if(obj) {
-    if(keepSuspended && obj->suspended) {
+    if(obj->logical || (keepSuspended && obj->suspended)) {
       implSetPosition(pos);
       return;
       }
@@ -65,7 +86,7 @@ void DynamicWorld::NpcItem::setPosition(const Tempest::Vec3& pos, bool keepSuspe
   }
 
 void DynamicWorld::NpcItem::implSetPosition(const Tempest::Vec3& pos) {
-  if(obj->activeSlot!=size_t(-1))
+  if(owner->npcList->cells && obj->activeSlot!=size_t(-1))
     owner->npcList->cells->move(obj->activeSlot,pos.x,pos.z);
   obj->setPosition(pos);
   }
@@ -77,6 +98,8 @@ void DynamicWorld::NpcItem::setEnable(bool e) {
   if(obj->enable==e)
     return;
   obj->enable = e;
+  if(obj->logical)
+    return;
   resetVirtual();
   owner->world->touchAabbs();
   }
@@ -182,7 +205,7 @@ bool DynamicWorld::NpcItem::testMove(const Tempest::Vec3& to, CollisionTest& out
   }
 
 bool DynamicWorld::NpcItem::testMove(const Tempest::Vec3& to, const Tempest::Vec3& pos0, CollisionTest& out, bool groupWorldQueries) {
-  if(!obj)
+  if(!obj || obj->logical)
     return false;
   resumeBody();
   auto prev = obj->pos;
@@ -192,7 +215,7 @@ bool DynamicWorld::NpcItem::testMove(const Tempest::Vec3& to, const Tempest::Vec
   }
 
 bool DynamicWorld::NpcItem::testSideMove(const Tempest::Vec3& to, int& blockedStep) {
-  if(!obj)
+  if(!obj || obj->logical)
     return false;
   resumeBody();
   const auto start = obj->pos;
@@ -256,7 +279,7 @@ void DynamicWorld::NpcItem::prefetchMove(const Tempest::Vec3& to, MoveWorldPrefe
   }
 
 DynamicWorld::MoveCode DynamicWorld::NpcItem::tryMove(const Tempest::Vec3& to, CollisionTest& out, const MoveWorldPrefetch* prefetch) {
-  if(!obj)
+  if(!obj || obj->logical)
     return MoveCode::MC_Fail;
 
   resumeBody();
@@ -291,7 +314,7 @@ void DynamicWorld::NpcItem::resetVirtual() {
   }
 
 bool DynamicWorld::NpcItem::hasFloorBelow(const Tempest::Vec3& feet) const {
-  if(obj==nullptr)
+  if(obj==nullptr || obj->logical)
     return false;
   const auto from = feet + Tempest::Vec3(0,obj->groundOffset()+1.f,0);
   return owner->world->hasFloorBelowCached(from,DynamicWorld::worldHeight,landscapeMask,obj->floorHitCache);
@@ -335,7 +358,7 @@ DynamicWorld::NpcItem::VirtualMoveResult DynamicWorld::NpcItem::implMoveVirtual(
   if(obj==nullptr)
     return result;
   result.position = obj->pos;
-  if(!obj->enable || (carry && obj->virtualCharacter==nullptr))
+  if(obj->logical || !obj->enable || (carry && obj->virtualCharacter==nullptr))
     return result;
   resumeBody();
   if(obj->virtualCharacter==nullptr) {
@@ -344,6 +367,7 @@ DynamicWorld::NpcItem::VirtualMoveResult DynamicWorld::NpcItem::implMoveVirtual(
     }
 
   const auto initial = obj->pos;
+  PhysicsDemand::Query query(owner->demand(),carry ? "carry" : "move",initial,initial+displacement,obj->radius);
   auto* npcDiagnostic = carry ? nullptr : obj->virtualDiagnosticMove.get();
   if(npcDiagnostic!=nullptr) {
     const auto sequence = npcDiagnostic->sequence+1;
@@ -462,6 +486,9 @@ DynamicWorld::NpcItem::VirtualMoveResult DynamicWorld::NpcItem::implMoveVirtual(
                        obj->virtualCharacter->move(requested,dt,stepHeight,maxSlope,mass,culprit,limitStairAdvance,standing);
   if(carry && !moved.supportMoved)
     return result;
+  // A platform can transport the character even with zero requested velocity.
+  if(carry && owner->demand().enabled())
+    PhysicsDemand::Query(owner->demand(),"support-path",initial,moved.position,obj->radius);
   bool resolvedClipped = false;
   clipNpc(moved.position,resolvedClipped,npcDiagnostic!=nullptr ? &npcDiagnostic->resolvedCollision : nullptr);
   // Jolt may have slid around a wall or stepped up: an interpolated point on
@@ -555,6 +582,7 @@ DynamicWorld::MoveCode DynamicWorld::NpcItem::implTryMove(const Tempest::Vec3& t
                                                           bool groupWorldQueries, int* blockedStep, bool stopOnFirstHit,
                                                           const MoveWorldPrefetch* prefetch) {
   const auto initial = pos0; // avoid self-reference
+  PhysicsDemand::Query query(owner->demand(),"try-move",initial,to,obj->radius);
 
   auto r       = obj->stepSz;
   int  count   = 1;

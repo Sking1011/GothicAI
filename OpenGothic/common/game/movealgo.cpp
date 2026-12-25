@@ -93,9 +93,9 @@ MoveAlgo::MoveAlgo(Npc& unit)
 
 void MoveAlgo::load(Serialize &fin) {
   resetCharacterVirtual();
-  bumpSignal.reset();
-  reachSignal = {};
-  reach = {};
+  bumpReach.reset();
+  wallStopping = false;
+  traversal.reset();
   npcVirtualInRange = false;
   npcVirtualMobTransition = false;
   fin.read(reinterpret_cast<uint32_t&>(flags));
@@ -135,7 +135,7 @@ void MoveAlgo::tickMobsi(uint64_t dt) {
     dp = Tempest::Vec3(ret.x, 0, ret.z);
     }
 
-  if(npc.interactive()->isTrueDoor(npc)) {
+  if(!npc.logicalPhysics() && npc.interactive()->isTrueDoor(npc)) {
     // some tight-door require collision-detection
     npc.tryMove(dp);
     } else {
@@ -201,7 +201,7 @@ void MoveAlgo::tickJumpup(uint64_t dt) {
   }
 
 void MoveAlgo::tickClimb(uint64_t dt) {
-  if(traversal.active) {
+  if(isTraversalActive()) {
     tickTraversal(dt);
     return;
     }
@@ -244,9 +244,35 @@ void MoveAlgo::tick(uint64_t dt, MvFlags moveFlg) {
     if(npc.interactive()==nullptr)
       npcVirtualMobTransition=false;
     takeRagdollControl();
-    // Mobsi attachment transitions remain native until their executor in 6d.
     if(npc.interactive()!=nullptr)
       tickMobsi(dt);
+    else if(npc.logicalPhysics() && !npc.usesGraphMovement() && !npc.isDown()) {
+      // Preserve the clip's clock, displacement and target clamp. An actor
+      // with no collision cannot run a slide, step or floor query.
+      auto delta=npcMoveSpeed(dt,moveFlg);
+      delta.y=0.f;
+      if(delta.quadLength()>0.f) {
+        const auto pos=npc.position();
+        if(const auto* opponent=npc.target();opponent && npc.isAttackAnim()) {
+          // A lunge loses its controller on departure. Keep the two actors
+          // apart so the attacker cannot cross the target before contact.
+          auto to=opponent->position()-pos;
+          to.y=0.f;
+          const float distance=to.length();
+          if(Tempest::Vec3::dotProduct(delta,to)>0.f) {
+            const float gap=distance-.75f*npc.fghAlgo.baseDistance(npc,*opponent,npc.world().rules());
+            delta*=std::clamp(gap/delta.length(),0.f,1.f);
+            }
+          }
+        if(npc.go2.wp && moveFlg!=WaitMove) {
+          const auto to=npc.go2.wp->groundPos-pos;
+          const float length=std::hypot(to.x,to.z);
+          if(length>0.f)
+            delta.y=to.y*std::min(1.f,delta.length()/length);
+          }
+        npc.implSetPosition(pos+delta,true);
+        }
+      }
     return;
     }
   ++movementTraceSerial;
@@ -323,20 +349,26 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
 
   Tempest::Vec3 waterCurrentDp = {};
   if(!dead && !canFlyOverWater() && dt>0) {
-    const auto wFlow = npc.world().physic()->waterVelocityAt(pos0 + Tempest::Vec3(0, waterDepthChest(), 0));
+    const float chest = waterDepthChest();
+    const float immersed = state==InWater ? std::clamp(waterRay(pos0)-pos0.y,0.f,chest) : chest;
+    const auto wFlow = npc.world().physic()->waterVelocityAt(pos0 + Tempest::Vec3(0, immersed, 0));
     if(wFlow.velocityMs.quadLength()>1e-4f) {
       if(swim || dive) {
         Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
         curr *= wFlow.npcScale;
         const float spd = curr.length();
-        if(spd>2.2f)
-          curr *= 2.2f/spd;
+        float cap=2.2f;
+        // Leave the swimmer headway when actively paddling upstream.
+        if(Tempest::Vec3::dotProduct(dp,curr)<0 && dt>0)
+          cap=std::min(cap,std::max(.3f,dp.length()*7.5f/float(dt)));
+        if(spd>cap)
+          curr *= cap/spd;
         waterCurrentDp = curr * (float(dt)*0.1f);
         dp += waterCurrentDp;
         }
       else if(state==InWater) {
         Tempest::Vec3 curr(wFlow.velocityMs.x, 0.f, wFlow.velocityMs.z);
-        curr *= (wFlow.npcScale * 0.45f);
+        curr *= wFlow.npcScale * 0.45f * (immersed/std::max(1.f,chest));
         const float spd = curr.length();
         if(spd>1.1f)
           curr *= 1.1f/spd;
@@ -411,7 +443,8 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
     if(std::fabs(pos1.x-physPos.x)<skipEps && std::fabs(pos1.y-physPos.y)<skipEps && std::fabs(pos1.z-physPos.z)<skipEps &&
        std::fabs(cache.x-pos1.x)<=eps && std::fabs(cache.y-pos1.y)<=eps && std::fabs(cache.z-pos1.z)<=eps &&
        std::fabs(cacheW.x-pos1.x)<=eps && std::fabs(cacheW.y-pos1.y)<=eps && std::fabs(cacheW.z-pos1.z)<=eps &&
-       cache.hasCol && !std::isfinite(cacheW.wdepth) && !canFlyOverWater()) {
+       cache.hasCol && !std::isfinite(cacheW.wdepth) && !canFlyOverWater() &&
+       cacheW.streamedEpoch==npc.world().physic()->streamedGeometryEpoch()) {
       const float ground = cache.v.y;
       if(dp==Tempest::Vec3() && pos0.y==ground)
         return false;
@@ -580,11 +613,13 @@ bool MoveAlgo::implTick(uint64_t dt, MvFlags moveFlg) {
       }
 
     const float gpos = std::max(npc.position().y, ground);
+    float surface=0;
+    const bool inBasin=swim && npc.world().physic()->waveSurface({pos.x,water,pos.z},surface);
     if(gpos + 3.f*chest <= water) {
       // underwater walk bug-like case: can switch to dive here
       // setState(Dive);
       }
-    else if(gpos + chest <= water+0.01f && npc.hasSwimAnimations()) {
+    else if(chestUnderWater(gpos,chest,water+(inBasin ? 6.f : 0.f)) && npc.hasSwimAnimations()) {
       if(npc.recoverSpellThrow())
         return true;
       if(state!=Swim && state!=Dive) {
@@ -907,7 +942,7 @@ bool MoveAlgo::tickCharacterVirtual(uint64_t dt, const Tempest::Vec3& displaceme
     }
 
   if(std::isfinite(water) && ground<water) {
-    if(pos.y+chest<=water+0.01f && npc.hasSwimAnimations()) {
+    if(chestUnderWater(pos.y,chest,water) && npc.hasSwimAnimations()) {
       const bool splash = !moved.grounded || moved.velocity.y<-30.f;
       setState(Swim);
       if(splash)
@@ -1556,6 +1591,8 @@ void MoveAlgo::setState(State f) {
     }
 
   flags = f;
+  if(f==InAir)
+    npc.world().noteNpcRagdollPrepare(npc);
   }
 
 void MoveAlgo::assertStateChange(State f) {
@@ -1695,11 +1732,12 @@ void MoveAlgo::onMoveFailed(const Tempest::Vec3& dp, const DynamicWorld::Collisi
         }
       return arr;
       }();
-    Tempest::Vec3 corr;
+    // Both side probes take a world destination. Rotating a displacement
+    // alone tests a path to the world origin, outside the streaming window.
+    const auto start=npc.physic.position();
     int blockedStep = 0;
     for(const auto& sa:sideAngles) {
-      corr.x = (dp.x*sa.c-dp.z*sa.s);
-      corr.z = (dp.x*sa.s+dp.z*sa.c);
+      const auto corr=start+Tempest::Vec3(dp.x*sa.c-dp.z*sa.s,0.f,dp.x*sa.s+dp.z*sa.c);
       DynamicWorld::CollisionTest probe;
       if(probeMode==2 ? npc.physic.testSideMove(corr,blockedStep) : npc.physic.testMove(corr,probe,probeMode==1)) {
         if(forward)
@@ -1783,7 +1821,8 @@ void MoveAlgo::onGravityFailed(const DynamicWorld::CollisionTest& info, uint64_t
   }
 
 float MoveAlgo::waterRay(const Tempest::Vec3& pos) const {
-  if(std::fabs(cacheW.x-pos.x)>eps || std::fabs(cacheW.y-pos.y)>eps || std::fabs(cacheW.z-pos.z)>eps) {
+  const auto epoch=npc.world().physic()->streamedGeometryEpoch();
+  if(cacheW.streamedEpoch!=epoch || std::fabs(cacheW.x-pos.x)>eps || std::fabs(cacheW.y-pos.y)>eps || std::fabs(cacheW.z-pos.z)>eps) {
     const float stp = stepHeight();
     if(movePrefetch!=nullptr && movePrefetch->hasWater &&
        movePrefetch->epoch==npc.world().physic()->geometryEpoch() &&
@@ -1795,8 +1834,21 @@ float MoveAlgo::waterRay(const Tempest::Vec3& pos) const {
     cacheW.x = pos.x;
     cacheW.y = pos.y;
     cacheW.z = pos.z;
+    cacheW.streamedEpoch=epoch;
     }
-  return cacheW.wdepth;
+  if(!std::isfinite(cacheW.wdepth))
+    return cacheW.wdepth;
+  // Feet on the bottom use the stable shoreline. A passing crest must
+  // not toggle the jump key between climbing and diving.
+  if(flags!=Swim && flags!=Dive)
+    return cacheW.wdepth;
+  const auto* physics=npc.world().physic();
+  const Tempest::Vec3 surface(pos.x,cacheW.wdepth,pos.z);
+  const float wave=physics->waveHeight(surface);
+  // Downward flow depresses a swimmer's buoyant equilibrium, without
+  // changing the waterline or triggering a dive.
+  const float push=flags==Swim ? std::clamp(-physics->waterVelocityAt(surface).velocityMs.y*2.f,0.f,18.f) : 0.f;
+  return cacheW.wdepth+wave-push;
   }
 
 void MoveAlgo::rayMain(const Tempest::Vec3& pos) const {
@@ -1919,7 +1971,8 @@ bool MoveAlgo::prefetchMoveQueries(uint64_t dt, MovePrefetch& out) const {
 
   const auto pos1 = pos0 + dp;
   const bool needLand = std::fabs(cache.x-pos1.x)>eps || std::fabs(cache.y-pos1.y)>eps || std::fabs(cache.z-pos1.z)>eps;
-  const bool needWater = std::fabs(cacheW.x-pos1.x)>eps || std::fabs(cacheW.y-pos1.y)>eps || std::fabs(cacheW.z-pos1.z)>eps;
+  const bool needWater = cacheW.streamedEpoch!=physic->streamedGeometryEpoch() ||
+                         std::fabs(cacheW.x-pos1.x)>eps || std::fabs(cacheW.y-pos1.y)>eps || std::fabs(cacheW.z-pos1.z)>eps;
   if(dp==Tempest::Vec3() && !needLand && !needWater)
     return false;
   const auto physPos = npc.physic.position();

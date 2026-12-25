@@ -2,6 +2,8 @@
 
 ## How it works now
 
+[teleport-streaming](teleport-streaming.bench) exercises a NEWWORLD portal, player AI transfer and seaport rune. `teleport gate physics` and `teleport gate view` hold independent readiness checks. Use `failure` for a failed read or `open` to release. Put the gate first when restoring an in-flight save. `teleport check away` and `teleport check here [waypoint]` assert body, spatial visibility and health. See [stage 8](../../reports/engine/2026-12-18-physics-streaming/stage-8.md) for the save cycle.
+
 Bench families are extracted into `common/testbench_<family>.cpp`, with shared state types and helpers in `testbench_internal.h`.
 The dispatcher calls `bool <family>Command(...)` wrappers for the extracted command groups:
 `npc_sim`, `water`, `character`, `monster`, `furniture_parts`, `placed_items`, `item_hulls`, `fracture_pieces`, `destruction`, `body_impact`, `body`, `movable`, `noise`, `spell`, `item_wake`, `living`, `melee`, `routine`, `aim_spots`, `npc_commands`, `world`, `camera` and `overlay`.
@@ -17,6 +19,42 @@ in `testbench_internal.h` keeps the current use separate from walk-speed referen
 Family functions take that state by reference; the dispatcher also passes the melee-shadow actors.
 
 Water and corpse-water fixtures, observations and helpers live in `common/testbench_water.cpp`.
+
+[Waterfall crossings](waterfall-xardas-crossing.bench) uses `WORLD=NEWWORLD.ZEN`, `OPENGOTHIC_WATER_V2=1`
+and an `OPENGOTHIC_CONTENT` tree with the stream export. After both camera passes,
+`water setup xardas-crossing` drops a barrel and an NPC into the jets beside a swimmer and
+an initially sleeping second barrel. For the control use `water setup xardas-control`.
+Each `water checkpoint` records the first completed trajectory in centimetres and seconds and
+the cumulative `waterfall_contact` counts. The four entries in `flux` are diverted, landed,
+airborne and trapped shares. The first should equal the sum of the other three.
+For swimming use `water setup xardas-swim`, `tap jump`, `water npc-dive` and `water shore`.
+The last command sets the player's heading and sends the NPC towards the bank.
+[Cycles reference](waterfall-xardas-reference.bench) records the crossing at normal speed
+under the same world and water settings. The fixture emits one `waterfall_barrel` with local
+bounds in centimetres, then `waterfall_motion` samples with elapsed simulation milliseconds,
+vertical field of view, root, final BIP01 bone and body world matrices. Translation occupies
+indices 12–14. The 150 recorded frames have 151 samples including the endpoint.
+See the [offline workflow](../../reports/content/remaster/xardas-waterfall/cycles-reference-plan.md#результаты-реализации).
+
+[Two-site traversal](waterfall-greg.bench) expects both sites in the same world.
+Between `both-xardas` and `both-greg` the camera turns within streaming range of both meshes.
+Compare the close view with the wide shot and check the first impact, the 40-frame
+loop, the neighbouring pool with the same material and the return to Xardas.
+
+[Bengar to Greg](water-bengar.bench) uses the [three-site test pack](../../reports/engine/2026-12-water-architecture/README.md),
+Water V2, Vulkan, 1920 × 1080 and frame profiling. Run
+`python3 scripts/bench/water_bengar.py <run-directory> [...]` on completed profiles.
+Add `--compute` for the GPU particle path and `--bench <scenario.bench>` for another route.
+Compare CPU and GPU P95 per segment and for the active, hit and double-step subsets.
+The optional task sum includes caller participation and overlaps physics. Historical captures without whole-water counters show physics only.
+Check the GPU idle samples and asset hashes separately. Use [world return](water-bengar-streaming.bench)
+with the two-site pack and `OPENGOTHIC_WATER_PRELOAD=0` to exercise the rolling window.
+Record [camera cuts](water-bengar-motion.bench) and [barrel transit](water-bengar-drift.bench)
+separately. The latter follows one barrel from `water setup bengar` to the lower pond.
+With physics streaming enabled, the fixture can move its saved city barrel from an unloaded
+area to the loaded outlet. Check that the body becomes active there before measuring drift.
+The [swimming route](water-bengar-swim.bench) checks passive drift, upstream input, bank exit and a ford.
+
 Their `Water` state and `WaterContext` references to shared bench fields are in `testbench_internal.h`;
 Water-film fixtures live in `testbench_water_film.cpp` and use the same shared water helpers.
 
@@ -274,6 +312,20 @@ including in `KEEP=1` mode. `BENCH_PROGRESS` and `BENCH_STALL` are forwarded to 
 When it kills a stalled game, stderr says `bench: game stalled: no output or heartbeat for 600 s, killed`.
 Fake-game checks live in `scripts/tests/test_ryzen.py`; a short live bench checks the engine pulse.
 
+[`cluster-pages-return`](cluster-pages-return.bench) follows the market–city hall route in both
+directions once for warm-up and three more times for measurement. Run it with
+[`run_perf_1440p.ps1`](../windows/run_perf_1440p.ps1), a cooked v7 world and
+`OPENGOTHIC_LANDSCAPE_VISBUFFER=1`. Change only `OPENGOTHIC_CLUSTER_POOL_MB` between runs.
+Use a fresh output directory for each run. Each lap captures the same market view on arrival
+and after streaming settles.
+[`cluster_pages_report.py`](../cluster_pages_report.py) reads the run directories and joins
+`streaming.csv`, frame profiles, segment events and PNG pairs. It checks each streaming wait,
+the camera across runs and the launcher's exit status when `run_meta.json` is available.
+For the first `WetSurfaces` frame
+of each lap it reports the frame interval and the CPU time between G-buffer and shadow recording.
+See the
+[reproduction steps and limits](../../reports/engine/2026-12-23-cluster-pages-return/README.md).
+
 `streaming-flythrough` measures runtime GPU chunk streaming: a god-mode hero
 follows the existing WayMatrix path from `NW_CITY_MERCHANT_TRADE_04` through
 `NW_CITY_HABOUR_BENCH_01` to `NW_FOREST_PATH_16`. `route <speed_cm_s> <wp1> <wp2> ...`
@@ -401,6 +453,7 @@ and its landscape BLAS is freed) run as a copy named `streaming-flythrough` for 
 
 ## Plan and log
 
+- 2026-12-18 — Added `teleport-streaming`, arrival gates and `teleport_check` events for the shared player transfer.
 - 2026-11-30: isolated the remaining Ryzen ±1-level `streaming-shots` shifts (0–68 px, `max Δ = 1`) to
   NVIDIA driver `615.71.09` background shader recompilation (`libnvidia-eglcore → libnvidia-glvkspirv`)
   toggling FMA contraction mid-run across `fog_epipolar_occlusion.comp`, `probe_ambient.frag` and
@@ -521,7 +574,7 @@ the dirty-bit scan, the payload memcpy into the patch buffer, and the motion-his
 preparation and recording. Small loops (lights tick, plan copy) measured negative on the worker pool
 under the stand's CPU quota: the dispatch wake and join cost more than the loop saves.
 `encode_record` is the command-recording half of the frame when the render pipeline is on
-(`OPENGOTHIC_RENDER_PIPELINE=1`): it runs on the recording thread while the main thread ticks the next
+(the default with Vulkan, `OPENGOTHIC_RENDER_PIPELINE=0` turns it off): it runs on the recording thread while the main thread ticks the next
 frame; `encode_main` then covers only the preparation half on the main thread.
 
 `npc_full_tick` and `npc_simplified_tick` split the `Npc::tick` loop inside `world_logic` by NPC simulation
@@ -1029,7 +1082,7 @@ game when it is done (`KEEP=1` keeps it open). Anything not listed is passed to 
 | `overlay trail [off] [keep ms] [line]` | the arrows' ways in gold (with the zones of `showzones`), no legs, no text; turns the overlay on. A way stays `keep` ms (1500) after its arrow stops; `line`: also the straight line the arrow left along (where the bow pointed), dashed white, as far as the arrow has flown: the drop is the gap between them |
 | `rec <name> [novideo]`, `stop [shadow]` | record a segment (video and metrics, or metrics only); `stop shadow` also copies both rolling melee shadow journals into segment files (filter cumulative rows by fight game-time interval) |
 | `shot <name>` | one PNG |
-| `streaming wait [timeout_ms]` | Wait for all desired Near/Far chunks and the publication queue; timeout defaults to 60000 real ms. |
+| `streaming wait [timeout_ms]` | Wait for any active teleport to finish, then for all desired Near/Far chunks and the publication queue. The shared timeout defaults to 60000 real ms. |
 | `deterministic on\|off` | Bench-only deterministic frame (off by default): every frame is a step (no skip under 5 ms); while `streaming wait` waits the world takes no step; when it is ready the world stands four frames more, the renderer resets TAA, SSAO and active probe GI, then 16 fixed steps run before the next command, and visibility appends clusters in a canonical order (sorted on the CPU by sphere and meshlets; one GPU invocation, `visibility_pass*_ordered`) until the next `shot`. Readiness also waits for empty texture demotion queues and no reload in flight; texture residency then stands still until the shot. `streaming-shots` uses it. |
 | `npctier <npc> full\|simplified\|auto` | Override one NPC tier until reset or reload. Hero, training and arena actors stay Full. |
 | `npctier-test <npc> <start waypoint> <end waypoint>` | Verify 20 switches in each direction during movement and turns, unchanged remaining path/destination and every arrival. `npc-tier-transitions` runs the fixture on a fresh NEWWORLD. |
@@ -1408,6 +1461,10 @@ actors within the trace even if two have the same instance. Hits involving a par
 `npc_fight_record_error`. The trace captures the chosen window. An oracle for a combat model also needs scenarios
 with verified starting conditions and an episode-level outcome rule.
 
+With `OPENGOTHIC_NPC_SIM_TIER=physics`, `npcscale stats` reports `logical` actors outside the player disk,
+`logical_bodies` with unexpected capsule, living or ragdoll bodies, and `other_suspended` actors.
+Expect zero `logical_bodies` even with the camera on a distant fight.
+
 [`far-fight.bench`](far-fight.bench) starts a regular duel with `fight`, moves the hero away, saves during the
 exchange, then returns. Run with `OPENGOTHIC_FAR_FIGHT=1 WORLD=NEWWORLD.ZEN scripts/bench.sh far-fight`.
 In `npc-scale-{distant,before_return,returned}.json`, expect two far fighters, more attempts before the return,
@@ -1432,9 +1489,11 @@ The native swing number is logged at start, contact and end. `OPENGOTHIC_BODY_TR
 contact in `melee-blade-shadow.jsonl`.
 
 `npcfight-handoff arm_magic <caster> <target> <rune symbol> <mana cost symbol>` exercises a single caster with a
-reusable projectile rune. Start the native fight, then use `wait native_hit` and `wait native_projectile` before moving
-the hero away. `wait far_release` and `wait returned_hit` check the round trip. The handoff journal records mana at
-release, HP at impact, and the inherited state of both NPCs. `OPENGOTHIC_ARROW_TRACE=<absolute CSV path>` records native
+reusable projectile rune. Keep the recipient passive with `freeze` so only the caster invests mana. The script may
+charge mana before the cast animation launches the projectile. The bench requires one matching debit per release.
+Use `wait native_hit` and `wait native_projectile` before moving the hero away. `wait far_release` and
+`wait returned_hit` check the round trip. The handoff journal records mana at release, HP at impact, and the
+inherited state of both NPCs. `OPENGOTHIC_ARROW_TRACE=<absolute CSV path>` records native
 spell projectile IDs and contacts.
 
 `npcduel <attacker instance> <defender instance> <seed> [timeout_ms]` creates two fresh
@@ -2068,7 +2127,7 @@ for K=1 and K=1.5; repeat with `MOVABLE_VOBS=1`. The launcher stages game runs u
 temporary preparation files use `~/gothic-ai/own-meshes/`. Do not call the remote launcher directly or
 start an extra game outside `bench.sh`. The working content directory is not used by this stand.
 
-The narrow `own-mesh setup <zen id> <approach x> <approach z>` command selects an existing
+The narrow `own-mesh setup <placement key> <approach x> <approach z>` command selects an existing
 barrel, checks the ground along the approach, and places only the hero/camera. `own-mesh arrow`
 launches a real native arrow toward half-height; `own_mesh_arrow_hit` records the actual
 collision point, ZEN id, radial distance, and height error. `own-mesh walk` resets only the
@@ -2472,9 +2531,18 @@ python3 scripts/placed_items_report.py --save-chain \
 ```
 
 The reader checks saved poses within 0.01 cm, ZEN linkage, instance, owner,
-flags and count; linked native bodies must enter asleep and excluded Items must
+flags, count, UID, linear velocity and the saved sleep state. Excluded Items must
 have no body. Also load an actual main save with no `placed-items` entry through
 `placed-items-reload`: only unchanged instance/pose matches acquire a link.
+
+For the [streaming pickup check](../../reports/engine/2026-12-18-physics-streaming/stage-6.md),
+run the floor, arrow and tavern steps through `placed-items table-report`, then
+`placed-items npc-take` and `placed-items save`. The hero is already at the
+tavern and the original floor target must have retired. The command calls
+`Npc::takeItem` directly and records the recipient, item and counts in
+`placed_items_npc_take`. In each reload, follow `placed-items initial` with
+`placed-items npc-count <npc> <symbol> <after>` using that event. This checks
+inventory transfer and persistence independently of local theft witnesses.
 
 `placed-items-performance` selects the densest source-Item 20 m neighbourhood from
 the census, measures entry frames and ten steady seconds after two seconds of
@@ -2883,7 +2951,7 @@ to start when its build lacks this option, including after an automatic fallback
 | Command | Effect |
 |---|---|
 | `cloth on\|off` | Set the normal `[GAME] cloth` option, also available as Marvin `toggle cloth`. |
-| `cloth setup <zen-id\|visual\|densest> <label>` | Select an authored vob or level cloth island (for example `6367`, `NW_CITY_FLAG_01:1` or `NW_SHIP_FLAG_01:1`), place and hold the observer, and frame the entire cloth from a clear side. Test visible simulated and native-reference vertices against foreground geometry; high ship cloth can be viewed from below its yard. Exact visual labels take precedence over prefix matches. |
+| `cloth setup <placement-key\|visual\|densest> <label>` | Select an authored vob or level cloth island (for example `OLDWORLD.ZEN/base_gothic/6367`, `NW_CITY_FLAG_01:1` or `NW_SHIP_FLAG_01:1`), place and hold the observer, and frame the entire cloth from a clear side. Test visible simulated and native-reference vertices against foreground geometry; high ship cloth can be viewed from below its yard. Exact visual labels take precedence over prefix matches. |
 | `cloth camera harbour` | Frame all ten authored ship cloth islands without changing the observer or selected physics target. |
 | `cloth camera-turn <degrees> <duration_ms>` | Smoothly turn a held camera in place, retaining its pitch, then hold the new view. `cloth-visibility` records an authored flag leaving and returning to the camera; checkpoints include `visible` and `simulation_steps` to verify that hidden time is frozen. |
 | `cloth camera-range <cm>` | Move a held cloth camera horizontally to the requested distance from the selected cloth, retain its height and clear side, and verify the whole cloth is unobstructed and framed. Run before recording the turn. |

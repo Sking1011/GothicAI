@@ -8,6 +8,7 @@
 #include "tree_bough_dissolve.glsl"
 #endif
 #include "lighting/crown_light.glsl"
+#include "materials/foliage_bush.glsl"
 
 layout(binding = 2) uniform sampler2D atlasAlbedo;
 layout(binding = 3) uniform sampler2D atlasSurface;
@@ -188,7 +189,9 @@ void main() {
     if((scene.viewFlags & VF_CROWN_MASK)!=0u) {
       albedo = crownMask(openness, outOrm.b);
       } else {
-      outOrm.a = gbufCrownShadeCode(crownShade(openness));
+      if(foliage && foliageOptTint(instance.info.w)>0.0)
+        albedo *= foliageOptTintFactor(transform[3].xyz, foliageOptTint(instance.info.w));
+      outOrm.a = gbufCrownShadeCode(crownShade(openness), (disabled & 4u)!=0u);
       hints |= GBufCrownBit;
       }
     }

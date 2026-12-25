@@ -8,7 +8,7 @@ noise on
 destruction on
 overlay off
 view full
-destruction2 farm 19355
+destruction2 farm NEWWORLD.ZEN/base_gothic/19355
 wait 600
 destruction2 farm-npc-walk before
 wait 24000

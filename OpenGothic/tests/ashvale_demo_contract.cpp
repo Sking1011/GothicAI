@@ -10,7 +10,7 @@
 //      - BOTH endings of "Пепельный тракт": `combat_victory` AND `peaceful_accord`
 //   3. Builds 100x100 m Ashvale valley (or uses `--staged-dir <dir>`), verifies Jolt + Recast
 //      `navmesh.bin`, boots a live standalone `GameSession` with `ModGameRules` + `StandaloneMenu`,
-//      verifies all 9 waypoints + 6 NPCs + zones + hero locomotion + v58 save/load roundtrip.
+//      verifies all 9 waypoints + 6 NPCs + zones + hero locomotion + component save/load roundtrip.
 
 #include "commandline.h"
 #include "game/gamesession.h"
@@ -23,6 +23,7 @@
 #include "modkit/modgamerules.h"
 #include "modkit/modhost.h"
 #include "modkit/worldadapter.h"
+#include "physics/dynamicworld.h"
 #include "physics/navmesh.h"
 #include "resources.h"
 #include "tools/mod_worldbuilder.h"
@@ -30,6 +31,8 @@
 #include "world/objects/interactive.h"
 #include "world/objects/npc.h"
 #include "world/world.h"
+#include "world/entitysimulation.h"
+#include <fstream>
 
 #include <Tempest/MemReader>
 #include <Tempest/MemWriter>
@@ -60,7 +63,7 @@ void expect(bool cond, const char* expr, int line) {
 
 // Generates a self-contained 100x100 m Ashvale valley .glb with all 9 waypoints & markers
 // (used when `--staged-dir` is not supplied, keeping the C++ contract 100% standalone for strace).
-void writeSelfContainedAshvaleGlb(const fs::path& path) {
+void writeSelfContainedAshvaleGlb(const fs::path& path, bool crate = false) {
   constexpr int   N    = 16;
   constexpr float Half = 50.f; // 100m x 100m valley
   constexpr float Step = (2.f * Half) / float(N);
@@ -96,8 +99,14 @@ void writeSelfContainedAshvaleGlb(const fs::path& path) {
       }
     }
 
+  if(crate) {
+    pos = {-0.4f,0,-0.4f, 0.4f,0,-0.4f, 0,0,0.4f, 0,0.8f,0};
+    nrm.resize(12);
+    uv.resize(8);
+    idx = {0,1,2, 0,3,1, 1,3,2, 2,3,0};
+    }
   gothicglb::GlbBuilder glb;
-  const std::string minMax = ",\"min\":[-50,0,-50],\"max\":[50,0,50]";
+  const std::string minMax = crate ? R"(,"min":[-0.4,0,-0.4],"max":[0.4,0.8,0.4])" : ",\"min\":[-50,0,-50],\"max\":[50,0,50]";
   const size_t aPos = glb.accessor(pos, 5126, "VEC3", 3, false, 34962, minMax);
   const size_t aNrm = glb.accessor(nrm, 5126, "VEC3", 3, false, 34962);
   const size_t aUv  = glb.accessor(uv,  5126, "VEC2", 2, false, 34962);
@@ -150,7 +159,7 @@ void testAshvaleGameplayCombatEnding(const fs::path& gameDir) {
   CHECK(reg.recipeCount() == 1);
   CHECK(reg.factionCount() == 2);
   CHECK(reg.questCount() == 1);
-  CHECK(reg.dialogCount() == 5);
+  CHECK(reg.dialogCount() == 6);
   CHECK(reg.rules().lpPerLevel == 10);
   CHECK(reg.rules().hpPerLevel == 15);
   CHECK(reg.rules().combat.stamina);
@@ -312,7 +321,7 @@ void testAshvalePeacefulEnding(const fs::path& gameDir) {
   std::cout << "PASS: Ashvale alternate ending (peaceful_accord via Kale)\n";
   }
 
-void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& stagedGameDir) {
+void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& stagedGameDir, bool withBehavior) {
   // Verify compiled navmesh.bin exists, loads cleanly via Recast/Detour, and finds a valley path.
   const fs::path navPath = stagedGameDir / "content" / "worlds" / "ASHVALE" / "navmesh.bin";
   CHECK(fs::is_regular_file(navPath));
@@ -356,8 +365,7 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
   CHECK(Resources::contentDir().empty());
   CHECK(Resources::hasWorld("ASHVALE.ZEN"));
 
-  auto session = std::make_unique<GameSession>("ASHVALE.ZEN", gothic.createStandaloneRules());
-  CHECK(session->script() == nullptr);
+  auto session = std::make_unique<GameSession>("ashvale.zen", gothic.createStandaloneRules());
   CHECK(session->rules() != nullptr);
   CHECK(session->modHost().activeGameId() == "ashvale_demo");
 
@@ -366,6 +374,16 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
   if(world == nullptr)
     return;
 
+  auto checkCrate = [](World& current) {
+    size_t matches = 0;
+    for(const auto& body : current.physic()->movableVobSnapshot()) {
+      if(body.placement!="ASHVALE.ZEN/ashvale_demo/forge_crate") continue;
+      CHECK(body.enabled && body.mass==18.f && body.massMultiplier==1.f);
+      ++matches;
+      }
+    CHECK(matches==1);
+    };
+  checkCrate(*world);
   // Verify world_loaded mutated world clock to 09:15.
   CHECK(world->time().hour() == 9);
   CHECK(world->time().minute() == 15);
@@ -497,7 +515,20 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
       }
     }
 
-  // Save v58 archive to memory, verify game_id == "ashvale_demo", reload & verify state persisted.
+  const WorldEntities::Key crate{"ASHVALE.ZEN/ashvale_demo/forge_crate"};
+  const auto crateId=world->components().placed(crate);
+  auto hits=[&](World& w) {
+    return std::get<int64_t>(w.components().componentState(crateId,"ashvale_demo:counter").at("hits"));
+    };
+  if(withBehavior) {
+    CHECK(crateId.valid());
+    world->execTriggerEvent({crate.path,"lever",TriggerEvent::T_Trigger});
+    session->tick(16);
+    CHECK(hits(*world)==1);
+    world->triggerEvent({crate.path,"lever",session->tickCount()+64,TriggerEvent::T_Untrigger});
+    }
+
+  // Save component archive to memory, verify game_id == "ashvale_demo", reload & verify state persisted.
   std::vector<uint8_t> saveBytes;
   {
     Tempest::MemWriter writer(saveBytes);
@@ -509,6 +540,7 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
   {
     Tempest::MemReader reader(saveBytes);
     Serialize fin(reader);
+    CHECK(fin.entrySize("worlds/ashvale.zen/placements/ASHVALE.ZEN/authored/ashvale_demo:forge_anvil/transform").value_or(0)>0);
     CHECK(fin.setEntry("mods/manifest.json"));
     std::string manifestJson;
     fin.read(manifestJson);
@@ -524,7 +556,8 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
     Tempest::MemReader reader(saveBytes);
     Serialize fin(reader);
     auto reloaded = std::make_unique<GameSession>(fin, gothic.createStandaloneRules());
-    CHECK(reloaded->script() == nullptr);
+    checkCrate(*reloaded->world());
+    CHECK(reloaded->rules() != nullptr);
     CHECK(reloaded->player() != nullptr);
     CHECK(reloaded->tickCount() == savedTicks);
     CHECK(reloaded->modHost().activeGameId() == "ashvale_demo");
@@ -532,9 +565,24 @@ void testLiveStandaloneSessionAndSave(const fs::path& repoRoot, const fs::path& 
     CHECK(zReloaded.has_value() && std::get<std::string>(*zReloaded) == "bran_forge");
     const auto rp = reloaded->player()->position();
     CHECK(std::hypot(rp.x - savedPos.x, rp.z - savedPos.z) < 5.f);
+    if(withBehavior) {
+      auto& restored=*reloaded->world();
+      CHECK(restored.components().placed(crate)==crateId);
+      CHECK(hits(restored)==1);
+      reloaded->tick(16);
+      CHECK(hits(restored)==1);
+      reloaded->tick(16);
+      CHECK(hits(restored)==2);
+      reloaded->tick(16);
+      CHECK(hits(restored)==2);
+      reloaded->tick(16);
+      CHECK(hits(restored)==12);
+      reloaded->tick(16);
+      CHECK(hits(restored)==12);
+      }
   }
 
-  std::cout << "PASS: Live standalone Ashvale GameSession (0 Gothic II files, navmesh, 6 NPCs, zones, v58 save/load)\n";
+  std::cout << "PASS: Live standalone Ashvale GameSession (0 Gothic II files, navmesh, 6 NPCs, zones, component save/load)\n";
   }
 
 } // namespace
@@ -565,8 +613,14 @@ int main(int argc, char** argv) {
       const fs::path glbPath  = tmpRoot / "ashvale_scene.glb";
       const fs::path worldOut = stagedGame / "content" / "worlds" / "ASHVALE";
       writeSelfContainedAshvaleGlb(glbPath);
+      const auto meshes = stagedGame / "content" / "meshes";
+      fs::create_directories(meshes);
+      writeSelfContainedAshvaleGlb(meshes / "ash_crate.glb", true);
+      const std::string registry = R"({"ASH_CRATE":{"glb":"ash_crate.glb"}})";
+      gothicglb::writeFile(meshes/"meshes.json", registry.data(), registry.size());
 
       modkit::WorldBuildOptions opts;
+      opts.modId           = "ashvale_demo";
       opts.glbPath         = glbPath;
       opts.outDir          = worldOut;
       opts.worldName       = "ASHVALE.ZEN";
@@ -581,7 +635,34 @@ int main(int argc, char** argv) {
 
     testAshvaleGameplayCombatEnding(stagedGame);
     testAshvalePeacefulEnding(stagedGame);
-    testLiveStandaloneSessionAndSave(repoRoot, stagedGame);
+    if(!tmpRoot.empty()) {
+      // Only extend the disposable fixture, never a caller's game directory.
+      std::ofstream script(stagedGame / "scripts" / "main.luau",std::ios::app);
+      script << R"(
+components.define("ashvale_demo:counter", {
+  version=1, placements={["ASHVALE.ZEN/ashvale_demo/forge_crate"]={}},
+  state={hits=0}, commands={after=true},
+  events={
+    trigger=function(ctx)
+      if ctx.emitter ~= "lever" then return end
+      world.transaction(function(tx)
+        tx:set_field("hits", ctx.state.hits + 1)
+        tx:after("later", 32, "")
+      end)
+    end,
+    later=function(ctx)
+      world.transaction(function(tx) tx:set_field("hits", ctx.state.hits + 1) end)
+    end,
+    untrigger=function(ctx)
+      if not ctx.reverse then return end
+      world.transaction(function(tx) tx:set_field("hits", ctx.state.hits + 10) end)
+    end,
+  },
+})
+)";
+      CHECK(script.good());
+      }
+    testLiveStandaloneSessionAndSave(repoRoot, stagedGame, !tmpRoot.empty());
 
     if(!tmpRoot.empty()) {
       std::error_code ec;

@@ -29,9 +29,10 @@ if [[ ! -f "$embree/lib/cmake/embree-4.4.0/embree-config.cmake" ]]; then
   rm "$task/deps/embree.tar.gz"
 fi
 export LD_LIBRARY_PATH="$embree/lib:${LD_LIBRARY_PATH:-}"
-cmake -S "$source_dir" -B "$task/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+source "$source_dir/../../ryzen-build.sh"
+ryzen_cmake -S "$source_dir" -B "$task/build" -G Ninja "${RYZEN_CACHE_FLAGS[@]}" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$embree" -DCMAKE_CXX_FLAGS_RELEASE='-O3 -DNDEBUG -march=x86-64-v3 -ffp-contract=off'
-cmake --build "$task/build" --target raybench --parallel 3
+ryzen_cmake --build "$task/build" --target raybench --parallel 3
 cp "$task/build/compile_commands.json" "$raw/compile_commands-$stage.json"
 "$task/build/raybench" selftest | tee "$raw/selftest.json"
 if [[ "$stage" == selftest ]]; then exit 0; fi

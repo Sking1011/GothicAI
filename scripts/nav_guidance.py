@@ -14,7 +14,6 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
-import resource
 import sys
 import time
 
@@ -238,6 +237,12 @@ def shared_lock(path):
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+def max_rss_mib():
+    import resource
+
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, help='analyze every episode of one dataset')
@@ -317,7 +322,7 @@ def main():
                         world_jump='body bearing + body_yaw_deg, to remove the rotating coordinate frame'),
             sources={k: str(getattr(args, k)) for k in source_names},
             excluded=excluded, groups={k: summarize(v) for k, v in groups.items()},
-            max_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+            max_rss_mib=max_rss_mib(),
         )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + '\n')

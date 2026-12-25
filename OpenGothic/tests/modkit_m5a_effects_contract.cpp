@@ -40,6 +40,7 @@
 #include "modkit/modhost.h"
 #include "modkit/rpg_effects.h"
 #include "modkit/worldadapter.h"
+#include "physics/dynamicworld.h"
 #include "resources.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -47,6 +48,7 @@
 #include "world/world.h"
 #include "worldchunks.h"
 
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Tempest/MemReader>
 #include <Tempest/MemWriter>
 #include <Tempest/Pixmap>
@@ -205,7 +207,7 @@ void testMultiScriptManifestAndSecurity(const fs::path& tmpRoot) {
   writeTextFile(modA / "mod.json", R"JSON({
     "id": "explicit_scripts",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "data": ["data/items.json", "data/spells.json"],
     "scripts": ["scripts/items.luau", "scripts/spells.luau"]
   })JSON");
@@ -253,7 +255,7 @@ void testMultiScriptManifestAndSecurity(const fs::path& tmpRoot) {
   writeTextFile(modB / "mod.json", R"JSON({
     "id": "auto_scripts",
     "version": "1.0.0",
-    "sdk_api": "^2.0"
+    "sdk_api": "^4.0"
   })JSON");
   writeTextFile(modB / "scripts" / "items.luau", R"LUAU(
     hooks.register("item.equip", "auto_scripts:band", function(ctx)
@@ -411,7 +413,7 @@ void testMultiScriptManifestAndSecurity(const fs::path& tmpRoot) {
   for(const char* badPath : {"../escape.luau", "scripts/../../bad.luau", "/tmp/abs.luau"}) {
     modkit::ModManifest badM;
     std::string mErr;
-    const std::string json = std::string(R"({"id":"bad_mod","version":"1.0.0","scripts":[")") + badPath + R"("]})";
+    const std::string json = std::string(R"({"id":"bad_mod","version":"1.0.0","sdk_api":"^4.0","scripts":[")") + badPath + R"("]})";
     CHECK(!modkit::ContentRegistry::parseManifestJson(json, badM, mErr));
     CHECK(!mErr.empty());
     }
@@ -436,7 +438,7 @@ void testSyncHookTimeoutAndPerIdIndexing(const fs::path& repoRoot, const fs::pat
     "version": "1.0.0",
     "kind": "game",
     "title": "M5a Timeout & Index Probe",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5a Probe",
       "entry_world": "meadow.zen",
@@ -652,7 +654,7 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
     "version": "1.0.0",
     "kind": "game",
     "title": "M5a Standalone RPG",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "game": {
       "title": "M5a Standalone RPG",
       "entry_world": "meadow.zen",
@@ -687,6 +689,13 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
       world.transaction(function(tx)
         tx:apply_status(ctx.actor, "rpg_game:frost_aura")
       end)
+      return true
+    end)
+
+    hooks.register("item.equip_rejected", "rpg_game:war_ring", function(ctx)
+      assert(ctx.is_player and ctx.actor == query.hero_id() and ctx.item_id == "rpg_game:war_ring")
+      assert(ctx.reason == "attribute" and ctx.attribute == 3 and ctx.required == 666666)
+      state.set("rejections", (state.get("rejections") or 0) + 1)
       return true
     end)
 
@@ -965,6 +974,7 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
       { "id": "rpg_game:rune_call_wolf", "name": "Rune Call Wolf", "category": "rune", "base_value": 50, "spell": 1003 },
       { "id": "rpg_game:rune_morph",     "name": "Rune Morph",     "category": "rune", "base_value": 50, "spell": 1004 },
       { "id": "rpg_game:rune_blink",     "name": "Rune Blink",     "category": "rune", "base_value": 50, "spell": 1005 },
+      { "id": "rpg_game:scroll_blink",   "name": "Scroll Blink",   "category": "rune", "base_value": 20, "spell": 1005, "flags": 2097152 },
       { "id": "rpg_game:rune_lantern",   "name": "Rune Lantern",   "category": "rune", "base_value": 50, "spell": 1006 },
       { "id": "rpg_game:rune_dread",     "name": "Rune Dread",     "category": "rune", "base_value": 50, "spell": 1007 },
       { "id": "rpg_game:rune_curse",     "name": "Rune Curse",     "category": "rune", "base_value": 50, "spell": 1008 },
@@ -1035,6 +1045,8 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
         "cost_mana": 10,
         "effect_kind": "teleport",
         "teleport_waypoint": "WP_BLINK",
+        "target_mode": "self",
+        "apply_status": "rpg_game:frost_aura",
         "cast_anim": "HEA"
       },
       {
@@ -1164,10 +1176,23 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
   const size_t ringId  = idOf("rpg_game:war_ring");
   const size_t armId   = idOf("rpg_game:guard_armor");
   const size_t beltId  = idOf("rpg_game:guard_belt");
-  player->addItem(ringId, 1u);
+  auto* ring = player->addItem(ringId, 1u);
+  CHECK(ring != nullptr);
+  ring->handle().cond_atr[0] = ATR_MANAMAX;
+  ring->handle().cond_value[0] = 666666;
+  const auto hpBeforeReject = player->attribute(ATR_HITPOINTS);
+  player->useItem(ringId);
+  CHECK(!ring->isEquipped() && player->attribute(ATR_HITPOINTS) == hpBeforeReject);
   player->addItem(armId, 1u);
   player->addItem(beltId, 1u);
   player->useItem(ringId, Item::NSLOT, true);
+  CHECK(ring->isEquipped() && player->attribute(ATR_HITPOINTS) == hpBeforeReject);
+  player->unequipItem(ringId);
+  ring->handle().cond_value[0] = 0;
+  player->useItem(ringId);
+  CHECK(ring->isEquipped() && player->attribute(ATR_HITPOINTS) == hpBeforeReject);
+  CHECK(session->modHost().stateStore().get("rpg_game", "rejections") ==
+        std::optional<modkit::ItemPropValue>(int64_t(1)));
   CHECK(player->attribute(ATR_STRENGTH) == str0 + 8);
   CHECK(player->protection(PROT_EDGE) == edge0 + 5);
   CHECK(player->hitChance(TALENT_1H) == h10 + 10);
@@ -1292,8 +1317,77 @@ void testStandaloneDeclarativeItemsSpellsStatusesAndSave(const fs::path& repoRoo
   // teleport
   Item* blinkIt = prepRune("rpg_game:rune_blink", blinkDef->runtimeId);
   CHECK(rules->invokeMana(*player, nullptr, 0) == SPL_SENDCAST);
+  const auto paidMana = player->attribute(ATR_MANA);
+  CHECK(!world->statuses().hasStatus(player, "rpg_game:frost_aura"));
   rules->invokeSpell(*player, nullptr, *blinkIt);
+  CHECK(world->teleporting() && player->bodySuspended());
+  CHECK(world->statuses().hasStatus(player, "rpg_game:frost_aura"));
+  world->statuses().remove(player, "rpg_game:frost_aura", world->tickCount());
+  CHECK(rules->invokeMana(*player, nullptr, 0) == SPL_SENDSTOP);
+  {
+    modkit::RealWorldAdapter adapter(*world);
+    modkit::TxPlan plan("rpg_game");
+    const auto count=player->itemCount(idOf("rpg_game:rune_blink"));
+    plan.addConsumeItem(player->entityId(),"rpg_game:rune_blink",1);
+    plan.addTeleport(player->entityId(),std::nullopt,"START");
+    plan.addXp(player->entityId(),1);
+    std::vector<modkit::ModEvent> events;
+    std::vector<modkit::ItemUid> uids;
+    std::string error;
+    CHECK(!plan.commit(adapter,reg,session->modHost().stateStore(),events,uids,error));
+    CHECK(error.starts_with("teleport:") && events.empty() && uids.empty());
+    CHECK(player->itemCount(idOf("rpg_game:rune_blink"))==count);
+  }
+  session->tick(50);
+  CHECK(!world->teleporting() && !player->bodySuspended());
+  CHECK(player->attribute(ATR_MANA) == paidMana);
   CHECK(std::hypot(player->position().x - 600.f, player->position().z - 400.f) < 25.f);
+  {
+    const auto* start=world->findPoint("START",false);
+    CHECK(start!=nullptr);
+    const auto here=player->position();
+    {
+      const auto at=start->position();
+      auto pose=Tempest::Matrix4x4::mkIdentity();
+      pose.translate(at.x,at.y+15.f,at.z);
+      auto platform=world->physic()->collision().addCollisionBody(
+        new JPH::BoxShape(JPH::Vec3(1,.1f,1)),pose,.5f,DynamicWorld::C_Object,true);
+      CHECK(world->physic()->landRay(at+Tempest::Vec3(0,65,0),185.f).n.y==0);
+      CHECK(world->canTeleportImmediately(at));
+    }
+    world->prepareTeleport(*start,0);
+    world->cancelTeleport();
+    session->tick(50);
+    CHECK(!world->teleporting() && !player->bodySuspended());
+    CHECK((player->position()-here).length()<10.f);
+    const auto before=targetNpc->position();
+    const auto scroll=idOf("rpg_game:scroll_blink");
+    auto* item=player->addItem(scroll,1);
+    CHECK(item && item->isSpell());
+    CHECK(world->teleportPlayer(*start,true));
+    world->spentTeleportScroll(rules->symbolName(scroll));
+    player->delItem(scroll,1);
+    targetNpc->setPosition(start->position());
+    session->tick(50);
+    CHECK(world->teleporting() && player->itemCount(scroll)==0);
+    // The target has blocked the destination and now occupies the return point.
+    targetNpc->setPosition(here);
+    session->tick(50);
+    CHECK(!world->teleporting() && std::abs((player->position()-here).length()-100.f)<10.f);
+    session->tick(50);
+    CHECK(player->itemCount(scroll)==1);
+    // The destination is blocked and the departure platform is gone.
+    // All five samples at the saved height miss the floor five metres below.
+    targetNpc->setPosition(start->position());
+    CHECK(player->setPosition(here+Tempest::Vec3(0,500,0)));
+    CHECK(world->teleportPlayer(*start));
+    session->tick(50);
+    CHECK(world->teleporting());
+    session->tick(50);
+    CHECK(!world->teleporting() && !player->bodySuspended());
+    CHECK((player->position()-here).length()<10.f);
+    targetNpc->setPosition(before);
+  }
 
   // light
   const auto* lanternDef = reg.findSpell("rpg_game:lantern");
@@ -1550,7 +1644,7 @@ void testG2BaseAndRuntimeOverrides(const fs::path& repoRoot, const fs::path& tmp
   writeTextFile(modDir / "mod.json", R"JSON({
     "id": "m5a_user_mod",
     "version": "1.0.0",
-    "sdk_api": "^2.0",
+    "sdk_api": "^4.0",
     "dependencies": ["base_gothic"],
     "data": ["data/spells.json", "data/items.json"],
     "patches": ["patches/m5a_overrides.json"],
@@ -1773,6 +1867,41 @@ void testG2BaseAndRuntimeOverrides(const fs::path& repoRoot, const fs::path& tmp
 
   player->changeAttribute(ATR_HITPOINTSMAX, 500, false);
   player->changeAttribute(ATR_HITPOINTS, 100, false);
+  {
+    const std::string clawId = "base_gothic:itmw_beliarweapon_raven";
+    const auto id = reg.runtimeIdOfItem(clawId);
+    CHECK(id.has_value());
+    auto* claw = player->addItem(id.value(), 1u);
+    CHECK(claw != nullptr);
+    const auto hp = player->attribute(ATR_HITPOINTS);
+    rules->printCannotUseError(*player, ATR_MANAMAX, 666666);
+    CHECK(player->attribute(ATR_HITPOINTS) == hp);
+    player->useItem(*id);
+    CHECK(!claw->isEquipped() && player->attribute(ATR_HITPOINTS) == hp * 4 / 5);
+    const auto reduced = player->attribute(ATR_HITPOINTS);
+    player->useItem(*id, Item::NSLOT, true);
+    CHECK(claw->isEquipped() && player->attribute(ATR_HITPOINTS) == reduced);
+    player->unequipItem(*id);
+
+    // Observe the imported handler's transaction without a renderer.
+    modkit::HeadlessWorldAdapter trace(reg);
+    modkit::ItemEquipHookInput in;
+    in.actor = trace.addActor("PC_HERO", true);
+    in.itemId = clawId;
+    in.isPlayer = true;
+    in.failedAttribute = ATR_MANAMAX;
+    in.requiredValue = 666666;
+    auto& attrs = trace.findActor(in.actor)->attrs;
+    attrs["hp_max"] = 100;
+    attrs["hp"] = 3;
+    CHECK(host.dispatchItemEquip(trace, in));
+    CHECK(trace.attribute(in.actor, "hp") == 2);
+    CHECK(trace.vfxLog().size() == 1 && trace.vfxLog().front() == "spellFX_BELIARSRAGE");
+    CHECK(host.dispatchItemEquip(trace, in));
+    CHECK(trace.attribute(in.actor, "hp") == 2 && trace.vfxLog().size() == 1);
+    in.requiredValue = 123;
+    CHECK(!host.dispatchItemEquip(trace, in));
+  }
   const int32_t hp0 = player->attribute(ATR_HITPOINTS);
   player->addItem(*hp01IdOpt, 1u);
   consumeOneItemViaUse(*session, *player, *hp01IdOpt);

@@ -10,18 +10,29 @@
 //     after the start can still supply its geometry to streaming and collision from its unchanged GLB.
 // Needs GOTHIC_DIR and a ready base for NEWWORLD.
 
+#include "basestore.h"
 #include "commandline.h"
 #include "graphics/landscapestart.h"
+#include "graphics/mesh/protomesh.h"
 #include "graphics/mesh/submesh/packedmesh.h"
 #include "physics/worldcloth.h"
 #include "physics/worldclothbundle.h"
 #include "physics/worldcollisionmesh.h"
+#include "physics/dynamicworld.h"
+#include "physics/terrainqueries.h"
+#include "physics/terrainobjects.h"
+#include "physics/worldcollisionpages.h"
 #include "resources.h"
 #include "worldchunkcatalogue.h"
 #include "worldchunkcook.h"
+#include "worldchunkcookedsource.h"
 #include "worldchunk_fixtures.h"
 #include "worldchunk_strip.h"
 #include "worldchunks.h"
+#include "worldentities.h"
+#include "world/chunkresidency.h"
+#include "world/componentstream.h"
+#include "world/staticobjects.h"
 #include "worldcloth_fixtures.h"
 
 #include <Tempest/Log>
@@ -34,6 +45,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -257,6 +269,579 @@ void expectLateChunkRecovery(const fs::path& dir, const fs::path& over, ChunkId 
 
 // ---- the fixtures, cooked beside their GLBs ----
 
+void entityCatalogue(const fs::path& root) {
+  using namespace WorldEntities;
+  WorldChunkManifest world;
+  world.source=fixtureSource;
+  Placement parent,child;
+  parent.key=Key::placed(world.source.world,"pack","house");
+  parent.world.position={100,0,0};
+  parent.world.rotation={0,0,2, 0,1,0, -1,0,0};
+  parent.components.emplace_back(Model{"mesh"});
+  child.parent=parent.key;
+  child.socket="door";
+  child.key=child.parent.child(child.socket,"bell");
+  child.world.position={100,0,6};
+  child.world.rotation=parent.world.rotation;
+  Sound bell;
+  bell.clip="bell";
+  child.components={bell,Collision{"shape",18.f},WorldEntities::Animation{"swing"}};
+  require(child.key!=parent.key.child("window","bell") &&
+          child.key!=Key::placed(world.source.world,"pack","barn").child("door","bell") &&
+          parent.key!=Key::placed(world.source.world,"other","house") &&
+          parent.key!=Key::placed("OTHER","pack","house"),"placement namespace collision");
+
+  const auto dir=root/"catalogue";
+  Catalogue::write(dir,world,{child,parent});
+  const auto index=Catalogue::open(dir,world);
+  const auto* row=index.find(child.key);
+  require(row && row->parent!=NoParent && index.entities()[row->parent].key==parent.key &&
+          row->local.position==asset::Vec3{3,0,0} && row->local.rotation==asset::Mat3::identity() &&
+          row->cell==ChunkId{0,0} && row->has(Kind::Sound),"wrong parent, inverse transform or cell");
+
+  auto moved=child;
+  moved.world.position.x=-1;
+  Catalogue::write(root/"moved",world,{parent,moved});
+  const auto next=Catalogue::open(root/"moved",world);
+  const auto* same=next.find(child.key);
+  require(same && same->cell==ChunkId{-1,0} && next.read(Kind::Sound,{0,0}).empty() &&
+          next.read(Kind::Sound,same->cell).size()==1,"crossing a cell must preserve the key");
+  const auto collision=next.read(Kind::Collision,same->cell);
+  require(collision.size()==1 && std::get<Collision>(collision.front().value).massKg==18.f,
+          "collision mass must survive catalogue reload in a different cell");
+
+  auto reject=[](const char* reason,auto test) {
+    try { test(); }
+    catch(const std::exception& e) {
+      require(std::string_view(e.what()).find(reason)!=std::string_view::npos,
+              std::string("expected ")+reason+", got "+e.what());
+      return;
+      }
+    throw std::runtime_error(std::string("accepted ")+reason);
+    };
+  const auto bad=root/"bad";
+  reject("duplicate",[&]{ Catalogue::write(bad,world,{parent,parent}); });
+  reject("missing parent",[&]{ Catalogue::write(bad,world,{child}); });
+  auto cycle=parent;
+  cycle.parent=child.key;
+  reject("cycle",[&]{ Catalogue::write(bad,world,{child,cycle}); });
+  auto broken=child;
+  broken.socket="roof";
+  reject("attachment",[&]{ Catalogue::write(bad,world,{parent,broken}); });
+  require(!fs::exists(bad),"invalid catalogue published");
+  reject("already exists",[&]{ Catalogue::write(dir,world,{parent}); });
+  auto stale=world;
+  ++stale.source.crc32;
+  reject("stale world",[&]{ Catalogue::open(dir,stale); });
+
+  // Even opening the index must not decode other types. Remove access to them
+  // after opening, then check the sound payload and the owning key.
+  for(const char* file:{"model.bin","collision.bin","animation.bin"})
+    writeText(dir/file,std::string(size_t(fs::file_size(dir/file)),'X'));
+  const auto isolated=Catalogue::open(dir,world);
+  reject("bad block",[&]{ isolated.read(Kind::Model,{0,0}); });
+  for(const char* file:{"model.bin","collision.bin","animation.bin"})
+    fs::rename(dir/file,dir/(std::string(file)+".offline"));
+  const auto audio=isolated.read(Kind::Sound,{0,0});
+  require(audio.size()==1 && isolated.entities()[audio.front().entity].key==child.key &&
+          std::get<Sound>(audio.front().value)==bell,"sound must be independent of other files");
+  fs::resize_file(root/"moved/sound.bin",2);
+  reject("wrong file size",[&]{ Catalogue::open(root/"moved",world); });
+  reject("bad block",[&]{ next.read(Kind::Sound,{-1,0}); });
+
+  const auto base=root/"stale";
+  fs::create_directories(base);
+  writeText(base/"base.json",R"({"format":"gothic-base","version":2,"format_sha256":")"+std::string(64,'0')+R"("})");
+  BaseImport::Identity identity;
+  reject("base importer format differs",[&]{ BaseStore::openPreparedBase(base,identity); });
+  std::puts("Entity catalogue: stable keys, local transforms, isolated sound and refusals passed");
+  }
+
+template<class Check>
+void waitComponent(Check ready) {
+  const auto timeout=Clock::now()+std::chrono::seconds(5);
+  while(!ready()) {
+    require(Clock::now()<timeout,"component worker timed out");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+
+void staticComponents(const fs::path& root) {
+  using namespace WorldEntities;
+  using Stream=ComponentStream;
+  const auto dir=root/"static";
+  auto mesh=selectionMesh();
+  for(auto p:{asset::Vec3{6500,0,100},asset::Vec3{-8185,0,-5665}}) {
+    const auto i=uint32_t(mesh.vertices.size());
+    mesh.vertices.insert(mesh.vertices.end(),{p,{p.x+100,0,p.z},{p.x,0,p.z+100}});
+    mesh.polygons.vertex_indices.insert(mesh.polygons.vertex_indices.end(),{i,i+1,i+2});
+    mesh.polygons.feature_indices.insert(mesh.polygons.feature_indices.end(),{0,1,2});
+    mesh.polygons.material_indices.push_back(0);
+    mesh.polygons.lightmap_indices.push_back(-1);
+    mesh.polygons.flags.emplace_back();
+    }
+  const auto manifest=writeWorldChunks(mesh,{"PORT",1,7},dir);
+  auto json=readText(dir/"world.json");
+  json.insert(json.find('{')+1,R"(
+    "start_point":[0,0,0],
+    "objects":[
+      {"key":"wall","pos":[6400,0,2500],"model":"OW_MISC_BURNED_WALL_02.3DS","collision":"OW_MISC_BURNED_WALL_02.3DS"},
+      {"key":"life-fish-basket-1","pos":[-8185,-189.5,-5665],"yaw_deg":20,
+       "model":"OWN_HARBOUR_FISHBASKET_01.3DS","collision":"OWN_HARBOUR_FISHBASKET_01.3DS"},
+      {"key":"invalid","pos":[0,0,0],"collision":"ABSENT_SHAPE.3DS"}],
+  )");
+  writeText(dir/"world.json",json);
+  writeStandalone(dir,"harbour",dir/"entities");
+  StaticObjects objects(Catalogue::open(dir/"entities",manifest),true,true,false);
+  CookedSet set;
+  set.source=manifest.source;
+  set.index=dir/"chunks.wci";
+  set.cells=3;
+  CollisionPages::cook(set,mesh,{});
+  auto physics=TerrainQueries::createMoving(std::make_shared<CollisionPages>(CollisionPages::open(set)),{8,512*1024});
+  auto& terrain=physics->terrainWindow();
+  const WorldEntities::Scene scenes[]={{dir,{},{}}};
+  auto game=Simulation::newGame("test",scenes,"PORT");
+  auto registration=[&](const char* id)->const StaticObjects::Registration& {
+    return objects.at(Key::placed("PORT","harbour",id));
+    };
+  const auto matrix=[&](const auto& entry) {
+    const auto& pose=game.find(game.placed(entry.first))->transform.local;
+    const auto& m=pose.rotation;
+    return Tempest::Matrix4x4(m[0].x,m[1].x,m[2].x,pose.position.x,
+                              m[0].y,m[1].y,m[2].y,pose.position.y,
+                              m[0].z,m[1].z,m[2].z,pose.position.z,0,0,0,1);
+    };
+  bool failed=false;
+  try { objects.place(registration("invalid"),*physics,Tempest::Matrix4x4::mkIdentity(),nullptr); }
+  catch(const std::runtime_error& e) { failed=std::string_view(e.what()).find("ABSENT_SHAPE")!=std::string_view::npos; }
+  require(failed,"a missing shape was treated as safe");
+  auto focus=[&](ChunkId cell) { terrain.prime({cell,cell,cell,cell}); };
+  const bool basket=Resources::meshReplacementFiles().count("OWN_HARBOUR_FISHBASKET_01")!=0;
+  const ProtoMesh* model=nullptr;
+  std::shared_ptr<ProtoMesh> published;
+  Stream stream(game,{2,8*1024*1024,1024*1024},{
+    [&](const Stream::Resource& r,const Instance&) {
+      const auto& name=std::get<Model>(*r.data).asset;
+      auto ready=stream.takeMesh(name);
+      require(ready && ready->packed && !ready->packed->indices.empty(),"matching collision lost its visual pack");
+      bool replaced=false;
+      const auto original=Resources::loadVisualMesh(name,&replaced);
+      const PackedMesh reference(original,PackedMesh::PK_Visual,replaced);
+      require(ready->packed->indices==reference.indices && ready->source.replaced==replaced,
+              "physics changed visual winding or replacement policy");
+      published=Resources::publishStaticVisual(name,ready->source,*ready->packed);
+      model=published.get();
+      },
+    [&](const Stream::Resource&,Simulation*) { model=nullptr; published.reset(); }
+    });
+  const auto& wall=registration("wall");
+  auto body=objects.place(wall,*physics,matrix(wall),basket ? nullptr : &stream);
+  focus({0,0});
+  const auto left=body.nativeId();
+  require(left!=UINT32_MAX && !objects.releaseIdleShapes(),"live wall lost its mesh");
+  focus({1,0});
+  require(body.nativeId()==left && physics->collision().bodyCount()==2,"wall duplicated or rebuilt across cells");
+  std::puts("Static components: one native wall across two cells, missing shape rejected");
+
+  const auto& entry=basket ? registration("life-fish-basket-1") : wall;
+  const auto id=game.placed(entry.first);
+  if(basket) body=objects.place(entry,*physics,matrix(entry),&stream);
+  const auto pos=game.find(id)->transform.local.position;
+  const Tempest::Vec3 here{pos.x,pos.y,pos.z}, away{100000,0,100000};
+  const auto cell=ChunkId::fromPosition(pos.x,pos.z);
+  const ChunkTable table;
+  ChunkResidency view(table);
+  auto* placements=physics->collision().terrainQueries()->objects();
+  placements->setComponentQueue(&stream);
+  Stream::Ticket ticket=0;
+  auto look=[&](Tempest::Vec3 hero,Tempest::Vec3 camera,bool visible,bool physical) {
+    view.update(hero,camera,5000);
+    stream.updateView(ticket,id,Kind::Model,view);
+    waitComponent([&]{
+      stream.pump({1024*1024,1024*1024,Clock::time_point::max()});
+      return stream.status(ticket)!=Stream::Status::Pending;
+      });
+    require(bool(model)==visible && (body.nativeId()!=UINT32_MAX)==physical,"model/physics residency mismatch");
+    if(model)
+      require(!model->attach.empty() && !model->attach[0].shape,"render-only model built collision");
+    };
+  focus({15,15});
+  look(away,away,false,false);
+  require(objects.releaseIdleShapes()>0 && !objects.releaseIdleShapes(),"cold collision meshes retained");
+  size_t cold=0;
+  placements->exportShapes([&](const auto& shape,uint8_t) {
+    require(shape.mShape!=nullptr,"empty navigation shape");
+    ++cold;
+    },false);
+  require(cold==1 && objects.releaseIdleShapes()==1 && body.nativeId()==UINT32_MAX,
+          "export failed to reconstruct cold placement independently of residency");
+  require(stream.stats().meshBytes>0,"source consumed before first camera demand");
+  look(away,here,true,false);
+  require(!stream.stats().meshBytes && stream.stats().meshReused==1,"first camera demand reread collision source");
+  const TerrainDemand demand{cell,cell,cell,cell};
+  terrain.prepare(demand);
+  terrain.cancelPreparation();
+  require(!terrain.stats().prepared && body.nativeId()==UINT32_MAX,"abandoned shape became visible");
+  terrain.prepare(demand);
+  waitComponent([&]{return terrain.stats().prepared || !terrain.error().empty();});
+  require(terrain.error().empty() && body.nativeId()==UINT32_MAX,"worker changed a live placement");
+  require(terrain.update(demand)==TerrainWindow::State::Ready,"prepared collision did not commit");
+  look(here,here,true,true);
+  const auto held=body.nativeId();
+  bool rejected=false;
+  try { placements->publish({900,900},{901,901},[]{throw std::runtime_error("rejected surface");}); }
+  catch(const std::runtime_error&) { rejected=true; }
+  require(rejected && body.nativeId()==held && !objects.releaseIdleShapes(),"rollback lost active collision");
+  look(here,away,false,true);
+  require(body.nativeId()==held && !stream.stats().bytes && body.position().x==pos.x,"lost contact after camera exit");
+  if(basket) {
+    const Tempest::Vec3 up{0,100,0};
+    const auto hit=physics->collision().rayCast(here+up,here-up,1u<<DynamicWorld::C_Object,true);
+    require(hit.hasHit && hit.body && hit.body->nativeId()==held,"unseen basket does not block the ray");
+    }
+  focus({15,15});
+  look(away,away,false,false);
+  require(objects.releaseIdleShapes()==1,"last body failed to release its collision mesh");
+
+  const auto& name=entry.second.model.asset;
+  const auto request=[&] {
+    return stream.schedule(Kind::Model,Stream::Reason::View,0,[&](auto) {
+      model=stream.acquireModel(name,false);
+      return model!=nullptr;
+      });
+    };
+  const Stream::Frame slice{0,0,Clock::time_point::max()};
+  const auto abandoned=request();
+  stream.pump(slice);
+  require(!model && stream.status(abandoned)==Stream::Status::Pending,"cold publication did not yield");
+  stream.cancel(abandoned);
+  const auto next=request();
+  waitComponent([&]{ stream.pump(slice); return stream.status(next)!=Stream::Status::Pending; });
+  require(model && stream.stats().modelsPrepared==1 && stream.stats().modelsCancelled==1,"obsolete model published");
+  stream.schedule(Kind::Model,Stream::Reason::NearView,0,[&](auto) {
+    require(stream.acquireModel(name,true)==model,"two placements loaded duplicate models");
+    return true;
+    });
+  stream.pump(slice);
+  require(!stream.releaseModel(name) && !model->attach.empty(),"first release invalidated the second draw");
+  auto retired=stream.releaseModel(name);
+  require(retired.get()==model && stream.stats().modelsReleased==1,"last draw retained its model");
+  stream.schedule(Kind::Model,Stream::Reason::NearView,0,[&](auto) {
+    model=stream.acquireModel(name,true);
+    return true;
+    });
+  stream.pump({0,0,Clock::time_point::min(),true});
+  require(model && model!=retired.get() && stream.releaseModel(name).get()==model,
+          "urgent arrival reused a model waiting for its frame fence");
+  model=nullptr;
+  using State=ChunkResidency::State;
+  const float edge=float(cell.x+1)*ChunkId::Size;
+  view.update(here,{edge+26000.f,0,here.z},25000);
+  require(view.cameraDesired(cell,State::Far)==State::Far && view.cameraDesired(cell,State::Outside)==State::Outside,
+          "the hero overrode camera hysteresis");
+  placements->setComponentQueue(nullptr);
+  require(stream.stats().kinds[size_t(Kind::Collision)].published>=2,"terrain bypassed the component queue");
+  std::printf("Static components: %s four states passed\n",entry.first.path.c_str());
+  }
+
+void componentStreaming(const fs::path& root) {
+  using namespace WorldEntities;
+  using Stream=ComponentStream;
+  using Reason=Stream::Reason;
+  using Status=Stream::Status;
+  const auto dir=root/"session";
+  const auto manifest=writeWorldChunks(selectionMesh(),{"SESSION",1,7},dir);
+  Placement first,second,other;
+  first.key=Key::placed("SESSION","pack","platform");
+  WorldEntities::Sound bell;
+  bell.clip="bell";
+  first.components={bell,Model{"mesh"},Collision{"shape"},WorldEntities::Animation{"turn"},WorldEntities::Light{}};
+  second.parent=first.key;
+  second.socket="hook";
+  second.key=first.key.child(second.socket,"bell");
+  second.components={bell};
+  other.key=Key::placed("SESSION","pack","next");
+  other.world.position.x=10000;
+  other.components={Collision{"next"},bell};
+  Catalogue::write(dir/"entities",manifest,{first,second,other});
+  const auto index=Catalogue::open(dir/"entities",manifest);
+  const auto lamp=dir/"entities/light.bin";
+  writeText(lamp,std::string(size_t(fs::file_size(lamp)),'X'));
+  const auto away=root/"other";
+  Catalogue::write(away/"entities",writeWorldChunks(selectionMesh(),{"AWAY",1,7},away),{});
+  const WorldEntities::Scene scenes[]={{dir,{},{}},{away,{},{}}};
+  auto fresh=[&]{ return Simulation::newGame("test",scenes,"SESSION"); };
+  auto game=fresh();
+  const auto a=game.placed(first.key), b=game.placed(second.key), c=game.placed(other.key);
+  const auto owner=std::this_thread::get_id();
+  std::shared_ptr<const Component> fence;
+  std::vector<Kind> published;
+  bool latest=false;
+  size_t released=0;
+  Stream::Owner callbacks{
+    [&](const Stream::Resource& r,const Instance& state) {
+      require(std::this_thread::get_id()==owner && game.find(r.entity)==&state,"wrong publication owner");
+      published.push_back(r.kind);
+      if(r.kind==Kind::Sound) {
+        latest=state.sound.value();
+        if(r.entity==a) fence=r.data;
+        }
+      },
+    [&](const Stream::Resource& r,Simulation* world) {
+      ++released;
+      if(world && r.kind==Kind::Sound) world->setSound(r.entity,false);
+      }
+    };
+  const Stream::Frame frame{UINT64_MAX,UINT64_MAX,Clock::time_point::max()};
+  const Stream::Limits limits{8,65536,4096};
+  {
+  Stream stream(game,{3,65536,4096},callbacks);
+  asset::StaticMeshSource source;
+  source.replaced=true;
+  source.mesh.positions.resize(12);
+  const auto* positions=source.mesh.positions.data();
+  stream.retainMesh("tower",std::move(source));
+  require(stream.stats().meshBytes>=sizeof(asset::Vec3)*12 && stream.stats().bytes==stream.stats().meshBytes,
+          "collision source outside component budget");
+  std::vector<Kind> order;
+  auto light=stream.schedule(Kind::Light,Reason::View,0,[&](auto){ order.push_back(Kind::Light); return true; });
+  auto sound=stream.request(a,Kind::Sound,{Reason::Listener});
+  require(light && sound && !stream.schedule(Kind::Particle,Reason::View,0,[](auto){ return true; }),
+          "prepared and file work must share admission");
+  int slices=0;
+  auto model=stream.schedule(Kind::Model,Reason::NearView,0,[&](auto){
+    if(!slices) {
+      auto mesh=stream.takeMesh("tower");
+      require(mesh && mesh->source.replaced && mesh->source.mesh.positions.data()==positions && !stream.takeMesh("tower"),
+              "static model lost its shared collision source");
+      }
+    order.push_back(Kind::Model);
+    return ++slices==2;
+    });
+  stream.commitCollision([&]{ order.push_back(Kind::Collision); });
+  stream.pump({0,0,Stream::Time::min(),true});
+  require(order==std::vector{Kind::Collision,Kind::Model} && stream.status(model)==Status::Pending,
+          "support and nearest view must precede optional work");
+  stream.cancel(sound);
+  stream.cancel(light);
+  stream.pump(frame);
+  require(stream.stats().meshReused==1 && !stream.stats().bytes,"published model retained staging bytes");
+  require(slices==2 && order.back()==Kind::Model && stream.stats().consumers==0,
+          "partial cell did not resume or cancelled work ran");
+  bool caught=false;
+  try { stream.commitCollision([]{ throw std::runtime_error("rejected terrain"); }); }
+  catch(const std::runtime_error&) { caught=true; }
+  require(caught && !stream.stats().pending && stream.stats().kinds[size_t(Kind::Collision)].failed==1,
+          "failed transaction escaped the barrier");
+  }
+  auto drain=[&](Stream& stream) {
+    waitComponent([&]{ stream.pump(frame); return !stream.stats().pending && !stream.stats().reading; });
+    };
+  {
+  Stream stream(game,limits,callbacks);
+  const auto listen=stream.request(a,Kind::Sound,{Reason::Listener,1});
+  const auto another=stream.request(a,Kind::Sound,{Reason::Listener,2});
+  const auto child=stream.request(b,Kind::Sound,{Reason::Listener,1});
+  require(stream.request(a,Kind::Sound,{Reason::Listener,1,7})==listen,"duplicate demand");
+  const auto turn=stream.request(a,Kind::Animation,{Reason::Animation,0,7,Clock::now()});
+  auto held=stream.request(a,Kind::Collision,{Reason::Support,0,-1,Clock::now()});
+  const ChunkTable table;
+  ChunkResidency view(table);
+  view.update({},{},5000);
+  Stream::Ticket model=0;
+  stream.updateView(model,a,Kind::Model,view);
+  stream.pump({0,UINT64_MAX,frame.until});
+  stream.pump({UINT64_MAX,UINT64_MAX,Clock::now()});
+  require(model && !stream.stats().reading && stream.stats().bytes==0,"read outside frame budget");
+  waitComponent([&]{ stream.pump({UINT64_MAX,0,frame.until}); return !stream.stats().reading; });
+  require(published.empty() && stream.stats().pending==5,"published without a byte budget");
+  game.setSound(a,true);
+  drain(stream);
+  require(published==std::vector<Kind>{Kind::Collision,Kind::Model,Kind::Animation,Kind::Sound,Kind::Sound} &&
+          stream.stats().kinds[size_t(Kind::Sound)].reads==1 && stream.stats().kinds[size_t(Kind::Collision)].missed==1 &&
+          fence && game.find(a)->sound.value(),"priority, deadline or shared read");
+  stream.cancel(listen);
+  require(released==0 && stream.status(another)==Status::Resident,"one consumer released shared component");
+  view.update({100000,0,0},{100000,0,0},5000);
+  stream.updateView(model,a,Kind::Model,view);
+  require(!model && stream.status(turn)==Status::Resident && stream.status(child)==Status::Resident,"view owns unrelated demand");
+  CookedSet set;
+  set.source=manifest.source;
+  set.index=dir/"chunks.wci";
+  set.cells=2;
+  auto mesh=selectionMesh();
+  mesh.vertices.insert(mesh.vertices.end(),{{10100,0,100},{10200,0,100},{10100,0,200}});
+  mesh.polygons.vertex_indices.insert(mesh.polygons.vertex_indices.end(),{3,4,5});
+  mesh.polygons.material_indices.push_back(0);
+  CollisionPages::cook(set,mesh,{});
+  std::atomic_bool allowTerrain=true;
+  auto scene=TerrainQueries::createMoving(std::make_shared<CollisionPages>(CollisionPages::open(set)),{8,512*1024},
+    [&](const CollisionPages& pages,uint32_t page) {
+      waitComponent([&]{ return allowTerrain.load(); });
+      return pages.readBlock(page);
+      });
+  auto& terrain=scene->terrainWindow();
+  terrain.prime({{0,0},{0,0},{0,0},{0,0}});
+  allowTerrain=false;
+  const TerrainDemand demand{{1,0},{1,0},{1,0},{1,0}};
+  const auto next=stream.request(c,Kind::Collision,{Reason::Collision});
+  require(!stream.advance(held,next,terrain,demand) && stream.status(held)==Status::Resident,"lost old support");
+  const auto old=held;
+  drain(stream);
+  require(!stream.advance(held,next,terrain,demand) && terrain.covers({0,0},{0,0}) && held==old,"lost terrain");
+  allowTerrain=true;
+  waitComponent([&]{ return stream.advance(held,next,terrain,demand); });
+  require(terrain.covers({1,0},{1,0}) && held==next && stream.status(old)==Status::Missing && stream.stats().stalls>=2,
+          "support handoff");
+  const auto broken=stream.request(a,Kind::Light,{Reason::View});
+  drain(stream);
+  require(stream.status(broken)==Status::Failed && stream.error(broken).find("bad block")!=std::string::npos &&
+          stream.status(held)==Status::Resident,"corrupt block not isolated");
+  stream.cancel(another);
+  require(!game.find(a)->sound.value() && stream.status(child)==Status::Resident,"missing writeback");
+  const auto original=game.find(b)->transform;
+  auto moved=original;
+  moved.local.position.x+=2*ChunkId::Size;
+  game.move(b,moved);
+  const auto before=released;
+  stream.commitCollision([]{});
+  require(released==before && stream.status(child)==Status::Missing && released==before+1,
+          "terrain transaction ran the listener release under its lock");
+  game.move(b,original);
+  stream.cancel(held);
+  stream.cancel(turn);
+  stream.cancel(broken);
+  require(stream.stats().bytes==Stream::reservation(*index.block(Kind::Sound,{0,0})) &&
+          std::get<WorldEntities::Sound>(*fence).clip=="bell","device reference released early");
+  fence.reset();
+  require(!stream.stats().bytes && !stream.stats().consumers,"leaked component block");
+  require(!stream.prefetch(a,Kind::Sound,1,0) && !stream.prefetch(a,Kind::Sound,1000,1),"invalid look-ahead");
+  const auto ahead=stream.prefetch(a,Kind::Sound,0,1);
+  stream.pump(frame);
+  game.setSound(a,true);
+  const auto real=stream.request(a,Kind::Sound,{Reason::Listener});
+  drain(stream);
+  require(ahead && stream.status(ahead)==Status::Missing && stream.status(real)==Status::Resident && latest &&
+          stream.stats().kinds[size_t(Kind::Sound)].reads==2,"prefetch promotion or stale state");
+  stream.retainMesh("old",asset::StaticMeshSource{});
+  require(stream.stats().meshBytes>0,"source missing before world exit");
+  auto obsolete=stream.schedule(Kind::Particle,Reason::View,0,[](auto)->bool {
+    throw std::runtime_error("published an attachment after world exit");
+    });
+  game.enter("AWAY");
+  game.enter("SESSION");
+  stream.pump(frame);
+  require(obsolete && stream.status(obsolete)==Status::Missing && !stream.takeMesh("old") &&
+          !stream.stats().meshBytes,"world exit kept prepared work");
+  require(!game.find(a)->sound.value() && stream.status(real)==Status::Missing,"world exit missed writeback");
+  fence.reset();
+  }
+  {
+  const auto soundBytes=Stream::reservation(*index.block(Kind::Sound,{0,0}));
+  const auto supportBytes=Stream::reservation(*index.block(Kind::Collision,{0,0}));
+  Stream stream(game,{3,soundBytes+supportBytes,supportBytes},callbacks);
+  stream.retainMesh("far",asset::StaticMeshSource{});
+  require(stream.stats().meshBytes>0,"pending mesh not admitted");
+  const auto sound=stream.request(a,Kind::Sound,{Reason::Listener});
+  drain(stream);
+  require(!stream.takeMesh("far") && !stream.stats().meshBytes && stream.stats().meshDiscarded==1,
+          "file request failed to reclaim optional mesh memory");
+  stream.retainMesh("blocked",asset::StaticMeshSource{});
+  require(!stream.takeMesh("blocked"),"mesh consumed the support reserve");
+  const auto blocked=stream.request(a,Kind::Model,{Reason::View});
+  for(uint64_t i=0;i<32;++i) {
+    require(!stream.request(a,Kind::Animation,{Reason::Animation,i}),"queue limit");
+    stream.pump(frame);
+    }
+  const auto safety=stream.request(a,Kind::Collision,{Reason::Support});
+  waitComponent([&]{ stream.pump(frame); return stream.status(safety)==Status::Resident; });
+  require(stream.status(blocked)==Status::Pending && stream.stats().peakConsumers==3 &&
+          stream.stats().peakBytes==soundBytes+supportBytes && stream.stats().deferred>=32,"required reserve");
+  stream.cancel(sound);
+  fence.reset();
+  drain(stream);
+  require(stream.status(blocked)==Status::Resident,"deferred component never resumed");
+  }
+  {
+  // Complete a genuine old read after each invalidation, even if cancellation
+  // has been observed. The final session deliberately reuses the same IDs.
+  std::atomic_bool started=false,allow=false,stopped=false;
+  Stream stream(game,limits,callbacks,[&](const Catalogue& cat,const Block& block,const std::atomic_bool& stop) {
+    started=true;
+    waitComponent([&]{ return allow.load(); });
+    stopped=stop.load();
+    return cat.read(block.kind,block.cell);
+    });
+  published.clear();
+  for(int step=0;step<3;++step) {
+    started=false;
+    allow=false;
+    stopped=false;
+    const auto stale=stream.request(step==0 ? b : c,Kind::Sound,{Reason::Listener});
+    stream.pump(frame);
+    waitComponent([&]{ return started.load(); });
+    if(step==0) {
+      auto transform=game.find(a)->transform;
+      transform.local.position.x=-7000;
+      game.move(a,transform);
+      }
+    if(step==1) game.remove(c);
+    if(step==2) game=fresh();
+    require(stream.status(stale)==Status::Missing,"obsolete ticket survived invalidation");
+    if(step==1) game=fresh();
+    if(step==2) {
+      require(game.placed(other.key)==c,"expected reused entity id");
+      stream.request(c,Kind::Sound,{Reason::Listener});
+      game.setSound(c,true);
+      stream.cancel(stale);
+      }
+    allow=true;
+    drain(stream);
+    require(stream.stats().kinds[size_t(Kind::Sound)].discarded==uint64_t(step+1) &&
+            (step==2 ? published.size()==1 && latest : stopped && published.empty()),"published obsolete work");
+    }
+  }
+  {
+  // The new generation must not inherit a cancelled read of the same block.
+  std::atomic_bool started=false;
+  auto rejecting=callbacks;
+  rejecting.publish=[](const Stream::Resource&,const Instance&){ throw std::runtime_error("owner rejected resource"); };
+  Stream stream(game,limits,rejecting,[&](const Catalogue& cat,const Block& block,const std::atomic_bool& stop) {
+    if(!started.exchange(true)) waitComponent([&]{ return stop.load(); });
+    return cat.read(block.kind,block.cell,&stop);
+    });
+  const auto obsolete=stream.request(a,Kind::Model,{Reason::View});
+  stream.pump(frame);
+  waitComponent([&]{ return started.load(); });
+  stream.cancel(obsolete);
+  const auto current=stream.request(a,Kind::Model,{Reason::View});
+  drain(stream);
+  const auto stats=stream.stats();
+  require(stream.error(current)=="owner rejected resource" && stats.bytes==0 &&
+          stats.kinds[size_t(Kind::Model)].discarded==1 && stats.kinds[size_t(Kind::Model)].reads==2,
+          "generation reuse or partial publication");
+  }
+  std::atomic_bool started=false,cancelled=false;
+  {
+  Stream stream(game,limits,callbacks,[&](const Catalogue&,const Block&,const std::atomic_bool& stop) {
+    started=true;
+    waitComponent([&]{ return stop.load(); });
+    cancelled=true;
+    return std::vector<Entry>{};
+    });
+  stream.request(a,Kind::Model,{Reason::View});
+  stream.pump(frame);
+  waitComponent([&]{ return started.load(); });
+  }
+  require(cancelled,"shutdown did not stop the reader");
+  Stream reopened(game,limits,callbacks);
+  const auto model=reopened.request(a,Kind::Model,{Reason::View});
+  drain(reopened);
+  require(reopened.status(model)==Status::Resident,"stream did not reopen");
+  std::puts("Component stream: independent owners, budgets, cancellation, 3 late reads discarded, shutdown and reopen passed");
+  }
+
 void fixtureSets(const fs::path& root) {
   const auto selection=root/"selection";
   writeWorldChunks(selectionMesh(),fixtureSource,selection);
@@ -479,6 +1064,35 @@ void refusals(const fs::path& root) {
 // ---- the base's NEWWORLD in a scratch copy ----
 
 void newWorld(const fs::path& root, const fs::path& world) {
+  {
+  using namespace WorldEntities;
+  const auto manifest=readWorldChunkManifest(world);
+  const auto index=Catalogue::open(world/"entities",manifest);
+  const auto rows=index.entities();
+  const auto sound=std::find_if(rows.begin(),rows.end(),[](const auto& e){ return e.has(Kind::Sound); });
+  require(sound!=rows.end(),"NEWWORLD has no sound component");
+  const WorldEntities::Scene scenes[]={{world,{},{}}};
+  auto game=Simulation::newGame("test",scenes,manifest.source.world);
+  const auto id=game.placed(sound->key);
+  using Stream=ComponentStream;
+  bool loaded=false;
+  Stream stream(game,{2,1024*1024,0},{
+    [&](const Stream::Resource& r,const Instance& state) {
+      loaded=r.entity==id && state.prototype==sound->key && std::get<WorldEntities::Sound>(*r.data).name==sound->soundName;
+      },
+    [](const Stream::Resource&,Simulation*){}
+    });
+  const auto ticket=stream.request(id,Kind::Sound,{Stream::Reason::Listener});
+  waitComponent([&]{
+    stream.pump({1024*1024,1024*1024,Clock::time_point::max()});
+    return stream.status(ticket)!=Stream::Status::Pending;
+    });
+  stream.cancel(ticket);
+  const auto stats=stream.stats();
+  require(loaded && stats.kinds[size_t(Kind::Sound)].reads==1 && stats.bytes==0,"NEWWORLD stream");
+  std::printf("NEWWORLD sound: one block, %llu bytes reserved, all released\n",
+              static_cast<unsigned long long>(stats.peakBytes));
+  }
   const auto scratch=root/"NEWWORLD";
   const auto inBase=cookedFiles(world);
   linkWorld(world,scratch);
@@ -496,6 +1110,8 @@ int main() {
   TemporaryDirectory temporary;
   try {
     fs::create_directories(temporary.path);
+    entityCatalogue(temporary.path);
+    componentStreaming(temporary.path);
     fixtureSets(temporary.path);
     refusals(temporary.path);
 
@@ -504,9 +1120,10 @@ int main() {
     const char* args[]={"gothic-world-catalogue-contract","-g",gothic};
     CommandLine commandLine(3,args);
     Resources resources;
-    Resources::loadBase();
+    Resources::loadBase(worldBaseProfile());
     const auto world=Resources::worldBaseDir("NEWWORLD.ZEN");
     require(!world.empty() && fs::exists(world/"world.json"),"the base has no NEWWORLD");
+    staticComponents(temporary.path);
     newWorld(temporary.path,world);
     std::puts("World catalogue start contract passed");
     return EXIT_SUCCESS;

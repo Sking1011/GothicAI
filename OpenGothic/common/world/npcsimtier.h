@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <Tempest/Vec>
 
 #include "game/rpgvocabulary.h"
 #include "worldchunksruntime.h"
@@ -19,9 +20,14 @@ class Npc;
 namespace NpcSimTiers {
 
 // OPENGOTHIC_NPC_SIM_TIER: auto (default), full (every NPC Full) or
-// simplified (every NPC but the hero and native training/arena actors Simplified). OPENGOTHIC_STREAMING=0
+// simplified (every NPC but the hero and native training/arena actors Simplified),
+// or physics (player interaction range, independent of the camera). OPENGOTHIC_STREAMING=0
 // forces full, as it keeps every other streaming consumer on the old path.
-enum class Mode : uint8_t { Auto, Full, Simplified };
+enum class Mode : uint8_t { Auto, Full, Simplified, Physics };
+
+// 100 m projectile path plus launch, last-step and effect clearance for the stock game.
+constexpr float PhysicsRadius = 12800.f;
+bool inPhysicsRange(const Tempest::Vec3& focus,const Tempest::Vec3& actor);
 
 Mode        parseMode(const char* tier, const char* streaming, bool* valid = nullptr);
 Mode        mode();  // read from the environment once per process

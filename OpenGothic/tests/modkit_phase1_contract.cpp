@@ -378,9 +378,7 @@ void testDataStageAndSaveRemap() {
   }
 
 void testSaveHeaderCompatibility() {
-  require(SaveArchive::Current==60 && SaveArchive::MinVersion==60,
-          "SaveArchive must target v60 and reject legacy saves < v60");
-
+  static_assert(SaveArchive::Current==65);
   using NativeBaseCatalog::Profile;
   std::vector<uint8_t> bytes;
   const auto roundTrip = [&](uint16_t ver, std::string name, std::string_view stored = {},
@@ -414,75 +412,61 @@ void testSaveHeaderCompatibility() {
     return loaded;
     };
 
-  require(!roundTrip(56,"").isCompatible(),"v56 must be rejected");
-  require(!roundTrip(57,"\xa8").isCompatible(),"v57 legacy save must be rejected");
-  require(!roundTrip(58,"Дорога 雪").isCompatible(),"v58 legacy save must be rejected");
-  require(!roundTrip(59,"Ёж — 雪").isCompatible(),"v59 legacy save must be rejected");
-  require(roundTrip(60,"Ёж — 雪").name=="Ёж — 雪","v60 UTF-8 slot label must round-trip");
-  require(!roundTrip(61,"").isCompatible(),"future save must be rejected");
+  require(!roundTrip(64,"old").isCompatible(),"v64 must be rejected");
+  require(roundTrip(SaveArchive::Current,"Ёж — 雪").name=="Ёж — 雪","UTF-8 slot label must round-trip");
+  require(!roundTrip(SaveArchive::Current+1,"").isCompatible(),"future save must be rejected");
   const auto& ru=NativeBaseCatalog::russian;
   const auto& pl=NativeBaseCatalog::polish;
   for(const auto* profile:{&ru,&pl}) {
     const auto* other=profile==&ru ? &pl : &ru;
-    require(roundTrip(60,"",profile->gameSha256,profile).isCompatible(),"same stock program must load");
-    const auto foreign=roundTrip(60,"",profile->gameSha256,other);
+    require(roundTrip(SaveArchive::Current,"",profile->gameSha256,profile).isCompatible(),"same stock program must load");
+    const auto foreign=roundTrip(SaveArchive::Current,"",profile->gameSha256,other);
     require(!foreign.isCompatible() && foreign.incompatibility().find("Gothic II edition")!=std::string::npos,
             "a foreign stock program must be diagnosed before loading");
     }
-  require(roundTrip(60,"",{},&ru).isCompatible(),"unmarked v60 stock saves must load in Russian");
-  require(!roundTrip(60,"",{},&pl).isCompatible(),"unmarked v60 stock saves cannot bind Polish symbol IDs");
-  require(!roundTrip(60,"",std::string(65,'0'),&ru).isCompatible(),"malformed stock markers must be refused");
-  require(roundTrip(60,"",pl.gameSha256).isCompatible(),"standalone compatibility remains independent of stock IDs");
+  require(!roundTrip(SaveArchive::Current,"",{},&ru).isCompatible(),"stock saves must identify their edition");
+  require(!roundTrip(SaveArchive::Current,"",{},&pl).isCompatible(),"unmarked stock saves cannot bind Polish symbol IDs");
+  require(!roundTrip(SaveArchive::Current,"",std::string(65,'0'),&ru).isCompatible(),"malformed stock markers must be refused");
+  require(!roundTrip(SaveArchive::Current,"",pl.gameSha256).isCompatible(),"standalone games must reject stock saves");
 
   const auto path=std::filesystem::temp_directory_path()/
                   ("gothic-slot-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".sav");
   const auto encoded=path.u8string();
   const std::string slot(encoded.begin(),encoded.end());
   SaveGameHeader::requireWritable(slot,&ru);
-  roundTrip(60,"Polish slot",pl.gameSha256);
+  roundTrip(SaveArchive::Current,"Polish slot",pl.gameSha256);
   {
     std::ofstream out(path,std::ios::binary);
     out.write(reinterpret_cast<const char*>(bytes.data()),std::streamsize(bytes.size()));
     require(bool(out),"stock overwrite test must write an existing slot");
   }
-  bool refused=false;
-  try {
-    SaveGameHeader::requireWritable(slot,&ru);
-    std::ofstream overwrite(path,std::ios::binary|std::ios::trunc);
-    }
-  catch(const std::runtime_error&) { refused=true; }
-  {
+  const NativeBaseCatalog::Profile* incompatible[] = {&ru,nullptr};
+  for(auto* profile:incompatible) {
+    bool refused=false;
+    try {
+      SaveGameHeader::requireWritable(slot,profile);
+      std::ofstream overwrite(path,std::ios::binary|std::ios::trunc);
+      }
+    catch(const std::runtime_error&) { refused=true; }
     std::ifstream in(path,std::ios::binary);
     const std::vector<uint8_t> after{std::istreambuf_iterator<char>(in),{}};
     require(refused && after==bytes,"a refused overwrite must preserve every byte of the other edition's save");
   }
   SaveGameHeader::requireWritable(slot,&pl);
-  SaveGameHeader::requireWritable(slot,nullptr);
   std::filesystem::remove(path);
   }
 
 void testSavedText() {
-  // These bytes form valid UTF-8 (А) and valid Windows-1251 (Рђ).
-  const std::string ambiguous = "\xd0\x90";
-  const std::string oldTopic = "\xd2\xe5\xec\xe0";
-  modkit::ModStateStore mods;
-  auto& mod = mods.startQuest("mod:road","Пепельный тракт",modkit::QuestSection::Mission,"mod",0);
-  mod.entries.push_back(ambiguous);
+  const std::string text = "А — Ё 雪";
   QuestLog before;
-  before.add(oldTopic,QuestLog::Mission);
-  before.addEntry(oldTopic,ambiguous);
-  before.add(mod.title,QuestLog::Mission);
-  before.addEntry(mod.title,ambiguous);
-  before.addEntry(mod.title,"\xa8"); // Gothic may add a line to a mod topic.
-
+  before.add("Тема",QuestLog::Mission);
+  before.addEntry("Тема",text);
   ItemRecord item{};
-  item.name = ambiguous;
-  item.description = "\xa8";
-  item.text[2] = "\x98"; // Unassigned CP1251 byte in a legacy display field.
-  item.visual = ambiguous;
+  item.name=text;
+  item.description="Свиток 雪";
+  item.text[2]="Ёж";
   NpcRecord npc{};
-  npc.name[0] = ambiguous;
-  npc.wp = ambiguous;
+  npc.name[0]=text;
   std::vector<uint8_t> bytes;
   {
     Tempest::MemWriter wr{bytes};
@@ -490,64 +474,30 @@ void testSavedText() {
     out.setEntry("game/quests");
     before.save(out);
     out.setEntry(ScriptVars::StateEntry);
-    ScriptVars::writeRow(out,{42,std::vector<std::string>{"\xa8",ambiguous}});
+    ScriptVars::writeRow(out,{42,std::vector<std::string>{text}});
     out.setEntry("records");
-    out.write(item,npc);
-    out.setEntry("mod-records");
-    item.description = "Свиток 雪";
-    item.text[2] = "Ёж";
     out.write(item,npc);
   }
   Tempest::MemReader rd{bytes};
   Serialize in{rd};
-  in.setGlobalVersion(58);
   in.setEntry("game/quests");
   QuestLog journal;
-  journal.load(in,mods);
+  journal.load(in);
   journal.addEntry("Тема","продолжение");
-  require(journal.questCount()==2 && journal.quest(0).entry==std::vector<std::string>{"Рђ","продолжение"},
-          "a legacy topic must keep its identity and decode ambiguous Gothic bytes");
-  require(journal.quest(1).name==mod.title && journal.quest(1).entry==std::vector<std::string>{"А","Ё"},
-          "mod-owned UTF-8 and native entries in one legacy topic must load independently");
+  require(journal.questCount()==1 && journal.quest(0).entry==std::vector<std::string>{text,"продолжение"},
+          "journal entries must keep their topic and text");
   in.setEntry(ScriptVars::StateEntry);
   const auto row = ScriptVars::readRow(in);
-  require(row.id==42 && std::get<std::vector<std::string>>(row.value)==std::vector<std::string>{"Ё","Рђ"},
-          "Gothic string state must retain the symbol ID and decode all values");
-
-  // Visited worlds are independent archives: their version can predate the slot header.
-  in.setGlobalVersion(SaveArchive::Current);
-  in.setVersion(57);
+  require(row.id==42 && std::get<std::vector<std::string>>(row.value)==std::vector<std::string>{text},
+          "string state must retain the symbol ID and its value");
   in.setEntry("records");
   ItemRecord loadedItem{};
   NpcRecord loadedNpc{};
   in.readItem(loadedItem);
   in.readNpc(loadedNpc);
-  require(loadedItem.name=="Рђ" && loadedItem.description=="Ё" && loadedItem.text[2]=="�" &&
-          loadedItem.visual==ambiguous && loadedNpc.name[0]=="Рђ" && loadedNpc.wp==ambiguous,
-          "old world text must migrate using its local version while resource and waypoint keys remain intact");
-  in.setEntry("mod-records");
-  in.readItem(loadedItem,Serialize::RecordSource::Mod);
-  in.readNpc(loadedNpc,Serialize::RecordSource::Mod);
-  require(loadedItem.name==ambiguous && loadedItem.description=="Свиток 雪" && loadedItem.text[2]=="Ёж" &&
-          loadedNpc.name[0]==ambiguous,
-          "legacy mod items and standalone NPCs must keep their UTF-8");
-
-  std::vector<uint8_t> resaved;
-  {
-    Tempest::MemWriter wr{resaved};
-    Serialize out{wr};
-    out.setEntry("game/quests");
-    journal.save(out);
-  }
-  Tempest::MemReader fresh{resaved};
-  Serialize current{fresh};
-  current.setEntry("game/quests");
-  QuestLog restored;
-  restored.load(current,mods);
-  require(restored.quest(0).name=="Тема" && restored.quest(0).entry==journal.quest(0).entry &&
-          restored.quest(1).name==mod.title && restored.quest(1).entry==journal.quest(1).entry,
-          "saving a migrated journal and loading it again must preserve all text");
-  std::puts("PASS: UTF-8 saves, legacy Gothic and mod text, and visited world versions");
+  require(loadedItem.name==text && loadedItem.description==item.description && loadedItem.text[2]==item.text[2] &&
+          loadedNpc.name[0]==text,"UTF-8 record text must round-trip");
+  std::puts("PASS: UTF-8 saves");
   }
 
 void testLiveWorldPhase1(const std::filesystem::path& caseDir) {

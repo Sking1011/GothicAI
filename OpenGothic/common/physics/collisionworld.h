@@ -10,10 +10,12 @@
 #include <atomic>
 #include <memory>
 #include <vector>
+#include <string>
 #include <string_view>
 #include <utility>
 
 #include "physics/physics.h"
+#include "physics/physicsdemand.h"
 #include "physics/physicsnoise.h"
 #include "physics/watervelocityfield.h"
 #include "physics/charactervirtualdiagnostics.h"
@@ -23,6 +25,7 @@ class Item;
 class Npc;
 class Interactive;
 class PhysicVbo;
+class PhysicMeshShape;
 class Skeleton;
 class HitZones;
 class Ragdoll;
@@ -32,12 +35,16 @@ struct MeleeBodyCapsule;
 struct MeleeShadowBody;
 struct MeleeBladeContact;
 class PhysicsHost;
+class TerrainQueries;
 namespace JPH { class PhysicsSystem; class GroupFilter; class JobSystem; }
 namespace RagdollBrace { struct Contacts; }
+
+class WaterfallStream;
 
 class CollisionWorld final {
   public:
     explicit CollisionWorld(PhysicsHost* host = nullptr);
+    PhysicsDemand demand;
     PhysicsHost* physicsHost() const { return host; }
     ~CollisionWorld();
     CollisionWorld(const CollisionWorld&) = delete;
@@ -105,8 +112,29 @@ class CollisionWorld final {
         void                setLabel(std::string_view value) { debugLabel = value; }
         const std::string&  label() const { return debugLabel; }
         uint32_t            nativeId() const { return id.GetIndexAndSequenceNumber(); }
+        bool                resident() const { return !id.IsInvalid(); }
+        void                suspend();
+        void                resume();
+        struct Support {
+          std::string key;
+          Tempest::Matrix4x4 local=Tempest::Matrix4x4::mkIdentity();
+          };
+        bool restsOn(const CollisionBody& platform) const;
+        const Support* support() const { return riding.get(); }
+        void setSupport(const Support& link);
+        struct History {
+          std::string cause;
+          uint32_t wake=0, noise=0, splash=0;
+          bool touched=false;
+          Support support{};
+          };
+        History             history() const;
+        void                restoreHistory(const History& state);
 
       private:
+        std::unique_ptr<Support> riding;
+        struct Stored;
+        std::unique_ptr<Stored> stored;
         CollisionBody(CollisionWorld& owner, JPH::ShapeRefC shape, int category);
         CollisionWorld*     owner = nullptr;
         JPH::BodyID         id;
@@ -118,6 +146,7 @@ class CollisionWorld final {
         float               waterRestTime = 0, waterY = 0;
         uint64_t            nextSplashStep = 0;
         JPH::Vec3           scale = JPH::Vec3::sOne();
+        std::shared_ptr<const PhysicMeshShape> meshOwner;
         const PhysicVbo*    mesh = nullptr;
         int                 categoryId = 0;
         int                 pointerType = 0;
@@ -142,9 +171,14 @@ class CollisionWorld final {
         JPH::Quat           lastRotation = JPH::Quat::sIdentity();
         size_t              movedLandscapeSlot = size_t(-1);
         size_t              movedCharacterSlot = size_t(-1);
+        size_t              bodiesSlot = size_t(-1);
+        size_t              rigidSlot = size_t(-1);
+        size_t              subRigidSlot = size_t(-1);
 
       friend class CollisionWorld;
       friend class DynamicBody;
+      friend class TerrainQueries;
+      friend class TerrainObjects;
       friend Npc* noiseCulpritNpc(const CollisionBody& body, uint64_t step);
       };
 
@@ -152,6 +186,7 @@ class CollisionWorld final {
       private:
         DynamicBody(CollisionWorld& owner, JPH::ShapeRefC shape, float mass, int category);
         const float bodyMass;
+      friend class CollisionBody;
       friend class CollisionWorld;
       };
 
@@ -167,6 +202,7 @@ class CollisionWorld final {
       size_t               bone = size_t(-1);
       // Selected ray hit only; navigation resolves live native rigs without changing ragdoll/bone semantics.
       JPH::BodyID          nativeBodyId;
+      uint32_t             sourceTriangle = uint32_t(-1);
       };
 
     struct CharacterMoveResult {
@@ -243,6 +279,10 @@ class CollisionWorld final {
     void setWaterVelocityField(std::shared_ptr<const WaterVelocityField> field);
     WaterVelocityField::Sample sampleWaterVelocity(const Tempest::Vec3& posCm) const;
     void setBuoyancyEnabled(bool enabled);
+    struct FlowBody { uint64_t id; Tempest::Vec3 center, halfSize, velocity; };
+    void setStreams(std::shared_ptr<WaterfallStream> value) { streams=std::move(value); }
+    WaterfallStream* waterfall() const { return streams.get(); }
+    const auto& flowBodies() const { return flowContacts; }
     bool buoyancyEnabled() const;
     void setItemWakeEnabled(bool enabled);
     void setItemDeepestContactEnabled(bool enabled);
@@ -250,7 +290,8 @@ class CollisionWorld final {
     void setBodyImpactEnabled(bool enabled);
     bool itemWakeEnabled() const { return itemWake; }
     void setItemWakeCallback(std::function<size_t(const Tempest::Vec3&,const Tempest::Vec3&,size_t)> callback);
-    void wakeItemsInBounds(const Tempest::Vec3& min, const Tempest::Vec3& max);
+    void wakeItemsInBounds(const Tempest::Vec3& min, const Tempest::Vec3& max,
+                           PhysicsDemand::Site site=PhysicsDemand::Site::current());
     struct WaterBodySnapshot {
       const CollisionBody* body = nullptr;
       const Ragdoll* ragdoll = nullptr;
@@ -263,6 +304,7 @@ class CollisionWorld final {
       };
     std::vector<WaterBodySnapshot> waterBodySnapshot() const;
     void setBBox(JPH::Vec3Arg min, JPH::Vec3Arg max);
+    TerrainQueries* terrainQueries() const { return terrain.get(); }
     void setItemHitCallback(std::function<void(Item&, asset::MaterialGroup, float impulse, float mass)> f);
     void setPhysicsNoiseEnabled(bool enabled);
     bool physicsNoiseEnabled() const;
@@ -311,7 +353,8 @@ class CollisionWorld final {
       const char*           sector = nullptr;
       NativeTriangle        triangle;
       };
-    std::vector<Overlap> overlaps(const CollisionBody& body, float marginCm, uint32_t mask, bool triangles = false) const;
+    std::vector<Overlap> overlaps(const CollisionBody& body, float marginCm, uint32_t mask, bool triangles = false,
+                                  PhysicsDemand::Site site=PhysicsDemand::Site::current()) const;
     struct ItemSweepTrace {
       uint64_t nativeStep = 0;
       uint32_t itemBodyId = uint32_t(-1), bodyId = uint32_t(-1);
@@ -349,9 +392,13 @@ class CollisionWorld final {
     std::vector<RagdollContact> ragdollContacts(const Ragdoll& rig, float marginCm) const;
 
     std::unique_ptr<CollisionBody> addCollisionBody(JPH::ShapeRefC shape, const Tempest::Matrix4x4& matrix, float friction,
-                                                   int category, bool movable = false, bool sensor = false, const PhysicVbo* mesh = nullptr);
+                                                   int category, bool movable = false, bool sensor = false,
+                                                   const PhysicVbo* mesh = nullptr, bool suspended = false);
+    // Publish the resident terrain as one body. All replacement shapes must
+    // address the same source triangles in mesh, which outlives the body.
+    std::unique_ptr<CollisionBody> addChunkedLandscape(JPH::ShapeRefC shape, const PhysicVbo& mesh, float friction);
     std::unique_ptr<DynamicBody> addDynamicBody(JPH::ShapeRefC shape, const Tempest::Matrix4x4& matrix, float friction, float mass,
-                                               int category = 6, bool startSleeping = false);
+                                               int category = 6, bool startSleeping = false, bool suspended = false);
     // Leaves Jolt's body ID allocation (free list order, sequence numbers) as
     // `count` bodies created and then destroyed in creation order would. The
     // placeholder bodies never enter the broadphase. Jolt orders contacts and
@@ -400,17 +447,25 @@ class CollisionWorld final {
     QueryResult rayCast(const Tempest::Vec3& from, const Tempest::Vec3& to, uint32_t mask,
                         bool backfaces = false, std::vector<QueryResult>* all = nullptr,
                         const std::vector<const CollisionBody*>* excluded = nullptr,
-                        const Ragdoll* excludedRig = nullptr) const;
+                        const Ragdoll* excludedRig = nullptr, PhysicsDemand::Site site=PhysicsDemand::Site::current()) const;
     // Eye-only native hit classification. A removed/reused body ID is rejected by its sequence number.
     int navigationBodyCategory(JPH::BodyID body) const;
     QueryResult raySweep(const Tempest::Vec3& from, const Tempest::Vec3& to, float radius, uint32_t mask,
-                         bool backfaces = false) const;
+                         bool backfaces = false, PhysicsDemand::Site site=PhysicsDemand::Site::current()) const;
 
   private:
     struct Impl;
     void addBody(CollisionBody& body, const Tempest::Matrix4x4& matrix, float friction,
-                 bool movable, bool sensor, float mass, bool startSleeping = false);
+                 bool movable, bool sensor, float mass, bool startSleeping = false, bool removeInternalEdges = false,
+                 bool suspended = false);
+    void createBody(CollisionBody& body, const Tempest::Matrix4x4& matrix, float friction,
+                    bool movable, bool sensor, float mass, bool startSleeping, bool removeInternalEdges, bool suspended);
+    void addPlacements(std::vector<JPH::BodyID>& ids);
+    void removePlacements(const std::vector<CollisionBody*>& leaving, std::vector<JPH::BodyID>& scratch);
+    void registerBody(CollisionBody& body);
+    void unregisterBody(CollisionBody& body);
     void removeBody(CollisionBody& body);
+    void registerDynamic(DynamicBody& body);
     struct BuoyancyBody;
     template<class F> void forEachBuoyancyBody(F&& callback, bool skipKinematic = false) const;
     void restoreRagdollBuoyancy(Ragdoll& rig);
@@ -435,11 +490,21 @@ class CollisionWorld final {
     // A braced rig's touches (collisionworld_brace.cpp); null stops them. Main thread, outside Update.
     void trackBraceContacts(uint32_t group, RagdollBrace::Contacts* contacts);
     uint32_t registerRagdoll(Ragdoll& body);
-
     void unregisterRagdoll(Ragdoll& body);
+    struct RagdollBodySlot {
+      Ragdoll* rig = nullptr;
+      uint32_t bone = 0;
+      uint8_t  sequence = 0;
+      };
+    void registerRagdollBodies(Ragdoll& body);
+    void unregisterRagdollBodies(const Ragdoll& body);
+    RagdollBodySlot findRagdollBody(JPH::BodyID id) const;
     std::vector<uint32_t> ragdollBirthGuardGroups(const Ragdoll& body) const;
     PhysicsHost* host = nullptr;
     std::unique_ptr<Impl> impl;
+    friend class TerrainQueries;
+    friend class TerrainObjects;
+    std::unique_ptr<TerrainQueries> terrain;
     std::vector<CollisionBody*> bodies;
     std::vector<DynamicBody*> rigid;
     std::vector<DynamicBody*> rigidItems;
@@ -449,6 +514,7 @@ class CollisionWorld final {
     bool rigidItemsSyncDirty = true;
     bool anyBuoyancyWet = false;
     std::vector<Ragdoll*> ragdolls;
+    std::vector<RagdollBodySlot> ragdollBodyLookup;
     uint32_t nextRagdollGroup = 1;
     // Disjoint from ragdoll groups: a ragdoll's filter table drops equal IDs with another filter.
     uint32_t nextFractureGroup = 0x80000000u;
@@ -456,6 +522,8 @@ class CollisionWorld final {
     std::function<void(const PhysicsNoise&)> physicsNoise;
     std::function<void(CollisionBody&,float,const Tempest::Vec3&,std::string_view)> bodyImpact;
     std::function<bool(const Tempest::Vec3&,float,float&)> waterSurface;
+    std::vector<FlowBody> flowContacts;
+    std::shared_ptr<WaterfallStream> streams;
     std::shared_ptr<const WaterVelocityField> waterField;
     Cloth* cloth = nullptr;
     bool buoyancy = true;

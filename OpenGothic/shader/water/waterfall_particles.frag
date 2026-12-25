@@ -3,7 +3,13 @@
 #extension GL_GOOGLE_include_directive    : enable
 
 #include "scene.glsl"
+#if defined(WATERFALL_VOLUME)
+#include "water/water_boil.glsl"
+layout(binding=17) uniform sampler2D waterMask;
+#endif
 #include "common.glsl"
+#include "sky/night_fog.glsl"
+
 #include "lighting/material_brdf.glsl"
 #include "lighting/shadow_sampling.glsl"
 #include "virtual_shadow/vsm_sun_shadow.glsl"
@@ -66,21 +72,24 @@ float wpSunShadow(vec3 pos) {
   return calcShadow(vec4(pos, 1.0), 0, scene, textureSm0, textureSm1);
   }
 
-vec4 wpFog(vec3 wpos) {
+vec4 wpFog(float depth, vec2 uv) {
   if(scene.fogQuality == 0 || scene.underWater != 0)
     return vec4(0.0, 0.0, 0.0, 1.0);
-  const vec2  uv = gl_FragCoord.xy * scene.screenResInv;
-  const float dZ = linearDepth(gl_FragCoord.z, scene.clipInfo);
+  const float dZ = linearDepth(depth, scene.clipInfo);
   const float d0 = linearDepth(dFogMin, scene.clipInfo);
   const float d1 = linearDepth(dFogMax, scene.clipInfo);
   const float d  = clamp((dZ - d0) / max(d1 - d0, 1e-4), 0.0, 1.0);
-  const float near = min(d * float(textureSize(fogLut, 0).z) * 2.0, 1.0);
-  vec4 val = textureLod(fogLut, vec3(uv, d), 0);
+  const float near = fogFade(d, textureSize(fogLut,0).z);
+  vec4 val = textureLod(fogLut, vec3(uv,fogCoord(d, textureSize(fogLut,0).z)), 0);
   if(scene.fogQuality == 2) {
-    const vec4 ms = textureLod(fogLutMs, vec3(uv, d), 0);
+    const vec4 ms = textureLod(fogLutMs, vec3(uv,fogCoord(d, textureSize(fogLutMs,0).z)), 0);
     val = vec4(val.rgb + ms.rgb, ms.a);
     }
-  return vec4(val.rgb * near * scene.GSunIntensity * scene.exposure, mix(1.0, val.a, near));
+  float trans = mix(1.0,val.a,near);
+  vec3 lum = val.rgb*near*scene.GSunIntensity;
+  if(textureSize(fogLut,0).z==128)
+    lum += moonMist(uv,scene.viewProjectLwcInv,scene.isNight,scene.fogSkyVis,scene.cloudParams.z*scene.cloudParams.w,trans);
+  return vec4(lum*scene.exposure,trans);
   }
 
 float henyeyGreenstein(float cosTheta, float g) {
@@ -129,7 +138,348 @@ void sampleSixWayFlow(sampler2D tPos, sampler2D tNeg, sampler2D tMv,
   outNrm = mix(mv0.ba, mv1.ba, frac) * 2.0 - vec2(1.0);
   }
 
+// In stream mode the flipbook slot holds the same six sky samples as the
+// opaque lighting pass. Foam scatters light from a broad range of directions.
+vec3 streamSky(vec3 n) {
+  ivec3 side = ivec3(greaterThanEqual(n, vec3(0.0)));
+  vec3 weights = n*n;
+  return texelFetch(wfSurgePos,ivec2(0,side.x),0).rgb*weights.x +
+         texelFetch(wfSurgePos,ivec2(1,side.y),0).rgb*weights.y +
+         texelFetch(wfSurgePos,ivec2(2,side.z),0).rgb*weights.z;
+  }
+
+// Additive optical depths commute. Neither target includes background light.
+// Only the resolve pass samples the refracted scene.
+void streamVolume(bool surface) {
+  // Same full-resolution representative as the raster and resolve passes.
+#if defined(WATERFALL_DETAIL)
+  const int stride = 1;
+#else
+  int stride = surface ? 3 : int(flip.mvScale);
+#endif
+  ivec2 pixel = min(ivec2(gl_FragCoord.xy)*stride+((stride-1)/2),scene.screenRes-1);
+  vec2 uv = (vec2(pixel)+.5)*scene.screenResInv;
+  float z = texelFetch(gbufferDepth,pixel,0).r;
+  vec4 bg = scene.viewProjectInv*vec4(uv*2.0-1.0,z,1.0);
+  vec3 ray = bg.xyz-scene.camPos*bg.w;
+  float limit = length(ray)/max(bg.w,1e-8);
+  ray = normalize(ray);
+  vec3 eye = scene.camPos-inWorldPos;
+  float r = inMeta.w;
+  float age = inMeta.x;
+  float seed = inMeta.y;
+  float strength = inMeta.z;
+  vec3 n, pos;
+  float tau, refractWeight = 0.0;
+  float froth = 1.0;
+  float detail = 1.0;
+  float sheet = 0.0;
+  bool impact = !surface && inKind>.5 && inUv.y>.5;
+#if defined(WATERFALL_DETAIL)
+  // The full-resolution draw contains only spherical drops and pool foam.
+  const float aerosol=0.;
+  const bool spray=true;
+#else
+  float aerosol = inKind>2.5 && !surface ? 1.0 : 0.0;
+  bool spray=inKind>.5;
+#endif
+  if(surface) {
+    // The closed ST-FLIP mesh contributes on both sides, including the
+    // exit face when the camera is inside. Opaque geometry still occludes it.
+    if(length(eye)>limit || strength<=0.)
+      discard;
+    pos = inWorldPos;
+    vec2 flow = vec2(dot(pos.xz,vec2(.0031,.0019)),inUv.x);
+    vec4 fluid = textureLod(wfFluidTex,flow,0.);
+    vec4 foam = textureLod(wfFoamTex,flow*vec2(2.1,2.)+fluid.ba*.018,0.);
+    // Cycles uses a glass interface and a separate diffuse foam lobe.
+    // The local whitewater grid follows the mesh, while fine ripples travel
+    // with the release phase. An integer vertical frequency avoids a seam.
+    vec4 film = textureLod(wfFluidTex,flow*vec2(.56,1.)+fluid.ba*.012,0.);
+    float ridge = smoothstep(.36,.69,film.r+.14*(fluid.g-.4));
+    float gain = max(.035,.65+4.*(.55*fluid.r+.45*foam.g-.46));
+    float bubbles = min(.86,.54*inUv.y*gain*(.3+.95*ridge));
+    // Negative time is the approach to the free fall. Cross-fade from
+    // river shading as the two surfaces separate. Carry broken foam over
+    // the lip until the resolved bubble field takes over.
+    float crest = 1.-smoothstep(-.32,0.,age);
+    float clearance = smoothstep(0.,16.,limit-length(eye));
+    strength *= smoothstep(-.98,-.53,age)*mix(1.,clearance,crest);
+    float lace = smoothstep(.32,.77,.58*foam.r+.42*fluid.g);
+    bubbles = max(bubbles,crest*(.19+.57*lace));
+    // A grazing ray travels through the whole bend above the river bed.
+    strength *= 1.+1.8*crest*smoothstep(-.84,-.48,age);
+    vec3 ripple = vec3(fluid.b-.5,.24*(foam.a-.5),fluid.a-.5);
+    n = normalize(inBasis.xyz+.32*ripple-ray*.001);
+    if(dot(n,ray)>0.)
+      n = -n;
+    float facing = abs(dot(n,ray));
+    float chord = 1./max(.47,facing);
+    float scatter = .88*bubbles+.14*inUv.y*inUv.y;
+    float extinction = .19+scatter;
+    froth = scatter/extinction;
+    // The ridges catch broad highlights while clear troughs transmit.
+    sheet = (1.-bubbles)*(.15+.85*ridge)*(1.-.86*smoothstep(.32,1.6,age));
+    strength *= smoothstep(0.,60.,length(eye));
+    tau = strength*chord*extinction;
+    detail = .45+1.45*ridge+.24*foam.g;
+    refractWeight = strength*(1.-bubbles);
+    } else if(inKind>1.5 && inKind<2.5) {
+    // The wake lies on the displaced bowl. Sample in world space to avoid
+    // a separate opaque white disc at every impact.
+    vec3 delta = eye+ray*limit;
+    pos = inWorldPos+delta;
+    vec4 foam;
+    if(impact) {
+#if defined(WATERFALL_VOLUME)
+      vec3 wake;
+      vec2 flow;
+      float weight;
+      if(!isGBufWater(texelFetch(waterMask,pixel,0).a) ||
+         !plungeSample(pos,int(inUv.y+.5)-1,wake,flow,weight) || wake.y<=.001)
+        discard;
+      // Two overlapping advection intervals. Both scales move with the
+      // parcels, including the distortion of the fine bubble pattern.
+      vec2 clock=vec2(float(scene.tickCount32%64000u)*.001)+vec2(0.,.5);
+      vec2 phase=fract(clock)-.5;
+      float blend=abs(phase.x)*2.;
+      // Change the patch only while its weight is zero. Integer multiples
+      // of 1/64 make the clock wrap continuous at both texture scales.
+      const vec2 shift=vec2(13.,23.)/64.;
+      vec2 uv0=(pos.xz*.01-flow*phase.x)*.46+fract(floor(clock.x)*shift);
+      vec2 uv1=(pos.xz*.01-flow*phase.y)*.46+fract((floor(clock.y)+.5)*shift);
+      vec4 a=textureLod(wfFoamTex,uv0,0.);
+      vec4 b=textureLod(wfFoamTex,uv1,0.);
+      foam=mix(a,b,blend);
+      // The finest 34 cells span about 2.7 cm each at this scale.
+      // Estimate a pixel footprint on the pool in cm. At grazing angles
+      // retain the broader web instead of undersampling its thin walls.
+      float footprint = 2.*limit*scene.screenResInv.y/
+                        (abs(scene.project[1][1])*max(abs(ray.y),.08));
+      float resolved = 1.-smoothstep(.45,1.35,footprint);
+      float fine = foam.r;
+      if(resolved>0.) {
+        // Keep distortion within half a cell to avoid folding the web.
+        float aFine = textureLod(wfFoamTex,uv0*2.35+(a.ba-.5)*.018,0.).r;
+        float bFine = textureLod(wfFoamTex,uv1*2.35+(b.ba-.5)*.018,0.).r;
+        fine = mix(fine,mix(aFine,bFine,blend),resolved);
+        }
+      float cells=smoothstep(.22,.71,.6*fine+.4*foam.g);
+      tau=weight*wake.y*(.095+cells);
+      n=normalize(vec3(-wake.x,1.,-wake.z));
+#else
+      discard;
+#endif
+      } else {
+      float q = length(delta.xz)/r;
+      if(q>=1.0 || abs(delta.y)>85.0)
+        discard;
+      foam=textureLod(wfFoamTex,pos.xz*.004,0.);
+      float wave = exp(-100.0*(q-.79)*(q-.79));
+      float lace = smoothstep(.18,.72,foam.r);
+      tau = strength*(.29*wave+foam.g*(1.0-q))*(.22+.78*lace)*smoothstep(0.0,.12,age);
+      n = normalize(vec3(delta.x/r*wave,1.0,delta.z/r*wave));
+      }
+    detail = .7+.45*foam.g;
+    } else {
+    // Intersect the visible chord, including rays starting inside a packet.
+    float speed = max(length(inBasis.xyz),.01);
+    vec3 axis = inBasis.xyz/speed;
+    float k = r/max(inBasis.w,1.0)-1.0;
+    vec3 o = eye+axis*(dot(eye,axis)*k);
+    vec3 v = ray+axis*(dot(ray,axis)*k);
+    // The vertex stage folds the minor-axis scale into this vector.
+    o += inRight*dot(eye,inRight);
+    v += inRight*dot(ray,inRight);
+    float vv = dot(v,v);
+    float mid = -dot(o,v)/vv;
+    vec3 closest = o+mid*v;
+    float h = (r*r-dot(closest,closest))/vv;
+    if(h<=0.0)
+      discard;
+    float enter = max(mid-sqrt(h),0.0);
+    float exitT = min(mid+sqrt(h),limit);
+    if(exitT<=enter)
+      discard;
+    float len = exitT-enter;
+    float face = enter>0.0 ? enter : exitT;
+    pos = scene.camPos+ray*face;
+    vec3 local = (o+v*face)/r;
+    float edge = clamp(h*vv/(r*r),0.0,1.0);
+    // A discarded soft edge cannot contribute lighting or refraction.
+    if(aerosol>0. && strength*edge*edge*(impact ? 1.74 : 1.22)<.001)
+      discard;
+    n = local+axis*(dot(local,axis)*k)+inRight*dot(local,inRight);
+    if(spray) {
+      if(aerosol>0.0) {
+        if(impact) {
+          // Sample in the expanding plume, not on a stationary world plane.
+          vec2 puff = local.xz*.38+local.y*vec2(.13,.41)+seed;
+          vec4 curl = textureLod(wfFluidTex,puff+age*.24,0.);
+          // On the coarse grid, use broad eddies instead of undersampling
+          // bubble walls. Keep both scales attached to the moving plume.
+          vec4 foam = textureLod(wfFoamTex,puff*1.35+curl.ba*.038,0.);
+          float cloud = smoothstep(.26,.72,.54*curl.g+.46*foam.g);
+          tau = strength*edge*edge*(.14+1.6*cloud)*smoothstep(0.,r,len);
+          detail = .72+.56*cloud;
+          } else {
+          float mist = textureLod(wfFluidTex,pos.xz*.002+pos.y*.001+seed,0.0).g;
+          tau = strength*edge*edge*(.22+mist)*smoothstep(0.,min(115.,r),len);
+          }
+        } else {
+        tau = strength*edge*(1.0-exp(-.065*len));
+        // Break up a resolved spray parcel in its own moving coordinates.
+        // Fade to the continuous lobe before the flecks become subpixel.
+        if(stride==1) {
+          float radiusPx = r*abs(scene.project[1][1])*.5*float(scene.screenRes.y)/max(face,1.);
+          float resolved = smoothstep(3.,10.,radiusPx);
+          vec2 st = local.xz+local.y*vec2(.67,-.49);
+          float flecks = textureLod(wfFoamTex,st*.083+seed,0.).g;
+          tau *= mix(1.,.52+1.12*flecks,resolved);
+          }
+        froth = impact ? .85 : .32;
+        }
+      } else {
+      // A release phase shared by neighbouring parcels advects texture
+      // downstream. The vertical period stretches as the water accelerates.
+      float air = inUv.y;
+      float footprint = 2.0*max(face,1.)*scene.screenResInv.y/abs(scene.project[1][1]);
+      float fine = 1.0-smoothstep(.4,3.5,footprint);
+      // Project onto the jet centre plane. Sampling the ellipsoid front
+      // wraps a straight streak into an arc at every overlapping packet.
+      vec3 centre = scene.camPos+ray*clamp(mid,enter,exitT);
+      vec3 d = centre-inWorldPos;
+      vec2 flow = vec2(dot(centre.xz,vec2(.0031,.0019)),inUv.x+dot(axis,d)/speed);
+      vec4 fluid = textureLod(wfFluidTex,flow,0.);
+      vec4 foam = textureLod(wfFoamTex,flow*vec2(2.1,2.)+fluid.ba*.13,0.);
+      float mass = mix(.49,fluid.r,1.-smoothstep(2.,12.,footprint));
+      float bubbles = mix(.4,foam.g,.35+.65*fine);
+      float nearWater = 1.-smoothstep(0.,140.,enter);
+      if(enter<140.) {
+        // Resolve the near side and the interior separately. Each sample
+        // follows the visible ray, even with the camera inside the water.
+        float interior = 0.;
+        for(int i=0;i<3;++i) {
+          vec3 p = eye+ray*(enter+len*(float(i)+.5)/3.);
+          vec2 st = vec2(dot((p+inWorldPos).xz,vec2(.014,-.009)),4.*(inUv.x+dot(axis,p)/speed));
+          interior += textureLod(wfFoamTex,st,0.).g;
+          }
+        // The closest film has more contrast than the suspended bubbles.
+        float film = textureLod(wfFoamTex,flow*vec2(7.1,8.)+fluid.ba*.09,0.).g;
+        bubbles = mix(bubbles,.55*film+.15*interior,nearWater);
+        }
+      // Carry clear sheets and frothy seams in the same release coordinates.
+      // An integral number of texture repeats keeps the clock wrap invisible.
+      vec4 film = textureLod(wfFluidTex,flow*vec2(3.4,2.)+fluid.ba*.07,0.);
+      float fold = mix(.5,film.g,.4+.6*fine);
+      float coverage = edge*smoothstep(.04,.91,edge+.88*(mass-.5)+.57*(fold-.5));
+      float white = smoothstep(.19,.94,air+.42*(bubbles-.42)+.47*(mass-.5)+.32*(fold-.5));
+      float metres = .01*len*strength*coverage;
+      float absorption = .08;
+      float crest = 1.-smoothstep(.15,.72,age);
+      // Keep a linear contribution from sparse bubbles. Squaring the
+      // smoothstep alone made long chords of partly aerated water disappear.
+      float scattering = white*(.48+4.05*white)*(.25+mass+bubbles);
+      // Unbroken water reflects the sky before the aerated plume takes over.
+      sheet = crest*(.35+.65*fold)*(1.-white);
+      scattering += .34*sheet;
+      tau = metres*(absorption+scattering);
+      froth = scattering/(absorption+scattering);
+      detail = (.28+1.02*mass+.80*bubbles)*mix(1.,.52+1.28*bubbles,nearWater);
+      // Corrugations run along the jet. Preserve the surface normal across
+      // the flow so neighbouring facets can catch different parts of the sky.
+      vec3 ripple = vec3(film.b-.5,foam.a-.5,film.a-.5);
+      n = .54*n+(ripple-.78*axis*dot(ripple,axis))*(.74+.48*fine)-ray*.17;
+      refractWeight = metres*(1.-white)*2.6;
+      }
+    n = normalize(n-ray*.001);
+    if(dot(n,ray)>0.)
+      n = -n;
+    }
+  if(tau+refractWeight<.001)
+    discard;
+
+  float shadow = wpSunShadow(pos);
+  float cosView = clamp(dot(-ray,n),0.,1.);
+  float fresnel = WaterF0+(1.-WaterF0)*pow(1.-cosView,5.);
+  float rough = surface ? mix(.095,.55,froth) : mix(.18,.82,froth);
+  float phase = henyeyGreenstein(dot(ray,scene.sunDir),mix(.36,.65,aerosol));
+  float wrap = .48+.52*max(dot(n,scene.sunDir),0.);
+  float selfShade = mix(.60,1.,exp(-.42*tau*(1.-wrap)));
+  vec3 moon = mix(vec3(dot(NightAmbient,vec3(.2126,.7152,.0722))),NightAmbient,.57);
+  vec3 diffuse = scene.ambient+streamSky(n)*.8+(.75+.25*n.y)*moon*Fd_Lambert;
+  vec3 direct = scene.sunColor*shadow;
+  vec3 radiance;
+  if(surface) {
+    // Broad sky and bounced daylight reach the bubbles even in a fold.
+    vec3 fill = texelFetch(wfSurgePos,ivec2(1,1),0).rgb;
+    vec3 daylight = scene.sunColor*Fd_Lambert;
+    vec3 light = diffuse+.55*fill+.20*daylight+direct*(Fd_Lambert*wrap*.62+phase*.22);
+    vec3 albedo = mix(vec3(.05,.13,.16),vec3(.92,.98,1.),froth);
+    radiance = light*albedo*(detail*selfShade);
+    // Preserve the mirror direction on water. Irradiance alone blurs the
+    // horizon into a constant grey veil. Below the horizon use ground light.
+    vec3 reflected = reflect(ray,n);
+    float openSky = smoothstep(-.06,.18,reflected.y);
+    vec3 environment = .21*streamSky(reflected);
+    if(openSky>0.) {
+      vec3 sky = textureSkyLUT(wfSurgeNeg,vec3(0,RPlanet,0),reflected,scene.sunDir)*scene.GSunIntensity;
+      environment = mix(environment,sky,openSky*(1.-rough*rough));
+      }
+    float glint = pow(max(dot(reflected,scene.sunDir),0.),mix(430.,42.,rough));
+    // Unbroken sheets redirect sky light through both interfaces.
+    float reflection = (fresnel+(1.-fresnel)*.66*sheet)*refractWeight;
+    environment += openSky*sheet*(1.5*fill+1.1*daylight);
+    tau += reflection;
+    radiance = mix(radiance,environment+direct*glint*3.,reflection/tau);
+    } else {
+    vec3 incident = diffuse+direct*(Fd_Lambert*wrap+phase*(.42+aerosol));
+    if(impact)
+      incident += .65*texelFetch(wfSurgePos,ivec2(1,1),0).rgb+.26*scene.sunColor*Fd_Lambert;
+    vec3 albedo = mix(vec3(.14,.29,.31),vec3(.92,.97,1.),froth);
+    radiance = incident*albedo*(selfShade*detail);
+    if(inKind<1.5 && (froth<.98 || refractWeight>.01)) {
+      vec3 reflected = reflect(ray,n);
+      float glint = pow(max(dot(reflected,scene.sunDir),0.),mix(170.,10.,rough));
+      float reflection = (fresnel+.24*sheet)*min(tau*(1.-froth)+refractWeight,1.);
+      tau += reflection;
+      vec3 sky = streamSky(reflected);
+      radiance = mix(radiance,sky+direct*glint*4.,reflection/tau);
+      }
+    }
+  vec4 clip = scene.viewProject*vec4(pos,1.);
+  vec4 fog = wpFog(clamp(clip.z/max(.001,clip.w),0.,1.),uv);
+  radiance = radiance*scene.exposure*fog.a+fog.rgb;
+
+  // At native resolution only foam and small drops arrive here. They
+  // scatter without bending the background. Match the premultiplied
+  // scene and temporal mask convention of waterfall_resolve.frag.
+  if(stride==1) {
+    float alpha = 1.-exp(-tau);
+    outColor = vec4(radiance*alpha,alpha);
+    outReactive = vec4(.84*alpha,0.,0.,alpha);
+    return;
+    }
+  // Store depth in metres to keep half-float moments within range.
+  vec2 offset = (scene.viewProject*vec4(n,0.)).xy*.012*(1.-.65*froth);
+  if(surface) {
+    // Project the change in ray slope through a short refracting layer.
+    // The resolve pass rejects offsets crossing foreground geometry.
+    vec3 transmitted = refract(ray,n,1./1.333);
+    vec4 delta = scene.viewProject*vec4(transmitted-ray,0.);
+    vec2 shift = delta.xy-(uv*2.-1.)*delta.w;
+    offset = shift*min(.065,32./max(clip.w,1.))*(1.-.65*froth);
+    }
+  outColor = vec4(radiance*tau,tau);
+  outReactive = vec4(offset,1.,max(clip.w,0.)*.01)*refractWeight;
+  }
+
 void main() {
+#if defined(WATERFALL_SURFACE)
+  streamVolume(true);
+#elif defined(WATERFALL_VOLUME)
+  streamVolume(false);
+#else
   const int   kind    = int(inKind + 0.5);
   const float age     = inMeta.x;
   const float seed    = inMeta.y;
@@ -377,9 +727,10 @@ void main() {
     react = 0.22;
     }
 
-  const vec4 fog = wpFog(inWorldPos);
+  const vec4 fog = wpFog(gl_FragCoord.z,gl_FragCoord.xy*scene.screenResInv);
   color = color * fog.a + fog.rgb;
 
   outColor    = vec4(max(color, vec3(0.0)), alpha);
   outReactive = vec4(react, 0.0, 0.0, alpha);
+#endif
   }

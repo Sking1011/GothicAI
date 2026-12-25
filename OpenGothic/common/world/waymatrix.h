@@ -5,9 +5,11 @@
 
 #include "asset/worldtypes.h"
 
-#include <vector>
+#include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <vector>
 
 #include "waypath.h"
 #include "waypoint.h"
@@ -41,6 +43,7 @@ class WayMatrix final {
     const WayPoint& startPoint() const;
     const WayPoint& deadPoint() const;
     void            buildIndex();
+    void            prepareFreePointVisibility();
 
     const WayPoint* findWayPoint(std::string_view name) const;
     const WayPoint* findPoint(std::string_view name, bool inexact) const;
@@ -52,11 +55,12 @@ class WayMatrix final {
     const WayHeights::Profile& groundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
                                              float stepHeight,float slopeCos);
     const WayHeights::Profile* tryGroundProfile(const Tempest::Vec3& from,const Tempest::Vec3& to,
-                                                float stepHeight,float slopeCos,std::string* error=nullptr);
+                                                float stepHeight,float slopeCos,std::string* error=nullptr,bool cachedOnly=false);
 
   private:
     friend struct WorldDataContract;
     friend struct WayHeightsContract;
+    friend struct WayMatrixContract;
     struct BuildStats {
       size_t points = 0, hits = 0, misses = 0;
       double keyMs = 0, adjustMs = 0, indexMs = 0, laddersMs = 0, totalMs = 0, writeMs = 0;
@@ -65,6 +69,19 @@ class WayMatrix final {
       size_t a = 0;
       size_t b = 0;
       };
+    struct WpKdNode final {
+      float    x = 0.f;
+      float    y = 0.f;
+      float    z = 0.f;
+      uint32_t wpIdx = 0;
+      };
+    struct NextPointEntry final {
+      float    x = 0.f;
+      float    y = 0.f;
+      float    z = 0.f;
+      uint32_t idx = 0;
+      };
+    static constexpr uint32_t InvalidIdx = std::numeric_limits<uint32_t>::max();
 
     World&                 world;
     std::unique_ptr<WayHeights> heightCache;
@@ -77,6 +94,9 @@ class WayMatrix final {
 
     std::vector<WayPoint*> fpInd;
 
+    std::vector<WpKdNode>       wpKdTree;
+    std::vector<NextPointEntry> nextPointByX;
+
     struct FpIndex {
       std::string                  key;
       std::vector<const WayPoint*> index;
@@ -85,7 +105,9 @@ class WayMatrix final {
 
     mutable uint16_t                      pathGen=0;
     mutable std::vector<const WayPoint*>  stk[2];
+    mutable std::vector<const WayPoint*>  pathScratch;
 
+    static void            buildWpKdTree(WpKdNode* nodes, size_t cnt, uint8_t depth);
     void                   adjustWaypoints(std::vector<WayPoint>& wp, WayHeights& heights);
     void                   calculateLadderPoints();
 

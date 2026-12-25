@@ -43,11 +43,11 @@ if [[ "${1:-}" == --remote-prepare ]]; then
   export PATH="$HOME/.local/bin:$VULKAN_SDK/bin:$PATH"
   mkdir -p "$task/build"
   source "$(dirname "$0")/ryzen-build.sh"
-  cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
+  ryzen_cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${RYZEN_CMAKE_FLAGS[@]}" \
     -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib" \
     >"$task/build/configure.log" 2>&1 || { tail -40 "$task/build/configure.log"; exit 1; }
-  cmake --build "$task/build" --target Gothic2Notr --parallel 8 \
+  ryzen_cmake --build "$task/build" --target Gothic2Notr --parallel 8 \
     >"$task/build/build.log" 2>&1 || { tail -60 "$task/build/build.log"; exit 1; }
   tail -5 "$task/build/build.log"
   exit 0
@@ -62,7 +62,8 @@ if [[ "${1:-}" == --remote-capture ]]; then
   eval "$game_environment"
   out="$task/runs/$variant"
   mkdir -p "$out/run"
-  cp "$task/save_slot_1.sav" "$out/run/save_slot_1.sav"
+  mkdir -p "$out/run/world-components"
+  cp "$task/save_slot_1.sav" "$out/run/world-components/save_slot_1.sav"
   cat >"$out/run/Gothic.ini" <<'INI'
 [INTERNAL]
 vidResIndex=0
@@ -187,7 +188,7 @@ if [[ "${1:-}" == --prepare ]]; then
   rsync -a "$ROOT/scripts/ryzen-build.sh" "$ROOT/scripts/content/capture-quality-pilot.sh" "$ROOT/scripts/content/capture-quality-pilot.py" \
     "$ROOT/scripts/base-ensure.sh" "$ROOT/scripts/ryzen_game.py" "$ROOT/scripts/content/$SCENARIO" "$HOST:$TASK/scripts/"
   common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
-  rsync -a "${SAVE:-$(dirname "$common")/save_slot_1.sav}" "$HOST:$TASK/save_slot_1.sav"
+  rsync -a "${SAVE:-$(dirname "$common")/world-components/save_slot_1.sav}" "$HOST:$TASK/save_slot_1.sav"
   GQ_OWNER="${TASK##*/}" "$ROOT/scripts/gq" --host "$HOST" run --class quick \
     --threads 8 --mem 10G --max 25m --wait-max 900 --name 'pilot engine build' -- \
     env ${GAME_ENV[@]+"${GAME_ENV[@]}"} QUALITY_PILOT_TASK="$TASK" bash "$TASK/scripts/capture-quality-pilot.sh" --remote-prepare
@@ -198,7 +199,7 @@ if [[ "${1:-}" == --scenario ]]; then
   # Refresh only the scenario and checker of a task: new cameras need no engine rebuild.
   ssh -T "$HOST" "mkdir -p ~/$TASK/scripts ~/$TASK/content/original/materials ~/$TASK/runs"
   common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)"
-  rsync -a "${SAVE:-$(dirname "$common")/save_slot_1.sav}" "$HOST:$TASK/save_slot_1.sav"
+  rsync -a "${SAVE:-$(dirname "$common")/world-components/save_slot_1.sav}" "$HOST:$TASK/save_slot_1.sav"
   rsync -a "$ROOT/scripts/content/capture-quality-pilot.sh" "$ROOT/scripts/content/capture-quality-pilot.py" \
     "$ROOT/scripts/base-ensure.sh" "$ROOT/scripts/ryzen_game.py" "$ROOT/scripts/content/$SCENARIO" "$HOST:$TASK/scripts/"
   exit 0

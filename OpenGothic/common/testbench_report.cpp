@@ -382,7 +382,10 @@ void finish() {
         "tex_ahead_n,tex_ahead_seconds,tex_lookahead_ms");
       for(uint32_t stage=0;stage<=TextureBudget::MaxStage;++stage)
         std::fprintf(file,",tex_stage%u_seconds",stage);
-      std::fprintf(file,",vob_near,vob_far,vob_outside,vob_created,vob_released,vob_pending,vob_publication_ms,vob_near_missing,vob_near_missing_seconds,npc_full,npc_simplified,npc_tier_transitions,npc_full_tick_ms,npc_simplified_tick_ms\n");
+      std::fprintf(file,",vob_near,vob_far,vob_outside,vob_created,vob_released,vob_pending,vob_publication_ms,vob_near_missing,vob_near_missing_seconds,npc_full,npc_simplified,npc_tier_transitions,npc_full_tick_ms,npc_simplified_tick_ms,"
+        "tex_visible_shortfall_duration_seconds,cluster_pool_resident_pages,cluster_pool_root_pages,cluster_pool_streaming_pages,"
+        "cluster_pool_uploads,cluster_pool_reloads,cluster_pool_evictions,cluster_pool_pending_io,"
+        "cluster_pool_capacity_bytes,cluster_pool_budget_bytes,cluster_pool_active_instances\n");
       for(const auto& row:bench.streamingSamples) {
         std::fprintf(file,"%s,%llu,%.9g,%.9g,%zu,%zu,%zu,%llu,%llu,",row.segment.c_str(),
           (unsigned long long)row.frame,row.updateMs,row.workMs,row.near,row.far,row.outside,
@@ -428,8 +431,13 @@ void finish() {
           row.vobNear,row.vobFar,row.vobOutside,(unsigned long long)row.vobCreated,
           (unsigned long long)row.vobReleased,row.vobPending,row.vobPublicationMs,
           row.vobNearMissing,row.vobNearMissingSeconds);
-        std::fprintf(file,",%zu,%zu,%llu,%.9g,%.9g\n",row.npcFull,row.npcSimplified,
-          (unsigned long long)row.npcTierTransitions,row.npcFullTickMs,row.npcSimplifiedTickMs);
+        std::fprintf(file,",%zu,%zu,%llu,%.9g,%.9g,%.9g,%u,%u,%u,%llu,%llu,%llu,%u,%zu,%zu,%u\n",
+          row.npcFull,row.npcSimplified,(unsigned long long)row.npcTierTransitions,
+          row.npcFullTickMs,row.npcSimplifiedTickMs,flow.visibleDurationSeconds,
+          row.pool.residentPages,row.pool.rootPages,row.pool.streamingPages,
+          (unsigned long long)row.pool.totalUploads,(unsigned long long)row.pool.totalReloads,
+          (unsigned long long)row.pool.totalEvictions,row.pool.pendingIoRequests,
+          row.pool.poolCapacityBytes,row.pool.poolBudgetBytes,row.pool.activeInstances);
         }
       std::fclose(file);
       } else event("streaming_error","\"reason\":\"cannot write residency samples\"");

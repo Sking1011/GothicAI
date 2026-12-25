@@ -1,5 +1,7 @@
 #include "collisionworld_internal.h"
+#include "terrainqueries.h"
 #include "frameprofile.h"
+#include "graphics/waterfallstream.h"
 
 #include <Jolt/Geometry/Plane.h>
 #include <Jolt/Physics/Body/BodyLock.h>
@@ -59,9 +61,14 @@ void CollisionWorld::setWaterVelocityField(std::shared_ptr<const WaterVelocityFi
   }
 
 WaterVelocityField::Sample CollisionWorld::sampleWaterVelocity(const Tempest::Vec3& posCm) const {
-  if(waterField==nullptr)
-    return {};
-  return waterField->sample(posCm);
+  auto flow=waterField ? waterField->sample(posCm) : WaterVelocityField::Sample{};
+  if(streams) {
+    const auto v=streams->velocity(posCm);
+    flow.velocityMs+=v;
+    if(v.quadLength()>0.f && flow.npcScale==0)
+      flow.npcScale=1.f;
+    }
+  return flow;
   }
 
 struct CollisionWorld::BuoyancyBody {
@@ -144,6 +151,7 @@ void CollisionWorld::setBuoyancyEnabled(bool enabled) {
       min=bounds.mMin;
       center=toCentimeters(native.GetCenterOfMassPosition());
       }
+    if(terrain && terrain->window() && !terrain->ready(center,center)) return;
     const bool wet=waterSurface && waterSurface(center,min.GetY()*100.f,surface) &&
                    surface>min.GetY()*100.f;
     {
@@ -161,6 +169,7 @@ void CollisionWorld::setBuoyancyEnabled(bool enabled) {
 bool CollisionWorld::buoyancyEnabled() const { return buoyancy; }
 
 void CollisionWorld::prepareBuoyancy(std::vector<PhysicsNoise>& splashes) {
+  flowContacts.clear();
   anyBuoyancyWet = false;
   if(!buoyancy || !waterSurface) return;
   FrameProfile::Scope timing(FrameProfile::Zone::Water);
@@ -168,7 +177,12 @@ void CollisionWorld::prepareBuoyancy(std::vector<PhysicsNoise>& splashes) {
   const auto& bodyNoLock = impl->system.GetBodyInterfaceNoLock();
   bool wetAny = false;
   forEachBuoyancyBody([&](BuoyancyBody& target) {
-    if(target.initialized && (!anyActive || !bodyNoLock.IsActive(target.id))) {
+    bool waveWake=false;
+    if(target.initialized && target.inWater && streams && !bodyNoLock.IsActive(target.id)) {
+      const auto pos=toCentimeters(bodyNoLock.GetCenterOfMassPosition(target.id));
+      waveWake=streams->velocity(pos).quadLength()>.0025f;
+      }
+    if(target.initialized && !waveWake && (!anyActive || !bodyNoLock.IsActive(target.id))) {
       wetAny |= target.inWater;
       return;
       }
@@ -185,6 +199,16 @@ void CollisionWorld::prepareBuoyancy(std::vector<PhysicsNoise>& splashes) {
       const auto bounds=shape->GetWorldSpaceBounds(body.GetCenterOfMassTransform(),JPH::Vec3::sOne());
       bottom=bounds.mMin.GetY()*100.f;
       center=toCentimeters(body.GetCenterOfMassPosition());
+      if(streams && (streams->nearPool(center) || (waterField && waterField->sample(center).velocityMs.quadLength()>0.f)))
+        flowContacts.push_back({uint64_t(target.id.GetIndexAndSequenceNumber())+1,
+                                toCentimeters(bounds.GetCenter()),toCentimeters(bounds.GetExtent()),
+                                toCentimeters(body.GetLinearVelocity())});
+      }
+    // A group retained across a seam can have its COM beyond the prepared
+    // water grid. Defer the sample, preserving its last wet state.
+    if(terrain && terrain->window() && !terrain->ready(center,center)) {
+      wetAny |= target.inWater;
+      return;
       }
     float surface=0;
     const bool hasWater=waterSurface(center,bottom,surface);
@@ -200,7 +224,7 @@ void CollisionWorld::prepareBuoyancy(std::vector<PhysicsNoise>& splashes) {
       if(hasWater) submergedVolume(body,*shape,surface*.01f,total,submerged,buoyancyCenter);
       const bool wet=hasWater && submerged>0.f && total>0.f;
       const bool entering=target.initialized && !target.inWater && wet;
-      activate=wet && !target.initialized && !target.preserveSleep && !body.IsActive();
+      activate=wet && (waveWake || (!target.initialized && !target.preserveSleep && !body.IsActive()));
       target.preserveSleep=false;
       target.initialized=true;
       target.waterY=surface;
@@ -286,8 +310,8 @@ void CollisionWorld::applyBuoyancyStep(float seconds) {
     const float inverseMass=body.GetMotionProperties()->GetInverseMass();
     const float factor=target.fraction>0.f ? 1.f/target.fraction : 1000.f*total*inverseMass;
     JPH::Vec3 fluidVel=JPH::Vec3::sZero();
-    if(waterField!=nullptr) {
-      const auto flow=waterField->sample(toCentimeters(body.GetCenterOfMassPosition()));
+    if(waterField || streams) {
+      const auto flow=sampleWaterVelocity(toCentimeters(body.GetCenterOfMassPosition()));
       fluidVel=JPH::Vec3(flow.velocityMs.x,flow.velocityMs.y,flow.velocityMs.z);
       }
     // Dampen velocity relative to the local fluid current (exact identity when fluidVel == 0).
@@ -314,8 +338,8 @@ void CollisionWorld::finishBuoyancy(float seconds) {
       const float radius=shape->GetLocalBounds().GetExtent().Length();
       const float pointSpeed=body.GetLinearVelocity().Length()+radius*body.GetAngularVelocity().Length();
       float fluidSpeed=0.f;
-      if(waterField!=nullptr)
-        fluidSpeed=waterField->sample(toCentimeters(body.GetCenterOfMassPosition())).velocityMs.length();
+      if(waterField || streams)
+        fluidSpeed=sampleWaterVelocity(toCentimeters(body.GetCenterOfMassPosition())).velocityMs.length();
       target.restTime=(pointSpeed<.01f && fluidSpeed<.15f) ? target.restTime+seconds : 0.f;
       // Let Jolt sleep the whole contact island together. Deactivating one
       // float by itself can freeze a support while its neighbour still moves,
@@ -369,7 +393,8 @@ std::vector<CollisionWorld::WaterBodySnapshot> CollisionWorld::waterBodySnapshot
       entry.velocity=toCentimeters(body.GetLinearVelocity());
       center=toCentimeters(body.GetCenterOfMassPosition());
       }
-    if(waterSurface && waterSurface(center,entry.worldBounds[0].y,entry.waterY)) {
+    if(waterSurface && (!terrain || !terrain->window() || terrain->ready(center,center)) &&
+       waterSurface(center,entry.worldBounds[0].y,entry.waterY)) {
       JPH::BodyLockRead lock(impl->system.GetBodyLockInterface(),target.id);
       if(lock.Succeeded()) {
         const auto& body=lock.GetBody();

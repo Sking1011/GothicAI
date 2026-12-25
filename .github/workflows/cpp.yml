@@ -1,0 +1,397 @@
+name: C++ CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "OpenGothic/**"
+      - "society-sim/**"
+      - "scripts/engine_link_census.py"
+      - ".github/workflows/cpp.yml"
+  pull_request:
+    paths:
+      - "OpenGothic/**"
+      - "society-sim/**"
+      - "scripts/engine_link_census.py"
+      - ".github/workflows/cpp.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpp-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VULKAN_SDK_VERSION: "1.4.357.0"
+  VULKAN_SDK_LINUX_SHA256: "0f09bf6a0625e346bf004be70b92907e934a4c76606b323441b2baf3a5a0e66d"
+
+jobs:
+  build-and-test:
+    name: Linux C++ build & contract tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPRESS: "true"
+      CCACHE_COMPRESSLEVEL: "6"
+      CCACHE_MAXSIZE: "2G"
+      CCACHE_COMPILERCHECK: "%compiler% --version"
+      CCACHE_SLOPPINESS: "include_file_mtime,include_file_ctime"
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.10.4"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ccache ninja-build pkg-config \
+            libx11-dev libxcursor-dev libasound2-dev libpulse-dev libpipewire-0.3-dev
+          cmake --version | head -1
+          g++ --version | head -1
+          ninja --version
+          ccache --version | head -1
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+          } >> "$GITHUB_ENV"
+
+      - name: Cache minimal Vulkan SDK
+        id: vulkan-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/VulkanSDK-min/${{ env.VULKAN_SDK_VERSION }}
+          key: vulkan-sdk-min-linux-x86_64-${{ env.VULKAN_SDK_VERSION }}-${{ env.VULKAN_SDK_LINUX_SHA256 }}
+
+      - name: Install minimal Vulkan SDK
+        run: |
+          if [[ "${{ steps.vulkan-cache.outputs.cache-hit }}" != "true" ]]; then
+            tarball="$RUNNER_TEMP/vulkansdk.tar.xz"
+            name="vulkansdk-linux-x86_64-$VULKAN_SDK_VERSION.tar.xz"
+            curl -fsSL --retry 3 -o "$tarball" \
+              "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/linux/$name"
+            actual=$(sha256sum "$tarball" | awk '{print $1}')
+            echo "Vulkan SDK SHA-256: $actual (pinned $VULKAN_SDK_LINUX_SHA256)"
+            if [[ "$actual" != "$VULKAN_SDK_LINUX_SHA256" ]]; then
+              echo "Vulkan SDK tarball checksum mismatch" >&2
+              exit 1
+            fi
+            mkdir -p "$RUNNER_TEMP/VulkanSDK-full" "$RUNNER_TEMP/VulkanSDK-min/$VULKAN_SDK_VERSION/x86_64/bin" "$RUNNER_TEMP/VulkanSDK-min/$VULKAN_SDK_VERSION/x86_64/lib"
+            tar -xJf "$tarball" -C "$RUNNER_TEMP/VulkanSDK-full"
+            rm -f "$tarball"
+            full="$RUNNER_TEMP/VulkanSDK-full/$VULKAN_SDK_VERSION/x86_64"
+            min="$RUNNER_TEMP/VulkanSDK-min/$VULKAN_SDK_VERSION/x86_64"
+            mv "$full/include" "$min/include"
+            mv "$full/lib/VulkanLoader" "$min/lib/VulkanLoader"
+            cp -L "$full/bin/glslangValidator" "$min/bin/glslangValidator"
+            chmod +x "$min/bin/glslangValidator"
+            rm -rf "$RUNNER_TEMP/VulkanSDK-full"
+          fi
+          root="$RUNNER_TEMP/VulkanSDK-min/$VULKAN_SDK_VERSION/x86_64"
+          loader="$root/lib/VulkanLoader/lib"
+          test -f "$root/include/vulkan/vulkan.h"
+          test -e "$loader/libvulkan.so"
+          "$root/bin/glslangValidator" --version
+          {
+            echo "VULKAN_SDK=$root"
+            echo "LIBRARY_PATH=$loader${LIBRARY_PATH:+:$LIBRARY_PATH}"
+            echo "LD_LIBRARY_PATH=$loader${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          } >> "$GITHUB_ENV"
+          echo "$root/bin" >> "$GITHUB_PATH"
+
+      - name: Cache IXWebSocket FetchContent source
+        id: ixwebsocket-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fetchcontent/ixwebsocket-src
+          key: ixwebsocket-src-v1-${{ hashFiles('OpenGothic/ai_bridge/CMakeLists.txt') }}
+
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-linux-gcc13-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-gcc13-v1-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref_name }}-
+            ccache-linux-gcc13-v1-main-
+            ccache-linux-gcc13-v1-
+
+      - name: Configure and build engine, tools, and C++ unit tests
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --zero-stats
+          flags=(
+            -G Ninja
+            -DCMAKE_BUILD_TYPE=Release
+            '-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG'
+            '-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG'
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
+            -DOPENGOTHIC_ENABLE_LTO=OFF
+          )
+          opengothic_flags=("${flags[@]}")
+          if [[ "${{ steps.ixwebsocket-cache.outputs.cache-hit }}" == "true" ]]; then
+            opengothic_flags+=("-DFETCHCONTENT_SOURCE_DIR_IXWEBSOCKET=$RUNNER_TEMP/fetchcontent/ixwebsocket-src")
+          else
+            opengothic_flags+=("-DFETCHCONTENT_BASE_DIR=$RUNNER_TEMP/fetchcontent")
+          fi
+
+          cmake -S OpenGothic -B OpenGothic/build "${opengothic_flags[@]}"
+          cmake --build OpenGothic/build --target \
+            Gothic2Notr \
+            content-convert \
+            gothic-body-runner \
+            gothic-ai-bridge-contract \
+            gothic-ai-chesttake-contract \
+            gothic-ai-chronicle-contract \
+            gothic-ai-knockout-contract \
+            gothic-ai-stuckprogress-contract \
+            gothic-body-resolver-test \
+            gothic-workers-test \
+            gothic-anim-tail-test \
+            gothic-scheduler-contract \
+            gothic-mechanics-contract \
+            gothic-aiqueue-contract \
+            gothic-pose-contract \
+            gothic-reach-rig-contract \
+            gothic-footik-rig-contract \
+            gothic-footik-debug-lazy-contract \
+            gothic-aimwalk-rig-contract \
+            gothic-aimwalk-contract \
+            gothic-bowdraw-rig-contract \
+            gothic-bowdraw-contract \
+            gothic-hitzones-shared-cache-contract \
+            gothic-protomesh-contract \
+            gothic-small-rigs-contract \
+            gothic-pose-archery-lazy-contract \
+            gothic-pose-animblend-lazy-contract \
+            gothic-inventory-lazy-contract \
+            gothic-movealgo-lazy-contract \
+            gothic-pose-combat-layers-contract \
+            gothic-animation-lookup-contract \
+            gothic-skeleton-lookup-contract \
+            gothic-placeindex-contract \
+            gothic-npc-deeds-contract \
+            gothic-npc-server-deed-contract \
+            gothic-instance-storage-contract \
+            gothic-settings-test \
+            gothic-bump-contract \
+            gothic-reach-contract \
+            gothic-traversal-contract \
+            gothic-ragdoll-contract \
+            gothic-ragdoll-v2-contract \
+            gothic-ragdoll-save-contract \
+            gothic-fade-interval-test \
+            gothic-cluster-lod-test \
+            gothic-cluster-voxels-test \
+            gothic-world-deferred-anim-contract \
+            gothic-world-sound-contract \
+            gothic-world-npcid-contract \
+            gothic-world-mobsiid-contract \
+            gothic-world-mobstate-contract \
+            gothic-world-mobreservations-contract \
+            gothic-world-item-removed-contract \
+            gothic-world-placed-items-load-contract \
+            gothic-world-take-item-contract \
+            gothic-world-spaceindex-contract \
+            gothic-world-waymatrix-contract \
+            gothic-chunkresidency-contract \
+            gothic-worlddata-read-contract \
+            gothic-npc-logical-state-contract \
+            gothic-hot-path-contract \
+            gothic-modkit-phase1-contract \
+            gothic-modkit-phase2-contract \
+            gothic-modkit-phase3-contract \
+            gothic-modkit-phase4-contract \
+            gothic-modkit-phase5-contract \
+            gothic-modkit-v2-contract \
+            gothic-modkit-status-contract \
+            gothic-modkit-assets-contract \
+            gothic-modkit-patches-contract \
+            gothic-bodyimpact-contract \
+            gothic-healing-contract \
+            gothic-meleestamina-contract \
+            gothic-meleefighter-contract \
+            gothic-meleeparry-contract \
+            gothic-meleeai-contract \
+            gothic-meleedodge-contract \
+            gothic-meleecharge-contract \
+            gothic-motionmatch-contract \
+            gothic-motionmatch-cache-contract \
+            gothic-motionmatch-perf-contract \
+            gothic-physics-handoff-contract \
+            gothic-xsoma-anim-migration-test \
+            gothic-xsoma-overlay-lazy-contract \
+            gothic-xsoma-pose-slab-contract \
+            gothic-xsoma-pose-perf-contract \
+            gothic-stopfoot-contract \
+            gothic-animsample-contract \
+            gothic-leanaccel-contract \
+            gothic-knownroads-perf-contract \
+            gothic-elemental-test \
+            gothic-elemental-perf-contract \
+            gothic-npccontactgrid-contract \
+            -- -k 0
+
+          cmake -S OpenGothic/ai_bridge/storygraph -B OpenGothic/ai_bridge/storygraph/build "${flags[@]}"
+          cmake --build OpenGothic/ai_bridge/storygraph/build \
+            --target storygraph storygraph-ou -- -k 0
+
+      - name: Show ccache statistics
+        if: always()
+        run: |
+          if command -v ccache >/dev/null 2>&1; then
+            ccache --show-stats
+          fi
+
+      - name: Verify AI bridge, native-v3 link census, and converter self-test
+        run: |
+          out="OpenGothic/build/opengothic"
+          for bin in "$out/Gothic2Notr" "$out/content-convert" "$out/gothic-body-runner" \
+                     OpenGothic/ai_bridge/storygraph/build/storygraph \
+                     OpenGothic/ai_bridge/storygraph/build/storygraph-ou; do
+            test -x "$bin"
+          done
+          grep -q GOTHIC_AI_URL "$out/Gothic2Notr"
+          python3 scripts/engine_link_census.py OpenGothic/build --target Gothic2Notr --check-native-v3 --json
+          python3 scripts/engine_link_census.py OpenGothic/build --target gothic-body-runner --check-native-v3 --json
+          "$out/content-convert" --self-test
+
+      - name: Run headless C++ unit and contract tests
+        run: |
+          out="OpenGothic/build/opengothic"
+          locomatch_fixture="OpenGothic/build/motionmatch-fixture/locomatch.parkourclips"
+          OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+            uv run --no-project --with numpy python -I scripts/locomatch_db.py fixture "$locomatch_fixture"
+          tests=(
+            gothic-ai-bridge-contract
+            gothic-ai-chesttake-contract
+            gothic-ai-chronicle-contract
+            gothic-ai-knockout-contract
+            gothic-ai-stuckprogress-contract
+            gothic-body-resolver-test
+            gothic-workers-test
+            gothic-anim-tail-test
+            gothic-scheduler-contract
+            gothic-mechanics-contract
+            gothic-aiqueue-contract
+            gothic-pose-contract
+            gothic-reach-rig-contract
+            gothic-footik-rig-contract
+            gothic-footik-debug-lazy-contract
+            gothic-aimwalk-rig-contract
+            gothic-aimwalk-contract
+            gothic-bowdraw-rig-contract
+            gothic-bowdraw-contract
+            gothic-hitzones-shared-cache-contract
+            gothic-protomesh-contract
+            gothic-small-rigs-contract
+            gothic-pose-archery-lazy-contract
+            gothic-pose-animblend-lazy-contract
+            gothic-inventory-lazy-contract
+            gothic-movealgo-lazy-contract
+            gothic-pose-combat-layers-contract
+            gothic-animation-lookup-contract
+            gothic-skeleton-lookup-contract
+            gothic-placeindex-contract
+            gothic-npc-deeds-contract
+            gothic-npc-server-deed-contract
+            gothic-instance-storage-contract
+            gothic-settings-test
+            gothic-bump-contract
+            gothic-reach-contract
+            gothic-traversal-contract
+            gothic-ragdoll-contract
+            gothic-ragdoll-v2-contract
+            gothic-ragdoll-save-contract
+            gothic-fade-interval-test
+            gothic-cluster-lod-test
+            gothic-cluster-voxels-test
+            gothic-world-deferred-anim-contract
+            gothic-world-sound-contract
+            gothic-world-npcid-contract
+            gothic-world-mobsiid-contract
+            gothic-world-mobstate-contract
+            gothic-world-mobreservations-contract
+            gothic-world-item-removed-contract
+            gothic-world-placed-items-load-contract
+            gothic-world-take-item-contract
+            gothic-world-spaceindex-contract
+            gothic-world-waymatrix-contract
+            gothic-chunkresidency-contract
+            gothic-worlddata-read-contract
+            gothic-npc-logical-state-contract
+            gothic-hot-path-contract
+            gothic-modkit-phase1-contract
+            gothic-modkit-phase2-contract
+            gothic-modkit-phase3-contract
+            gothic-modkit-phase4-contract
+            gothic-modkit-phase5-contract
+            gothic-modkit-v2-contract
+            gothic-modkit-status-contract
+            gothic-modkit-assets-contract
+            gothic-modkit-patches-contract
+            gothic-bodyimpact-contract
+            gothic-healing-contract
+            gothic-meleestamina-contract
+            gothic-meleefighter-contract
+            gothic-meleeparry-contract
+            gothic-meleeai-contract
+            gothic-meleedodge-contract
+            gothic-meleecharge-contract
+            gothic-motionmatch-cache-contract
+            gothic-motionmatch-perf-contract
+            gothic-xsoma-anim-migration-test
+            gothic-xsoma-overlay-lazy-contract
+            gothic-xsoma-pose-slab-contract
+            gothic-xsoma-pose-perf-contract
+            gothic-stopfoot-contract
+            gothic-animsample-contract
+            gothic-leanaccel-contract
+            gothic-knownroads-perf-contract
+            gothic-elemental-test
+            gothic-elemental-perf-contract
+            gothic-npccontactgrid-contract
+          )
+          failed=0
+          for t in "${tests[@]}"; do
+            echo "=== Running $t ==="
+            start=$(date +%s)
+            if "$out/$t"; then
+              elapsed=$(( $(date +%s) - start ))
+              echo "PASS $t (${elapsed}s)"
+            else
+              elapsed=$(( $(date +%s) - start ))
+              echo "FAIL $t (${elapsed}s)" >&2
+              failed=$((failed + 1))
+            fi
+          done
+          for t in gothic-motionmatch-contract gothic-physics-handoff-contract; do
+            echo "=== Running $t ==="
+            start=$(date +%s)
+            if "$out/$t" "$locomatch_fixture"; then
+              elapsed=$(( $(date +%s) - start ))
+              echo "PASS $t (${elapsed}s)"
+            else
+              elapsed=$(( $(date +%s) - start ))
+              echo "FAIL $t (${elapsed}s)" >&2
+              failed=$((failed + 1))
+            fi
+          done
+          if (( failed > 0 )); then
+            echo "$failed C++ test(s) failed" >&2
+            exit 1
+          fi

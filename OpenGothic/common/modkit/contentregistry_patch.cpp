@@ -1,11 +1,11 @@
 #include "contentregistry.h"
+#include "contentregistry_internal.h"
 #include "game/rpgvocabulary.h"
 #include "world/records/guildrecord.h"
 
 #include <rapidjson/document.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -17,142 +17,27 @@ namespace modkit {
 
 namespace {
 
-struct PathSeg final {
-  std::string           key;
-  std::optional<size_t> index;
-  };
+using detail::PathSeg;
+using detail::categoryItemFlags;
+using detail::categoryMainFlag;
+using detail::expectBool;
+using detail::expectFloat;
+using detail::expectInt32;
+using detail::expectString;
+using detail::expectUint32;
+using detail::findMutableWithAlias;
+using detail::parseDamageIndex;
+using detail::parsePatchPath;
+using detail::parseStringVector;
+using detail::readVec3;
+using detail::strOfAny;
 
-bool parsePatchPath(std::string_view raw, std::vector<PathSeg>& out, std::string& error) {
-  out.clear();
-  if(raw.empty()) {
-    error = "Patch field path cannot be empty";
+bool expectRuleItem(const rapidjson::Value& val, std::string& out, std::string_view field, std::string& error) {
+  if(val.IsString() && val.GetStringLength() == 0) {
+    error = "Patch field '" + std::string(field) + "' must be a non-empty item ID";
     return false;
     }
-
-  size_t pos = 0;
-  while(pos < raw.size()) {
-    if(raw[pos] == '.') {
-      error = "Invalid empty segment in patch field path '" + std::string(raw) + "'";
-      return false;
-      }
-    if(raw[pos] == '[') {
-      const size_t close = raw.find(']', pos + 1);
-      if(close == std::string_view::npos || close == pos + 1) {
-        error = "Malformed array index in patch field path '" + std::string(raw) + "'";
-        return false;
-        }
-      size_t idx = 0;
-      for(size_t i = pos + 1; i < close; ++i) {
-        const char ch = raw[i];
-        if(ch < '0' || ch > '9') {
-          error = "Non-numeric array index in patch field path '" + std::string(raw) + "'";
-          return false;
-          }
-        if(idx > (std::numeric_limits<size_t>::max() - 9u) / 10u) {
-          error = "Array index overflow in patch field path '" + std::string(raw) + "'";
-          return false;
-          }
-        idx = idx * 10u + size_t(ch - '0');
-        }
-      out.push_back(PathSeg{{}, idx});
-      pos = close + 1;
-      if(pos < raw.size()) {
-        if(raw[pos] == '.')
-          ++pos;
-        else if(raw[pos] != '[') {
-          error = "Unexpected character after ']' in patch field path '" + std::string(raw) + "'";
-          return false;
-          }
-        }
-      continue;
-      }
-
-    size_t end = pos;
-    while(end < raw.size() && raw[end] != '.' && raw[end] != '[')
-      ++end;
-    out.push_back(PathSeg{std::string(raw.substr(pos, end - pos)), std::nullopt});
-    pos = end;
-    if(pos < raw.size() && raw[pos] == '.') {
-      ++pos;
-      if(pos == raw.size()) {
-        error = "Trailing '.' in patch field path '" + std::string(raw) + "'";
-        return false;
-        }
-      }
-    }
-  return !out.empty();
-  }
-
-std::string lowerAscii(std::string_view s) {
-  std::string out(s.size(), '\0');
-  for(size_t i = 0; i < s.size(); ++i)
-    out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i])));
-  return out;
-  }
-
-std::string upperAscii(std::string_view s) {
-  std::string out(s.size(), '\0');
-  for(size_t i = 0; i < s.size(); ++i)
-    out[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[i])));
-  return out;
-  }
-
-template <class MapT>
-auto findMutableWithAlias(MapT& map, std::string_view id) -> typename MapT::iterator {
-  if(auto it = map.find(id); it != map.end())
-    return it;
-  const std::string alias = ContentRegistry::canonicalAliasId(id);
-  if(!alias.empty() && alias != id) {
-    if(auto it = map.find(alias); it != map.end())
-      return it;
-    }
-  return map.end();
-  }
-
-bool expectInt32(const rapidjson::Value& val, int32_t& out, std::string_view field, std::string& error) {
-  if(!val.IsInt()) { error = "Patch field '" + std::string(field) + "' must be int32"; return false; }
-  out = val.GetInt(); return true;
-  }
-
-bool expectUint32(const rapidjson::Value& val, uint32_t& out, std::string_view field, std::string& error) {
-  if(!val.IsUint()) { error = "Patch field '" + std::string(field) + "' must be uint32"; return false; }
-  out = val.GetUint(); return true;
-  }
-
-bool expectFloat(const rapidjson::Value& val, float& out, std::string_view field, std::string& error) {
-  if(!val.IsNumber()) { error = "Patch field '" + std::string(field) + "' must be a number"; return false; }
-  const double d = val.GetDouble();
-  if(!std::isfinite(d) || std::abs(d) > double(std::numeric_limits<float>::max())) {
-    error = "Patch field '" + std::string(field) + "' out of float range"; return false;
-    }
-  out = float(d); return true;
-  }
-
-bool expectBool(const rapidjson::Value& val, bool& out, std::string_view field, std::string& error) {
-  if(!val.IsBool()) { error = "Patch field '" + std::string(field) + "' must be bool"; return false; }
-  out = val.GetBool(); return true;
-  }
-
-bool expectString(const rapidjson::Value& val, std::string& out, std::string_view field, std::string& error) {
-  if(!val.IsString()) { error = "Patch field '" + std::string(field) + "' must be string"; return false; }
-  out.assign(val.GetString(), val.GetStringLength()); return true;
-  }
-
-bool readVec3(const rapidjson::Value& val, Vec3f& out, std::string_view field, std::string& error) {
-  if(val.IsArray() && val.Size() == 3 &&
-     val[0].IsNumber() && val[1].IsNumber() && val[2].IsNumber()) {
-    out = Vec3f{float(val[0].GetDouble()), float(val[1].GetDouble()), float(val[2].GetDouble())};
-    return true;
-    }
-  if(val.IsObject() &&
-     val.HasMember("x") && val["x"].IsNumber() &&
-     val.HasMember("y") && val["y"].IsNumber() &&
-     val.HasMember("z") && val["z"].IsNumber()) {
-    out = Vec3f{float(val["x"].GetDouble()), float(val["y"].GetDouble()), float(val["z"].GetDouble())};
-    return true;
-    }
-  error = "Patch field '" + std::string(field) + "' must be [x,y,z] or {x,y,z}";
-  return false;
+  return expectString(val, out, field, error);
   }
 
 bool patchVec3Path(Vec3f& vec, const std::vector<PathSeg>& segs, size_t idx,
@@ -171,19 +56,6 @@ bool patchVec3Path(Vec3f& vec, const std::vector<PathSeg>& segs, size_t idx,
   return false;
   }
 
-bool parseDamageIndex(std::string_view raw, uint32_t& outIdx) {
-  const std::string k = lowerAscii(raw);
-  if(k == "barrier" || k == "0") { outIdx = DamageType::BARRIER; return true; }
-  if(k == "blunt"   || k == "1") { outIdx = DamageType::BLUNT;   return true; }
-  if(k == "edge"    || k == "2") { outIdx = DamageType::EDGE;    return true; }
-  if(k == "fire"    || k == "3") { outIdx = DamageType::FIRE;    return true; }
-  if(k == "fly"     || k == "4") { outIdx = DamageType::FLY;     return true; }
-  if(k == "magic"   || k == "5") { outIdx = DamageType::MAGIC;   return true; }
-  if(k == "point"   || k == "6") { outIdx = DamageType::POINT;   return true; }
-  if(k == "fall"    || k == "7") { outIdx = DamageType::FALL;    return true; }
-  return false;
-  }
-
 void recomputeItemDamage(ItemRecord& rec) {
   int32_t total = 0;
   int32_t mask  = 0;
@@ -197,107 +69,10 @@ void recomputeItemDamage(ItemRecord& rec) {
   rec.damage_type  = mask;
   }
 
-int32_t categoryMainFlag(std::string_view cat) noexcept {
-  if(cat == "weapon_1h" || cat == "weapon_2h" || cat == "melee") return int32_t(ITM_CAT_NF);
-  if(cat == "bow" || cat == "crossbow" || cat == "ranged")       return int32_t(ITM_CAT_FF);
-  if(cat == "armor")  return int32_t(ITM_CAT_ARMOR);
-  if(cat == "food")   return int32_t(ITM_CAT_FOOD);
-  if(cat == "potion") return int32_t(ITM_CAT_POTION);
-  if(cat == "magic" || cat == "ring" || cat == "amulet" || cat == "belt") return int32_t(ITM_CAT_MAGIC);
-  if(cat == "rune")   return int32_t(ITM_CAT_RUNE);
-  if(cat == "doc" || cat == "document") return int32_t(ITM_CAT_DOCS);
-  return int32_t(ITM_CAT_NONE);
-  }
-
-ItemFlag categoryItemFlags(std::string_view cat) noexcept {
-  if(cat == "weapon_1h") return ItemFlag::SWORD;
-  if(cat == "weapon_2h") return ItemFlag::TWO_HANDED_SWORD;
-  if(cat == "bow")       return ItemFlag::BOW;
-  if(cat == "crossbow")  return ItemFlag::CROSSBOW;
-  if(cat == "ring")      return ItemFlag::RING;
-  if(cat == "amulet")    return ItemFlag::AMULET;
-  if(cat == "belt")      return ItemFlag::BELT;
-  return ItemFlag(0);
-  }
-
-std::string strOfAny(const rapidjson::Value& obj, const char* k1, const char* k2) {
-  if(auto it = obj.FindMember(k1); it != obj.MemberEnd() && it->value.IsString())
-    return std::string(it->value.GetString(), it->value.GetStringLength());
-  if(auto it = obj.FindMember(k2); it != obj.MemberEnd() && it->value.IsString())
-    return std::string(it->value.GetString(), it->value.GetStringLength());
-  return {};
-  }
-
-bool parseStringVector(const rapidjson::Value& val, std::vector<std::string>& out,
-                       std::string_view field, std::string& error) {
-  if(!val.IsArray()) {
-    error = "Patch field '" + std::string(field) + "' must be string array";
-    return false;
-    }
-  std::vector<std::string> next;
-  next.reserve(val.Size());
-  for(const auto& el : val.GetArray()) {
-    if(!el.IsString()) {
-      error = "Array element in '" + std::string(field) + "' must be string";
-      return false;
-      }
-    next.emplace_back(el.GetString(), el.GetStringLength());
-    }
-  out = std::move(next);
-  return true;
-  }
-
 bool patchStringVectorPath(std::vector<std::string>& vec, const std::vector<PathSeg>& segs, size_t idx,
                            std::string_view op, const rapidjson::Value& val,
                            std::string_view fullPath, std::string& error) {
-  if(idx == segs.size()) {
-    if(op == "array_add") {
-      std::string s;
-      if(!expectString(val, s, fullPath, error))
-        return false;
-      vec.push_back(std::move(s));
-      return true;
-      }
-    if(op == "array_remove") {
-      if(val.IsUint()) {
-        const size_t i = val.GetUint();
-        if(i >= vec.size()) {
-          error = "Index out of bounds in array_remove for '" + std::string(fullPath) + "'";
-          return false;
-          }
-        vec.erase(vec.begin() + ptrdiff_t(i));
-        return true;
-        }
-      std::string target;
-      if(!expectString(val, target, fullPath, error))
-        return false;
-      const std::string alias = ContentRegistry::canonicalAliasId(target);
-      vec.erase(std::remove_if(vec.begin(), vec.end(), [&](const std::string& elem) {
-        if(elem == target)
-          return true;
-        if(!alias.empty() && elem == alias)
-          return true;
-        if(!target.empty() && !elem.empty()) {
-          const std::string elemAlias = ContentRegistry::canonicalAliasId(elem);
-          if(!elemAlias.empty() && elemAlias == target)
-            return true;
-          }
-        return false;
-        }), vec.end());
-      return true;
-      }
-    return parseStringVector(val, vec, fullPath, error);
-    }
-  if(idx + 1 != segs.size() || !segs[idx].index.has_value()) {
-    error = "Invalid string array path '" + std::string(fullPath) + "'";
-    return false;
-    }
-  const size_t i = *segs[idx].index;
-  if(i >= vec.size()) {
-    error = "Array index out of bounds in '" + std::string(fullPath) + "'";
-    return false;
-    }
-  return expectString(val, vec[i], fullPath, error);
+  return detail::patchStringVector(vec, segs, idx, op, val, fullPath, error, true);
   }
 
 bool parseIntMap(const rapidjson::Value& val, std::map<std::string, int32_t>& dst, bool clearFirst,
@@ -388,40 +163,12 @@ bool parseInventoryEntryObj(const rapidjson::Value& obj, NpcInventoryEntry& entr
 
 bool parseTradeGrantObj(const rapidjson::Value& obj, TradeGrantDef& grant,
                         std::string_view field, std::string& error) {
-  if(!obj.IsObject()) {
-    error = "Trade grant in '" + std::string(field) + "' must be an object";
-    return false;
-    }
-  grant.itemId = strOfAny(obj, "item_id", "item");
-  if(auto s = obj.FindMember("item_symbol"); s != obj.MemberEnd() && !expectString(s->value, grant.itemSymbol, field, error))
-    return false;
-  if(grant.itemId.empty() && grant.itemSymbol.empty()) {
-    error = "Trade grant in '" + std::string(field) + "' requires 'item_id' or 'item_symbol'";
-    return false;
-    }
-  if(auto a = obj.FindMember("amount"); a != obj.MemberEnd() && a->value.IsUint())
-    grant.amount = std::max(1u, a->value.GetUint());
-  else if(auto c = obj.FindMember("count"); c != obj.MemberEnd() && c->value.IsUint())
-    grant.amount = std::max(1u, c->value.GetUint());
-  return true;
+  return detail::parseTradeGrantObj(obj, grant, true, field, error);
   }
 
 bool parseTradeGrantArray(const rapidjson::Value& val, std::vector<TradeGrantDef>& out,
                           std::string_view field, std::string& error) {
-  if(!val.IsArray()) {
-    error = "Trade field '" + std::string(field) + "' must be an array";
-    return false;
-    }
-  std::vector<TradeGrantDef> next;
-  next.reserve(val.Size());
-  for(const auto& el : val.GetArray()) {
-    TradeGrantDef g;
-    if(!parseTradeGrantObj(el, g, field, error))
-      return false;
-    next.push_back(std::move(g));
-    }
-  out = std::move(next);
-  return true;
+  return detail::parseTradeGrantArray(val, out, true, field, error);
   }
 
 bool parseTradeBatchObj(const rapidjson::Value& obj, TradeBatchDef& batch,
@@ -496,90 +243,10 @@ bool patchStructVector(std::vector<ElemT>& vec, const std::vector<PathSeg>& segs
                        std::string_view op, const rapidjson::Value& val,
                        std::string_view fullPath, std::string& error,
                        ParseFn&& parseElem, KeyFn&& getKey, SubPathFn&& patchSubPath) {
-  if(idx == segs.size()) {
-    if(op == "array_add") {
-      ElemT elem{};
-      if(!parseElem(val, elem, fullPath, error))
-        return false;
-      vec.push_back(std::move(elem));
-      return true;
-      }
-    if(op == "array_remove") {
-      if(val.IsUint()) {
-        const size_t i = val.GetUint();
-        if(i >= vec.size()) {
-          error = "Index out of bounds in array_remove for '" + std::string(fullPath) + "'";
-          return false;
-          }
-        vec.erase(vec.begin() + ptrdiff_t(i));
-        return true;
-        }
-      std::string matchKey;
-      if(val.IsString()) {
-        matchKey.assign(val.GetString(), val.GetStringLength());
-        } else if(val.IsObject()) {
-        matchKey = strOfAny(val, "item_id", "item");
-        if(matchKey.empty())
-          matchKey = strOfAny(val, "id", "name");
-        if(matchKey.empty())
-          matchKey = strOfAny(val, "npc_id", "mob_id");
-        if(matchKey.empty())
-          matchKey = strOfAny(val, "state_id", "waypoint");
-        }
-      if(matchKey.empty()) {
-        error = "array_remove on '" + std::string(fullPath) + "' requires string key, object key, or index";
-        return false;
-        }
-      vec.erase(std::remove_if(vec.begin(), vec.end(), [&](const ElemT& el) {
-        const std::string k = getKey(el);
-        return k == matchKey || ContentRegistry::canonicalAliasId(k) == matchKey;
-        }), vec.end());
-      return true;
-      }
-    if(!val.IsArray()) {
-      error = "Patch field '" + std::string(fullPath) + "' must be an array";
-      return false;
-      }
-    std::vector<ElemT> next;
-    next.reserve(val.Size());
-    for(const auto& el : val.GetArray()) {
-      ElemT parsed{};
-      if(!parseElem(el, parsed, fullPath, error))
-        return false;
-      next.push_back(std::move(parsed));
-      }
-    vec = std::move(next);
-    return true;
-    }
-
-  if(!segs[idx].index.has_value()) {
-    error = "Expected array index in path '" + std::string(fullPath) + "'";
-    return false;
-    }
-  const size_t i = *segs[idx].index;
-  if(i >= vec.size()) {
-    error = "Array index " + std::to_string(i) + " out of bounds in '" + std::string(fullPath) + "'";
-    return false;
-    }
-  if(idx + 1 == segs.size()) {
-    if(op == "merge" && val.IsObject()) {
-      ElemT merged = vec[i];
-      for(auto m = val.MemberBegin(); m != val.MemberEnd(); ++m) {
-        const std::string mk(m->name.GetString(), m->name.GetStringLength());
-        const std::vector<PathSeg> subSeg{PathSeg{mk, std::nullopt}};
-        if(!patchSubPath(merged, subSeg, 0, op, m->value, std::string(fullPath) + "." + mk, error))
-          return false;
-        }
-      vec[i] = std::move(merged);
-      return true;
-      }
-    ElemT parsed{};
-    if(!parseElem(val, parsed, fullPath, error))
-      return false;
-    vec[i] = std::move(parsed);
-    return true;
-    }
-  return patchSubPath(vec[i], segs, idx + 1, op, val, fullPath, error);
+  return detail::patchStructVector(
+    vec, segs, idx, op, val, fullPath, error,
+    std::forward<ParseFn>(parseElem), std::forward<KeyFn>(getKey), std::forward<SubPathFn>(patchSubPath),
+    {"item_id", "item", "id", "name", "npc_id", "mob_id", "state_id", "waypoint"});
   }
 
 // --- Per-domain field path applicators ---
@@ -833,7 +500,7 @@ bool applyDialogPath(DialogDef& d, const std::vector<PathSeg>& segs, std::string
   if(segs.size() == 1) {
     if(k == "npc") {
       if(!expectString(val, d.npc, fullPath, error)) return false;
-      d.npc = upperAscii(d.npc);
+      d.npc = detail::toUpperAscii(d.npc);
       return true;
       }
     if(k == "title")          return expectString(val, d.title, fullPath, error);
@@ -1436,7 +1103,7 @@ bool applyRulesPath(RulesDef& rules, const std::vector<PathSeg>& segs, std::stri
       return true;
       }
     if(fk == "currency_item")
-      return expectString(val, rules.trade.currencyItem, fullPath, error);
+      return expectRuleItem(val, rules.trade.currencyItem, fullPath, error);
     }
   if(k == "crime") {
     if(segs.size() == 2 && !segs[1].index.has_value()) {
@@ -1514,7 +1181,7 @@ bool applyRulesPath(RulesDef& rules, const std::vector<PathSeg>& segs, std::stri
       if(fk == "item_taken_y")          return expectInt32(val, rules.transfer.itemTakenY, fullPath, error);
       if(fk == "gold_given_y")          return expectInt32(val, rules.transfer.goldGivenY, fullPath, error);
       if(fk == "gold_taken_y")          return expectInt32(val, rules.transfer.goldTakenY, fullPath, error);
-      if(fk == "default_lockpick_item") return expectString(val, rules.transfer.defaultLockpickItem, fullPath, error);
+      if(fk == "default_lockpick_item") return expectRuleItem(val, rules.transfer.defaultLockpickItem, fullPath, error);
       if(fk == "notice_keys" && val.IsObject()) {
         if(op == "set")
           rules.transfer.noticeKeys.clear();
@@ -1561,17 +1228,8 @@ GuildDef* findMutableGuildByTarget(GuildRulesConfig& cfg, std::string_view targe
       }
     return nullptr;
     }
-  auto eqIgnoreCase = [](std::string_view a, std::string_view b) noexcept {
-    if(a.size() != b.size())
-      return false;
-    for(size_t i = 0; i < a.size(); ++i) {
-      if(std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
-        return false;
-      }
-    return true;
-    };
   for(auto& g : cfg.guilds) {
-    if(!g.symbol.empty() && eqIgnoreCase(g.symbol, local))
+    if(!g.symbol.empty() && detail::eqIgnoreCase(g.symbol, local))
       return &g;
     }
   return nullptr;
@@ -2066,11 +1724,26 @@ bool applyTrophyPath(TrophyDef& tr, const std::vector<PathSeg>& segs, std::strin
 bool applyPlacementPath(PlacementDef& p, const std::vector<PathSeg>& segs, std::string_view op,
                         const rapidjson::Value& val, std::string_view fullPath, std::string& error) {
   const std::string& k = segs[0].key;
+  if(k=="components" && p.kind=="entity" && segs.size()==2) {
+    const auto& field=segs[1].key;
+    if(field=="model" || field=="collision") {
+      auto& asset=field=="model" ? p.model : p.collision;
+      if(!expectString(val,asset,fullPath,error)) return false;
+      if(!asset.empty()) return true;
+      }
+    if(field=="mass_kg" && expectFloat(val,p.massKg,fullPath,error) && p.massKg>0 && std::isfinite(p.massKg))
+      return true;
+    error="Invalid component patch: "+std::string(fullPath);
+    return false;
+    }
   if(segs.size() == 1) {
     if(k == "world_id" || k == "world")         return expectString(val, p.worldId, fullPath, error);
-    if(k == "kind")                             return expectString(val, p.kind, fullPath, error);
+    if(k=="kind") {
+      error="Placement kind is immutable: "+p.id;
+      return false;
+      }
     if(k == "archetype_id" || k == "archetype") return expectString(val, p.archetypeId, fullPath, error);
-    if(k == "vob_name")                         return expectString(val, p.vobName, fullPath, error);
+    if(k == "placement_key")                         return expectString(val, p.placementKey, fullPath, error);
     if(k == "waypoint")                         return expectString(val, p.waypoint, fullPath, error);
     if(k == "yaw")                              return expectFloat(val, p.yaw, fullPath, error);
     if(k == "locked")                           return expectBool(val, p.locked, fullPath, error);
@@ -2387,64 +2060,84 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
     if(storyHandled)
       continue;
 
-    // Resolve target across all 17 domains (16 map-keyed + singleton rules).
+    // Resolve target across all 17 domains with short-circuiting so the first matching domain skips remaining maps.
     std::string resolvedDomain;
     std::string resolvedTargetId;
 
-    auto itemIt      = allowDomain("items")      ? findMutableWithAlias(itemsById, target)      : itemsById.end();
-    auto recipeIt    = allowDomain("recipes")    ? findMutableWithAlias(recipesById, target)    : recipesById.end();
-    auto questIt     = allowDomain("quests")     ? findMutableWithAlias(questsById, target)     : questsById.end();
-    auto dialogIt    = allowDomain("dialogs")    ? findMutableWithAlias(dialogsById, target)    : dialogsById.end();
-    auto factionIt   = allowDomain("factions")   ? findMutableWithAlias(factionsById, target)   : factionsById.end();
-    auto worldIt     = allowDomain("worlds")     ? findMutableWithAlias(worldsById, target)     : worldsById.end();
-    auto npcIt       = allowDomain("npcs")       ? findMutableWithAlias(npcsById, target)       : npcsById.end();
-    auto mobIt       = allowDomain("mobs")       ? findMutableWithAlias(mobsById, target)       : mobsById.end();
-    auto spellIt     = allowDomain("spells")     ? findMutableWithAlias(spellsById, target)     : spellsById.end();
-    auto statusIt    = allowDomain("statuses")   ? findMutableWithAlias(statusesById, target)   : statusesById.end();
-    auto tradeIt     = allowDomain("trades")     ? findMutableWithAlias(tradesById, target)     : tradesById.end();
-    auto trophyIt    = allowDomain("trophies")   ? findMutableWithAlias(trophiesById, target)   : trophiesById.end();
-    auto placementIt = allowDomain("placements") ? findMutableWithAlias(placementsById, target) : placementsById.end();
-    auto routineIt   = allowDomain("routines")   ? findMutableWithAlias(routinesById, target)   : routinesById.end();
-    auto activityIt  = allowDomain("activities") ? findMutableWithAlias(activitiesById, target) : activitiesById.end();
-    auto stringIt    = allowDomain("strings")    ? findMutableWithAlias(stringsById, target)    : stringsById.end();
-
-    const bool isRulesTarget = allowDomain("rules") &&
-      (target == "rules" || target == "base_gothic:rules" || target == "gothic:rules" ||
-       (hasRulesDef && !activeRulesDef.id.empty() &&
-        (target == activeRulesDef.id || canonicalAliasId(target) == activeRulesDef.id)));
+    auto itemIt      = itemsById.end();
+    auto recipeIt    = recipesById.end();
+    auto questIt     = questsById.end();
+    auto dialogIt    = dialogsById.end();
+    auto factionIt   = factionsById.end();
+    auto worldIt     = worldsById.end();
+    auto npcIt       = npcsById.end();
+    auto mobIt       = mobsById.end();
+    auto spellIt     = spellsById.end();
+    auto statusIt    = statusesById.end();
+    auto tradeIt     = tradesById.end();
+    auto trophyIt    = trophiesById.end();
+    auto placementIt = placementsById.end();
+    auto routineIt   = routinesById.end();
+    auto activityIt  = activitiesById.end();
+    auto stringIt    = stringsById.end();
 
     GuildDef* guildTargetPtr = nullptr;
     bool      isGuildConfigTarget = false;
     bool      isGuildAttitudesTarget = false;
     bool      isMonsterAttitudesTarget = false;
-    if(allowDomain("guilds") && (hasGuildRulesConfig || domainHint == "guilds")) {
-      if(target == "guild_config" || target == "base_gothic:guild_config")
-        isGuildConfigTarget = true;
-      else if(target == "attitudes" || target == "base_gothic:attitudes")
-        isGuildAttitudesTarget = true;
-      else if(target == "monster_attitudes" || target == "base_gothic:monster_attitudes")
-        isMonsterAttitudesTarget = true;
-      else
-        guildTargetPtr = findMutableGuildByTarget(activeGuildRules, target);
-      }
 
-    if(itemIt != itemsById.end())           { resolvedDomain = "items";      resolvedTargetId = itemIt->first; }
-    else if(recipeIt != recipesById.end())  { resolvedDomain = "recipes";    resolvedTargetId = recipeIt->first; }
-    else if(questIt != questsById.end())    { resolvedDomain = "quests";     resolvedTargetId = questIt->first; }
-    else if(dialogIt != dialogsById.end())  { resolvedDomain = "dialogs";    resolvedTargetId = dialogIt->first; }
-    else if(factionIt != factionsById.end()){ resolvedDomain = "factions";   resolvedTargetId = factionIt->first; }
-    else if(worldIt != worldsById.end())    { resolvedDomain = "worlds";     resolvedTargetId = worldIt->first; }
-    else if(npcIt != npcsById.end())        { resolvedDomain = "npcs";       resolvedTargetId = npcIt->first; }
-    else if(mobIt != mobsById.end())        { resolvedDomain = "mobs";       resolvedTargetId = mobIt->first; }
-    else if(spellIt != spellsById.end())    { resolvedDomain = "spells";     resolvedTargetId = spellIt->first; }
-    else if(statusIt != statusesById.end()) { resolvedDomain = "statuses";   resolvedTargetId = statusIt->first; }
-    else if(tradeIt != tradesById.end())    { resolvedDomain = "trades";     resolvedTargetId = tradeIt->first; }
-    else if(trophyIt != trophiesById.end()) { resolvedDomain = "trophies";   resolvedTargetId = trophyIt->first; }
-    else if(placementIt != placementsById.end()) { resolvedDomain = "placements"; resolvedTargetId = placementIt->first; }
-    else if(routineIt != routinesById.end()) { resolvedDomain = "routines";   resolvedTargetId = routineIt->first; }
-    else if(activityIt != activitiesById.end()) { resolvedDomain = "activities"; resolvedTargetId = activityIt->first; }
-    else if(stringIt != stringsById.end())  { resolvedDomain = "strings";    resolvedTargetId = stringIt->first; }
-    else if(isRulesTarget) {
+    if(allowDomain("items") && (itemIt = findMutableWithAlias(itemsById, target)) != itemsById.end()) {
+      resolvedDomain = "items"; resolvedTargetId = itemIt->first;
+      }
+    else if(allowDomain("recipes") && (recipeIt = findMutableWithAlias(recipesById, target)) != recipesById.end()) {
+      resolvedDomain = "recipes"; resolvedTargetId = recipeIt->first;
+      }
+    else if(allowDomain("quests") && (questIt = findMutableWithAlias(questsById, target)) != questsById.end()) {
+      resolvedDomain = "quests"; resolvedTargetId = questIt->first;
+      }
+    else if(allowDomain("dialogs") && (dialogIt = findMutableWithAlias(dialogsById, target)) != dialogsById.end()) {
+      resolvedDomain = "dialogs"; resolvedTargetId = dialogIt->first;
+      }
+    else if(allowDomain("factions") && (factionIt = findMutableWithAlias(factionsById, target)) != factionsById.end()) {
+      resolvedDomain = "factions"; resolvedTargetId = factionIt->first;
+      }
+    else if(allowDomain("worlds") && (worldIt = findMutableWithAlias(worldsById, target)) != worldsById.end()) {
+      resolvedDomain = "worlds"; resolvedTargetId = worldIt->first;
+      }
+    else if(allowDomain("npcs") && (npcIt = findMutableWithAlias(npcsById, target)) != npcsById.end()) {
+      resolvedDomain = "npcs"; resolvedTargetId = npcIt->first;
+      }
+    else if(allowDomain("mobs") && (mobIt = findMutableWithAlias(mobsById, target)) != mobsById.end()) {
+      resolvedDomain = "mobs"; resolvedTargetId = mobIt->first;
+      }
+    else if(allowDomain("spells") && (spellIt = findMutableWithAlias(spellsById, target)) != spellsById.end()) {
+      resolvedDomain = "spells"; resolvedTargetId = spellIt->first;
+      }
+    else if(allowDomain("statuses") && (statusIt = findMutableWithAlias(statusesById, target)) != statusesById.end()) {
+      resolvedDomain = "statuses"; resolvedTargetId = statusIt->first;
+      }
+    else if(allowDomain("trades") && (tradeIt = findMutableWithAlias(tradesById, target)) != tradesById.end()) {
+      resolvedDomain = "trades"; resolvedTargetId = tradeIt->first;
+      }
+    else if(allowDomain("trophies") && (trophyIt = findMutableWithAlias(trophiesById, target)) != trophiesById.end()) {
+      resolvedDomain = "trophies"; resolvedTargetId = trophyIt->first;
+      }
+    else if(allowDomain("placements") && (placementIt = findMutableWithAlias(placementsById, target)) != placementsById.end()) {
+      resolvedDomain = "placements"; resolvedTargetId = placementIt->first;
+      }
+    else if(allowDomain("routines") && (routineIt = findMutableWithAlias(routinesById, target)) != routinesById.end()) {
+      resolvedDomain = "routines"; resolvedTargetId = routineIt->first;
+      }
+    else if(allowDomain("activities") && (activityIt = findMutableWithAlias(activitiesById, target)) != activitiesById.end()) {
+      resolvedDomain = "activities"; resolvedTargetId = activityIt->first;
+      }
+    else if(allowDomain("strings") && (stringIt = findMutableWithAlias(stringsById, target)) != stringsById.end()) {
+      resolvedDomain = "strings"; resolvedTargetId = stringIt->first;
+      }
+    else if(allowDomain("rules") &&
+            (target == "rules" || target == "base_gothic:rules" || target == "gothic:rules" ||
+             (hasRulesDef && !activeRulesDef.id.empty() &&
+              (target == activeRulesDef.id || canonicalAliasId(target) == activeRulesDef.id)))) {
       if(op == "remove" && !hasRulesDef) {
         error = "Patch target '" + target + "' not found in registry";
         return false;
@@ -2457,30 +2150,41 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       resolvedDomain   = "rules";
       resolvedTargetId = activeRulesDef.id.empty() ? std::string("base_gothic:rules") : activeRulesDef.id;
       }
-    else if(isGuildConfigTarget || isGuildAttitudesTarget || isMonsterAttitudesTarget || guildTargetPtr != nullptr) {
-      if(op == "remove" || op == "disable") {
-        error = "Patch op '" + op + "' is not supported for domain 'guilds'";
+    else {
+      if(allowDomain("guilds") && (hasGuildRulesConfig || domainHint == "guilds")) {
+        if(target == "guild_config" || target == "base_gothic:guild_config")
+          isGuildConfigTarget = true;
+        else if(target == "attitudes" || target == "base_gothic:attitudes")
+          isGuildAttitudesTarget = true;
+        else if(target == "monster_attitudes" || target == "base_gothic:monster_attitudes")
+          isMonsterAttitudesTarget = true;
+        else
+          guildTargetPtr = findMutableGuildByTarget(activeGuildRules, target);
+        }
+      if(isGuildConfigTarget || isGuildAttitudesTarget || isMonsterAttitudesTarget || guildTargetPtr != nullptr) {
+        if(op == "remove" || op == "disable") {
+          error = "Patch op '" + op + "' is not supported for domain 'guilds'";
+          return false;
+          }
+        hasGuildRulesConfig = true;
+        resolvedDomain      = "guilds";
+        if(isGuildConfigTarget)
+          resolvedTargetId = "guild_config";
+        else if(isGuildAttitudesTarget)
+          resolvedTargetId = "attitudes";
+        else if(isMonsterAttitudesTarget)
+          resolvedTargetId = "monster_attitudes";
+        else
+          resolvedTargetId = !guildTargetPtr->symbol.empty() ? guildTargetPtr->symbol : std::to_string(guildTargetPtr->id);
+        } else {
+        error = "Patch target '" + target + "' not found in registry";
         return false;
         }
-      hasGuildRulesConfig = true;
-      resolvedDomain      = "guilds";
-      if(isGuildConfigTarget)
-        resolvedTargetId = "guild_config";
-      else if(isGuildAttitudesTarget)
-        resolvedTargetId = "attitudes";
-      else if(isMonsterAttitudesTarget)
-        resolvedTargetId = "monster_attitudes";
-      else
-        resolvedTargetId = !guildTargetPtr->symbol.empty() ? guildTargetPtr->symbol : std::to_string(guildTargetPtr->id);
-      }
-    else {
-      error = "Patch target '" + target + "' not found in registry";
-      return false;
       }
 
     if(op == "remove") {
       if(resolvedDomain == "items") {
-        itemIdByRuntime.erase(itemIt->second.runtimeId);
+        itemByRuntime.erase(itemIt->second.runtimeId);
         itemsById.erase(itemIt);
         }
       else if(resolvedDomain == "recipes")    recipesById.erase(recipeIt);
@@ -2489,12 +2193,15 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       else if(resolvedDomain == "factions")   factionsById.erase(factionIt);
       else if(resolvedDomain == "worlds")     worldsById.erase(worldIt);
       else if(resolvedDomain == "npcs") {
-        npcIdByRuntime.erase(npcIt->second.runtimeId);
+        npcByRuntime.erase(npcIt->second.runtimeId);
         npcsById.erase(npcIt);
         }
-      else if(resolvedDomain == "mobs")       mobsById.erase(mobIt);
+      else if(resolvedDomain == "mobs") {
+        mobsById.erase(mobIt);
+        ++mobDataRevision;
+        }
       else if(resolvedDomain == "spells") {
-        spellIdByRuntime.erase(spellIt->second.runtimeId);
+        spellByRuntime.erase(spellIt->second.runtimeId);
         spellsById.erase(spellIt);
         }
       else if(resolvedDomain == "statuses")   statusesById.erase(statusIt);
@@ -2520,7 +2227,10 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       else if(resolvedDomain == "factions")   factionIt->second.disabled   = true;
       else if(resolvedDomain == "worlds")     worldIt->second.disabled     = true;
       else if(resolvedDomain == "npcs")       npcIt->second.disabled       = true;
-      else if(resolvedDomain == "mobs")       mobIt->second.disabled       = true;
+      else if(resolvedDomain == "mobs") {
+        mobIt->second.disabled = true;
+        ++mobDataRevision;
+        }
       else if(resolvedDomain == "spells")     spellIt->second.disabled     = true;
       else if(resolvedDomain == "statuses")   statusIt->second.disabled    = true;
       else if(resolvedDomain == "trades")     tradeIt->second.disabled     = true;
@@ -2549,7 +2259,12 @@ bool ContentRegistry::applyPatchesJson(const std::string& modId, std::string_vie
       if(resolvedDomain == "factions")        return applyFactionPath(factionIt->second, segs, op, val, fieldPath, error);
       if(resolvedDomain == "worlds")          return applyWorldPath(worldIt->second, segs, op, val, fieldPath, error);
       if(resolvedDomain == "npcs")            return applyNpcPath(npcIt->second, segs, op, val, fieldPath, error);
-      if(resolvedDomain == "mobs")            return applyMobPath(mobIt->second, segs, op, val, fieldPath, error);
+      if(resolvedDomain == "mobs") {
+        if(!applyMobPath(mobIt->second, segs, op, val, fieldPath, error))
+          return false;
+        ++mobDataRevision;
+        return true;
+        }
       if(resolvedDomain == "spells")          return detail::applySpellField(spellIt->second, fieldPath, op, &val, error);
       if(resolvedDomain == "statuses")        return detail::applyStatusField(statusIt->second, fieldPath, op, &val, error);
       if(resolvedDomain == "rules") {

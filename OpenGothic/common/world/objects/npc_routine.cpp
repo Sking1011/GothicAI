@@ -81,7 +81,7 @@ bool Npc::startState(ScriptFn id, std::string_view wp, gtime endTime, bool noFin
   aiState.sTime        = owner.tickCount();
   aiState.eTime        = endTime;
   aiState.loopNextTime = owner.tickCount();
-  aiState.setHint(st.name());
+  aiState.hint         = st.name();
   refreshAiStateStatus();
   if(hasRestingBodyActivity())
     owner.noteNpcCellChange(*this);
@@ -124,21 +124,7 @@ bool Npc::isPlayerEnabledState(const ::AiState& st) const {
   // allowed player states are hard-coded
   // https://forum.worldofplayers.de/forum/threads/1533803-G1-AI_StartState-hardcoded-ZS-states-for-Player?p=26034737&viewfull=1#post26034737
 
-  static const std::array playerEnabledStatesG2 = {
-    "ZS_DEAD",   "ZS_UNCONSCIOUS", "ZS_MAGICFREEZE",
-    "ZS_PYRO",   "ZS_ASSESSMAGIC", "ZS_ASSESSSTOPMAGIC",
-    "ZS_ZAPPED", "ZS_SHORTZAPPED", "ZS_MAGICSLEEP",
-    "ZS_WHIRLWIND"
-    };
-
-  const auto sym = owner.rules().symbolName(st.funcIni);
-  if(sym.empty())
-    return false;
-
-  for(auto* pState:playerEnabledStatesG2)
-    if(sym==pState)
-      return true;
-  return false;
+  return owner.rules().aiStateTraits(st.funcIni).has(AiStateTraits::PlayerAllowed);
   }
 
 int Npc::invokeRoutine(ScriptFn function) {
@@ -149,7 +135,7 @@ int Npc::invokeRoutine(ScriptFn function) {
     Npc* previous;
     ~Restore() { slot=previous; }
     } restore{nativeCombatQueueTarget,nativeCombatQueueTarget};
-  nativeCombatQueueTarget=std::string_view(aiState.hint)=="ZS_ATTACK" &&
+  nativeCombatQueueTarget=aiState.traits.kind==AiStateTraits::Kind::Attack &&
                           (function==aiState.funcIni || function==aiState.funcLoop) ? currentTarget : nullptr;
   return owner.rules().invokeState(this,currentOther,currentVictim,function);
   }
@@ -257,7 +243,7 @@ std::string_view Npc::societyRoutineBlocker(std::string_view state, bool groupPi
     return "native_pose_pinned";
   if(furniture) {
     const auto* anchor = routinePoint!=nullptr ? routinePoint : societyWaitingPoint();
-    if(!usesSimplifiedMovement() || anchor==nullptr ||
+    if(!usesGraphMovement() || anchor==nullptr ||
        qDistTo(*currentInteract)>MAX_AI_USE_DISTANCE*MAX_AI_USE_DISTANCE)
       return "native_furniture_anchor";
     } else if(wide && waiting) {
@@ -299,7 +285,7 @@ bool Npc::trySocietyEarlyTick(bool standalone) {
 
   // Let the native tick finish any work that precedes an otherwise idle routine.
   if(waitTime>=now || BodyController::owns(*this) || NpcKeys::enabled(*this) ||
-     simpleMovement.active!=usesSimplifiedMovement() || mvAlgo.state()!=MoveAlgo::Run ||
+     simpleMovement.active!=usesGraphMovement() || mvAlgo.state()!=MoveAlgo::Run ||
      needsLayerPoseUpdate() || visual.pose().hasLayerTickWork() ||
      currentLookAt!=nullptr || currentLookAtNpc!=nullptr ||
      itemUse.item!=0 || foodPool.remaining!=0 || castLevel!=CS_NoCast || peeStream ||
@@ -369,21 +355,21 @@ bool Npc::tryFarNativeIdle(uint64_t& nextActionMs) {
      weaponState()!=WeaponState::NoWeapon || !outputPipe->isFinished())
     return false;
 
-  using HintKind = AiState::HintKind;
-  if(aiState.hintKind!=HintKind::Sleep && aiState.hintKind!=HintKind::Bandit &&
-     aiState.hintKind!=HintKind::GuardPassage && aiState.hintKind!=HintKind::Smalltalk)
+  using Kind = AiStateTraits::Kind;
+  if(aiState.traits.kind!=Kind::Sleep && aiState.traits.kind!=Kind::Bandit &&
+     aiState.traits.kind!=Kind::GuardPassage && aiState.traits.kind!=Kind::Smalltalk)
     return false;
 
   const auto body = bodyStateMasked();
   bool settled = false;
   bool sleepBed = false;
   nextActionMs = std::numeric_limits<uint64_t>::max();
-  switch(aiState.hintKind) {
-    case HintKind::Sleep:
+  switch(aiState.traits.kind) {
+    case Kind::Sleep:
       sleepBed = isSettledSleep();
       settled  = sleepBed;
       break;
-    case HintKind::Bandit:
+    case Kind::Bandit:
       if(currentInteract==nullptr && hnpc->aivar[19]==0) {
         if(body==BS_SIT) {
           settled = true;
@@ -394,13 +380,13 @@ bool Npc::tryFarNativeIdle(uint64_t& nextActionMs) {
           }
         }
       break;
-    case HintKind::GuardPassage:
+    case Kind::GuardPassage:
       if(currentInteract==nullptr && (body==BS_STAND || isStanding())) {
         settled = true;
         nextActionMs = 3000;
         }
       break;
-    case HintKind::Smalltalk:
+    case Kind::Smalltalk:
       if(currentInteract==nullptr && isOnFreePoint("SMALLTALK") && (body==BS_STAND || isStanding())) {
         settled = true;
         nextActionMs = 8000;
@@ -420,7 +406,7 @@ bool Npc::tryFarNativeIdle(uint64_t& nextActionMs) {
 
   if(waitTime>=now || aniWaitTime>=now || outWaitTime>now || nonlethalTarget!=size_t(-1) ||
      BodyController::owns(*this) || NpcKeys::enabled(*this) ||
-     simpleMovement.active!=usesSimplifiedMovement() || mvAlgo.state()!=MoveAlgo::Run ||
+     simpleMovement.active!=usesGraphMovement() || mvAlgo.state()!=MoveAlgo::Run ||
      !visual.pose().hasAnim() || needsLayerPoseUpdate() || visual.pose().hasLayerTickWork() ||
      currentLookAt!=nullptr || currentLookAtNpc!=nullptr ||
      itemUse.item!=0 || foodPool.remaining!=0 || castLevel!=CS_NoCast || peeStream ||
@@ -470,34 +456,34 @@ bool Npc::tryFarMonsterSleep(gtime& windowEnd) {
      isDead() || isDown() || isInAir() || hasNativeCombatActivity() || !outputPipe->isFinished())
     return false;
 
-  using HintKind = AiState::HintKind;
-  if(aiState.hintKind!=HintKind::MmRoam && aiState.hintKind!=HintKind::MmWusel &&
-     aiState.hintKind!=HintKind::MmRest && aiState.hintKind!=HintKind::MmEatGround &&
-     aiState.hintKind!=HintKind::MmSleep && aiState.hintKind!=HintKind::MmOrcSit &&
-     aiState.hintKind!=HintKind::GolemDown)
+  using Kind = AiStateTraits::Kind;
+  if(aiState.traits.kind!=Kind::MmRoam && aiState.traits.kind!=Kind::MmWusel &&
+     aiState.traits.kind!=Kind::MmRest && aiState.traits.kind!=Kind::MmEatGround &&
+     aiState.traits.kind!=Kind::MmSleep && aiState.traits.kind!=Kind::MmOrcSit &&
+     aiState.traits.kind!=Kind::GolemDown)
     return false;
 
   const auto body = bodyStateMasked();
   bool settled = false;
-  const bool dormantGolem = aiState.hintKind==HintKind::GolemDown;
-  switch(aiState.hintKind) {
-    case HintKind::MmRoam:
-    case HintKind::MmWusel:
+  const bool dormantGolem = aiState.traits.kind==Kind::GolemDown;
+  switch(aiState.traits.kind) {
+    case Kind::MmRoam:
+    case Kind::MmWusel:
       settled = isStanding();
       break;
-    case HintKind::MmRest:
+    case Kind::MmRest:
       settled = hnpc->aivar[19]==0 && isStanding();
       break;
-    case HintKind::MmEatGround:
+    case Kind::MmEatGround:
       settled = isStanding() || visual.pose().isInAnim("S_EAT");
       break;
-    case HintKind::MmSleep:
+    case Kind::MmSleep:
       settled = body==BS_LIE && visual.pose().isInAnim("S_SLEEP");
       break;
-    case HintKind::MmOrcSit:
+    case Kind::MmOrcSit:
       settled = hnpc->aivar[19]==0 && body==BS_SIT;
       break;
-    case HintKind::GolemDown:
+    case Kind::GolemDown:
       settled = hnpc->aivar[19]==0;
       break;
     default:
@@ -552,11 +538,19 @@ bool Npc::canSleepMonsterRest() const {
   // The stock Loop and row end share the perception deadline. Keep the
   // original callback, including its random draws, on that native beat.
   constexpr float maxPointDistance = 300.f;
-  return aiState.started && std::string_view(aiState.hint)=="ZS_MM_RTN_REST" &&
+  return aiState.started && aiState.traits.kind==AiStateTraits::Kind::MmRest &&
          activityEvents.init==aiState.funcIni.ptr && activityEvents.activity==nullptr &&
          aiState.loopNextTime>owner.tickCount() && currentFp!=nullptr && currentFpLock.point()==currentFp &&
          qDistTo(currentFp)<maxPointDistance*maxPointDistance && outputPipe->isFinished() &&
          canDeferIdleMonsterBody() && !animationLodPinned();
+  }
+
+bool Npc::routineEndDue(bool loopDue) const {
+  // Walking to a post can shift Loop's phase. End a scheduled row on the
+  // first free tick without polling early or interrupting combat or dialogue.
+  // Unscheduled states (including roaming monsters) keep their native cadence.
+  return (loopDue || !routines.empty()) && aiState.eTime<=owner.time() &&
+         currentTarget==nullptr && outputPipe->isFinished();
   }
 
 void Npc::tickRoutine() {
@@ -586,8 +580,7 @@ void Npc::tickRoutine() {
     return;
     }
 
-  // A routine activity run by events (world/activityevents.h) runs no Loop: its automaton wakes on events
-  // below. The end of its row stays here, on the same perception clock as a polled Loop's.
+  // Event-driven activities keep Init and End. Their automaton replaces Loop.
   if(activityEvents.init!=aiState.funcIni.ptr)
     restoreActivityEvents(owner.rules().eventActivity(aiState.funcIni));
   const bool events = activityEvents.activity!=nullptr;
@@ -608,9 +601,9 @@ void Npc::tickRoutine() {
       }
     }
   bool runLoop = false;
+  int loop = LOOP_CONTINUE;
   if(loopDue) {
     aiState.loopNextTime = owner.tickCount() + perceptionTimeClampt();
-    int loop = LOOP_CONTINUE;
     if(aiState.funcLoop.isValid()) {
       static const float MAX_DIST = 300;
       const bool fastPath = aiPolicy==NpcProcessPolicy::AiFar2 && routines.empty();
@@ -625,25 +618,19 @@ void Npc::tickRoutine() {
     else if(!events) {
       // ZS_DEATH   have no loop-function, in G1, G2-classic
       // ZS_GETMEAT have no loop-function, in G2-notr
-      loop = 1;
+      loop = LOOP_END;
       }
+    }
 
-    if(aiState.eTime<=owner.time()) {
-      // Avoid interruption of ZS_TALK/ZS_ATTACK
-      if(currentTarget==nullptr && outputPipe->isFinished())
-        loop = LOOP_END;
+  if(loop!=LOOP_CONTINUE || routineEndDue(loopDue)) {
+    if(atPoint) {
+      wakeActivity(ActivityEvents::RowEnd);
+      tickActivityEvents(runLoop);
       }
-
-    if(loop!=LOOP_CONTINUE) {
-      if(atPoint) {
-        wakeActivity(ActivityEvents::RowEnd);
-        tickActivityEvents(runLoop);
-        }
-      finishState(false,ActivityEvents::RowEnd);
-      currentOther  = nullptr;
-      currentVictim = nullptr;
-      return;
-      }
+    finishState(false,ActivityEvents::RowEnd);
+    currentOther  = nullptr;
+    currentVictim = nullptr;
+    return;
     }
   if(events)
     tickActivityEvents(runLoop);

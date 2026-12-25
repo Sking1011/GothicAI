@@ -2,8 +2,30 @@
 
 #include <Tempest/Matrix4x4>
 #include <cmath>
+#include <string>
+#include <string_view>
 
 namespace PhysicsSave {
+
+inline bool validVelocity(const Tempest::Vec3& v) {
+  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z) && v.quadLength()<1.e14f;
+  }
+
+inline bool validTransform(const Tempest::Matrix4x4& m);
+
+inline void writeHistory(auto& out,const auto& h) {
+  out.write(h.cause,h.wake,h.noise,h.splash,h.touched,h.support.key);
+  if(!h.support.key.empty()) out.write(h.support.local);
+  }
+
+inline bool readHistory(auto& in,auto& h) {
+  in.read(h.cause,h.wake,h.noise,h.splash,h.touched,h.support.key);
+  if(!h.support.key.empty()) {
+    in.read(h.support.local);
+    if(h.support.key.size()>1024 || !validTransform(h.support.local)) return false;
+    }
+  return h.wake<=8 && h.noise<=30 && h.splash<=45;
+  }
 
 inline bool sameTransform(const Tempest::Matrix4x4& a, const Tempest::Matrix4x4& b, float tolerance = .001f) {
   for(size_t i=0;i<16;++i)

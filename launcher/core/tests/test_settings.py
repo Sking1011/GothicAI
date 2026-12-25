@@ -1,10 +1,18 @@
-import ast
 import stat
 import sys
 import tomllib
 from pathlib import Path
 
 import pytest
+from gothic_common.constants import (
+    A2F_DEFAULT_EMOTIONS,
+)
+from gothic_common.constants import (
+    A2F_EMOTIONS as COMMON_A2F_EMOTIONS,
+)
+from gothic_common.constants import (
+    A2F_MOODS as COMMON_A2F_MOODS,
+)
 
 from gothic_launcher.settings import A2F_EMOTIONS, A2F_MOODS, Config, SettingsError
 
@@ -99,6 +107,17 @@ def test_import_from_env(tmp_path):
     assert config.settings.tts.provider == "voxcpm" and config.secrets.inworld_api_key == "iw"
     assert config.secrets.openai_api_key is None  # empty values are not settings
 
+    bom_dir = tmp_path / "bom"
+    bom_dir.mkdir()
+    bom_env = bom_dir / ".env"
+    bom_env.write_text("GAME_LANG=pl\nGOTHIC_AI_LLM=fake\n", encoding="utf-8-sig")
+    bom_config = Config.load(bom_dir)
+    imported, skipped = bom_config.import_env(bom_env)
+    assert imported == ["game.language", "llm.backend"]
+    assert skipped == []
+    assert bom_config.settings.game.language == "pl"
+    assert bom_config.settings.llm.backend == "fake"
+
 
 def test_a_broken_file_names_itself(tmp_path):
     (tmp_path / "settings.toml").write_text("[game\n")
@@ -124,15 +143,7 @@ def test_a2f_emotions_are_checked_on_load_by_the_servers_rules(tmp_path, label):
         Config.load(tmp_path)
 
 
-def test_a2f_rules_match_the_servers_face_track():
-    # the launcher repeats them without importing the server: server/src/gothic_ai/face_track.py
-    source = Path(__file__).resolve().parents[3] / "server/src/gothic_ai/face_track.py"
-    names: dict[str, ast.expr] = {}
-    for node in ast.parse(source.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-            names[node.targets[0].id] = node.value
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value:
-            names[node.target.id] = node.value
-    emotions = names["EMOTIONS"]
-    assert isinstance(emotions, ast.Call) and frozenset(ast.literal_eval(emotions.args[0])) == A2F_EMOTIONS
-    assert tuple(ast.literal_eval(names["DEFAULT_EMOTIONS"])) == A2F_MOODS
+def test_a2f_rules_come_from_gothic_common():
+    assert A2F_EMOTIONS is COMMON_A2F_EMOTIONS
+    assert A2F_MOODS is COMMON_A2F_MOODS
+    assert tuple(A2F_DEFAULT_EMOTIONS) == A2F_MOODS

@@ -1,6 +1,7 @@
 #include "loadprobe.h"
 #include "appcadence.h"
 #include "mainwindow.h"
+#include "graphics/worldview.h"
 #include "gamemusic.h"
 #include "ui/standalonemenu.h"
 
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <cstdlib>
 #include <cstring>
 
@@ -71,6 +73,7 @@ MainWindow::MainWindow(Device& device)
 #endif
     player(dialogs,inventory),
     handMotion(handMotionConfig()) {
+  Resources::setRecordWait([this]{ waitRecord(); });
   Settings::inst().onSettingsChanged.bind(this,&MainWindow::onSettings);
   onSettings();
 
@@ -162,7 +165,6 @@ MainWindow::MainWindow(Device& device)
     Log::i("Standalone main menu ready: ", Gothic::inst().standaloneGameTitle());
     }
   else {
-    rootMenu.processMusicTheme();
     Log::i("Main menu ready: ",Gothic::inst().menuMain());
     }
 
@@ -202,6 +204,15 @@ MainWindow::~MainWindow() {
   recCv.notify_all();
   if(recordTh.joinable())
     recordTh.join();
+  {
+  // a frame handed over and not taken is never recorded: nothing may wait for it below
+  std::lock_guard<std::mutex> g(recMtx);
+  recDone = true;
+  }
+  recCv.notify_all();
+  // The loader asks for the recording when it drops a world: it ends before the hook goes.
+  Gothic::inst().cancelLoading();
+  Resources::setRecordWait(nullptr);
   for(auto& e:recEnc)
     delete e;
   Bench::openMenu        = nullptr;
@@ -210,7 +221,6 @@ MainWindow::~MainWindow() {
   Gothic::inst().ransackInventoryFn = nullptr;
   Gothic::inst().closeInventoryFn   = nullptr;
   GameMusic::inst().stopMusic();
-  Gothic::inst().cancelLoading();
   device.waitIdle();
   takeWidget(&dialogs);
   takeWidget(&crafting);
@@ -496,7 +506,13 @@ void MainWindow::drawChunks(Painter& p, const World& world, const Camera& camera
 
 void MainWindow::resizeEvent(SizeEvent&) {
   // The recording thread may still hold the old render target; join before replacing it.
-  joinRecord();
+  waitRecord();
+  try {
+    joinRecord();
+    }
+  catch(const Tempest::SwapchainSuboptimal&) {
+    // the present of the old size: the swapchain is made anew below
+    }
   for(auto& i:fence)
     i.wait();
   if(SystemApi::isOffscreen())
@@ -606,7 +622,7 @@ void MainWindow::tickMouse(uint64_t dt) {
 
 void MainWindow::onSettings() {
   // Renderer reconfiguration replaces attachments and paths the recording thread may still bind.
-  joinRecord();
+  waitRecord();
   auto zMaxFps = Settings::options().fpsLimit;
   if(zMaxFps<=0)
     zMaxFps = Settings::getI("ENGINE", "zMaxFps");
@@ -1024,7 +1040,7 @@ void MainWindow::onMarvinKey() {
     }
   }
 
-uint64_t MainWindow::tick() {
+std::optional<uint64_t> MainWindow::tick() {
   // before every early return: the socket is read in menus, loading, video and pause too
   handMotion.tick();
   auto time = Application::tickCount();
@@ -1087,11 +1103,14 @@ uint64_t MainWindow::tick() {
   inventory.tick(dt);
   crafting.tick(dt);
   modPanel.tick(dt);
-  SimulationStep::worldPlayerStep(dt,player,[&] {
+  if(!SimulationStep::worldPlayerStep(dt,player,[&] {
     if(document.isActive() || crafting.isActive() || modPanel.isActive())
       clearInput();
     tickMouse(dt);
-    });
+    })) {
+    update();
+    return std::nullopt;
+    }
 
   // aiming by hand in a window: the mouse is caught as in full screen
   const bool catchMouse = aimCatchesMouse() && !SystemApi::isFullscreen(hwnd());
@@ -1108,7 +1127,7 @@ uint64_t MainWindow::tick() {
 void MainWindow::tickCamera(uint64_t dt) {
   auto pcamera = Gothic::inst().camera();
   auto pl      = Gothic::inst().player();
-  if(pcamera==nullptr)
+  if(pcamera==nullptr || (pl && pl->inTransit()))
     return;
 
   auto&      camera       = *pcamera;
@@ -1239,10 +1258,13 @@ void MainWindow::loadGame(std::string_view slot) {
     Serialize      archive(file);
     const auto header=SaveGameHeader::load(archive,Gothic::inst().isStandaloneGame() ? nullptr : &baseStockProfile());
     header.requireCompatible();
+    GameSession::checkPackages(archive);
     }
   catch(const std::exception& e) {
     Log::e("loading error: ",e.what());
-    Gothic::inst().onPrint(e.what());
+    std::istringstream lines(e.what());
+    for(std::string line;std::getline(lines,line);)
+      Gothic::inst().onPrint(line);
     return;
     }
 
@@ -1263,7 +1285,7 @@ void MainWindow::loadGame(std::string_view slot) {
 
 Attachment MainWindow::screenshotWithUi(Attachment&& reuse) {
   // the frame of the swapchain's size, drawn as render() draws it, into an image of our own
-  device.waitIdle();
+  Resources::waitIdle();
   dispatchPaintEvent(uiLayer,atlas);
   uiMesh[cmdId].update(device,uiLayer);
   auto img = std::move(reuse);
@@ -1383,7 +1405,7 @@ void MainWindow::onWorldLoaded() {
   inventory.onWorldChanged();
   dialogs  .onWorldChanged();
 
-  device.waitIdle();
+  Resources::waitIdle();
   for(auto& c:commands)
     c = device.commandBuffer();
 
@@ -1410,9 +1432,12 @@ void MainWindow::onSessionExit() {
   crafting.close();
   modPanel.close();
   modHud  .onWorldChanged();
-  if(Gothic::inst().isStandaloneGame())
-    StandaloneMenu::show(modPanel, false); else
+  if(Gothic::inst().isStandaloneGame()) {
+    StandaloneMenu::show(modPanel, false);
+    } else {
     rootMenu.setMainMenu();
+    rootMenu.processMusicTheme();
+    }
   }
 
 void MainWindow::onBenchmarkFinished() {
@@ -1448,7 +1473,7 @@ void MainWindow::onBenchmarkFinished() {
 
 void MainWindow::setGameImpl(std::unique_ptr<GameSession> &&w) {
   // The recording thread may still read the old world's view/camera; join before teardown.
-  joinRecord();
+  waitRecord();
   // clear pointers to outdated game-state
   inventory.onWorldChanged();
   dialogs  .onWorldChanged();
@@ -1479,6 +1504,11 @@ void MainWindow::setFullscreen(bool fs) {
   setCursorShape(fs ? CursorShape::Hidden : CursorShape::Arrow);
   }
 
+void MainWindow::waitRecord() {
+  std::unique_lock<std::mutex> lk(recMtx);
+  recCv.wait(lk,[this]{ return recDone; });
+  }
+
 void MainWindow::joinRecord() {
   std::unique_lock<std::mutex> lk(recMtx);
   recCv.wait(lk,[this]{ return recDone; });
@@ -1493,13 +1523,13 @@ void MainWindow::recordLoop() {
   for(;;) {
     std::unique_lock<std::mutex> lk(recMtx);
     recCv.wait(lk,[this]{ return recTask || recStop; });
-    if(recStop)
+    // A queued encoder still owns the frame and must submit before teardown.
+    if(recStop && !recTask)
       return;
     recTask = false;
     const uint8_t fId       = recFId;
     Tempest::Attachment* result = recResult;
     WorldView* wview        = recWview;
-    const Camera* camera    = recCamera;
     void* prof              = recProfile;
     lk.unlock();
     FrameProfile::adoptContext(prof);
@@ -1507,7 +1537,7 @@ void MainWindow::recordLoop() {
       Resources::setRecycleFrame(fId);
       std::unique_ptr<Tempest::Encoder<Tempest::CommandBuffer>> enc(recEnc[fId]);
       recEnc[fId] = nullptr;
-      renderer.recordFrame(*result, *enc, fId, *wview, *camera);
+      renderer.recordFrame(*result, *enc, fId, *wview);
       enc->setFramebuffer({{*result, Tempest::Preserve, Tempest::Preserve}});
       {
       FrameProfile::Scope uiTiming(FrameProfile::Zone::EncodeUi);
@@ -1515,9 +1545,11 @@ void MainWindow::recordLoop() {
       uiMesh[fId].draw(*enc);
       }
       enc.reset();
-      fence[fId] = device.submit(commands[fId]);
-      if(!SystemApi::isOffscreen())
+      { FrameProfile::Scope timing(FrameProfile::Zone::PipeSubmit); fence[fId] = device.submit(commands[fId]); }
+      if(!SystemApi::isOffscreen()) {
+        FrameProfile::Scope timing(FrameProfile::Zone::PipePresent);
         device.present(swapchain);
+        }
       Resources::setRecycleFrame(-1);
       }
     catch(...) {
@@ -1541,10 +1573,17 @@ void MainWindow::render(){
 
     static bool once=true;
     if(once) {
-      // the start's jingle is music (43 s in the addon) played on the sound channel: it stays off with the music,
-      // else it plays under the first takes of a bench filmed with music off
-      if(Settings::getI("SOUND","musicEnabled")!=0)
-        Gothic::inst().emitGlobalSoundWav("GAMESTART.WAV");
+      if(Settings::getI("SOUND","musicEnabled")!=0) {
+        auto path = Resources::resolveMusicAsset("GAMESTART.opus");
+        if(path.empty())
+          path = Resources::resolveMusicAsset("GAMESTART.WAV");
+        if(path.empty())
+          Gothic::inst().emitGlobalSoundWav("GAMESTART.WAV");
+        else
+          GameMusic::inst().playStartup(path);
+        }
+      // Queue the menu only after the startup stream owns the first block.
+      rootMenu.processMusicTheme();
       once=false;
       }
 
@@ -1565,21 +1604,22 @@ void MainWindow::render(){
       once player position is updated, animation bones(cameraBone in particular) can be updated
       lastly - camera position
       */
-    const uint64_t dt = [&] { FrameProfile::Scope timing(FrameProfile::Zone::Tick); return tick(); }();
+    const auto step = [&] { FrameProfile::Scope timing(FrameProfile::Zone::Tick); return tick(); }();
+    const uint64_t dt = step.value_or(0);
     profile.simulation(dt);
-    const bool capture=[&] {
+    const bool capture=step && [&] {
       FrameProfile::Scope timing(FrameProfile::Zone::FinishStep);
       return SimulationStep::finishStep(dt,player,[&] { FrameProfile::Scope cameraTiming(FrameProfile::Zone::Camera); tickCamera(dt); });
       }();
     // Join before streaming: chunk teardown destroys meshes/buffers the recording thread may still bind.
-    joinRecord();
+    { FrameProfile::Scope timing(FrameProfile::Zone::RecordJoin); joinRecord(); }
     if(Bench::takeRenderReset())
       renderer.resetTemporal();
     if(auto world = Gothic::inst().world()) {
       auto hero = Gothic::inst().player();
       auto camera = Gothic::inst().camera();
       if(hero!=nullptr && camera!=nullptr) {
-        world->updateLandscape(*camera);
+        { FrameProfile::Scope timing(FrameProfile::Zone::LandscapeUpdate); world->updateLandscape(*camera); }
         Bench::sampleStreaming(*world);
         }
       else if(Gothic::inst().checkLoading()==Gothic::LoadState::Idle) {
@@ -1658,13 +1698,14 @@ void MainWindow::render(){
       recordTh = std::thread(&MainWindow::recordLoop,this);
     if(pipeFrame) {
       recEnc[cmdId] = new Tempest::Encoder<Tempest::CommandBuffer>(cmd.startEncoding(device));
-      renderer.prepareScene(frameImage(), *recEnc[cmdId], cmdId, true);
+      FrameProfile::add(FrameProfile::Amount::PipeFrame,1);
+      { FrameProfile::Scope timing(FrameProfile::Zone::PipePrepare);
+        renderer.prepareScene(frameImage(), *recEnc[cmdId], cmdId, true); }
       {
       std::lock_guard<std::mutex> g(recMtx);
       recFId    = cmdId;
       recResult = &frameImage();
       recWview  = wview;
-      recCamera = camera;
       recDone   = false;
       recTask   = true;
       recProfile = FrameProfile::captureContext();
@@ -1726,7 +1767,7 @@ void MainWindow::render(){
     profile.flag(FrameProfile::Flag::Error);
     profile.outcome(FrameProfile::Outcome::Error);
     Log::e("swapchain is outdated - reset renderer");
-    device.waitIdle();
+    Resources::waitIdle();
     if(!SystemApi::isOffscreen())
       swapchain.reset();
     }

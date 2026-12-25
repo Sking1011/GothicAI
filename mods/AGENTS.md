@@ -1,11 +1,13 @@
-# mods/ — Luau mod kit and mod catalog (SDK v3.0)
+# mods/ — Luau mod kit and mod catalog (SDK v4.0)
 
-See the [modding guide](../docs/modding.md), [API reference](../sdk/v3/api.md), [types](../sdk/v3/gothic_sdk.d.luau), [JSON Schemas](../sdk/v3/schemas/index.json), [standalone reference for external agents](../sdk/v3/llms.txt), [step-by-step modding skill](../.agents/skills/modding/SKILL.md) and the root [AGENTS.md](../AGENTS.md).
+See the [modding guide](../docs/modding.md), [API reference](../sdk/v4/api.md), [types](../sdk/v4/gothic_sdk.d.luau), [JSON Schemas](../sdk/v4/schemas/index.json), [standalone reference for external agents](../sdk/v4/llms.txt), [step-by-step modding skill](../.agents/skills/modding/SKILL.md) and the root [AGENTS.md](../AGENTS.md).
+
+Follow the [architecture](../docs/architecture.md) for mods and standalone games. Use SDK data, components and Luau first. If blocked, propose a reusable Mod Kit extension over existing subsystems. Only when that cannot work, explain the missing engine capability in an [issue and linked PR](../CONTRIBUTING.md#propose-an-sdk-or-engine-change). Keep game rules in the package.
 
 - **Namespaces and validation.** Every mod must use its own `<mod_id>:*` prefix for entities (`items`, `recipes`, `quests`, `dialogs`, `chapters`, `triggers`, `factions`, `worlds`, `npcs`, `mobs`, `spells`, `statuses`, `routines`, `activities`, panels, HUD, settings, hotkeys and events). Modify other entities only through `patches/*.json` (Data Stage Pass 2). Do not copy their JSON.
 - **Checks after any mod or catalog change**
-  - Run `python3 scripts/gothic_mod.py validate mods/examples` (enforces all 47 Draft 2020-12 schemas in `sdk/v3/schemas/`) or use the target mod directory.
-  - Run `python3 scripts/gothic_mod.py check mods/examples`. This runs `gothic-mod-runner` and `luau-analyze --defs=sdk/v3/gothic_sdk.d.luau` if available.
+  - Run `python3 scripts/gothic_mod.py validate mods/examples` (enforces all 51 Draft 2020-12 schemas in `sdk/v4/schemas/`) or use the target mod directory.
+  - Run `python3 scripts/gothic_mod.py check mods/examples`. This runs `gothic-mod-runner` and `luau-analyze --defs=sdk/v4/gothic_sdk.d.luau` if available.
   - Changes to [mods/community-catalog.json](community-catalog.json) require `python3 scripts/gothic_mod.py validate-catalog mods/community-catalog.json`.
   - For changes to `scripts/gothic_mod.py`, `scripts/gothic_mod_schemas.py` or `launcher/`, run `python3 scripts/check.py run`.
 - **Common Luau sandbox and engine pitfalls**

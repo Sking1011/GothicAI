@@ -4,6 +4,7 @@ extern bool benchTexturesSettle;
 extern bool benchTexturesFrozen;
 
 #include "testbench.h"
+#include "utils/hotpath.h"
 #include "utils/jsonescape.h"
 #include "testbench_internal.h"
 #include "ui/gamemenu.h"
@@ -230,7 +231,10 @@ std::string jsonStr(std::string_view s) {
 namespace testbench_detail {
 
 float groundY(World& w, float x, float z, float y) {
-  auto r = w.physic()->ray({x,y+150,z},{x,y-300,z});
+  const Vec3 from{x,y+150,z},to{x,y-300,z};
+  if(!w.physic()->terrainReady(from,to))
+    return NAN;
+  auto r = w.physic()->ray(from,to);
   return r.hasCol ? r.v.y : NAN;
   }
 
@@ -486,6 +490,9 @@ void loadScenario() {
     if(b<line.size())
       bench.prog.push_back(line.substr(b));
     }
+  // A restored transfer can complete on the very first world tick, before exec().
+  if(!bench.prog.empty() && bench.prog.front().starts_with("teleport gate "))
+    bench.world.teleportGate=bench.prog.front().substr(sizeof("teleport gate ")-1);
   say("scenario " + std::string(scenarioPath) + ", " + std::to_string(bench.prog.size()) + " lines");
   }
 
@@ -594,6 +601,7 @@ Npc* findNpc(World& w, Npc& pl, const std::string& name) {
 namespace testbench_detail {
 
 std::string symName(World& w, const Npc* n) {
+  HotPath::Event event;
   if(n==nullptr)
     return "-";
   const auto name = w.rules().symbolName(size_t(n->instanceSymbol()));
@@ -629,6 +637,10 @@ std::string stateName(World& w, const Npc& n) {
 
 // a point is hidden if something is between it and the camera (not counting the ground right at the point)
 bool hidden(World& w, const Vec3& from, const Vec3& to) {
+  // An overview camera can be far outside the player's physics window.
+  // Only a fully covered sight line can establish visibility.
+  if(!w.physic()->terrainReady(from,to))
+    return true;
   auto r = w.physic()->ray(from,to);
   return r.hasCol && (r.v-to).length()>15.f;
   }
@@ -1070,6 +1082,7 @@ bool TestBench::filming() {
 
 bool TestBench::deterministic() { return bench.started && !bench.done && bench.world.deterministic; }
 
+std::string_view TestBench::teleportGate() { return bench.world.teleportGate; }
 bool TestBench::simulationFrozen() { return bench.started && !bench.done && bench.frozen; }
 
 bool TestBench::orderedVisibility() { return bench.ordered; }
@@ -1321,6 +1334,7 @@ void TestBench::sampleStreaming(const World& world) {
   bench.world.streamingNpcTransitionsBefore=tiers.toFull+tiers.toSimplified;
   sample.npcFullTickMs=tiers.fullTickMs;
   sample.npcSimplifiedTickMs=tiers.simplifiedTickMs;
+  sample.pool=ClusterPagePool::inst().stats();
   bench.world.streamingNearBefore=stats.transitionsNear;bench.world.streamingFarBefore=stats.transitionsFar;
   bench.world.streamingPublishedBefore=stats.published;bench.world.streamingReleasedBefore=stats.released;
   bench.world.streamingVobCreatedBefore=stats.vobCreated;bench.world.streamingVobReleasedBefore=stats.vobReleased;

@@ -42,8 +42,8 @@ uint32_t LineLibrary::durationFor(std::string_view text) {
   return std::clamp<uint32_t>(t, 1500, 12000);
   }
 
-void LineLibrary::add(std::string id, std::string npc, std::string text, std::vector<uint8_t> wav,
-                      std::shared_ptr<VoiceBuffer> voice, std::string reply) {
+LineLibrary::Line& LineLibrary::add(std::string id, std::string npc, std::string text, std::vector<uint8_t> wav,
+                                    std::shared_ptr<VoiceBuffer> voice, std::string reply) {
   Line l;
   const uint32_t audio = wavDuration(wav);
   if(audio==0)
@@ -60,6 +60,7 @@ void LineLibrary::add(std::string id, std::string npc, std::string text, std::ve
   // old lines are long finished when they drop out
   while(lines.size()>MaxLines)
     lines.pop_front();
+  return lines.back();
   }
 
 LineLibrary::Line* LineLibrary::find(std::string_view id) {

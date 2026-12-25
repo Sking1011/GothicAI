@@ -6,11 +6,9 @@
 #include "graphics/mesh/pose.h"
 #include "graphics/mesh/protomesh.h"
 
-PhysicMesh::PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable)
+PhysicMesh::PhysicMesh(const ProtoMesh& proto, DynamicWorld& owner, bool movable,const Tempest::Matrix4x4& pos)
   :ani(&proto) {
   LoadProbe::Vobs::Scope probe("physics_mesh");
-  Tempest::Matrix4x4 pos;
-  pos.identity();
 
   for(auto& i:proto.attach) {
     DynamicWorld::Item physic;
@@ -27,6 +25,11 @@ bool PhysicMesh::isEmpty() const {
 
 void PhysicMesh::setObjMatrix(const Tempest::Matrix4x4& obj) {
   implSetObjMatrix(obj,skeleton==nullptr ? nullptr : skeleton->tr.data());
+  }
+
+void PhysicMesh::bindPlatform(const std::string& key,const Tempest::Matrix4x4& pose) {
+  for(size_t i=0;i<sub.size();++i)
+    sub[i].bindPlatform(key+"/"+std::to_string(i),pose);
   }
 
 void PhysicMesh::setSkeleton(const Skeleton* sk) {

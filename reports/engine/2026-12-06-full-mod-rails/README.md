@@ -9,6 +9,8 @@ Related documents: [Modkit architecture](../2026-11-28-modkit-architecture/READM
 
 ## 1. Purpose and framework
 
+> See the [current architecture](../../../docs/architecture.md) for the responsibilities of the engine, Mod Kit and game packages across genres.
+
 **Goal:** bring the mod platform to a state where **any resource, data table, interface screen, game rule and element of the AI world** lives on common mod rails and can be spot-changed or completely replaced without edits to the C++/Python engine code.  *Gothic II: Crow Night* itself becomes the root **`base_gothic` (`kind: "game"`)** game pack, loaded by the same pipeline as offline games (`ashvale_demo`) and custom mods (`kind: "mod"`).
 
 **What is left in the (engine not a mod):**

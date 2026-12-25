@@ -21,7 +21,7 @@ bool WorldObjects::animationTailKeepsShadow() {
   return Bench::bodyTracing() || NpcMeleeShadow::checking();
   }
 
-void WorldObjects::updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen) {
+void WorldObjects::updateAnimationTail(uint64_t dt, const Npc* player, bool skipFar, bool frozen, bool sparse) {
   using namespace AnimationTail;
   struct Watch final {
     Watch()  { begin(); }
@@ -30,25 +30,39 @@ void WorldObjects::updateAnimationTail(uint64_t dt, const Npc* player, bool skip
   // A damage script can invalidate the plan. Even a full tail pass must leave
   // the actors owned by the far fight alone, including in check mode.
   const auto nativeStep = [&](Step step, auto run, auto check) {
-    loop(npcArr,tailPlan,step,[&](Npc& npc,bool planned,size_t idx) {
+    auto runWrapped = [&](Npc& npc,bool planned,size_t idx) {
       if(!npc.farOpponent) {
         if constexpr(std::is_invocable_v<decltype(run),Npc&,bool,size_t>)
           run(npc,planned,idx);
         else
           run(npc,planned);
         }
-      },[&](Npc& npc) {
+      };
+    auto checkWrapped = [&](Npc& npc) {
       if(!npc.farOpponent) check(npc);
-      },tailAnyStep.load(std::memory_order_relaxed));
+      };
+    const uint8_t any = tailAnyStep.load(std::memory_order_relaxed);
+    if(sparse) {
+      struct NativePoseIterGuard final {
+        uint32_t& depth;
+        explicit NativePoseIterGuard(uint32_t& d) noexcept : depth(d) { ++depth; }
+        ~NativePoseIterGuard() noexcept { --depth; }
+        } guard(nativePoseIterDepth);
+      loopSparse(npcArr,nativePoseIndices,tailPlan,step,runWrapped,checkWrapped,any);
+      } else {
+      loop(npcArr,tailPlan,step,runWrapped,checkWrapped,any);
+      }
     };
   uint64_t shadows = 0, logical = 0;
 
   // the own heads' faces: the eyes aim from the heads as posed now; the deformation goes out on this thread
+  FrameProfile::Scope faces(FrameProfile::Zone::NpcFaces);
   nativeStep(Face,[](Npc& npc,bool) {
     npc.updateFace();
     },[](Npc& npc) {
     npc.checkSkippedTailStep(Face);
     });
+  faces.finish();
 
   // Retiring a shadow window can also run damage scripts here. Scripts may
   // append or remove NPCs, so retain neither vector iterators nor references.

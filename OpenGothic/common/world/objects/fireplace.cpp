@@ -2,10 +2,10 @@
 
 #include "asset/worldtypes.h"
 
-FirePlace::FirePlace(Vob* parent, World& world, const asset::VFire& vob, Flags flags)
+FirePlace::FirePlace(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& vob, Flags flags)
   : Interactive(parent,world,vob,flags){
-  fireVobtreeName = vob.vob_tree;
-  fireSlot        = vob.slot;
+  groupName = vob.use->group;
+  fireSlot  = vob.use->socket;
   }
 
 void FirePlace::load(Serialize& fin) {
@@ -16,16 +16,16 @@ void FirePlace::load(Serialize& fin) {
 void FirePlace::moveEvent() {
   Interactive::moveEvent();
 
-  auto at = this->mapBone(fireSlot);
-  fireVobtree.setObjMatrix(at);
+  if(fire)
+    fire->setObjMatrix(mapBone(fireSlot));
   }
 
 void FirePlace::onStateChanged() {
-  if(stateId()>0) {
-    auto at = this->mapBone(fireSlot);
-    fireVobtree = VobBundle(world,fireVobtreeName,Vob::Startup);
-    fireVobtree.setObjMatrix(at);
-    } else {
-    fireVobtree = VobBundle();
+  if(stateId()<=0 || groupName.empty()) {
+    fire.reset();
+    return;
     }
+  if(!fire)
+    fire=std::make_unique<AttachmentGroup>(world,groupName,false);
+  fire->setObjMatrix(mapBone(fireSlot));
   }

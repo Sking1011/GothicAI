@@ -8,11 +8,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 class Skeleton;
+struct MotionMatchPerfContractAccess;
 
 // Kinematic Motion Matching over X-SOMA (60+ articulated joints, locomatch.v1).
 // Strictly platform layer: no dependencies on common/world, common/game, or common/modkit.
@@ -22,10 +24,13 @@ class Skeleton;
 //   rotation so mkMatrix(sample) equals the parent-to-child transform in column-major Matrix4x4).
 class MotionMatchBank final {
   public:
-    static constexpr uint32_t Magic     = 0x4C4D5431u; // "LMT1"
-    static constexpr size_t   FeatDim   = 27;
-    static constexpr size_t   BlockSize = 16;
-    static constexpr size_t   MinJoints = 60;
+    static constexpr uint32_t Magic            = 0x4C4D5431u; // "LMT1"
+    static constexpr size_t   FeatDim          = 27;
+    static constexpr size_t   FeatStride       = 28;          // 4-wide SIMD padded stride (lane 27 == 0)
+    static constexpr size_t   BlockSize        = 16;
+    static constexpr size_t   SuperBlockBlocks = 4;           // 4 blocks = 64 frames per super-block
+    static constexpr size_t   MinJoints        = 60;
+    static constexpr uint32_t FrameEndGuardBit = 0x80000000u; // bit 31 in frameSearchFlags
 
     enum ClipFlag : uint32_t {
       None      = 0u,
@@ -69,11 +74,25 @@ class MotionMatchBank final {
       size_t                              rightFootBone = size_t(-1);
       std::vector<int32_t>                jointToSkelBone; // [jointCount()] -> skeleton node index or -1
       std::vector<asset::AnimationSample> bindSamples;     // [numSkelBones]
+
+      size_t memoryBytes() const noexcept {
+        return sizeof(*this) +
+               jointToSkelBone.capacity() * sizeof(int32_t) +
+               bindSamples.capacity() * sizeof(asset::AnimationSample);
+        }
       };
 
-    bool load(const std::filesystem::path& path);
-    void clear();
+    MotionMatchBank() = default;
+    ~MotionMatchBank() = default;
+    MotionMatchBank(const MotionMatchBank& other);
+    MotionMatchBank& operator=(const MotionMatchBank& other);
+    MotionMatchBank(MotionMatchBank&& other) noexcept;
+    MotionMatchBank& operator=(MotionMatchBank&& other) noexcept;
 
+    bool load(const std::filesystem::path& path);
+    void clear() noexcept;
+
+    uint64_t cacheId() const noexcept { return cacheUid; }
     bool   isLoaded()   const { return loaded; }
     float  fps()        const { return clipFps; }
     size_t jointCount() const { return boneNames.size(); }
@@ -89,7 +108,8 @@ class MotionMatchBank final {
 
     // Binds bone_names to `skel` by name and precomputes bindSamples.
     // Returns false if fewer than MinJoints (60) match or Hips is absent.
-    bool bindSkeleton(const Skeleton& skel, SkeletonMap& outMap) const;
+    bool                               bindSkeleton(const Skeleton& skel, SkeletonMap& outMap) const;
+    std::shared_ptr<const SkeletonMap> bindSkeletonShared(const Skeleton& skel) const;
 
     // Samples pose at clipIdx between f0 and f1 with alpha in [0, 1].
     void sampleFramePair(const SkeletonMap& map, size_t clipIdx, uint32_t f0, uint32_t f1, float alpha,
@@ -105,10 +125,22 @@ class MotionMatchBank final {
     const float* normalizedFeatures() const { return features.data(); }
     const float* featureMean()        const { return featMean.data(); }
     const float* featureStd()         const { return featStd.data(); }
+    const float* invFeatureStd()      const { return invFeatStd.data(); }
     const float* blockMinPtr()        const { return blockMin.data(); }
     const float* blockMaxPtr()        const { return blockMax.data(); }
+    const float* paddedFeaturesPtr()  const { return featuresPad.data(); }
+    const float* paddedBlockMinPtr()  const { return blockMinPad.data(); }
+    const float* paddedBlockMaxPtr()  const { return blockMaxPad.data(); }
     uint32_t     blockFlagsOr(size_t b)  const { return blockFlagsAny[b]; }
     uint32_t     blockFlagsAnd(size_t b) const { return blockFlagsAll[b]; }
+    const uint32_t* frameSearchFlagsPtr()    const { return frameSearchFlags.data(); }
+    const uint32_t* blockSearchFlagsAnyPtr() const { return blockSearchFlagsAny.data(); }
+    const uint32_t* blockSearchFlagsAllPtr() const { return blockSearchFlagsAll.data(); }
+    size_t          superBlockCount()        const { return numSuperBlocks; }
+    const float*    paddedSuperMinPtr()      const { return superMinPad.data(); }
+    const float*    paddedSuperMaxPtr()      const { return superMaxPad.data(); }
+    const uint32_t* superSearchFlagsAnyPtr() const { return superSearchFlagsAny.data(); }
+    const uint32_t* superSearchFlagsAllPtr() const { return superSearchFlagsAll.data(); }
     int32_t      frameClipIndex(size_t globalFrame)  const { return frameClip[globalFrame]; }
     uint32_t     frameLocalIndex(size_t globalFrame) const { return frameLocal[globalFrame]; }
 
@@ -116,10 +148,13 @@ class MotionMatchBank final {
     void rawFeatures(size_t globalFrame, float* out27) const;
 
   private:
-    bool                     loaded      = false;
-    float                    clipFps     = 60.f;
-    size_t                   totalFrames = 0;
-    size_t                   numBlocks   = 0;
+    friend struct MotionMatchPerfContractAccess;
+
+    bool                     loaded         = false;
+    float                    clipFps        = 60.f;
+    size_t                   totalFrames    = 0;
+    size_t                   numBlocks      = 0;
+    size_t                   numSuperBlocks = 0;
     std::vector<std::string> boneNames;
     std::vector<ClipInfo>    clips;
 
@@ -132,10 +167,30 @@ class MotionMatchBank final {
     std::vector<float>    features;      // [N * 27]: Z-score normalized
     std::array<float, FeatDim> featMean{};
     std::array<float, FeatDim> featStd{};
+    std::array<float, FeatStride> invFeatStd{}; // 1/featStd[0..26], 0 at [27]
     std::vector<float>    blockMin;      // [B * 27]
     std::vector<float>    blockMax;      // [B * 27]
     std::vector<uint32_t> blockFlagsAny; // [B] bitwise OR of clip flags in block
     std::vector<uint32_t> blockFlagsAll; // [B] bitwise AND of clip flags in block
+
+    // SIMD-friendly padded search tables (stride = FeatStride = 28, lane 27 == 0)
+    // and prepacked per-frame/per-block/per-superblock flags including FrameEndGuardBit.
+    std::vector<float>    featuresPad;         // [N * 28]
+    std::vector<float>    blockMinPad;         // [B * 28]
+    std::vector<float>    blockMaxPad;         // [B * 28]
+    std::vector<uint32_t> frameSearchFlags;    // [N]: clip.flags | FrameEndGuardBit
+    std::vector<uint32_t> blockSearchFlagsAny; // [B]
+    std::vector<uint32_t> blockSearchFlagsAll; // [B]
+    std::vector<float>    superMinPad;         // [S * 28]
+    std::vector<float>    superMaxPad;         // [S * 28]
+    std::vector<uint32_t> superSearchFlagsAny; // [S]
+    std::vector<uint32_t> superSearchFlagsAll; // [S]
+    uint64_t              cacheUid = nextCacheId();
+
+    static uint64_t                    nextCacheId() noexcept;
+    bool                               buildSkeletonMap(const Skeleton& skel, SkeletonMap* outDirect,
+                                                        std::shared_ptr<const SkeletonMap>* outShared) const;
+    std::shared_ptr<const SkeletonMap> buildSharedSkeletonMap(const Skeleton& skel) const;
   };
 
 struct MotionMatchQuery final {
@@ -184,9 +239,23 @@ class MotionMatcher final {
       double                        lastQueryUs     = 0.0;
       };
 
+    MotionMatcher() = default;
+    ~MotionMatcher() = default;
+    MotionMatcher(const MotionMatcher&) = default;
+    MotionMatcher& operator=(const MotionMatcher&) = default;
+    MotionMatcher(MotionMatcher&& other) noexcept;
+    MotionMatcher& operator=(MotionMatcher&& other) noexcept;
+
     bool bind(const MotionMatchBank* bank, const Skeleton& skel);
     void reset();
-    bool isBound() const { return bankPtr != nullptr && skelMap.valid && bankPtr->isLoaded(); }
+    bool isBound() const {
+      return bankPtr != nullptr &&
+             boundBankCacheId != 0 &&
+             skelMap != nullptr &&
+             skelMap->valid &&
+             bankPtr->isLoaded() &&
+             bankPtr->cacheId() == boundBankCacheId;
+      }
 
     StepResult step(float dtSec, const MotionMatchQuery& query, bool forceSearch = false);
 
@@ -200,11 +269,15 @@ class MotionMatcher final {
     int32_t                       currentClip() const { return curClip; }
     uint32_t                      currentFrame() const { return curFrame; }
     const MotionMatchBank*        bank() const { return bankPtr; }
-    const MotionMatchBank::SkeletonMap& skeletonMap() const { return skelMap; }
+    const MotionMatchBank::SkeletonMap& skeletonMap() const {
+      static const MotionMatchBank::SkeletonMap kEmpty{};
+      return skelMap ? *skelMap : kEmpty;
+      }
 
   private:
-    const MotionMatchBank*       bankPtr = nullptr;
-    MotionMatchBank::SkeletonMap skelMap;
+    const MotionMatchBank*                              bankPtr          = nullptr;
+    uint64_t                                            boundBankCacheId = 0;
+    std::shared_ptr<const MotionMatchBank::SkeletonMap> skelMap;
 
     int32_t                       curClip         = -1;
     uint32_t                      curFrame        = 0;

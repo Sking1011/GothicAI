@@ -7,6 +7,7 @@
 
 #include "graphics/grass/grassborder.h"
 #include "graphics/grass/grasscover.h"
+#include "graphics/grass/grassfloramesh.h"
 
 namespace Grass {
 
@@ -52,6 +53,7 @@ struct Raw final { // a blade before it is packed
   uint16_t slot = 0;
   uint8_t  kind = 0;
   uint8_t  square = 0;
+  uint8_t  mesh = 0;
   uint8_t  rank = 0, height = 0, facing = 0, phase = 0, lean = 0, width = 0, tint = 0, nx = 0, nz = 0;
   uint16_t u = 0, v = 0;
   };
@@ -668,6 +670,10 @@ CellBlades buildCell(const CellInput& in) {
         if(pick.kind!=0u) {
           r.kind       = pick.kind;
           floraSpecies = pick.species;
+          // Match grassFlora3dCell for the transition to distant cards.
+          constexpr uint8_t flowerMesh[16] = {0,0,6,6,1,1,1,1,2,2,5,5,3,4,3,7};
+          r.mesh = pick.kind==KindFern ? FloraMeshFernId :
+                   pick.kind==KindCattail ? FloraMeshCattailId : flowerMesh[floraSpecies & 15u];
           if(pick.kind==KindFlower) {
             height = std::clamp(height*1.20f + 5.f, 16.f, 44.f);
             lean   = 8.f + 14.f*float((h >> 51) & 0x3Fu)/63.f;
@@ -712,9 +718,9 @@ CellBlades buildCell(const CellInput& in) {
   if(raw.empty())
     return ret;
 
-  // by slot and square, then by rank; the lattice's order within a rank
+  // by slot, plant mesh and square, then by rank; the lattice's order within a rank
   std::stable_sort(raw.begin(),raw.end(),[](const Raw& a, const Raw& b) {
-    return std::tie(a.slot,a.kind,a.square,a.rank)<std::tie(b.slot,b.kind,b.square,b.rank);
+    return std::tie(a.slot,a.kind,a.mesh,a.square,a.rank)<std::tie(b.slot,b.kind,b.mesh,b.square,b.rank);
     });
   ret.minY = minY;
   ret.maxY = maxY;
@@ -735,8 +741,8 @@ CellBlades buildCell(const CellInput& in) {
     const uint16_t hCm = uint16_t(std::ceil(float(r.height)*heightStep(r.kind)));
     bounds.maxHeightCm = std::max(bounds.maxHeightCm, hCm);
     if(ret.batches.empty() || ret.batches.back().slot!=r.slot || ret.batches.back().kind!=r.kind ||
-       ret.batches.back().square!=r.square)
-      ret.batches.push_back(Batch{r.slot,r.kind,r.square,uint32_t(i),0});
+       ret.batches.back().mesh!=r.mesh || ret.batches.back().square!=r.square)
+      ret.batches.push_back(Batch{r.slot,r.kind,r.square,uint32_t(i),0,r.mesh});
     ++ret.batches.back().count;
     }
   return ret;

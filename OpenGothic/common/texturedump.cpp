@@ -40,6 +40,9 @@ std::string TextureDump::flowFields(const Resources::TextureStats& after, const 
     }
   std::snprintf(field,sizeof(field),",\"tex_visible_shortfall_seconds\":%.9g",a.visibleSeconds-b.visibleSeconds);
   out+=field;
+  std::snprintf(field,sizeof(field),",\"tex_visible_shortfall_duration_seconds\":%.9g",
+                a.visibleDurationSeconds-b.visibleDurationSeconds);
+  out+=field;
   // part C: texture-seconds queued for the look-ahead alone, and its horizon at the end of the pass
   std::snprintf(field,sizeof(field),",\"tex_ahead_seconds\":%.9g,\"tex_lookahead_ms\":%.9g",a.aheadSeconds-b.aheadSeconds,
                 1000*a.horizon);

@@ -44,7 +44,7 @@ if [[ ! -x "$task/.venv/bin/python" ]]; then uv venv "$task/.venv"; fi
 uv pip install --python "$task/.venv/bin/python" numpy pytest
 if [[ "$stage" != prepare && "$stage" != evaluate && "$stage" != visible && "$stage" != oracle-resume ]]; then
   source "$task/source/scripts/ryzen-build.sh"
-  cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
+  ryzen_cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
     "${RYZEN_CMAKE_FLAGS[@]}" \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
@@ -65,7 +65,7 @@ if [[ "$stage" != prepare && "$stage" != evaluate && "$stage" != visible && "$st
     tests=(scripts/tests/test_nav_teacher_v3_oracle.py scripts/tests/test_nav_teacher_v3_coverage.py
       scripts/tests/test_nav_teacher_v3.py scripts/tests/test_nav_demos.py)
   fi
-  cmake --build "$task/build" --target "${targets[@]}" --parallel 3
+  ryzen_cmake --build "$task/build" --target "${targets[@]}" --parallel 3
   "$task/.venv/bin/python" -m pytest -q "${tests[@]}"
 fi
 if [[ "$stage" == oracle-resume ]]; then

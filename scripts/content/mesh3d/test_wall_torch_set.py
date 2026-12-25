@@ -14,14 +14,14 @@ spec.loader.exec_module(torch)
 def test_layer_swaps_the_mesh_in_place_and_names_only_effects_of_its_file():
     layer = json.loads(torch.LAYER.read_text())
     effects = {e['name']: e for e in json.loads(torch.PARTICLES.read_text())['effects']}
-    # the lamp hangs under the mesh vob, so the mesh is swapped in place, never removed
-    assert layer['visual'] == [{'id': torch.MESH_ID, 'visual': torch.VISUAL}]
+    # the lamp follows the mesh, so the mesh is swapped in place, never removed
+    assert layer['visual'] == [{'key': torch.MESH_ID, 'visual': torch.VISUAL}]
     assert torch.MESH_ID not in layer['remove'] and sorted(layer['remove']) == sorted([torch.EFFECT_ID, torch.FLARE_ID])
     emitters = {e['key']: e for e in layer['add']}
     assert all(e['kind'] == 'emitter' and e['pfx'] in effects for e in emitters.values())
     assert {e['pfx'] for e in emitters.values()} == set(effects), 'an effect of the file that no emitter uses'
     lamp, = layer['light']
-    assert lamp['id'] == torch.LAMP_ID and 'flicker' in emitters[lamp['flicker_from']]
+    assert lamp['key'] == torch.LAMP_ID and 'flicker' in emitters[lamp['flicker_from']]
     assert all(abs(v) <= 100 for v in lamp['offset_cm'])
 
 
@@ -55,17 +55,18 @@ def test_every_torch_of_a_place_gets_the_model_its_fire_and_one_light_in_the_fla
     effects = {e['name']: e for e in json.loads(torch.PARTICLES.read_text())['effects']}
     for name, place in torch.PLACES.items():
         layer = json.loads(torch.LAYER.with_name(f'wall-torch-{name}.json').read_text())
-        ids = [e['id'] for e in layer['visual']]
+        ids = [e['key'] for e in layer['visual']]
         assert len(ids) == len(set(ids)) == place['count'] and all(e['visual'] == torch.VISUAL for e in layer['visual'])
-        # the mesh and the lamp stay in the base's tree; three vobs of the original's fire go at most
-        assert not set(layer['remove']) & (set(ids) | {lamp['id'] for lamp in layer['light']})
+        # The model and lamp keep their keys. At most three original effects are removed.
+        assert not set(layer['remove']) & (set(ids) | {lamp['key'] for lamp in layer['light']})
         assert len(layer['remove']) == len(set(layer['remove'])) <= 3 * len(ids)
         added = {e['key']: e for e in layer['add']}
         assert len(added) == len(layer['add'])
         lights = [e for e in layer['add'] if e['kind'] == 'light']
         followed = [e['flicker_from'] for e in layer['light'] + lights]
-        assert sorted(followed) == sorted(f'wall-torch-{name}-{mesh}-flame' for mesh in ids), 'one light a flame'
-        for mesh in ids:
+        labels = [key.replace("/", "-") for key in ids]
+        assert sorted(followed) == sorted(f'wall-torch-{name}-{mesh}-flame' for mesh in labels), 'one light a flame'
+        for mesh in labels:
             fire = [added[f'wall-torch-{name}-{mesh}-{end}'] for end in ('flame', 'flame-a', 'flame-b', 'licks', 'sparks', 'drops', 'soot')]
             assert all(e['kind'] == 'emitter' and e['pfx'] in effects for e in fire) and 'flicker' in fire[0]
         seeds = [e['flicker']['seed'] for e in layer['add'] if 'flicker' in e]

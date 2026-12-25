@@ -369,6 +369,17 @@ VkPipeline VPipeline::initGraphicsPipeline(VDevice& device,
     pipelineInfo.pNext      = dynLay;
     }
 
+  VkPipelineFragmentShadingRateStateCreateInfoKHR rate = {};
+  if(st.shadingRate()!=RenderState::ShadingRate::Full && device.props.hasCoarseShading) {
+    rate.sType = VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR;
+    const bool wide = device.props.hasWideShading && st.shadingRate()==RenderState::ShadingRate::Block4x2;
+    rate.fragmentSize = {wide ? 4u : 2u,2u};
+    rate.combinerOps[0] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR;
+    rate.combinerOps[1] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR;
+    rate.pNext = pipelineInfo.pNext;
+    pipelineInfo.pNext = &rate;
+    }
+
   if(device.props.hasDescriptorHeap) {
     createFlags2.pNext = pipelineInfo.pNext;
     pipelineInfo.pNext = &createFlags2;

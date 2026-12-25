@@ -1,11 +1,13 @@
 #include "worldobjects.h"
 #include "world.h"
 #include "game/serialize.h"
+#include "graphics/effect.h"
 #include "gameservices.h"
 #include "modkit/contentregistry.h"
 #include "modkit/modhost.h"
 #include "modkit/worldadapter.h"
 #include "world/objects/npc.h"
+#include "world/objects/interactive.h"
 
 #include <algorithm>
 
@@ -75,6 +77,10 @@ void syncRegistryStatuses(const modkit::ContentRegistry& reg, StatusEffectSystem
 
 } // namespace
 
+void WorldObjects::refreshAiStateStatus() {
+  forEachStoredNpc([](Npc& npc) { npc.refreshAiStateStatus(); });
+  }
+
 void WorldObjects::syncModBindings() {
   if(modStatusSub) {
     eventBus.unsubscribe(modStatusSub);
@@ -95,8 +101,15 @@ void WorldObjects::syncModBindings() {
     if(apply) {
       if(!def.vfx.empty()) {
         if(auto* gs = GameServices::tryInst()) {
-          if(const VisualFx* vfx = gs->loadVisualFx(def.vfx))
-            target->startEffect(source != nullptr ? *source : *target, *vfx);
+          if(const VisualFx* vfx = gs->loadVisualFx(def.vfx)) {
+            // The status owns damage and its timer. Reattaching its visual
+            // must not install a second, ownerless spell collision zone.
+            Effect effect(*vfx,target->world(),*target,SpellFxKey::Cast);
+            effect.setPhysicsDisable();
+            effect.setTarget(source ? source : target);
+            effect.setActive(true);
+            target->runEffect(std::move(effect));
+            }
           }
         }
       if(!def.sfx.empty())
@@ -112,6 +125,14 @@ void WorldObjects::syncModBindings() {
     });
 
   syncRegistryStatuses(owner.contentRegistry(), statusEffects, false);
+
+  const uint64_t mobRev = owner.contentRegistry().mobRevision();
+  if(syncedMobRegistryRevision != mobRev) {
+    for(auto& i : interactiveObj)
+      i->refreshSchemeCache();
+    mobStateIndex.invalidate();
+    syncedMobRegistryRevision = mobRev;
+    }
 
   auto* mh = owner.modHost();
   if(mh == nullptr || !mh->hasMods()) {

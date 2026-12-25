@@ -1,8 +1,8 @@
 #include "statuseffects.h"
+#include "utils/ascii.h"
 #include "world/objects/npc.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 
 namespace {
@@ -12,7 +12,7 @@ bool ieqAscii(std::string_view a, std::string_view b) noexcept {
   if(a.size()!=b.size())
     return false;
   for(size_t i=0; i<a.size(); ++i) {
-    if(std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+    if(GothicText::asciiLower(a[i]) != GothicText::asciiLower(b[i]))
       return false;
     }
   return true;
@@ -41,6 +41,35 @@ void assignFleeSource(const StatusDef& def, Npc* target, Npc* source, bool hasRe
 
 StatusEffectSystem::StatusEffectSystem(WorldScheduler& scheduler, SimEventBus& events)
   : scheduler(scheduler), events(events) {
+  }
+
+uint32_t parseStatusTag(std::string_view name) noexcept {
+  if(name.empty())
+    return StatusTag::None;
+  if(ieqAscii(name,"buff"))     return StatusTag::Buff;
+  if(ieqAscii(name,"debuff"))   return StatusTag::Debuff;
+  if(ieqAscii(name,"fire"))     return StatusTag::Fire;
+  if(ieqAscii(name,"frost"))    return StatusTag::Frost;
+  if(ieqAscii(name,"poison"))   return StatusTag::Poison;
+  if(ieqAscii(name,"bleed"))    return StatusTag::Bleed;
+  if(ieqAscii(name,"wet"))      return StatusTag::Wet;
+  if(ieqAscii(name,"electric")) return StatusTag::Electric;
+  if(ieqAscii(name,"stun"))     return StatusTag::Stun;
+  if(ieqAscii(name,"slow"))     return StatusTag::Slow;
+  if(ieqAscii(name,"haste"))    return StatusTag::Haste;
+  if(ieqAscii(name,"shield"))   return StatusTag::Shield;
+  if(ieqAscii(name,"dot"))      return StatusTag::DoT;
+  if(ieqAscii(name,"hot"))      return StatusTag::HoT;
+  if(ieqAscii(name,"magic"))    return StatusTag::Magic;
+  if(ieqAscii(name,"alchemy"))  return StatusTag::Alchemy;
+  return StatusTag::None;
+  }
+
+StatusStackPolicy parseStatusStackPolicy(std::string_view name) noexcept {
+  if(ieqAscii(name,"stack"))             return StatusStackPolicy::Stack;
+  if(ieqAscii(name,"replace_strongest")) return StatusStackPolicy::ReplaceStrongest;
+  if(ieqAscii(name,"independent"))       return StatusStackPolicy::Independent;
+  return StatusStackPolicy::Refresh;
   }
 
 uint32_t parseStatusControlFlag(std::string_view name) noexcept {
@@ -77,8 +106,7 @@ bool StatusEffectSystem::registerDef(StatusDef def) {
   if(def.controlFlagBit==0u && !def.controlFlag.empty())
     def.controlFlagBit = parseStatusControlFlag(def.controlFlag);
   const std::string key = def.id;
-  retiredDefs.erase(key);
-  defs.insert_or_assign(key,std::move(def));
+  defs.insert_or_assign(key,DefSlot{std::move(def),false});
   return true;
   }
 
@@ -92,27 +120,22 @@ void StatusEffectSystem::pruneDefs(const std::unordered_set<std::string>& keepId
     }
   for(auto it = defs.begin(); it != defs.end(); ) {
     if(keepIds.count(it->first) != 0) {
-      retiredDefs.erase(it->first);
+      it->second.retired = false;
       ++it;
       continue;
       }
-    if(liveDefs.count(&it->second) != 0) {
-      retiredDefs.insert(it->first);
+    if(liveDefs.count(&it->second.def) != 0) {
+      it->second.retired = true;
       ++it;
       } else {
-      retiredDefs.erase(it->first);
       it = defs.erase(it);
       }
     }
   }
 
 const StatusDef* StatusEffectSystem::findDef(std::string_view id) const {
-  // std::unordered_map<std::string,...> lookup; status registration & apply are cold vs per-frame tick.
-  const std::string key(id);
-  if(retiredDefs.count(key) != 0)
-    return nullptr;
-  auto it = defs.find(key);
-  return it!=defs.end() ? &it->second : nullptr;
+  auto it = defs.find(id);
+  return (it!=defs.end() && !it->second.retired) ? &it->second.def : nullptr;
   }
 
 void StatusEffectSystem::cancelInstanceTimers(ActiveInstance& inst) {
@@ -126,15 +149,21 @@ void StatusEffectSystem::cancelInstanceTimers(ActiveInstance& inst) {
     }
   }
 
+void StatusEffectSystem::dispatchTick(void* ctx, void* arg0, uint64_t arg1) {
+  static_cast<StatusEffectSystem*>(ctx)->handleTick(static_cast<Npc*>(arg0),arg1);
+  }
+
+void StatusEffectSystem::dispatchExpire(void* ctx, void* arg0, uint64_t arg1) {
+  static_cast<StatusEffectSystem*>(ctx)->handleExpire(static_cast<Npc*>(arg0),arg1);
+  }
+
 void StatusEffectSystem::scheduleInstanceTimers(Npc* target, ActiveInstance& inst, uint64_t nowSimMs,
                                                 uint64_t durationMs, uint64_t firstTickDelayMs) {
   cancelInstanceTimers(inst);
   const uint64_t id = inst.instanceId;
   if(durationMs>0) {
     inst.expiresAtMs  = nowSimMs + durationMs;
-    inst.expireHandle = scheduler.scheduleAt(inst.expiresAtMs,[this,target,id] {
-      handleExpire(target,id);
-      });
+    inst.expireHandle = scheduler.scheduleAtFast(inst.expiresAtMs,&StatusEffectSystem::dispatchExpire,this,target,id);
     } else {
     inst.expiresAtMs = 0;
     }
@@ -142,9 +171,7 @@ void StatusEffectSystem::scheduleInstanceTimers(Npc* target, ActiveInstance& ins
     const uint64_t interval   = inst.def->tickIntervalMs;
     const uint64_t firstDelay = firstTickDelayMs>0 ? firstTickDelayMs : interval;
     inst.nextTickAtMs = nowSimMs + firstDelay;
-    inst.tickHandle = scheduler.scheduleAt(inst.nextTickAtMs,[this,target,id] {
-      handleTick(target,id);
-      },interval);
+    inst.tickHandle = scheduler.scheduleAtFast(inst.nextTickAtMs,&StatusEffectSystem::dispatchTick,this,target,id,interval);
     } else {
     inst.nextTickAtMs = 0;
     }
@@ -368,9 +395,12 @@ void StatusEffectSystem::clear() {
       flagSink(target,false);
     }
   actors.clear();
-  for(const auto& rid : retiredDefs)
-    defs.erase(rid);
-  retiredDefs.clear();
+  for(auto it = defs.begin(); it != defs.end(); ) {
+    if(it->second.retired)
+      it = defs.erase(it);
+    else
+      ++it;
+    }
   totalInstances = 0;
   }
 

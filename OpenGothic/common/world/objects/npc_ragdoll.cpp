@@ -1,4 +1,5 @@
 #include "npc.h"
+#include "npc_melee_shadow.h"
 
 #include <Tempest/Log>
 #include <algorithm>
@@ -44,7 +45,7 @@ float Npc::physicsMass() const {
   }
 
 bool Npc::addSpellImpulse(const Vec3& impulseNs, bool reaction, Npc* culprit) {
-  if(!Settings::physicsFlags().spellPhysics || spellFrozen() ||
+  if(logicalPhysics() || !Settings::physicsFlags().spellPhysics || spellFrozen() ||
      !std::isfinite(impulseNs.x) || !std::isfinite(impulseNs.y) || !std::isfinite(impulseNs.z) ||
      impulseNs.quadLength()<=0.f)
     return false;
@@ -93,6 +94,7 @@ bool Npc::addSpellImpulse(const Vec3& impulseNs, bool reaction, Npc* culprit) {
     ragdollQuestReturn.armed = true;
     ragdollQuestSpellThrow = true;
     }
+  owner.noteNpcRagdollPrepare(*this);
   return true;
   }
 
@@ -100,6 +102,85 @@ Npc::RagdollRuntimeState& Npc::ensureRagdollState() {
   if(!ragdollState)
     ragdollState = std::make_unique<RagdollRuntimeState>();
   return *ragdollState;
+  }
+
+// Commit once on the world thread. The routine, route, target, action and
+// pending tick stay with the same entity, even when Jolt releases its body.
+void Npc::publishSimTier(NpcSimTier next,bool streamPhysics) {
+  if(streamPhysics)
+    setLogicalPhysics(!WorldEntities::ActorSimulation::needsBody(next,inTransit()));
+  applySimTier(next);
+  if(streamPhysics && !logicalPhysics() && hasRagdollDormant() && Settings::physicsFlags().ragdoll)
+    prepareRagdoll();
+  }
+
+void Npc::setLogicalPhysics(bool logical) {
+  if(logical==physic.isLogical())
+    return;
+  if(walkInterval)
+    wakeSociety();
+  if(!logical) {
+    if(farOpponent || farAttackers)
+      owner.stopFarFight(*this);
+    // Resolve the camera pose while foot contacts are still disabled.
+    syncDeferredAnimation();
+    physic.setLogical(false);
+    meleeShadowSuspended=false;
+    owner.noteNpcRagdollPrepare(*this);
+    return;
+    }
+
+  // Resolve a live fall once, while the last support is still queryable.
+  // A downed actor already owns a health outcome and retains its saved pose.
+  if(!isDown() && (highFallRagdoll || isInAir()) && owner.physic()->terrainReady(position(),position())) {
+    const auto at=position();
+    const auto floor=owner.physic()->landRay(at+Vec3(0,30,0));
+    const auto water=owner.physic()->waterRay(at,60.f);
+    const bool swim=water.hasCol && hasSwimAnimations() &&
+                    (!floor.hasCol || floor.v.y+mvAlgo.waterDepthChest()<=water.wdepth+.01f);
+    const auto landY=swim ? water.wdepth-mvAlgo.waterDepthChest() : floor.hasCol ? floor.v.y : at.y;
+    auto speed=mvAlgo.spellVelocity()*.001f;
+    float from=at.y;
+    bool landed=false;
+    if(highFallRagdoll && ragdollState) {
+      auto& fall=ragdollState->highFall;
+      speed=fall.entrySpeed;
+      from=fall.entryY;
+      landed=fall.landed;
+      fall.landed=true;
+      }
+    if(!landed && !swim && floor.hasCol && speed.y<0.f) {
+      const auto impact=BodyImpact::highFallVanillaSpeed(speed.x,speed.y,speed.z,from,landY,DynamicWorld::gravity);
+      takeFallDamage({0,-impact,0});
+      }
+    if(!landed && !isDown() && (floor.hasCol || swim)) {
+      setViewPosition({at.x,landY,at.z});
+      physic.setPosition(position());
+      }
+    }
+  if(isLiveRagdollFall() && !isDown()) {
+    releaseRagdoll(false);
+    clearRagdollDormant();
+    meleeKnockdown=false;
+    highFallRagdoll=false;
+    ragdollRecovering=false;
+    }
+  if(meleeShadow && meleeShadow->window && !isDown()) {
+    resolveMeleeContacts();
+    if(meleeShadow->window) {
+      auto& swing=*meleeShadow;
+      swing.detached=true;
+      swing.magnet={};
+      // A contact already consumed this swing. Otherwise use the remaining
+      // animation event and its ordinary range, guard and damage rules.
+      swing.contactConsumed|=swing.physicsHits && swing.stopped;
+      swing.physicsHits=swing.contactConsumed;
+      }
+    }
+  physic.setLogical(true);
+  restingBody=false;
+  suspendRagdoll();
+  mvAlgo.takeRagdollControl();
   }
 
 void Npc::suspendRagdoll() {
@@ -165,6 +246,7 @@ bool Npc::createRagdoll(const Vec3* overrideVelocityCmS) {
   clearRagdollDormant();
   ragdoll = std::move(body);
   owner.noteNpcRagdoll(*this,true);
+  owner.noteNpcRagdollPrepare(*this);
   ragdoll->setNpc(this);
   if(const auto culprit = spellImpulseCulprit.lock())
     ragdoll->setNoiseCulprit(owner.rules().findNpc(culprit.get()));
@@ -453,18 +535,30 @@ void Npc::prepareRagdoll() {
   }
 
 void Npc::prepareRagdollAndLiving() {
-  if(simTier()==NpcSimTier::Simplified) {
-    if(usesSimplifiedMovement()) {
-      if(living)
-        living.reset();
-      return;
-      }
-    prepareRagdollImpl();
-    prepareLivingBodyImpl();
+  // An actor inserted mid-tick can be logical before its first tier assignment.
+  if(usesSimplifiedMovement()) {
+    living.reset();
     return;
     }
   prepareRagdollImpl();
   prepareLivingBodyImpl();
+  }
+
+bool Npc::canParkRagdollPrepare() const {
+  if(!inNpcArr || societySleeping || walkInterval || farOpponent!=nullptr)
+    return true;
+  if(physic.isLogical())
+    return !living;
+  if(simTier()!=NpcSimTier::Simplified || isPlayer())
+    return false;
+  const auto benchMode = meleeBenchMode();
+  const bool benchRig  = benchMode==MeleeBenchMode::Full || benchMode==MeleeBenchMode::Chain || benchMode==MeleeBenchMode::Blade;
+  if(benchRig)
+    return false;
+  return !ragdoll && !hasRagdollDormant() && !isDown() && !isInAir() &&
+         !ragdollQuestReturn.armed && !ragdollQuestSpellThrow && !hasArrowImpacts() && !isLiveRagdollFall() &&
+         !living && !spellFrozen() && !livingWasFrozen && !isMeleeFighter() &&
+         !SimHooks::navDemosFullSimulation(*this);
   }
 
 void Npc::prepareRagdollImpl() {
@@ -718,6 +812,7 @@ void Npc::queueArrowPhysics(const Bullet& bullet) {
   rs.arrowPhysics.impulseNs = impulse;
   rs.arrowPhysics.strength = strength;
   ++rs.arrowPhysics.hits;
+  owner.noteNpcRagdollPrepare(*this);
   }
 
 void Npc::dispatchArrowPhysics(Ragdoll& body) {
@@ -776,6 +871,8 @@ bool Npc::tryStartHighFallRagdoll(const Vec3& fallSpeedCmMs, float heightCm) {
   const auto hazards = ragdollQuestReturn.armed ? ragdollQuestReturn.hazards : uint8_t(0);
   ragdollQuestReturn.armed = !isPlayer() && flags.questGuard && ragdollQuestReturn.hasAnchor;
   ragdollQuestReturn.hazards = ragdollQuestReturn.armed ? hazards : 0;
+  if(ragdollQuestReturn.armed)
+    owner.noteNpcRagdollPrepare(*this);
   living.reset();
   finishMeleeShadowSwing(true);
 

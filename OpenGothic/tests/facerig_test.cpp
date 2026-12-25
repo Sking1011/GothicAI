@@ -25,6 +25,8 @@
 // nod of another animation stays; a gesture stopped at ease (AnimBlend::easeOut) goes back as fast as its blend out as
 // a linear fade, other bones of that frame keep their time; a switch into a clip on the curve through its sparse keys
 // (AnimSample) takes the clip's speed from the curve; the gestures the bench names (TalkGestures::setPicks).
+// The recorded line loaded ahead (SpeechLoader): read off the calling thread once, the same lips as in place, a missing
+// or broken file that holds nobody, lines dropped on their way, the least used forgotten.
 // CPU only: no device, no game data.
 #include "graphics/eyeshader.h"
 #include "graphics/mdlvisual_internal.h"
@@ -47,10 +49,16 @@
 #include "gltfmesh.h"
 #include "linecues.h"
 #include "playervoice.h"
+#include "sound/speechloader.h"
 #include "voicebuffer.h"
+
+#include <Tempest/MemReader>
+#include <Tempest/Sound>
 
 #include <algorithm>
 #include <chrono>
+#include <future>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -3325,6 +3333,102 @@ void headDqsSkinningCases() {
   }
   }
 
+// A mono 16-bit WAV of `ms` with a tone of 150 Hz
+std::vector<uint8_t> toneWav(uint32_t ms) {
+  const uint32_t rate = 22050, count = rate*ms/1000, bytes = count*2;
+  std::vector<uint8_t> out;
+  const auto put = [&](const void* data, size_t size) {
+    const auto* b = static_cast<const uint8_t*>(data);
+    out.insert(out.end(),b,b+size);
+    };
+  const auto u32 = [&](uint32_t v) { put(&v,4); };
+  const auto u16 = [&](uint16_t v) { put(&v,2); };
+  put("RIFF",4); u32(36+bytes); put("WAVEfmt ",8); u32(16); u16(1); u16(1); u32(rate); u32(rate*2); u16(2); u16(16);
+  put("data",4); u32(bytes);
+  for(uint32_t i=0; i<count; ++i) {
+    const double t = double(i)/double(rate);
+    const auto   s = int16_t(9000.0*std::sin(2.0*3.14159265358979*150.0*t)*(0.6+0.4*std::sin(12.0*t)));
+    put(&s,2);
+    }
+  return out;
+  }
+
+void speechLoaderCases() {
+  const auto decode = [](const std::vector<uint8_t>& wav) {
+    Tempest::MemReader rd(wav.data(),wav.size());
+    return Tempest::Sound(rd);
+    };
+  const auto wait = [](SpeechLoader& loader, std::string_view cue) {
+    for(int i=0; i<5000; ++i) {
+      if(auto line=loader.find(cue))
+        return line;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+    throw std::runtime_error("the line never came: "+std::string(cue));
+    };
+  const auto wav = toneWav(700);
+
+  SpeechLoader loader;
+  int  opened = 0;
+  std::promise<void> gate;
+  auto passed = gate.get_future().share();
+  std::atomic<std::thread::id> worker{};
+  const auto open = [&]() -> SpeechLoader::Job {
+    ++opened;
+    return [&,passed] { passed.wait(); worker = std::this_thread::get_id(); return decode(wav); };
+    };
+  require(loader.find("LINE.WAV")==nullptr,"a line nobody asked for is not here");
+  require(!loader.request("LINE.WAV",open) && !loader.request("LINE.WAV",open),"a line on its way must wait");
+  require(opened==1 && loader.find("LINE.WAV")==nullptr,"a line on its way is read once and not given out");
+  gate.set_value();
+  const auto line = wait(loader,"LINE.WAV");
+  require(loader.request("LINE.WAV",open) && opened==1,"a line that came is not read again");
+  require(worker.load()!=std::this_thread::get_id(),"the line must not be read on the calling thread");
+  require(line->sound.timeLength()==700,"the line must keep its length");
+
+  const auto lips = LipSync::Track::fromSound(decode(wav),"LINE.WAV");
+  require(line->lips!=nullptr && line->lips->isFinished() && line->lips->name()=="LINE.WAV" &&
+          line->lips->durationMs()==lips->durationMs(),"the lips must be those of the line");
+  for(uint64_t ms=0; ms<700; ms+=10)
+    require(line->lips->level(ms)==lips->level(ms) && line->lips->toneHz(ms)==lips->toneHz(ms),
+            "the lips must be the same as measured in place");
+
+  require(loader.request("NONE.WAV",[]() -> SpeechLoader::Job { return nullptr; }),"a missing sound holds nobody");
+  require(loader.find("NONE.WAV")->sound.isEmpty() && loader.find("NONE.WAV")->lips==nullptr,"a missing sound is empty");
+  loader.request("BAD.WAV",[]() -> SpeechLoader::Job { return []() -> Tempest::Sound { throw std::runtime_error("broken"); }; });
+  require(wait(loader,"BAD.WAV")->sound.isEmpty(),"a broken sound must not hold the npc for ever");
+
+  // forgotten on its way: what comes later is not given out as the new line
+  std::promise<void> late;
+  auto lateGate = late.get_future().share();
+  std::atomic<bool> started{false};
+  loader.request("OLD.WAV",[&]() -> SpeechLoader::Job {
+    return [&,lateGate] { started = true; lateGate.wait(); return decode(wav); };
+    });
+  while(!started)
+    std::this_thread::yield();
+  loader.clear();
+  const auto other = toneWav(300);
+  require(!loader.request("OLD.WAV",[&]() -> SpeechLoader::Job { return [&] { return decode(other); }; }),
+          "a forgotten line is asked for anew");
+  late.set_value();
+  require(wait(loader,"OLD.WAV")->sound.timeLength()==300,"a line forgotten on its way must not come back");
+
+  // the least used go first, the used one stays
+  const auto quick = [&]() -> SpeechLoader::Job { return [&] { return decode(other); }; };
+  for(size_t i=0; i<SpeechLoader::MaxLines+4; ++i) {
+    const auto cue = "L"+std::to_string(i)+".WAV";
+    loader.request(cue,quick);
+    wait(loader,cue);
+    require(loader.find("OLD.WAV")!=nullptr,"a line in use must stay");
+    }
+  require(loader.find("L0.WAV")==nullptr,"the least used line must be forgotten");
+
+  // the end of the game does not wait for the lines not begun
+  loader.shutdown();
+  require(loader.request("AFTER.WAV",quick) && loader.find("AFTER.WAV")->sound.isEmpty(),"nobody waits after the end");
+  }
+
 int main() {
   try {
     const auto head    = makeHead();
@@ -3335,6 +3439,7 @@ int main() {
     timingCases(*profile);
     leakCases(head,*profile);
     toneCases();
+    speechLoaderCases();
     playerVoiceCases();
     headNodCases();
     browCases(head,*profile);

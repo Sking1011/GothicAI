@@ -5,13 +5,14 @@
 #include "world/objects/npc.h"
 #include "world/world.h"
 
-ZoneTrigger::ZoneTrigger(Vob* parent, World &world, const asset::VTriggerChangeLevel& trig, Flags flags)
+ZoneTrigger::ZoneTrigger(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& trig, Flags flags)
   :AbstractTrigger(parent,world,trig,flags){
-  levelName = trig.level_name;
-  startVobName = trig.start_vob;
+  const auto& spec=*logic->signal;
+  levelName=spec.destination;
+  startVobName=spec.entrance;
   }
 
 void ZoneTrigger::onIntersect(Npc &n) {
-  if(n.isPlayer())
+  if(isEnabled() && n.isPlayer() && !n.inTransit())
     world.triggerChangeWorld(levelName, startVobName);
   }

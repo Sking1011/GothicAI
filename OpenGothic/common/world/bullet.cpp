@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "graphics/visualfx.h"
+#include "game/serialize.h"
 #include "world/arrowdepth.h"
 #include "world/objects/item.h"
 #include "world/objects/npc.h"
@@ -17,8 +18,19 @@
 
 using namespace Tempest;
 
+namespace {
+uint32_t savedProjectileItem(World& world,Serialize& in) {
+  std::string symbol;
+  in.read(symbol);
+  const auto id=world.rules().findSymbolIndex(symbol);
+  if(symbol.empty() || id>=uint32_t(-1))
+    throw std::runtime_error("Unknown projectile item: "+symbol);
+  return uint32_t(id);
+  }
+}
+
 Bullet::Bullet(World& owner, const Item& itm, const Vec3& pos)
-  :wrld(&owner) {
+  :wrld(&owner),itemClass(uint32_t(itm.clsId())) {
   visualName = itm.handle().visual;
   obj = wrld->physic()->bulletObj(this);
   if(itm.isSpellOrRune()) {
@@ -43,9 +55,227 @@ Bullet::Bullet(World& owner, const Item& itm, const Vec3& pos)
   setPosition(pos);
   }
 
+Bullet::Bullet(World& owner,Serialize& in)
+  :Bullet(owner,Item(owner,savedProjectileItem(owner,in),Item::T_Inventory),Vec3()) {
+  modkit::EntityId shooter,aim,dodger;
+  Vec3 pos,dir;
+  float length=0,range=0;
+  uint32_t hits=0;
+  bool detached=false;
+  in.read(shooter.raw,aim.raw,dodger.raw,pos,dir,length,range,hits,dmg.val,hitCh,precise,drawK,landed,spellPhysicsApplied,
+          detached,elapsed,flightMs,aimed,aimPosition,aimContact,aimZone,clearSpellPath);
+  if(!std::isfinite(pos.quadLength()) || !std::isfinite(dir.quadLength()) || !std::isfinite(length) ||
+     !std::isfinite(range) || !std::isfinite(elapsed) || !std::isfinite(flightMs) || hits>3 ||
+     !std::isfinite(clearSpellPath) || clearSpellPath<0 || clearSpellPath>10000.f ||
+     (!isSpell() && clearSpellPath!=0) || !std::isfinite(aimPosition.quadLength()) || !std::isfinite(aimContact.quadLength()) ||
+     aimZone>HitZones::Limb || length<0 || length>10000 || elapsed<0 || elapsed>flightMs)
+    throw std::runtime_error("Invalid projectile flight");
+  // A removed shooter no longer owns a shot. Never bind to the actor that
+  // replaced it in the active array.
+  auto* source=owner.activeActor(shooter);
+  if(!source) {
+    flg=Stopped;
+    return;
+    }
+  setOrigin(source);
+  intended.reset();
+  passedDodger=owner.activeActor(dodger);
+  if(auto* target=owner.activeActor(aim))
+    intended=target->handlePtr();
+  setPosition(pos);
+  setDirection(dir);
+  setTargetRange(range);
+  obj->addPathLen(length);
+  for(uint32_t i=0;i<hits;++i)
+    obj->addHit();
+  if(detached && owner.npcPhysicsStreaming())
+    setRemote(true);
+  else if(detached) {
+    // A save may be opened with streaming disabled. Resume at the current
+    // flight time instead of replaying the launch or parking the shot forever.
+    const auto gravity=isSpell() ? 0.f : DynamicWorld::gravity;
+    obj->addPathLen(elapsed*obj->speed());
+    setPosition(pos+dir*elapsed-Vec3(0,.5f*gravity*elapsed*elapsed,0));
+    setDirection(dir-Vec3(0,gravity*elapsed,0));
+    elapsed=flightMs=0;
+    }
+  }
+
+void Bullet::save(Serialize& out) const {
+  // A projectile can outlive the shooter or the last actor that dodged it.
+  const auto id=[this](const Npc* npc) {
+    const auto* active=wrld->npcById(wrld->npcId(npc));
+    return active ? active->entityId().raw : uint64_t(0);
+    };
+  out.write(std::string(wrld->rules().symbolName(itemClass)),id(ow),id(destination()),id(passedDodger),
+            position(),direction(),pathLength(),obj->targetRange(),uint32_t(obj->hitCount()),
+            dmg.val,hitCh,precise,drawK,landed,spellPhysicsApplied,bool(remote),elapsed,flightMs,aimed,
+            aimPosition,aimContact,aimZone,clearSpellPath);
+  }
+
+Npc* Bullet::destination() const {
+  const auto record=intended.lock();
+  return record ? wrld->rules().findNpc(record.get()) : nullptr;
+  }
+
+void Bullet::setRemote(bool value) {
+  auto* old=obj;
+  if(value) {
+    remote=std::make_unique<DynamicWorld::BulletBody>(nullptr,nullptr);
+    obj=remote.get();
+    } else {
+    obj=wrld->physic()->bulletObj(this);
+    }
+  obj->setSpellId(old->spellId());
+  obj->setPosition(old->position());
+  obj->setDirection(old->direction());
+  obj->setTargetRange(old->targetRange());
+  obj->addPathLen(old->pathLength());
+  for(int i=0;i<old->hitCount();++i)
+    obj->addHit();
+  if(value)
+    wrld->physic()->deleteObj(old);
+  else
+    remote.reset();
+  }
+
+void Bullet::updateStreaming(const Vec3& focus,uint64_t dt) {
+  const auto start=position();
+  if(!remote && NpcSimTiers::inPhysicsRange(focus,start))
+    return;
+  const auto v=direction();
+  const float horizontal=v.x*v.x+v.z*v.z;
+  const float gravity=isSpell() ? 0.f : DynamicWorld::gravity;
+  const auto at=[&](float t){ return start+v*t-Vec3(0,.5f*gravity*t*t,0); };
+  if(!remote) {
+    if(obj->speed()<=1.e-5f || pathLength()>=10000.f) {
+      onStop();
+      return;
+      }
+    // Freeze the trajectory once. Changing AI targets never redirects a shot.
+    elapsed=0;
+    flightMs=(10000.f-pathLength())/obj->speed();
+    aimed=false;
+    aimZone=HitZones::None;
+    if(auto* target=destination();target && horizontal>1.e-8f) {
+      const auto delta=target->collosionCenter()-start;
+      const auto t=(delta.x*v.x+delta.z*v.z)/horizontal;
+      if(t>0 && t<=flightMs) {
+        aimed=true;
+        if(precise) {
+          // A logical shot owns its hit test. Reconstructing the target's
+          // animation on load must not turn a torso hit into a limb hit.
+          aimPosition=target->position();
+          const float half=std::max(100.f,target->navigationCapsule().x)/obj->speed();
+          const auto from=at(std::max(0.f,t-half));
+          const auto to=at(std::min(flightMs,t+half));
+          float distance=0;
+          aimZone=target->rayHitZone(from,to,distance);
+          if(aimZone!=HitZones::None)
+            aimContact=from+Vec3::normalize(to-from)*distance;
+          }
+        flightMs=t;
+        }
+      }
+    setRemote(true);
+    }
+
+  // Solve the first entry into the current player disk. No offscreen
+  // collision object, gravity integration loop or repeated terrain queries.
+  const Vec3 delta=start-focus;
+  const float r=NpcSimTiers::PhysicsRadius;
+  const float b=delta.x*v.x+delta.z*v.z;
+  const float c=delta.x*delta.x+delta.z*delta.z-r*r;
+  const float disc=b*b-horizontal*c;
+  float until=flightMs;
+  bool entering=false;
+  if(horizontal>1.e-8f && disc>=0) {
+    const float root=std::sqrt(disc);
+    const float entry=std::max(elapsed,(-b-root)/horizontal);
+    if(entry<=until && entry<=(-b+root)/horizontal) {
+      until=entry;
+      entering=true;
+      }
+    }
+  else if(horizontal<=1.e-8f && c<=0) {
+    until=elapsed;
+    entering=true;
+    }
+  const float before=elapsed;
+  if(elapsed<until) {
+    elapsed=std::min(flightMs,elapsed+float(dt));
+    if(elapsed<until || entering)
+      return;
+    }
+  const auto end=at(until);
+  auto& world=*wrld->physic();
+  auto* target=aimed && !entering ? destination() : nullptr;
+  if(precise && target && !target->isDown()) {
+    if((target->position()-aimPosition).quadLength()<1.f) {
+      if(aimZone!=HitZones::None && world.terrainReady(start,aimContact) && !world.rayStatic(start,aimContact).hasCol) {
+        obj->addPathLen((aimContact-start).length());
+        setPosition(aimContact);
+        setDirection(v-Vec3(0,gravity*until,0));
+        zone=HitZones::Zone(aimZone);
+        onCollide(*target);
+        }
+      onStop();
+      return;
+      }
+    // The navigation capsule excludes the shoulders and head. At the
+    // deadline reconstruct the final ballistic segment and test the pose,
+    // clipping against the wall before consulting the hit zones.
+    const auto from=at(before);
+    auto to=at(std::min(before+float(dt),(10000.f-pathLength())/obj->speed()));
+    if(world.terrainReady(start,from) && world.terrainReady(from,to) &&
+       (before==0 || !world.rayStatic(start,from).hasCol)) {
+      if(const auto obstacle=world.rayStatic(from,to);obstacle.hasCol)
+        to=obstacle.v;
+      obj->addPathLen(before*obj->speed());
+      setPosition(from);
+      setDirection(v-Vec3(0,gravity*before,0));
+      if(from!=to)
+        onCollidePrecise(*target,from,to);
+      }
+    onStop();
+    return;
+    }
+  if(until>0) {
+    // When the previous window has been evicted, a straight spell can
+    // finish only the part of its path verified while the caster was near.
+    const bool clear=world.terrainReady(start,end) ? !world.rayStatic(start,end).hasCol :
+                     clearSpellPath>0 && pathLength()+until*obj->speed()<=clearSpellPath+0.1f;
+    if(!clear) {
+      onStop();
+      return;
+      }
+    }
+  obj->addPathLen(until*obj->speed());
+  setPosition(end);
+  setDirection(v-Vec3(0,gravity*until,0));
+  if(entering) {
+    setRemote(false);
+    elapsed=flightMs=0;
+    return;
+    }
+  // Recheck identity and placement at the deadline, including teleports.
+  if(target && !target->isDown()) {
+    const auto offset=target->collosionCenter()-end;
+    // Match NpcBodyList::rayTest's expanded collision box. The narrower
+    // navigation capsule represents the feet and misses chest-high spells.
+    const auto* bounds=target->bBoxCol();
+    const auto size=(bounds ? bounds[1]-bounds[0] : Vec3(70,180,70))+obj->targetRange();
+    if(size.x>0 && size.y>0 && size.z>0 &&
+       Vec3(offset.x/size.x,offset.y/size.y,offset.z/size.z).quadLength()<=1.f)
+      onCollide(*target);
+    }
+  onStop();
+  }
+
 Bullet::~Bullet() {
   vfx.setBullet(nullptr,*wrld);
-  wrld->physic()->deleteObj(obj);
+  if(!remote)
+    wrld->physic()->deleteObj(obj);
   }
 
 void Bullet::setPosition(const Tempest::Vec3& p) {
@@ -91,6 +321,8 @@ int32_t Bullet::spellId() const {
 
 void Bullet::setOrigin(Npc *n) {
   ow = n;
+  if(wrld->npcPhysicsStreaming() && n && n->target())
+    intended=n->target()->handlePtr();
   vfx.setOrigin(n);
   }
 
@@ -98,7 +330,33 @@ Npc *Bullet::origin() const {
   return ow;
   }
 
+void Bullet::forgetTarget(const Npc& npc) {
+  if(destination()==&npc) {
+    intended.reset();
+    aimed=false;
+    vfx.setTarget(nullptr);
+    }
+  }
+
 void Bullet::setTarget(const Npc* n) {
+  if(wrld->npcPhysicsStreaming() && n) {
+    intended=n->handlePtr();
+    clearSpellPath=0;
+    if(isSpell() && wrld->physic()->movingTerrain()) {
+      // The target may be standing on a different floor. Check the actual
+      // launch ray through its horizontal position, not a ray to its feet.
+      const auto from=position(), v=direction(), delta=n->collosionCenter()-from;
+      const float horizontal=v.x*v.x+v.z*v.z;
+      if(horizontal>1.e-8f) {
+        const float t=(delta.x*v.x+delta.z*v.z)/horizontal;
+        const float distance=t*obj->speed();
+        const auto to=from+v*t;
+        if(t>0 && distance<=10000.f && wrld->physic()->terrainReady(from,to) &&
+           !wrld->physic()->rayStatic(from,to).hasCol)
+          clearSpellPath=distance;
+        }
+      }
+    }
   vfx.setTarget(n);
   }
 
@@ -312,6 +570,8 @@ bool Bullet::onCollide(Npc& npc) {
   vfx.setLooped(false);
   vfx.setPhysicsDisable();
   wrld->runEffect(std::move(vfx));
+  if(npc.logicalPhysics())
+    return true;
 
   // where the tip goes: 12 cm past the entry into the hit zone, at the body's centre when that is unknown
   float depth = ArrowDepth::Body;

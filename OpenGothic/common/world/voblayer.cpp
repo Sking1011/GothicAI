@@ -23,10 +23,10 @@ using namespace asset;
 using Json=rapidjson::Value;
 using gothicglb::jsonString;
 namespace {
-using Vob = std::shared_ptr<asset::VirtualObject>;
-struct LayerVob final : asset::VirtualObject, Added {};
+using Row = std::shared_ptr<WorldEntities::SceneEntry>;
+struct LayerModel final : WorldEntities::SceneEntry, Added {};
 struct Context {
-  std::vector<Vob> removed;
+  std::vector<Row> removed;
   const std::map<std::string,fs::path>* ownMeshes = nullptr;
   GameHost::ParticleNameCheck particleNames;
   std::vector<std::string> particleErrors;
@@ -55,10 +55,9 @@ rapidjson::Document document(const fs::path& file) {
   return doc;
   }
 
-void visitVobs(const std::vector<Vob>& tree, const std::function<void(const Vob&)>& fn) {
+void visitRows(const std::vector<Row>& tree, const std::function<void(const Row&)>& fn) {
   for(const auto& v:tree) {
     fn(v);
-    visitVobs(v->children,fn);
     }
   }
 std::string meshKey(std::string name) {
@@ -184,7 +183,7 @@ std::map<std::string,std::shared_ptr<Visual>> layerVisuals(const WorldData::Data
     visual->type=VisualType::MESH; visual->name=key+".3DS";
     for(const auto& alias:{key,key+".3DS",key+".MRM"}) result[alias]=visual;
     };
-  const auto baseVisual=[&](const Vob& v) {
+  const auto baseVisual=[&](const Row& v) {
     if(isAdded(*v) || !v->visual) return;
     switch(v->visual->type) {
       case VisualType::MESH:
@@ -201,8 +200,8 @@ std::map<std::string,std::shared_ptr<Visual>> layerVisuals(const WorldData::Data
       default: break;
       }
     };
-  visitVobs(data.vobs,baseVisual);
-  visitVobs(context.removed,baseVisual);
+  visitRows(data.scene,baseVisual);
+  visitRows(context.removed,baseVisual);
   const fs::path baseAssets = (!fs::exists(base/"meshes/meshes.json") &&
                                !fs::exists(base/"models/models.json") &&
                                (fs::exists(base/"content/meshes/meshes.json") ||
@@ -271,86 +270,21 @@ std::vector<fs::path> layerFiles(const fs::path& worldDir) {
   std::sort(result.begin(),result.end());
   return result;
   }
-bool replaceLayerVob(std::vector<Vob>& tree, uint32_t id, const Vob& with) {
-  for(auto& v:tree) {
-    if(v->id==id && !isAdded(*v)) { v=with; return true; }
-    if(replaceLayerVob(v->children,id,with)) return true;
-    }
-  return false;
-  }
-bool removeLayerVob(std::vector<Vob>& tree, uint32_t id, std::vector<Vob>& removed) {
-  for(size_t i=0;i<tree.size();++i) {
-    if(tree[i]->id==id && !isAdded(*tree[i])) {
-      auto v=tree[i];
-      tree.erase(tree.begin()+std::ptrdiff_t(i));
-      tree.insert(tree.begin()+std::ptrdiff_t(i),v->children.begin(),v->children.end());
-      removed.push_back(std::move(v));
-      return true;
-      }
-    if(removeLayerVob(tree[i]->children,id,removed)) return true;
-    }
-  return false;
-  }
+using Role=WorldEntities::Role;
 
-const char* className(asset::VirtualObjectType type) {
-  switch(type) {
-    case asset::VirtualObjectType::UNKNOWN: return "UNKNOWN";
-    case asset::VirtualObjectType::zCVob: return "zCVob";
-    case asset::VirtualObjectType::zCVobLevelCompo: return "zCVobLevelCompo";
-    case asset::VirtualObjectType::oCItem: return "oCItem";
-    case asset::VirtualObjectType::oCNpc: return "oCNpc";
-    case asset::VirtualObjectType::zCMoverController: return "zCMoverController";
-    case asset::VirtualObjectType::zCVobScreenFX: return "zCVobScreenFX";
-    case asset::VirtualObjectType::zCVobStair: return "zCVobStair";
-    case asset::VirtualObjectType::zCPFXController: return "zCPFXController";
-    case asset::VirtualObjectType::zCVobAnimate: return "zCVobAnimate";
-    case asset::VirtualObjectType::zCVobLensFlare: return "zCVobLensFlare";
-    case asset::VirtualObjectType::zCVobLight: return "zCVobLight";
-    case asset::VirtualObjectType::zCVobSpot: return "zCVobSpot";
-    case asset::VirtualObjectType::zCVobStartpoint: return "zCVobStartpoint";
-    case asset::VirtualObjectType::zCMessageFilter: return "zCMessageFilter";
-    case asset::VirtualObjectType::zCCodeMaster: return "zCCodeMaster";
-    case asset::VirtualObjectType::zCTriggerWorldStart: return "zCTriggerWorldStart";
-    case asset::VirtualObjectType::zCCSCamera: return "zCCSCamera";
-    case asset::VirtualObjectType::zCCamTrj_KeyFrame: return "zCCamTrj_KeyFrame";
-    case asset::VirtualObjectType::oCTouchDamage: return "oCTouchDamage";
-    case asset::VirtualObjectType::zCTriggerUntouch: return "zCTriggerUntouch";
-    case asset::VirtualObjectType::zCEarthquake: return "zCEarthquake";
-    case asset::VirtualObjectType::oCMOB: return "oCMOB";
-    case asset::VirtualObjectType::oCMobInter: return "oCMobInter";
-    case asset::VirtualObjectType::oCMobBed: return "oCMobBed";
-    case asset::VirtualObjectType::oCMobFire: return "oCMobFire";
-    case asset::VirtualObjectType::oCMobLadder: return "oCMobLadder";
-    case asset::VirtualObjectType::oCMobSwitch: return "oCMobSwitch";
-    case asset::VirtualObjectType::oCMobWheel: return "oCMobWheel";
-    case asset::VirtualObjectType::oCMobContainer: return "oCMobContainer";
-    case asset::VirtualObjectType::oCMobDoor: return "oCMobDoor";
-    case asset::VirtualObjectType::zCTrigger: return "zCTrigger";
-    case asset::VirtualObjectType::zCTriggerList: return "zCTriggerList";
-    case asset::VirtualObjectType::oCTriggerScript: return "oCTriggerScript";
-    case asset::VirtualObjectType::oCTriggerChangeLevel: return "oCTriggerChangeLevel";
-    case asset::VirtualObjectType::oCCSTrigger: return "oCCSTrigger";
-    case asset::VirtualObjectType::zCMover: return "zCMover";
-    case asset::VirtualObjectType::zCVobSound: return "zCVobSound";
-    case asset::VirtualObjectType::zCVobSoundDaytime: return "zCVobSoundDaytime";
-    case asset::VirtualObjectType::oCZoneMusic: return "oCZoneMusic";
-    case asset::VirtualObjectType::oCZoneMusicDefault: return "oCZoneMusicDefault";
-    case asset::VirtualObjectType::zCZoneZFog: return "zCZoneZFog";
-    case asset::VirtualObjectType::zCZoneZFogDefault: return "zCZoneZFogDefault";
-    case asset::VirtualObjectType::zCZoneVobFarPlane: return "zCZoneVobFarPlane";
-    case asset::VirtualObjectType::zCZoneVobFarPlaneDefault: return "zCZoneVobFarPlaneDefault";
+const WorldEntities::SceneEntry* saveBound(const std::vector<Row>& rows,const WorldEntities::SceneEntry& target) {
+  std::set<uint32_t> subtree;
+  for(uint32_t i=0;i<rows.size();++i) {
+    auto& row=*rows[i];
+    if(&row!=&target && !subtree.contains(row.parent)) continue;
+    if((row.role!=Role::Model && row.role!=Role::Effect) || MovableVobs::classify(row)) return &row;
+    subtree.insert(i);
     }
-  return "UNKNOWN";
-  }
-const asset::VirtualObject* saveBound(const asset::VirtualObject& vob) {
-  if(vob.type!=asset::VirtualObjectType::zCVob || MovableVobs::classify(vob)!=nullptr) return &vob;
-  for(const auto& child:vob.children)
-    if(const auto* bound=saveBound(*child)) return bound;
   return nullptr;
   }
 
 Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRoot, const fs::path& file,
-                 const fs::path& contentRoot, bool treeOnly = false) {
+                 const fs::path& contentRoot, WorldData::AttachmentGroup* group = nullptr) {
   Result result;
   auto error=[&](const std::string& context,const std::exception& e) {
     auto text=file.string()+": "+context+e.what();
@@ -359,25 +293,28 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
     };
   try {
     auto doc=document(file);
-    if(treeOnly) {
+    if(group) {
       layerFields(doc,{"format","add"});
       array(member(doc,"add"));
       } else {
       layerFields(doc,{"format","add","remove","move","light","visual","effect"});
       }
-    std::unordered_map<uint32_t,Vob> base;
+    std::unordered_map<std::string,Row> base;
     std::set<uint32_t> ids;
     std::set<std::string> keys;
-    auto collect=[&](const Vob& v) {
-      ids.insert(v->id);
-      if(!isAdded(*v)) base.emplace(v->id,v); else keys.insert(key(*v));
+    auto collect=[&](const Row& v) {
+      ids.insert(v->handle);
+      if(!isAdded(*v)) base.emplace(v->placement.path,v); else keys.insert(key(*v));
       };
-    visitVobs(data.vobs,collect);
-    visitVobs(context.removed,[&](const Vob& v) { ids.insert(v->id); });
+    visitRows(data.scene,collect);
+    visitRows(context.removed,[&](const Row& v) { ids.insert(v->handle); });
     const auto visuals=layerVisuals(data,context,baseRoot,contentRoot);
-    std::vector<Vob> additions;
-    std::vector<uint32_t> removals;
-    struct Move { Vob target; Vec3 position; Mat3 rotation; };
+    std::vector<Row> additions;
+    std::vector<WorldEntities::Placement> placements;
+    for(const auto& placed:data.authored)
+      keys.insert(placed.key.path.substr(placed.key.path.rfind('/')+1));
+    std::set<std::string> removals;
+    struct Move { Row target; Vec3 position; Mat3 rotation; };
     std::vector<Move> moves;
     if(doc.HasMember("add")) {
       array(doc["add"]);
@@ -387,7 +324,27 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
           const auto key=layerString(member(entry,"key")); entryContext="key "+jsonString(key)+": ";
           require(keys.insert(key).second,"duplicate key");
           const auto kind=layerString(member(entry,"kind"));
-          Vob v;
+          WorldData::Attachment node;
+          std::shared_ptr<Visual> meshVisual;
+          node.key=key;
+          if(kind=="entity" && !group) {
+            layerFields(entry,{"key","kind","position","rotation","yaw_deg","components"});
+            const auto& parts=member(entry,"components");
+            layerFields(parts,{"model","collision"});
+            require(parts.HasMember("model") || parts.HasMember("collision"),"empty components");
+            auto& p=placements.emplace_back();
+            p.key=WorldEntities::Key::placed(data.source.world,"layer",key);
+            p.world={layerPosition(entry),layerRotation(entry)};
+            auto assetFor=[&](const char* field) {
+              auto name=layerString(member(parts,field));
+              for(auto& c:name) c=char(std::toupper(uint8_t(c)));
+              require(visuals.count(name)!=0,"unknown visual "+name);
+              return visuals.at(name)->name;
+              };
+            if(parts.HasMember("model")) p.components.emplace_back(WorldEntities::Model{assetFor("model")});
+            if(parts.HasMember("collision")) p.components.emplace_back(WorldEntities::Collision{assetFor("collision")});
+            continue;
+            }
           if(kind=="mesh") {
             layerFields(entry,{"key","kind","position","rotation","yaw_deg","visual","collision"});
             auto name=layerString(member(entry,"visual"));
@@ -396,21 +353,17 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
             require(visuals.count(name)!=0,"unknown visual "+name);
             const auto collision=layerString(member(entry,"collision"));
             require(collision=="none" || collision=="mesh","expected collision none or mesh");
-            v=std::make_shared<LayerVob>();
-            v->type=VirtualObjectType::zCVob; v->show_visual=true; v->cd_static=collision=="mesh";
-            v->visual=visuals.at(name);
-            v->visual_name=v->visual->name; v->associated_visual_type=v->visual->type;
+            meshVisual=visuals.at(name);
+            node.mesh=meshVisual->name;
+            node.collision=collision=="mesh";
             } else if(kind=="emitter") {
             layerFields(entry,{"key","kind","position","rotation","yaw_deg","pfx","flicker","up_cm"});
-            auto visual=std::make_shared<VisualParticleEffect>();
-            visual->type=VisualType::PARTICLE_EFFECT;
-            visual->name=particleName(layerString(member(entry,"pfx")),context,baseRoot,contentRoot);
-            auto emitter=std::make_shared<Emitter>();
+            node.particle=particleName(layerString(member(entry,"pfx")),context,baseRoot,contentRoot);
             // the flame's signal: smooth noise at pulse_hz plus trembling at jitter_hz, 1 +- amount (pfxmotion.h)
             if(entry.HasMember("flicker")) {
               const auto& f=entry["flicker"];
               layerFields(f,{"pulse_hz","jitter_hz","amount","seed"});
-              auto& fl=emitter->flicker;
+              auto& fl=node.lamp.flicker;
               fl.pulseHz=layerFloat(member(f,"pulse_hz"));
               require(fl.pulseHz>0 && fl.pulseHz<=30,"flicker.pulse_hz must be in 0..30");
               fl.jitterHz=layerFloat(member(f,"jitter_hz"));
@@ -421,14 +374,10 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
               require(seed.IsUint(),"flicker.seed must be an unsigned integer");
               fl.seed=seed.GetUint();
               }
-            v=std::move(emitter);
-            v->type=VirtualObjectType::zCVob; v->show_visual=true; v->cd_static=false;
-            v->visual=std::move(visual);
-            v->visual_name=v->visual->name; v->associated_visual_type=v->visual->type;
             } else if(kind=="light") {
             layerFields(entry,{"key","kind","position","rotation","yaw_deg","range","color","color_ani","range_ani","ani_fps","cookie","source_cm","near","flicker_from","jitter_cm","sway_hz","up_cm"});
-            auto light=std::make_shared<Light>();
-            light->type=VirtualObjectType::zCVobLight; light->light_type=LightType::POINT;
+            auto* light=&node.light.emplace();
+            light->light_type=LightType::POINT;
             light->range=layerFloat(member(entry,"range")); require(light->range>0,"range must be positive");
             light->color=layerColor(member(entry,"color"),"color");
             // flicker as the original's lights have it: colour and range keys looped at ani_fps, blended smoothly
@@ -461,59 +410,108 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
                       cookie.size()>4 && cookie.substr(cookie.size()-4)==".TGA","cookie: expected a texture name NAME.TGA");
               light->cookie=std::move(cookie);
               }
-            layerLamp(entry,*light,entry.HasMember("color_ani") || entry.HasMember("range_ani"));
-            light->is_static=true; light->on=true; light->can_move=false; light->cd_static=false;
-            v=std::move(light);
-            } else fail("expected kind mesh, light or emitter");
-          v->position=layerPosition(entry); v->rotation=layerRotation(entry);
+            layerLamp(entry,node.lamp,entry.HasMember("color_ani") || entry.HasMember("range_ani"));
+            light->is_static=true; light->on=true; light->can_move=false;
+            } else if(group && kind=="sound") {
+            layerFields(entry,{"key","kind","position","rotation","yaw_deg","clip","radius"});
+            auto& sound=node.sound.emplace();
+            sound.name=key;
+            sound.clip=layerString(member(entry,"clip"));
+            sound.radius=layerFloat(member(entry,"radius"));
+            require(sound.radius>0,"sound radius must be positive");
+            sound.mode=uint8_t(SoundMode::LOOP);
+            sound.enabled=true;
+            sound.obstruction=false;
+            } else fail(group ? "expected kind mesh, light, emitter or sound" : "expected kind mesh, light or emitter");
+          node.pose={layerPosition(entry),layerRotation(entry)};
           // a tree's fire over a wick that turns with a hand: the entry stands this far up the world's vertical from
           // its place in the slot, whatever the slot's tilt (the burning torch)
           if(entry.HasMember("up_cm")) {
-            require(treeOnly,"up_cm belongs to a vob tree");
+            require(group!=nullptr,"up_cm belongs to a vob tree");
             const float up=layerFloat(entry["up_cm"]);
             require(up>=-200 && up<=200,"up_cm must be in -200..200");
-            dynamic_cast<Added&>(*v).upCm=up;
+            node.up=up;
             }
-          dynamic_cast<Added&>(*v).key=key; v->vob_name=key; v->vob_static=true; v->cd_dynamic=v->cd_static; v->physics_enabled=false;
+          if(group) {
+            group->nodes.push_back(std::move(node));
+            continue;
+            }
+
+          // Stage layer records until all changes are validated.
+          Row v;
+          if(node.light) {
+            auto light=std::make_shared<Light>();
+            light->lamp=std::make_shared<LightPreset>(std::move(*node.light));
+            static_cast<LampExtra&>(*light)=std::move(node.lamp);
+            light->role=Role::Light;
+            v=std::move(light);
+            } else {
+            if(!node.particle.empty()) {
+              auto emitter=std::make_shared<Emitter>();
+              emitter->flicker=node.lamp.flicker;
+              v=std::move(emitter);
+              v->visual=std::make_shared<VisualParticleEffect>();
+              v->visual->type=VisualType::PARTICLE_EFFECT;
+              v->visual->name=std::move(node.particle);
+              } else {
+              v=std::make_shared<LayerModel>();
+              v->visual=std::move(meshVisual);
+              }
+            v->role=v->visual->type==VisualType::PARTICLE_EFFECT ? Role::Effect : Role::Model;
+            v->visible=true;
+            }
+          v->position=node.pose.position; v->rotation=node.pose.rotation;
+          v->fixed=node.collision;
+          v->placement=WorldEntities::Key::placed(data.source.world,"layer",key);
+          dynamic_cast<Added&>(*v).key=key; v->name=key; v->solid=node.collision;
           uint32_t hash=2166136261u;
           for(const char c:key) hash=(hash^uint8_t(c))*16777619u;
-          v->id=0x80000000u|(hash&0x7ffffffeu);
-          require(ids.insert(v->id).second,"layer ID collision");
+          v->handle=0x80000000u|(hash&0x7ffffffeu);
+          require(ids.insert(v->handle).second,"layer ID collision");
           additions.push_back(std::move(v));
           }
         catch(const std::exception& e) { error(entryContext,e); }
         }
       }
+    if(group) {
+      for(auto& node:group->nodes) {
+        const auto& from=node.lamp.flickerFrom;
+        if(from.empty()) continue;
+        const auto it=std::find_if(group->nodes.begin(),group->nodes.end(),[&](const auto& n){ return n.key==from; });
+        require(it!=group->nodes.end() && !it->particle.empty() && it->lamp.flicker.active(),
+                node.key+": flicker_from: no emitter "+jsonString(from)+" with flicker");
+        node.lamp.flicker=it->lamp.flicker;
+        }
+      result.added=group->nodes.size();
+      return result;
+      }
     // A base lamp edited in place, by its id: the colour (its own colour keys go), the range, and what the layer
     // gives its own lamps: "near", "source_cm", "flicker_from" (the base's colour and range keys go), "jitter_cm".
     // The id, the place and the tree stay, so a save made before or after the edit fits the lamp as it did
-    std::vector<std::pair<uint32_t,std::shared_ptr<BaseLight>>> relit;
+    std::vector<std::pair<std::string,std::shared_ptr<BaseLight>>> relit;
     if(doc.HasMember("light")) {
       array(doc["light"]);
       for(const auto& entry:doc["light"].GetArray()) {
         std::string entryContext="light: ";
         try {
-          const auto& value=member(entry,"id");
-          if(value.IsInt64()) entryContext="id "+std::to_string(value.GetInt64())+": ";
-          else if(value.IsUint64()) entryContext="id "+std::to_string(value.GetUint64())+": ";
-          require(value.IsUint(),"expected unsigned base ID");
-          const auto id=value.GetUint();
-          require(base.count(id)!=0,"unknown base ID");
+          const auto& value=member(entry,"key");
+          const auto id=layerString(value);
+          entryContext="key "+id+": ";
+          require(base.count(id)!=0,"unknown placement key");
           const auto& target=*base.at(id);
-          const auto* lamp=dynamic_cast<const asset::VLight*>(&target);
-          require(lamp!=nullptr,"class "+std::string(className(target.type))+" is not a lamp");
+          const auto* lamp=target.lamp ? &target : nullptr;
+          require(lamp!=nullptr,"class "+target.placement.path+" is not a lamp");
           require(std::none_of(relit.begin(),relit.end(),[&](const auto& r) { return r.first==id; }),"duplicate light id");
-          layerFields(entry,{"id","color","range","near","source_cm","flicker_from","jitter_cm","sway_hz","offset_cm"});
+          layerFields(entry,{"key","color","range","near","source_cm","flicker_from","jitter_cm","sway_hz","offset_cm"});
           require(entry.MemberCount()>1,"nothing to change");
-          const auto* earlier=dynamic_cast<const BaseLight*>(lamp);
-          auto edited=earlier!=nullptr ? std::make_shared<BaseLight>(*earlier) : std::make_shared<BaseLight>(*lamp);
+          auto edited=std::make_shared<BaseLight>(*lamp);
           if(entry.HasMember("color")) {
-            edited->color=layerColor(entry["color"],"color");
-            edited->color_animation_list.clear();
+            edited->lamp->color=layerColor(entry["color"],"color");
+            edited->lamp->color_animation_list.clear();
             }
           if(entry.HasMember("range")) {
-            edited->range=layerFloat(entry["range"]);
-            require(edited->range>0,"range must be positive");
+            edited->lamp->range=layerFloat(entry["range"]);
+            require(edited->lamp->range>0,"range must be positive");
             }
           layerLamp(entry,*edited,false);
           if(entry.HasMember("offset_cm")) {
@@ -525,8 +523,8 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
               }
             }
           if(entry.HasMember("flicker_from")) {
-            edited->color_animation_list.clear();
-            edited->range_animation_scale.clear();
+            edited->lamp->color_animation_list.clear();
+            edited->lamp->range_animation_scale.clear();
             }
           relit.emplace_back(id,std::move(edited));
           }
@@ -537,11 +535,11 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
     const auto signal=[&](LampExtra& lamp, const std::string& label) {
       if(lamp.flickerFrom.empty()) return;
       const Emitter* source=nullptr;
-      auto look=[&](const Vob& o) {
+      auto look=[&](const Row& o) {
         if(auto* e=dynamic_cast<const Emitter*>(o.get()); e!=nullptr && e->key==lamp.flickerFrom) source=e;
         };
       for(const auto& o:additions) look(o);
-      if(source==nullptr) visitVobs(data.vobs,look);
+      if(source==nullptr) visitRows(data.scene,look);
       if(source==nullptr || !source->flicker.active())
         result.errors.push_back(file.string()+": "+label+": flicker_from: no emitter "+
                                 jsonString(lamp.flickerFrom)+" with flicker");
@@ -550,30 +548,28 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
       };
     for(auto& v:additions)
       if(auto* light=dynamic_cast<Light*>(v.get())) signal(*light,"key "+jsonString(light->key));
-    for(auto& [id,lamp]:relit) signal(*lamp,"id "+std::to_string(id));
+    for(auto& [id,lamp]:relit) signal(*lamp,"id "+id);
     // A base mesh vob given another visual in place, by its id ("visual"): a model of the content takes the place
     // of the base's where the vob cannot be removed, because a lamp or a MOB under it holds saved state (a wall
     // torch's lamp hangs under its mesh). The id, the place, the tree and the collision flags stay, so a save fits
-    struct Swap { Vob target; std::shared_ptr<Visual> visual; };
+    struct Swap { Row target; std::shared_ptr<Visual> visual; };
     std::vector<Swap> swaps;
     if(doc.HasMember("visual")) {
       array(doc["visual"]);
       for(const auto& entry:doc["visual"].GetArray()) {
         std::string entryContext="visual: ";
         try {
-          const auto& value=member(entry,"id");
-          if(value.IsInt64()) entryContext="id "+std::to_string(value.GetInt64())+": ";
-          else if(value.IsUint64()) entryContext="id "+std::to_string(value.GetUint64())+": ";
-          require(value.IsUint(),"expected unsigned base ID");
-          const auto id=value.GetUint();
-          require(base.count(id)!=0,"unknown base ID");
+          const auto& value=member(entry,"key");
+          const auto id=layerString(value);
+          entryContext="key "+id+": ";
+          require(base.count(id)!=0,"unknown placement key");
           const auto& target=base.at(id);
-          layerFields(entry,{"id","visual"});
-          require(target->type==VirtualObjectType::zCVob && target->visual!=nullptr &&
+          layerFields(entry,{"key","visual"});
+          require(target->role==Role::Model && target->visual!=nullptr &&
                   (target->visual->type==VisualType::MESH || target->visual->type==VisualType::MULTI_RESOLUTION_MESH),
-                  "class "+std::string(className(target->type))+" is not a static mesh vob");
+                  "class "+target->placement.path+" is not a static mesh vob");
           require(MovableVobs::classify(*target)==nullptr,"the vob's physics is bound to its base ID");
-          require(std::none_of(swaps.begin(),swaps.end(),[&](const Swap& s) { return s.target->id==id; }),"duplicate visual id");
+          require(std::none_of(swaps.begin(),swaps.end(),[&](const Swap& s) { return s.target->placement.path==id; }),"duplicate visual id");
           auto name=layerString(member(entry,"visual"));
           require(name.find_first_of("/\\")==std::string::npos,"invalid visual name");
           for(auto& c:name) c=char(std::toupper(uint8_t(c)));
@@ -592,18 +588,16 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
       for(const auto& entry:doc["effect"].GetArray()) {
         std::string entryContext="effect: ";
         try {
-          const auto& value=member(entry,"id");
-          if(value.IsInt64()) entryContext="id "+std::to_string(value.GetInt64())+": ";
-          else if(value.IsUint64()) entryContext="id "+std::to_string(value.GetUint64())+": ";
-          require(value.IsUint(),"expected unsigned base ID");
-          const auto id=value.GetUint();
-          require(base.count(id)!=0,"unknown base ID");
+          const auto& value=member(entry,"key");
+          const auto id=layerString(value);
+          entryContext="key "+id+": ";
+          require(base.count(id)!=0,"unknown placement key");
           const auto& target=base.at(id);
-          layerFields(entry,{"id","pfx"});
-          require((target->type==VirtualObjectType::zCVob || target->type==VirtualObjectType::zCPFXController) &&
+          layerFields(entry,{"key","pfx"});
+          require((target->role==Role::Effect || target->role==Role::Emitter) &&
                   target->visual!=nullptr && target->visual->type==VisualType::PARTICLE_EFFECT,
-                  "class "+std::string(className(target->type))+" is not a vob with a particle effect");
-          require(std::none_of(swaps.begin(),swaps.end(),[&](const Swap& s) { return s.target->id==id; }),"duplicate effect id");
+                  "class "+target->placement.path+" is not a vob with a particle effect");
+          require(std::none_of(swaps.begin(),swaps.end(),[&](const Swap& s) { return s.target->placement.path==id; }),"duplicate effect id");
           auto visual=std::make_shared<asset::VisualParticleEffect>();
           visual->type=VisualType::PARTICLE_EFFECT;
           visual->name=particleName(layerString(member(entry,"pfx")),context,baseRoot,contentRoot);
@@ -618,25 +612,23 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
         std::string context=std::string(operation)+": ";
         try {
           const bool moving=std::string_view(operation)=="move";
-          const auto& value=moving ? member(entry,"id") : entry;
-          if(value.IsInt64()) context="id "+std::to_string(value.GetInt64())+": ";
-          else if(value.IsUint64()) context="id "+std::to_string(value.GetUint64())+": ";
-          require(value.IsUint(),"expected unsigned base ID");
-          const auto id=value.GetUint();
-          require(base.count(id)!=0,"unknown base ID");
+          const auto& value=moving ? member(entry,"key") : entry;
+          const auto id=layerString(value);
+          context="key "+id+": ";
+          require(base.count(id)!=0,"unknown placement key");
           const auto& target=*base.at(id);
-          if(const auto* bound=saveBound(target)) {
-            const auto kind=std::string(className(target.type));
-            const auto affected="id "+std::to_string(bound->id)+" class "+className(bound->type);
-            fail("class "+kind+" cannot "+operation+": "+affected+" has base-ID or tree-bound saved state");
+          if(const auto* bound=saveBound(data.scene,target)) {
+            const auto kind=target.placement.path;
+            const auto& affected=bound->placement.path;
+            fail("class "+kind+" cannot "+operation+": "+affected+" has saved state");
             }
-          require(moving || std::none_of(swaps.begin(),swaps.end(),[&](const Swap& s) { return s.target->id==id; }),
+          require(moving || std::none_of(swaps.begin(),swaps.end(),[&](const Swap& s) { return s.target->placement.path==id; }),
                   "visual or effect and remove of one id");
           if(moving) {
-            layerFields(entry,{"id","position","rotation","yaw_deg"});
+            layerFields(entry,{"key","position","rotation","yaw_deg"});
             moves.push_back({base.at(id),layerPosition(entry),layerRotation(entry)});
             } else {
-            removals.push_back(id);
+            removals.insert(id);
             base.erase(id);
             }
           }
@@ -644,22 +636,42 @@ Result applyFile(WorldData::Data& data, Context& context, const fs::path& baseRo
         }
       }
     if(!result.errors.empty()) return result;
-    // before the removals: a lamp's copy holds the children the lamp had when the file was read
     for(const auto& [id,lamp]:relit)
-      if(replaceLayerVob(data.vobs,id,lamp)) ++result.lit;
+      for(auto& row:data.scene)
+        if(row->placement.path==id) {
+          row=lamp;
+          ++result.lit;
+          break;
+          }
     for(auto& swap:swaps) {
-      swap.target->visual=swap.visual; swap.target->visual_name=swap.visual->name;
-      swap.target->associated_visual_type=swap.visual->type;
+      swap.target->visual=swap.visual;
       ++result.swapped;
       }
-    for(const auto id:removals)
-      if(removeLayerVob(data.vobs,id,context.removed)) ++result.removed;
+    if(!removals.empty()) {
+      // A removed transform forwards its children to its surviving parent.
+      std::vector<uint32_t> remap(data.scene.size());
+      size_t n=0;
+      for(size_t i=0;i<data.scene.size();++i) {
+        auto row=data.scene[i];
+        if(row->parent!=WorldEntities::NoParent) row->parent=remap[row->parent];
+        if(removals.contains(row->placement.path)) {
+          remap[i]=row->parent;
+          context.removed.push_back(row);
+          ++result.removed;
+          continue;
+          }
+        remap[i]=uint32_t(n);
+        data.scene[n++]=std::move(row);
+        }
+      data.scene.resize(n);
+      }
     for(auto& move:moves) {
       move.target->position=move.position; move.target->rotation=move.rotation;
       ++result.moved;
       }
-    result.added=additions.size();
-    data.vobs.insert(data.vobs.end(),additions.begin(),additions.end());
+    result.added=additions.size()+placements.size();
+    for(auto& p:placements) data.authored.push_back(std::move(p));
+    data.scene.insert(data.scene.end(),additions.begin(),additions.end());
     }
   catch(const std::exception& e) { error({},e); }
   return result;
@@ -676,16 +688,11 @@ fs::path baseRootFromWorldDir(const fs::path& baseWorldDir) {
   }
 } // namespace
 
-bool isAdded(const asset::VirtualObject& vob) {
+bool isAdded(const WorldEntities::SceneEntry& vob) {
   return dynamic_cast<const Added*>(&vob)!=nullptr;
   }
 
-float upCm(const asset::VirtualObject& vob) {
-  const auto* added=dynamic_cast<const Added*>(&vob);
-  return added ? added->upCm : 0.f;
-  }
-
-const std::string& key(const asset::VirtualObject& vob) {
+const std::string& key(const WorldEntities::SceneEntry& vob) {
   if(const auto* added=dynamic_cast<const Added*>(&vob)) return added->key;
   static const std::string empty;
   return empty;
@@ -736,14 +743,16 @@ Result check(const fs::path& baseWorldDir,const fs::path& file,GameHost::Particl
   return result;
   }
 
-Result readTree(std::vector<Vob>& tree, const fs::path& baseRoot, const fs::path& file, GameHost::ParticleNameCheck particleNames,
+Result readGroup(WorldData::AttachmentGroup& group, const fs::path& baseRoot, const fs::path& file, GameHost::ParticleNameCheck particleNames,
                 const fs::path& contentRoot, const std::map<std::string,fs::path>* ownMeshes) {
   WorldData::Data data;
   Context context;
   context.particleNames=std::move(particleNames);
   context.ownMeshes=ownMeshes;
-  auto result=applyFile(data,context,baseRoot,file,contentRoot,true);
-  if(result.errors.empty()) tree=std::move(data.vobs);
+  WorldData::AttachmentGroup parsed;
+  parsed.slotLocal=true;
+  auto result=applyFile(data,context,baseRoot,file,contentRoot,&parsed);
+  if(result.errors.empty()) group=std::move(parsed);
   return result;
   }
 

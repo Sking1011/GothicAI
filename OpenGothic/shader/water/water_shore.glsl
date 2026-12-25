@@ -59,6 +59,24 @@ float shoreVoronoi(vec2 p, float phase) {
   return sqrt(md);
   }
 
+// The colour rays differ by at most 0.027 cells. Share all nine animated
+// sites. Even across a cell boundary a site outside this neighbourhood
+// is at least 1.05 cells away, beyond saturation at 1 / 1.24.
+vec3 causticDistances(vec2 red, vec2 green, vec2 blue, float phase) {
+  vec2 cell = floor(green);
+  vec2 fr = red-cell, fg = green-cell, fb = blue-cell;
+  vec3 md = vec3(1.);
+  for(int j=-1;j<=1;++j) {
+    for(int i=-1;i<=1;++i) {
+      vec2 g = vec2(i,j);
+      vec2 site = g + (0.5 + 0.42*sin(phase + 6.2831853*shoreHash2(cell+g)));
+      vec2 r = site-fr, m = site-fg, b = site-fb;
+      md = min(md,vec3(dot(r,r),dot(m,m),dot(b,b)));
+      }
+    }
+  return md;
+  }
+
 // Energy-conserving animated underwater sunlight caustics with subtle R/G/B chromatic dispersion.
 // Modulates existing seabed radiance so dark stones stay grounded while sunlit sand/cobbles dance with light.
 vec3 applyWaterCaustics(vec3 bedColor, vec3 bedPos, float vertDepthCm, float camDistCm,
@@ -81,15 +99,13 @@ vec3 applyWaterCaustics(vec3 bedColor, vec3 bedPos, float vertDepthCm, float cam
   const vec2 sunHoriz = length(scene.sunDir.xz) > 0.01 ? normalize(scene.sunDir.xz) : vec2(1.0, 0.0);
   const vec2 dispDir  = vec2(-sunHoriz.y, sunHoriz.x) * (0.018 * clamp(vertDepthCm * 0.005, 0.0, 1.0));
 
-  vec3 web;
-  for(int c = 0; c < 3; ++c) {
-    const float ch = float(c - 1);
-    const vec2  uv = uvBase + dispDir * ch;
-    const float v1 = shoreVoronoi(uv + vec2(t * 0.20, -t * 0.14), t * 1.10);
-    const float v2 = shoreVoronoi(uv * 1.46 - vec2(t * 0.17, t * 0.22) + vec2(4.7, 9.3), -t * 0.90);
-    const float net = pow(clamp(min(v1, v2) * 1.24, 0.0, 1.0), 4.6);
-    web[c] = net;
-    }
+  vec2 red = uvBase-dispDir, blue = uvBase+dispDir;
+  vec2 drift = vec2(t*.20,-t*.14);
+  vec3 d1 = causticDistances(red+drift,uvBase+drift,blue+drift,t*1.10);
+  vec2 shift = vec2(t*.17,t*.22);
+  vec2 bias = vec2(4.7,9.3);
+  vec3 d2 = causticDistances(red*1.46-shift+bias,uvBase*1.46-shift+bias,blue*1.46-shift+bias,-t*.90);
+  vec3 web = pow(min(sqrt(min(d1,d2))*1.24,vec3(1.)),vec3(4.6));
 
   const vec3 modFactor = vec3(1.0) + (web - vec3(0.11)) * (0.90 * env);
   return max(bedColor * modFactor, vec3(0.0));
@@ -130,6 +146,20 @@ ShoreResult evalWaterShore(vec3 waterPos, vec3 waveN, float rayDepthCm, float ve
   // 1. Soft optical shoreline feathering (0..16 cm) dissolves the hard polygon intersection seam.
   r.softEdge = smoothstep(0.0, 16.0, contactDist);
 
+  // 6. Very subtle dark-Nordic coastal shallow scatter.
+  const float sunElev    = smoothstep(0.06, 0.28, scene.sunDir.y);
+  const float shallowEnv = smoothstep(8.0, 50.0, vertDepthCm) * exp(-vertDepthCm / 190.0);
+  r.shallowTint = vec3(0.002, 0.008, 0.009) * scene.sunColor * scene.exposure * (0.20 + 0.80 * shadow) * sunElev * shallowEnv;
+
+  // No shore bands can reach beyond 155 cm. Only steep whitecaps
+  // can still contribute there, and those fade completely at 48 m.
+  float steep = 1.0-clamp(abs(waveN.y),0.0,1.0);
+  if(distFade<=0. || (contactDist>=155. && (steep<=.16 || camDistCm>=4800.))) {
+    r.foamCover = 0.;
+    r.foamColor = vec3(0.);
+    return r;
+    }
+
   // Organic multi-octave warp so foam breaks up straight 2002 polygon shorelines into natural undulations.
   const float warpLo  = shoreFbm(waterPos.xz * 0.0065 + vec2(timeSec * 0.03, -timeSec * 0.02));
   const float warpHi  = shoreFbm(waterPos.xz * 0.022  - vec2(timeSec * 0.05,  timeSec * 0.04));
@@ -154,7 +184,6 @@ ShoreResult evalWaterShore(vec3 waterPos, vec3 waveN, float rayDepthCm, float ve
                            smoothstep(0.0, 0.18, swashEnv);
 
   // 4. Subtle lacy whitecaps on choppy open-water wave crests (distance-faded for clean TAA).
-  const float steep      = 1.0 - clamp(abs(waveN.y), 0.0, 1.0);
   const float crestEnv   = smoothstep(0.16, 0.38, steep) * smoothstep(35.0, 110.0, vertDepthCm) * waveEnergy;
   const float crestF     = crestEnv * smoothstep(0.50, 0.86, bubble) * (1.0 - smoothstep(2200.0, 4800.0, camDistCm)) * 0.45;
 
@@ -168,11 +197,6 @@ ShoreResult evalWaterShore(vec3 waterPos, vec3 waveN, float rayDepthCm, float ve
   const vec3  ambLit     = scene.ambient * 1.35 + NightAmbient * 0.25;
   const vec3  foamAlbedo = vec3(0.84, 0.88, 0.90);
   r.foamColor = foamAlbedo * (sunLit + ambLit) * scene.exposure;
-
-  // 6. Very subtle dark-Nordic coastal shallow scatter.
-  const float sunElev    = smoothstep(0.06, 0.28, scene.sunDir.y);
-  const float shallowEnv = smoothstep(8.0, 50.0, vertDepthCm) * exp(-vertDepthCm / 190.0);
-  r.shallowTint = vec3(0.002, 0.008, 0.009) * scene.sunColor * scene.exposure * (0.20 + 0.80 * shadow) * sunElev * shallowEnv;
 
   return r;
   }

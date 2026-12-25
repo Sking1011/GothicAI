@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gothicai.dev/sdk/v4/schemas/ai/wraths.schema.json",
+  "title": "GothicAI WorldPack: ai/wraths.json",
+  "type": "object",
+  "additionalProperties": {
+    "type": ["object", "string", "null"],
+    "properties": {
+      "_op": {
+        "type": "string",
+        "enum": ["merge", "remove", "disable"]
+      },
+      "patience": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "unforgivable": {
+        "type": "string"
+      },
+      "spell": {
+        "type": "string"
+      },
+      "last_word": {
+        "type": "string"
+      },
+      "card": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

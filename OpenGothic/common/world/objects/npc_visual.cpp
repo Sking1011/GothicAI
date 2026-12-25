@@ -2,6 +2,7 @@
 #include "npc_melee.h"
 #include "npc_melee_shadow.h"
 #include "graphics/mesh/skeleton.h"
+#include "graphics/mesh/anim_coverage.h"
 #include "graphics/effect.h"
 #include "game/bodycontroller.h"
 #include "game/bodyobservations.h"
@@ -13,6 +14,7 @@
 #include "world/objects/item.h"
 #include "world/world.h"
 #include "utils/fileext.h"
+#include "utils/hotpath.h"
 #include "utils/string_frm.h"
 #include "camera.h"
 #include "frameprofile.h"
@@ -44,10 +46,23 @@ void Npc::stopDlgAnim(bool atEase) {
   visual.stopDlgAnim(*this,atEase);
   }
 
+bool Npc::createLogicalBody() const {
+  if(inTransit() || physic.isLogical())
+    return true;
+  if(hasSimTier() || isPlayer() || !owner.npcPhysicsStreaming())
+    return false;
+  // Both modes place the fresh roster against the same startup geometry
+  // and neighbouring actors. A restored roster is already placed.
+  return owner.tickCount()!=0;
+  }
+
 void Npc::setVisual(std::string_view visual) {
   auto skelet = Resources::loadSkeleton(visual);
   setVisual(skelet);
-  setPhysic(owner.physic()->addGhostObj(skelet));
+  const bool enabled=!physic.isLogical() || physic.collisionRequested();
+  setPhysic(owner.physic()->addGhostObj(skelet,createLogicalBody()));
+  if(!enabled)
+    physic.setEnable(false);
   }
 
 bool Npc::hasOverlay(std::string_view sk) const {
@@ -116,6 +131,7 @@ void Npc::dropTorch(bool burnout) {
   if(!isUsingTorch())
     return;
 
+  HotPath::Event event; // the torch becomes an item, once
   string_frm overlay(visual.visualSkeletonScheme(), humansTorchOverlay);
   visual.setTorch(false,owner);
   delOverlay(overlay);
@@ -344,18 +360,22 @@ void Npc::clearSlotItem(std::string_view slot) {
   }
 
 void Npc::updateWeaponSkeleton() {
-  if(simTickState.idleParked)
+  if(actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   visual.updateWeaponSkeleton(invent.currentMeleeWeapon(),invent.currentRangedWeapon());
   }
 
 void Npc::setPhysic(DynamicWorld::NpcItem &&item) {
   physic = std::move(item);
+  if(physic.isLogical())
+    meleeShadowSuspended=true;
   physic.setUserPointer(this);
   physic.setPosition(Vec3{x,y,z});
   physic.setRotation(angle);
   if(ragdoll)
     physic.setEnable(false);
+  if(!physic.isLogical())
+    owner.noteNpcRagdollPrepare(*this);
   }
 
 void Npc::setFatness(float f) {
@@ -385,7 +405,7 @@ const Animation::Sequence* Npc::playAnimByName(std::string_view name, BodyState 
   if(currentInteract!=nullptr)
     syncDeferredAnimation();
   const auto result = visual.startAnimAndGet(*this,name,calcAniComb(),bs,force);
-  if(result!=nullptr && simTickState.idleParked)
+  if(result!=nullptr && actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   return result;
   }
@@ -479,7 +499,7 @@ const Animation::Sequence* Npc::setAnimAngGet(Anim a, uint8_t comb) {
   if(visual.visualSkeleton()==nullptr)
     return nullptr;
   const auto result = visual.startAnimAndGet(*this,a,comb,st,wlk);
-  if(result!=nullptr && simTickState.idleParked)
+  if(result!=nullptr && actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
   if(result!=nullptr && isUsingItemInHand() && (a==Anim::AttackBlock || a==Anim::Jump || a==Anim::JumpUp ||
      a==Anim::JumpUpLow || a==Anim::JumpUpMid || a==Anim::JumpHang))
@@ -818,26 +838,29 @@ void Npc::updateTransform() {
   }
 
 void Npc::deferAnimation(uint64_t dt) {
-  const bool first = animLodPendingDt==0 && dt!=0;
-  animLodPendingDt += dt;
-  if(first)
+  if(actorAnimation.defer(dt)) {
     owner.noteNpcCellChange(*this);
+    owner.noteNpcDeferredAnimation(*this);
+    }
   }
 
 void Npc::deferSocietyAnimation(uint64_t dt) {
-  const bool first = !societyAnimationDebt || animLodPendingDt==0;
-  animLodPendingDt += dt;
-  societyAnimationDebt = true;
+  const bool wasDeferred = actorAnimation.pending>0;
+  const bool first = !actorAnimation.societyDebt || !wasDeferred;
+  const bool queued=actorAnimation.defer(dt);
+  actorAnimation.societyDebt = true;
   if(first)
     owner.noteNpcCellChange(*this);
+  if(queued)
+    owner.noteNpcDeferredAnimation(*this);
   }
 
 void Npc::syncDeferredAnimation() const {
-  if((animLodPendingDt==0 && !societyPoseSuspended) || !AnimationLod::canSyncOnRead())
+  if((actorAnimation.pending==0 && !societyPoseSuspended) || !AnimationLod::canSyncOnRead())
     return;
   if(societyPoseSuspended)
     const_cast<Npc*>(this)->wakeSociety();
-  if(animLodPendingDt==0)
+  if(actorAnimation.pending==0)
     return;
   AnimationLod::noteSync();
   // A physical read may follow another pose update and a relocation at the
@@ -985,22 +1008,25 @@ void Npc::updateCharacterVisualHeight() {
     durtyTranform |= TR_Pos;
   }
 
-void Npc::updateAnimation(uint64_t dt, bool force) {
+void Npc::updateAnimation(uint64_t dt, bool force, const AnimationLod::View* coverageView) {
+  HotPath::Scope hot;
+  if(inTransit())
+    return;
   FrameProfile::Scope timing(FrameProfile::Zone::ActorAnimationCpu,FrameProfile::watchedActor(this));
   // After the animation pass: the steps it planned may no longer hold for this NPC.
   AnimationTail::noteAnimationUpdate();
   // Frames the animation LOD skipped: the pose follows the world clock, the
   // smoothing filters and effects get the whole interval at once.
   const bool wasDeferred = hasDeferredAnimation();
-  const uint64_t deferredDt = animLodPendingDt;
+  const uint64_t deferredDt = actorAnimation.consume();
   const uint64_t rawFrameDt = dt;
-  if(hasDeferredAnimation()) {
-    dt += animLodPendingDt;
-    animLodPendingDt = 0;
+  if(wasDeferred) {
+    dt += deferredDt;
     owner.noteNpcCellChange(*this);
+    owner.noteNpcDeferredAnimation(*this);
     }
-  if(societyAnimationDebt) {
-    societyAnimationDebt = false;
+  if(actorAnimation.societyDebt) {
+    actorAnimation.societyDebt = false;
     FrameProfile::add(FrameProfile::Amount::SocietyAnimCatchUp,1);
     }
   if(lieVisualYOffset!=0) {
@@ -1051,7 +1077,7 @@ void Npc::updateAnimation(uint64_t dt, bool force) {
   if(!frozen && !ragdoll)
     syncAtt |= visual.updateLean(*this,dt);
   syncAtt |= visual.updateAnimation(this,nullptr,owner,dt,force,frozen);
-  if(!frozen) {
+  if(!frozen && AnimCoverage::enabled()) {
     std::string_view parkourKind;
     if(isInParkourTraversal())
       parkourKind = mvAlgo.isTraversalActive() ? TraversalSignal::kindName(mvAlgo.traversalPlan().kind) : "climb";
@@ -1060,7 +1086,9 @@ void Npc::updateAnimation(uint64_t dt, bool force) {
         visual.recordAnimCoverage(deferredDt+effectiveFrameDt,false,parkourKind);
       } else if(effectiveFrameDt>0) {
       bool visibleOnScreen = true;
-      if(auto* gs = GameServices::tryInst(); gs!=nullptr && gs->camera()!=nullptr) {
+      if(coverageView!=nullptr) {
+        visibleOnScreen = coverageView->probeVisible(*this);
+        } else if(auto* gs = GameServices::tryInst(); gs!=nullptr && gs->camera()!=nullptr) {
         AnimationLod::View lodView;
         lodView.make(gs->camera()->viewProj(),gs->camera()->originLwc(),nullptr);
         visibleOnScreen = lodView.probeVisible(*this);
@@ -1100,7 +1128,7 @@ void Npc::updateAnimation(uint64_t dt, bool force) {
     const char* v = std::getenv("OPENGOTHIC_FOOTIK_WATCHED_ONLY");
     return v!=nullptr && v[0]=='1';
     }();
-  if(!footIkWatchedOnly || BodyObservations::watched(*this))
+  if(!usesSimplifiedMovement() && (!footIkWatchedOnly || BodyObservations::watched(*this)))
     syncAtt |= visual.updateFootIk(*this,owner,dt,isAlignedToGround());
   syncAtt |= visual.updateAim(*this,dt);
   syncAtt |= visual.updateGaze(*this,dt);

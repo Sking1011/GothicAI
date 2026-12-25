@@ -36,8 +36,8 @@ void storePage(ivec2 pId, ivec3 at, ivec2 tile, ivec2 size) {
   atomicMax(vsm.header.pageCount, pageId+1);
 
   at += ivec3(tile,0);
-  const uint prime = imageLoad(pageTbl, at).r & 0x1;
-  imageStore(pageTbl, at, uvec4((pageId << 16u) | prime));
+  // The lowest bit keeps an entry of page 0 apart from an empty one, also for the filler tiles of a quad.
+  imageStore(pageTbl, at, uvec4((pageId << 16u) | 1u));
 
   imageStore(dbg, pId, uvec4(size.y));
   //imageStore(dbg, pId, uvec4(1));

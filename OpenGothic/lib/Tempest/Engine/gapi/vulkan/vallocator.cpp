@@ -27,6 +27,9 @@ size_t tempestProbeVulkanGpuBytes() {
 
 // readback staging buffers from this size on get a memory page of their own
 static const size_t ReadbackDedicatedSize = 1024*1024;
+// A 128 MiB page can exhaust host-visible VRAM or become fully resident
+// in system memory for a single small texture transfer.
+static const uint32_t SmallBufferPageSize = 1024*1024;
 // large upload buffers (e.g. InstanceStorage::patchGpu) get their own VkDeviceMemory and mmapSync so
 // background upload worker writes never block main-thread DrawClusters / UBO / PFX updates on a shared page
 static const size_t UploadDedicatedSize   = 512*1024;
@@ -111,6 +114,8 @@ VAllocator::Provider::~Provider() {
   }
 
 VAllocator::Provider::DeviceMemory VAllocator::Provider::alloc(size_t size, uint32_t typeId) {
+  {
+  std::lock_guard<std::mutex> guard(syncLast);
   if(lastFree.impl!=VK_NULL_HANDLE){
     if(lastType==typeId && lastSize==size){
       DeviceMemory memory=lastFree;
@@ -120,6 +125,7 @@ VAllocator::Provider::DeviceMemory VAllocator::Provider::alloc(size_t size, uint
     release(lastFree, lastSize, lastType);
     lastFree={};
     }
+  }
   VkDeviceMemory memory=VK_NULL_HANDLE;
 
   VkMemoryAllocateInfo memoryAllocateInfo;
@@ -156,6 +162,7 @@ VAllocator::Provider::DeviceMemory VAllocator::Provider::alloc(size_t size, uint
   }
 
 void VAllocator::Provider::free(VAllocator::Provider::DeviceMemory m, size_t size, uint32_t typeId) {
+  std::lock_guard<std::mutex> guard(syncLast);
   if(lastFree.impl!=VK_NULL_HANDLE)
     release(lastFree, lastSize, lastType);
 
@@ -295,6 +302,9 @@ VBuffer VAllocator::alloc(const void *mem, size_t size, MemUsage usage, BufferHe
     if(memId.typeId==uint32_t(-1))
       continue;
 
+    const bool smallUpload = bufHeap==BufferHeap::Upload &&
+                             (usage==MemUsage::Transfer || (props[i] & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)!=0);
+    memRq.pageSize = (bufHeap==BufferHeap::Readback || smallUpload) ? SmallBufferPageSize : 0;
     ret.page = allocMemory(memRq,memId.heapId,memId.typeId,memId.hostVisible);
     if(!ret.page.page)
       continue;
@@ -404,7 +414,12 @@ VTexture VAllocator::alloc(const uint32_t w, const uint32_t h, const uint32_t d,
   getImgMemoryRequirements(memRq,ret.impl);
 
   VDevice::MemIndex memId = provider.device->memoryTypeIndex(memRq.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,VK_IMAGE_TILING_OPTIMAL);
-  ret.page = allocMemory(memRq,memId.heapId,memId.typeId,false);
+  if(keepImages.load(std::memory_order_relaxed) && !memRq.dedicatedRq) {
+    ret.page     = kept.alloc(memRq.size,memRq.alignment,memId.heapId,memId.typeId,false);
+    ret.keptPage = ret.page.page!=nullptr;
+    }
+  if(!ret.page.page)
+    ret.page = allocMemory(memRq,memId.heapId,memId.typeId,false);
 
   if(!ret.page.page) {
     ret.alloc = nullptr;
@@ -428,9 +443,13 @@ VTransientHeap::VTransientHeap(VAllocator& alloc, VkDeviceMemory mem, size_t siz
   : alloc(&alloc), memory(mem), size(size), typeId(typeId) {
   }
 
+VTransientHeap::VTransientHeap(VAllocator& alloc, const VAllocator::Allocation& page, uint32_t typeId)
+  : alloc(&alloc), memory(page.page->memory.impl), size(page.size), typeId(typeId), page(page) {
+  }
+
 VTransientHeap::~VTransientHeap() {
   if(alloc!=nullptr && memory!=VK_NULL_HANDLE)
-    alloc->freeTransientMemory(memory, size, typeId);
+    alloc->freeTransientMemory(*this);
   }
 
 static VkImageCreateInfo makeAliasedAttachmentInfo(const VDevice& device, uint32_t w, uint32_t h,
@@ -489,6 +508,14 @@ AbstractGraphicsApi::PTransientHeap VAllocator::allocTransientHeap(size_t byteSi
   if(memId.typeId==uint32_t(-1))
     throw std::system_error(Tempest::GraphicsErrc::OutOfVideoMemory);
 
+  if(keepImages.load(std::memory_order_relaxed)) {
+    // The images of the heap are aligned from its start: the start suits any of them.
+    const size_t heapAlign = 1024*1024;
+    const auto   part      = kept.alloc(byteSize,heapAlign,memId.heapId,memId.typeId,false);
+    if(part.page!=nullptr)
+      return AbstractGraphicsApi::PTransientHeap(new VTransientHeap(*this, part, memId.typeId));
+    }
+
   VkMemoryAllocateInfo allocInfo = {};
   allocInfo.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
   allocInfo.allocationSize  = byteSize;
@@ -504,11 +531,20 @@ AbstractGraphicsApi::PTransientHeap VAllocator::allocTransientHeap(size_t byteSi
   return AbstractGraphicsApi::PTransientHeap(new VTransientHeap(*this, memory, byteSize, memId.typeId));
   }
 
-void VAllocator::freeTransientMemory(VkDeviceMemory mem, size_t size, uint32_t typeId) {
-  vkFreeMemory(dev, mem, nullptr);
-  provider.count(typeId, size, false);
+void VAllocator::freeTransientMemory(VTransientHeap& heap) {
+  if(heap.page.page!=nullptr) {
+    kept.free(heap.page);
+    return;
+    }
+  vkFreeMemory(dev, heap.memory, nullptr);
+  provider.count(heap.typeId, heap.size, false);
   if(tempestLoadProbeEnabled())
-    probeBytes.fetch_sub(size, std::memory_order_relaxed);
+    probeBytes.fetch_sub(heap.size, std::memory_order_relaxed);
+  }
+
+void VAllocator::keepImageMemory(bool keep) {
+  if(keepImages.exchange(keep)!=keep)
+    kept.setKeepEmpty(keep);
   }
 
 VTexture VAllocator::allocAliased(VTransientHeap& heap, size_t offset, uint32_t w, uint32_t h, TextureFormat frm) {
@@ -523,8 +559,9 @@ VTexture VAllocator::allocAliased(VTransientHeap& heap, size_t offset, uint32_t 
 
   VkResult code = VK_SUCCESS;
   {
-    std::lock_guard<std::mutex> guard(heap.bindSync);
-    code = vkBindImageMemory(dev, ret.impl, heap.memory, VkDeviceSize(offset));
+    // a kept page is shared with images outside of the heap
+    std::lock_guard<std::mutex> guard(heap.page.page!=nullptr ? heap.page.page->mmapSync : heap.bindSync);
+    code = vkBindImageMemory(dev, ret.impl, heap.memory, VkDeviceSize(heap.page.offset+offset));
   }
   if(code!=VK_SUCCESS) {
     vkDestroyImage(dev, ret.impl, nullptr);
@@ -556,7 +593,7 @@ void VAllocator::free(VTexture &buf) {
     vkDestroyImage  (dev,buf.impl,nullptr);
     }
   if(buf.page.page!=nullptr)
-    allocator.free(buf.page);
+    (buf.keptPage ? kept : allocator).free(buf.page);
   }
 
 void VAllocator::getMemoryRequirements(MemRequirements& out, VkBuffer buf) {
@@ -614,6 +651,7 @@ void VAllocator::getImgMemoryRequirements(MemRequirements& out, VkImage img) {
     out.dedicated =
         (memDedicatedRq.requiresDedicatedAllocation != VK_FALSE) ||
         (memDedicatedRq.prefersDedicatedAllocation  != VK_FALSE);
+    out.dedicatedRq = (memDedicatedRq.requiresDedicatedAllocation != VK_FALSE);
     return;
     }
 
@@ -631,9 +669,9 @@ VAllocator::Allocation VAllocator::allocMemory(const VAllocator::MemRequirements
   if(memRq.dedicated) {
     ret = allocator.dedicatedAlloc(memRq.size,align,heapId,typeId,hostVisible);
     if(!ret.page && !memRq.dedicatedRq)
-      ret = allocator.alloc(memRq.size,align,heapId,typeId,hostVisible);
+      ret = allocator.alloc(memRq.size,align,heapId,typeId,hostVisible,memRq.pageSize);
     } else {
-    ret = allocator.alloc(memRq.size,align,heapId,typeId,hostVisible);
+    ret = allocator.alloc(memRq.size,align,heapId,typeId,hostVisible,memRq.pageSize);
     }
   return ret;
   }

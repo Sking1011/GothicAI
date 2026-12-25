@@ -9,7 +9,7 @@ overlay off
 view full
 mark trace_crime_ready
 waitai broken setup 180000
-destruction2 farm 19355
+destruction2 farm NEWWORLD.ZEN/base_gothic/19355
 wait 600
 mark fence_ready
 waitai broken hero_attack 120000

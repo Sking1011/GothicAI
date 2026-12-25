@@ -33,8 +33,7 @@ struct StoryActionResult final {
 
 // Pure RPG-layer declarative story, quest, dialog, chapter, and world-trigger runtime.
 // Zero dependency on Daedalus, GameScript, or OPENGOTHIC_BASE.
-// Persistent story state lives in ModStateStore (`mods/state/__story.json`, `mods/once.json`, `mods/quests.json`),
-// preserving v59 save compatibility with zero binary format changes.
+// Persistent story state lives in ModStateStore (`mods/state/__story.json`, `mods/once.json`, `mods/quests.json`).
 class RpgStoryRuntime final {
   public:
     static constexpr std::string_view StoryNamespace   = "__story";

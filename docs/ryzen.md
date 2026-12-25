@@ -6,12 +6,18 @@
 
 - **Launch and base.** `scripts/ryzen.sh setup` prepares settings and ready base; before `e2e`, `bench` and `pytest` wrapper checks changes. `SCENARIO=<имя> scripts/ryzen.sh e2e` the test runs one scenario, `scripts/ryzen.sh pytest <файлы>` - selected tests. `scripts/ryzen_game.py` checks `game-settings` and prints to run folders, locks and gq. Compatible basis is mandatory; installation is not completely copied. `LLM=auto` uses OFF/GIVEN groups, unannounced `off` calls fail verification. Group composition, torch environment, personal play, `memprobe` and launch variables [run-out](ryzen-runs.md).
 - **Line and windows.** Preparation and play - individual applications `gq`; build usually `quick` with `RYZEN_JOBS=12`, server pytest — 4 stream. `RYZEN_MAX` sets the application deadline, `RYZEN_LOCK_WAIT` - waiting for admission. The window has three slots; general games use `--display --display-shared`, custom windows and sensitive scenarios – exclusive security clearance. Ports are assigned by slot. Bench defaults without a window; `RYZEN_BENCH_CLASS=quiet` includes the measurement on a quiet machine; explicit `TEMPEST_OFFSCREEN=1` keeps it windowless. Image locks, the custodian of the application, SIGKILL repeats and the window return conditions - in the [line-out](ryzen-queue.md).
-- **Assemblies and caches.** `scripts/ryzen-build.sh` target `RelWithDebInfo`, `-O2 -g1 -DNDEBUG`; the engine and `storygraph` are common to the source hash `~/gothic-ai/engine-cache/`. When you miss, the assembly goes in its own way worktree; the compilation cache turns off `RYZEN_CCACHE=0`, `scripts/ryzen.sh clean-cache` clears it under lock.  SDK checks, environment readiness and rules for deleting records [queue and caches](ryzen-queue.md).
+- **Builds and caches.** The Linux runner checks `~/gothic-ai/engine-cache/` by source hash for the engine and storygraph. Misses use [two shared slots](ryzen-storage.md#linux-runner) and the existing ccache. `RYZEN_CCACHE=0` disables Linux compiler caching. `scripts/ryzen.sh clean-cache` clears eligible binary cache entries under lock. See [queue and caches](ryzen-queue.md).
 - **Hosts and game mode.** Screenless benches with `BENCH_HOST=auto` try dev-ubuntu → Ryzen → Mac, windows — Ryzen → Mac; `BENCH_HOST=ryzen|dev-ubuntu|local` anchor.  dev-ubuntu profile limits build to six threads, does not have NAS Ryzen and does not accept `RYZEN_BENCH_ARCHIVE`. On Ryzen, the game uses existing Xwayland and NVIDIA Vulkan, physical sound disabled. E2E  30 FPS, `E2E_MAX_FPS=0` limited. Commands and limitations - in [run-out](ryzen-runs.md).
 
 Stop and Clean Up: `scripts/gq cancel <id>` Cancelled, Status Watch `scripts/gq status`; line-in. `scripts/ryzen.sh clean` cleansing up his completed work; if Linux `ryzen` is not available (or `RYZEN_HOST=ryzen-win`), `clean` and `du` automatically switch to Windows `ryzen-win` (`scripts/ryzen_win.py`, root `D:\gothic-ai\e2e\<worktree>` and `D:\gothic-ai\perf-stand\<checkout>`).  SIGKILL allows up to four launches before checks start, then the code returns 76; no re-tests after the start of the checks. If the logs are not available, the deleted data is stored. Common processes and other people's folders do not touch.
 
+On Windows, [vanilla_line](ryzen-runs.md#windows-vanilla_line) runs locally through `scripts/gq` with an isolated game directory. Use `py -3 scripts/gq status` to check the shared queue.
+
 Checks: one desired e2e, selected `pytest`, contract queue and storage script tests. Details of `scripts/e2e.sh`, GIVEN groups, arena preparation, limits and logs - in [run-out](ryzen-runs.md) and [line](ryzen-queue.md);  NAS checks are listed below.
+
+### Windows Ryzen
+
+The [Windows runner](ryzen-storage.md#windows-runner) shares two locked slots across the island, full game, contracts and benchmarks. It checks free space, requires the shared 20 GiB sccache and keeps each run isolated. Windows performance runs can reuse a converted base by omitting `-BaseDir`. Completed downloads go to the mounted NAS with SHA-256 verification. Check `RYZEN_HOST=ryzen-win scripts/ryzen.sh du` for usage. The runner collects [closed scratch directories](ryzen-storage.md#windows-temporary-files) after 48 hours of inactivity.
 
 ### Disk cleaner
 
@@ -22,6 +28,16 @@ Checks: one desired e2e, selected `pytest`, contract queue and storage script te
 `scripts/nas_archive.py move`  `gq --archive DIR` transfers results to `/mnt/shared/gothic-ai/` with SHA-256 reconciliation before removing the source.  CIFS Mount and Acceptable Path; `--dry-run` it just shows you the plan `--keep-local` retainer. Root settings, errors, cancellations and checks of `test_nas_archive.py`, `test_gq.py`, `test_gq_job.py`  [transferability](ryzen-storage.md#transfer-of-results-to-nas).
 
 ## Plan and log
+
+2026-12-22 — Windows jobs use temporary storage on the work drive and collect completed scratch directories at admission. Both systems prefer compatible build slots and verify the configuration after locking.
+
+2026-12-22 — Extended the Windows pool to engine, contract and benchmark builds. Added the [controller for older worktrees](ryzen-storage.md#builds-from-older-worktrees) and a Linux pool for CMake intermediates. Each task publishes its own runtime before the lease ends.
+
+2026-12-22 — Added the [Windows build pool and storage checks](ryzen-storage.md#windows-runner) in `scripts/ryzen_win.py` and `scripts/windows/ryzen-storage.ps1`. Repeated MSVC links now emit the archive extraction records required by the engine layer check.
+
+On Ryzen, a cold build and contract took 282.1 s. Reusing the slot under a different worktree name with two source timestamps changed took 15.1 s. Filling the empty second slot took 116.5 s with 778 compiler cache hits and zero misses. Both targets checked 28 archive members in each slot. The cold run reported one forbidden Steam path in ETW. The second run passed all 900 frames. Nine files matched their Windows SHA-256 hashes after accounting for AppleDouble metadata on SMB.
+
+2026-12-22 — Added the [Windows vanilla_line run](ryzen-runs.md) through the shared queue with isolated saves and log checks. The first run exposed missing dialogue names in two events. After fixing `GameSession::dialogExec`, all 12 checks passed. [Report](../reports/compute/2026-12-22-windows-vanilla-line/README.md).
 
 2026-12-08: `scripts/ryzen.sh clean`  `du` (like `scripts/island.sh`) received automatic follow-up on Windows `ryzen-win` via `scripts/ryzen_win.py`, when Linux `ryzen` is not available or is given `RYZEN_HOST=ryzen-win` ( `D:\gothic-ai\e2e\<worktree>` storage under lock `<worktree>.lock`).  `scripts/tests/test_ryzen_win.py` and live `island.sh` → `du` → `clean` → `du` on `ryzen-win`. [Report](../reports/compute/2026-12-08-windows-island/README.md).
 

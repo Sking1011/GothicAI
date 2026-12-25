@@ -42,6 +42,7 @@
 #include "utils/gthfont.h"
 #include "utils/fileutil.h"
 
+#include <thread>
 #include <zenkit/Vfs.hh>
 #include <zenkit/DaedalusScript.hh>
 #include "daedalus/vm.h"
@@ -1865,6 +1866,10 @@ struct BaseContentContract {
     const auto after = json(censusPath);
     require(after["files"]==before["files"] && after["runtime_programs"]["selections"].Empty(),
             "camera records must open neither original Camera.dat nor a VM program");
+    for(const auto* key:{"replacements","base_misses"})
+      for(const auto& row:after[key].GetArray())
+        require(std::string_view(row["name"].GetString())!="DIALOGCAMS.ZEN",
+                "camera presets requested the auxiliary dialog camera tree");
     const auto recordPath = "base/"+section.lexically_relative(base).generic_string();
     const auto& replacements = after["replacements"];
     require(std::any_of(replacements.Begin(),replacements.End(),[&](const auto& row) {
@@ -2777,6 +2782,29 @@ struct BaseContentContract {
     add("P15_ZERO.WAV",zeroPcm,"sound","P15_ZERO.WAV");
     add("P15_TINY.WAV",tiny,"sound","P15_TINY.WAV");
     auto previousExternal=std::move(gothic.externalSoundFn);
+    {
+      // A recorded line loaded ahead (SpeechLoader) with the bridge connected: off this thread for the lines of the
+      // game, never kept for those of the bridge, which can be hushed or replaced until they begin
+      const auto samples=[](std::string_view cue) {
+        const auto line=Resources::loadSpeech(cue);
+        size_t count=0; uint16_t channels=0; uint32_t rate=0;
+        const auto* data=line->sound.samples16(count,channels,rate);
+        return data==nullptr ? std::vector<int16_t>() : std::vector<int16_t>(data,data+count);
+        };
+      const std::vector<int16_t> native={-32768,32767,-1,1,4660,-4660};
+      gothic.externalSoundFn=[](std::string_view,std::vector<uint8_t>&) { return false; };
+      require(!Resources::requestSpeech("P15_SPEECH.WAV"),"a line of the game must be loaded off the calling thread");
+      for(int i=0; i<5000 && !Resources::requestSpeech("P15_SPEECH.WAV"); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      require(Resources::requestSpeech("P15_SPEECH.WAV") && samples("P15_SPEECH.WAV")==native,"speech loaded ahead differs");
+      require(Resources::requestSpeech("P15_MISSING.WAV") && samples("P15_MISSING.WAV").empty(),"a missing line must not wait");
+      gothic.externalSoundFn=[&](std::string_view,std::vector<uint8_t>& data) { data=externalPcm; return true; };
+      require(Resources::requestSpeech("P15_SPEECH.WAV") && samples("P15_SPEECH.WAV")==std::vector<int16_t>{123,-456} &&
+              samples("P15_MISSING.WAV")==std::vector<int16_t>{123,-456},"a voice of the bridge goes before a kept line");
+      gothic.externalSoundFn=[](std::string_view,std::vector<uint8_t>&) { return false; };
+      require(samples("P15_SPEECH.WAV")==native,"a voice of the bridge must not be kept");
+      gothic.externalSoundFn={};
+      }
     require(Resources::writeCensus(),"cannot write audio runtime baseline");
     const auto before=json(censusPath);
     const auto check=[](const Tempest::Sound& sound,uint16_t channels,const std::vector<int16_t>& samples,const std::string& field) {
@@ -2786,20 +2814,29 @@ struct BaseContentContract {
       require(data!=nullptr && count==samples.size() && actualChannels==channels && rate==1000,field+": decoded PCM metadata differs");
       if(count!=0) bytes(data,samples.data(),count*sizeof(int16_t),field+" PCM samples");
       };
+    require(!Resources::prepareSoundBuffers({"P15_PCM.WAV","P15_ZERO.WAV"}),"expected a pending base audio read");
+    resources.pendingAudio.wait();
+    require(Resources::prepareSoundBuffers({"p15_pcm.wav \t","P15_ZERO.WAV"}),"verified payload must be ready");
     check(Resources::loadSoundBuffer("p15_pcm.wav \t"),2,{-32768,32767,-1,1,4660,-4660},"native PCM");
+    require(!resources.pendingAudio.valid() && resources.preparedAudio.size()==1,"only the second variant should remain");
+    check(Resources::loadSoundBuffer("P15_ZERO.WAV"),2,{},"zero-data PCM nonempty outcome");
+    require(resources.preparedAudio.empty(),"prepared audio must be consumed once");
     check(Resources::loadSoundBuffer("P15_SPEECH.WAV"),2,{-32768,32767,-1,1,4660,-4660},"native speech alias");
     size_t externalCalls=0;
+    require(!Resources::prepareSoundBuffers({"P15_PCM.WAV"}),"prefetch before external override");
     gothic.externalSoundFn=[&](std::string_view,std::vector<uint8_t>& data) { ++externalCalls; data=externalPcm; return true; };
     check(Resources::loadSoundBuffer("P15_PCM.WAV"),1,{123,-456},"external valid PCM priority");
+    auto externalRead=Resources::soundReader("P15_PCM.WAV");
     gothic.externalSoundFn=[&](std::string_view,std::vector<uint8_t>& data) { ++externalCalls; data=tiny; return true; };
     require(Resources::loadSoundBuffer("P15_PCM.WAV").isEmpty(),"invalid successful external audio must not fall back to native or raw PCM");
     gothic.externalSoundFn=[&](std::string_view,std::vector<uint8_t>& data) { ++externalCalls; data=tiny; return false; };
     check(Resources::loadSoundBuffer("P15_PCM.WAV"),2,{-32768,32767,-1,1,4660,-4660},"external false selects native PCM");
-    equal(externalCalls,3u,"external callback ordering");
+    equal(externalCalls,4u,"external callback ordering");
     gothic.externalSoundFn={};
+    check(externalRead(),1,{123,-456},"stream snapshot retains the external override");
+    check(Resources::soundReader("P15_PCM.WAV")(),2,{-32768,32767,-1,1,4660,-4660},"stream base PCM");
     require(Resources::loadSoundBuffer("").isEmpty() && Resources::loadSoundBuffer("P15_MISSING.WAV").isEmpty() &&
             Resources::loadSoundBuffer("path/P15_PCM.WAV").isEmpty(),"empty, missing and path-prefixed audio requests must stay empty");
-    check(Resources::loadSoundBuffer("P15_ZERO.WAV"),2,{},"zero-data PCM nonempty outcome");
     require(Resources::loadSoundBuffer("P15_TINY.WAV").isEmpty(),"indexed tiny WAV must keep the original decoder exception/empty result");
     const auto& source=resources.baseAudio.sounds.at("P15_PCM.WAV");
     const auto payloadFile=resources.baseAudio.dir/source.file;
@@ -2809,7 +2846,12 @@ struct BaseContentContract {
     require(Resources::loadSoundBuffer("P15_PCM.WAV").isEmpty(),"resized native payload must not fall back to intact original PCM");
     auto changed=nativePcm; changed.at(44)^=1;
     gothicglb::writeFile(payloadFile,changed.data(),changed.size());
+    require(!Resources::prepareSoundBuffers({"P15_PCM.WAV"}),"prefetch corrupt payload");
     require(Resources::loadSoundBuffer("P15_PCM.WAV").isEmpty(),"same-size SHA corruption must not fall back to intact original PCM");
+    bool refused=false;
+    try { (void)Resources::soundReader("P15_PCM.WAV")(); }
+    catch(const std::runtime_error& e) { refused=std::string_view(e.what()).find("audio data: ")!=std::string_view::npos; }
+    require(refused,"component reader accepted a damaged audio block");
     gothic.externalSoundFn=std::move(previousExternal);
     require(Resources::writeCensus(),"cannot write audio runtime census");
     const auto after=json(censusPath);
@@ -2817,7 +2859,8 @@ struct BaseContentContract {
     const auto& audio=after["runtime_audio"];
     require(std::string_view(audio["coverage"].GetString())=="verified_base_payload_reads" && !audio["complete_corpus"].GetBool(),
             "audio census must describe verified payload reads without full-corpus claims");
-    equal(audio["selections"].Size(),5u,"only verified native reads, including tiny decoder failure, enter audio census");
+    // five in place and one ahead, however many times its line was asked for
+    equal(audio["selections"].Size(),6u,"only verified native reads, including tiny decoder failure, enter audio census");
     for(const auto& row:audio["selections"].GetArray()) {
       const auto* selected=resources.baseAudio.find(row["request"].GetString());
       require(selected!=nullptr && row["class"].GetString()==selected->cls &&
@@ -2840,7 +2883,7 @@ struct BaseContentContract {
       else require(false,"audio fixture produced an unrelated replacement kind");
       }
     equal(sounds,4u,"verified sound replacement reads");
-    equal(speech,1u,"verified speech replacement reads");
+    equal(speech,2u,"verified speech replacement reads");  // in place and ahead
     setenv("OPENGOTHIC_BASE",base.c_str(),1);
     std::puts("Audio runtime: lazy payload checks, external priority, exact PCM and zero-data outcomes, integrity failures, verified identities and zero original opens checked");
     }
@@ -3341,7 +3384,7 @@ struct BaseContentContract {
     Resources resources;
     Resources::loadBase();
     require(Resources::loadVisualMesh("BASE_CONTRACT_MISSING.MRM").positions.empty(),"missing mesh must stay empty");
-    require(loadVobBundle("BASE_CONTRACT_MISSING.ZEN")->empty(),"missing bundle must stay empty");
+    require(loadAttachments("BASE_CONTRACT_MISSING.ZEN")->nodes.empty(),"missing bundle must stay empty");
     }
     const auto missing=json(censusPath);
     equal(missing["files"].Size(),0u,"missing resources must not open archives");

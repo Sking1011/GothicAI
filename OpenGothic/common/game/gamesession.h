@@ -4,6 +4,7 @@
 #include <Tempest/Sound>
 #include <Tempest/SoundDevice>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <unordered_map>
 
@@ -36,6 +37,7 @@ class GameSession final {
     GameSession(Serialize&  fin, std::unique_ptr<GameRules> customRules);
     ~GameSession();
 
+    static void  checkPackages(Serialize& archive);
     void         save(Serialize& fout, std::string_view name, const Tempest::Pixmap &screen);
     void         setupSettings();
 
@@ -75,7 +77,7 @@ class GameSession final {
 
     gtime        time() const { return  wrldTime; }
     void         setTime(gtime t);
-    void         tick(uint64_t dt);
+    bool         tick(uint64_t dt);
     uint64_t     tickCount() const { return ticks; }
     const uint64_t* tickCountPtr() const { return &ticks; }
 
@@ -119,11 +121,13 @@ class GameSession final {
 
     std::unique_ptr<Camera>        cam;
     std::unique_ptr<GameRules>     activeRules;
-    std::unique_ptr<World>         wrld;
 
+    std::map<std::string,std::string>        requiredPackages;
     modkit::IdGenerator                      modIds;
     modkit::ContentRegistry                  modRegistry;
     modkit::ModHost                          modRuntime;
+    // Component handlers and their entity IDs remain valid through world teardown.
+    std::unique_ptr<World>                    wrld;
     std::unordered_map<uint32_t, uint32_t>   savedItemRemap;
     std::unordered_map<uint32_t, uint32_t>   savedNpcRemap;
     bool                                     hasSavedManifest = false;

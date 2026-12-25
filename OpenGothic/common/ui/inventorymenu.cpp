@@ -712,10 +712,10 @@ void InventoryMenu::drawAll(Painter &p, Npc &player, DrawPass pass) {
   otherColsCount = otherCols;
 
   auto* wld = GameHost::inst().activeWorld();
-  auto currency = wld ? std::string(wld->rules().currencyName()) : std::string("Gold");
-  if(currency.empty())
-    currency = "Gold";
-  const std::string goldStr = currency + " : " + std::to_string(int(player.inventory().goldCount()));
+  const auto currency = wld ? wld->rules().currencyName() : std::string_view{};
+  std::string goldStr;
+  if(!currency.empty())
+    goldStr = std::string(currency) + " : " + std::to_string(int(player.inventory().goldCount()));
   const std::string otherTitle = chest != nullptr
       ? std::string(chest->displayName())
       : (trader != nullptr ? std::string(trader->displayName()) : std::string{});
@@ -811,7 +811,7 @@ void InventoryMenu::drawAll(Painter &p, Npc &player, DrawPass pass) {
     if(node.bind == "inv.other_title" || node.bind == "inv.gold" || node.bind == "inventory.gold") {
       const bool vis = (node.bind == "inv.other_title")
           ? (pageOth != nullptr && (chest != nullptr || trader != nullptr))
-          : (state != State::Ransack);
+          : (state != State::Ransack && !goldStr.empty());
       if(vis && pass == DrawPass::Back) {
         const Rect nr = ModUiRenderer::resolveNodeRect(node, 0, 0, w(), h(), scale);
         const std::string lbl = (node.bind == "inv.other_title") ? otherTitle : goldStr;
@@ -937,9 +937,9 @@ void InventoryMenu::drawGold(Painter &p, Npc &player, int x, int y) {
     return;
   auto           w    = GameHost::inst().activeWorld();
   auto           txt  = w ? w->rules().currencyName() : "";
-  const size_t   gold = player.inventory().goldCount();
   if(txt.empty())
-    txt="Gold";
+    return;
+  const size_t   gold = player.inventory().goldCount();
 
   string_frm vint(txt," : ",int(gold));
   drawHeader(p,vint,x,y);

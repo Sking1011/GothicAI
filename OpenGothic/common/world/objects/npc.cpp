@@ -4,6 +4,8 @@
 #include "npc_transformback.h"
 #include "npc_melee_shadow.h"
 #include "npc_melee.h"
+#include "npc_ranged_internal.h"
+#include "graphics/mesh/eyeblink.h"
 #include "loadprobe.h"
 #include "world/animationlod.h"
 #include "world/bodytraces.h"
@@ -35,6 +37,7 @@
 #include "modkit/worldadapter.h"
 #include "game/meleecharge.h"
 #include "game/gamerules.h"
+#include "utils/hotpath.h"
 #include "utils/string_frm.h"
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
@@ -115,11 +118,8 @@ void Npc::GoTo::load(Serialize& fin) {
   nativeCombatTarget = nullptr;
   activity = false;
   fin.read(npc, reinterpret_cast<uint8_t&>(flag), wp, pos);
-  //NOTE: no real need to version check
-  //if(fin.version()<53) {
-    if(flag==GoToHint::GT_Enemy || flag==GoToHint::GT_EnemyG)
-      clear(); // not persistent flags, and should be cleared by FAI
-  //  }
+  if(flag==GoToHint::GT_Enemy || flag==GoToHint::GT_EnemyG)
+    clear(); // Combat targets are transient.
   }
 
 Vec3 Npc::GoTo::target() const {
@@ -267,7 +267,7 @@ void Npc::TransformBack::save(Serialize& fout) {
     }
 
 Npc::Npc(World &owner, size_t instance, std::string_view waypoint, NpcProcessPolicy aiPolicy)
-  :owner(owner),aiPolicy(aiPolicy),useAiStateStatusCache(owner.rules().usesAiStateStatus()),mvAlgo(*this) {
+  :owner(owner),aiPolicy(aiPolicy),mvAlgo(*this) {
   static std::atomic<uint32_t> creationCounter{0};
   creationSeqValue = ++creationCounter;
   animLodSeed    = AnimationLod::nextSeed();
@@ -288,10 +288,14 @@ Npc::Npc(World &owner, size_t instance, std::string_view waypoint, NpcProcessPol
   setTrueGuild(hnpc->guild); // https://worldofplayers.ru/threads/12446/post-878087
   setPerceptionTime(5000);   // https://github.com/Try/OpenGothic/pull/720#issuecomment-2602908614
   if(visual.visualSkeleton()==nullptr && !physic.hasBody() && owner.physic()!=nullptr)
-    setPhysic(owner.physic()->addGhostObj(nullptr));
+    setPhysic(owner.physic()->addGhostObj(nullptr,createLogicalBody()));
   }
 
 Npc::~Npc(){
+  if(worldItemRefIdx!=uint32_t(-1)) {
+    inNpcArr = false;
+    owner.applyWorldItemRefState(*this,false);
+    }
   if(hasStatusEffectsFlag)
     owner.statuses().forget(this);
   if(owner.events().hasLifecycleListeners())
@@ -306,6 +310,8 @@ Npc::~Npc(){
     owner.noteNpcMeleeWindow(*this,false);
   if(inActiveRagdolls)
     owner.noteNpcRagdoll(*this,false);
+  if(ragdollPrepareIdx!=uint32_t(-1))
+    owner.removeNpcRagdollPrepare(*this);
   if(inNpcCombat) {
     currentTarget = nullptr;
     owner.noteNpcCombat(*this);
@@ -319,6 +325,17 @@ Npc::~Npc(){
   if(currentInteract)
     currentInteract->detach(*this,true);
   owner.rules().detachNpc(hnpc,*this);
+  }
+
+void Npc::syncWorldItemRefTrackingImpl(bool want) {
+  owner.applyWorldItemRefState(*this,want);
+  }
+
+void Npc::clearAiQueuesForBodyControl(bool clearOverlay) {
+  aiQueue.clear();
+  if(clearOverlay)
+    aiQueueOverlay.clear();
+  syncWorldItemRefTracking();
   }
 
 std::string Npc::startupFloorDigest() const {
@@ -360,6 +377,7 @@ int Npc::aiOutputOrderId() const {
   }
 
 bool Npc::performOutput(const AiQueue::AiAction &act) {
+  HotPath::Event event;
   if(act.target==nullptr) //FIXME: target is null after loading
     return true;
   const int order = act.target->aiOutputOrderId();
@@ -367,6 +385,12 @@ bool Npc::performOutput(const AiQueue::AiAction &act) {
     return false;
   if(aiOutputBarrier>owner.tickCount() && act.target==this && !isPlayer())
     return false;
+  // The farthest say nothing and need no length of the line; the others wait for its sound in the queue
+  if(aiPolicy!=NpcProcessPolicy::AiFar2) {
+    const auto text = act.act==AI_Output ? std::string_view(act.s0) : owner.rules().messageFromSvm(act.s0,hnpc->voice);
+    if(!WorldSound::prepareSpeech(owner.rules().resolveOutputAudioCue(text)))
+      return false;
+    }
   if(aiPolicy>=NpcProcessPolicy::AiFar)
     return true; // don't waste CPU on far-away svm-talks
   //if(act.act!=AI_OutputSvmOverlay && bodyStateMasked()!=BS_STAND)
@@ -382,7 +406,7 @@ bool Npc::performOutput(const AiQueue::AiAction &act) {
   }
 
 uint64_t Npc::pendingSimTick() const {
-  return simTickState.idleParked ? owner.npcCadenceClock()-simTickState.lastIdleTick : simTickState.pending;
+  return actorSimulation.clock.idleParked ? owner.npcCadenceClock()-actorSimulation.clock.lastIdleTick : actorSimulation.clock.pending;
   }
 
 void Npc::wakeSociety() {
@@ -393,9 +417,9 @@ void Npc::wakeSociety() {
     releaseSocietyWalk();
   if(restingBody)
     resumeBody();
-  if(simTickState.idleParked)
+  if(actorSimulation.clock.idleParked)
     owner.noteIdleNpcChange(*this);
-  simTickState.walkScheduled = false;
+  actorSimulation.clock.walkScheduled = false;
   if(societySleeping)
     owner.wakeSocietyNpc(*this);
   }
@@ -413,28 +437,32 @@ void Npc::setProcessPolicy(NpcProcessPolicy t) {
   if(aiPolicy==NpcProcessPolicy::Player)
     runAng = 0;
   aiPolicy=t;
+  if(t==NpcProcessPolicy::Player)
+    owner.noteNpcRagdollPrepare(*this);
   owner.noteNpcCellChange(*this);
   visual.setTextureOwner(position(),!isPlayer());
   }
 
 void Npc::setSimTierOverride(std::optional<NpcSimTier> t) {
-  if(simTierOverrideValue==t)
+  if(actorSimulation.overrideTier==t)
     return;
-  simTierOverrideValue = t;
+  actorSimulation.overrideTier = t;
   owner.noteNpcCellChange(*this);
   }
 
 void Npc::setSimTier(NpcSimTier t) {
-  if(simTierValue!=t || !simTierAssigned)
+  if(actorSimulation.tier!=t || !actorSimulation.assigned)
     owner.invalidateNpcTiers();
   applySimTier(t);
   }
 
 void Npc::applySimTier(NpcSimTier t) {
-  if(simTierValue!=t && (!farOpponent || simTierAssigned))
+  if(actorSimulation.tier!=t && (!farOpponent || actorSimulation.assigned))
     wakeSociety();
-  simTierValue = t;
-  simTierAssigned = true;
+  actorSimulation.tier = t;
+  actorSimulation.assigned = true;
+  if(t!=NpcSimTier::Simplified)
+    owner.noteNpcRagdollPrepare(*this);
   if(!loadedFpReferences)
     return;
   loadedFpReferences = false;
@@ -531,6 +559,10 @@ WalkBit Npc::walkMode() const {
   return wlk;
   }
 
+bool Npc::inTransit() const {
+  return owner.inTransit(entityId());
+  }
+
 bool Npc::isPlayer() const {
   return aiPolicy==NpcProcessPolicy::Player;
   }
@@ -569,6 +601,7 @@ bool Npc::checkHealth(bool onChange, bool allowUnconscious) {
   }
 
 void Npc::onNoHealth(bool death, HitSound sndMask) {
+  HotPath::Event event;
   interruptItemUse(death ? "death" : "unconscious");
   finishRagdollBrace(death ? "death" : "unconscious");
   Healing::clear(foodPool);
@@ -594,6 +627,7 @@ void Npc::onNoHealth(bool death, HitSound sndMask) {
     ragdollQuestReturn.hazards = ragdollQuestReturn.armed ? hazards : 0;
     clearRagdollDormant();
     }
+  owner.noteNpcRagdollPrepare(*this);
   ragdollLegacyDown = false;
   ragdollRecovering = false;
   invent.switchActiveWeapon(*this,Item::NSLOT);
@@ -682,9 +716,11 @@ void Npc::refreshMeleeFighter() {
   const auto delta = currentTarget!=nullptr ? currentTarget->position()-position() : Vec3{};
   if(MeleeFighter::qualifies(isPlayer(),melee,isAttack(),currentTarget!=nullptr,
                             currentTarget!=nullptr && currentTarget->isDown(),delta.x*delta.x+delta.z*delta.z)) {
-    if(currentTarget->simTickState.idleParked)
+    if(currentTarget->actorSimulation.clock.idleParked)
       owner.noteIdleNpcChange(*currentTarget);
     MeleeFighter::refresh(meleeFighter,currentTarget->meleeFighter,owner.tickCount());
+    owner.noteNpcRagdollPrepare(*this);
+    owner.noteNpcRagdollPrepare(*currentTarget);
     }
   }
 
@@ -788,7 +824,7 @@ Vec3 Npc::centerPosition() const {
 
 Vec3 Npc::collosionCenter() const {
   auto p = position();
-  if(physic.hasBody())
+  if(physic.hasBody() || physic.isLogical())
     p += physic.centerAsym();
   else
     p.y += visual.pose().translateY();
@@ -1053,7 +1089,7 @@ void Npc::tickRegen(int32_t& v, const int32_t max, const int32_t chg, const uint
 
 void Npc::tickAnimationTags() {
   const auto ws = weaponState();
-  if((meleeShadow && meleeShadow->window) || meleeDownStrike ||
+  if((meleeShadow && (meleeShadow->window || meleeShadow->detached)) || meleeDownStrike ||
      (!meleeShadowSuspended && isHuman() && !isDown() && !isLiveRagdollFall() &&
       (ws==WeaponState::Fist || ws==WeaponState::W1H || ws==WeaponState::W2H) &&
       visual.pose().isAttackAnim() &&
@@ -1125,6 +1161,8 @@ bool Npc::tickBenchOverride(uint64_t dt) {
   }
 
 void Npc::tick(uint64_t dt) {
+  if(inTransit())
+    return;
   if(tickBenchOverride(dt))
     return;
   updateQuiver();
@@ -1150,7 +1188,7 @@ void Npc::tick(uint64_t dt) {
     tickMeleeAiSpecial();
   // Only NPCs inserted in the live world are ticked. A restored NPC starts
   // with fresh shadow geometry, never a sweep from its former holding point.
-  meleeShadowSuspended = false;
+  meleeShadowSuspended = physic.isLogical();
   headInput.reset();
   if((meleeKnockdown || meleePosture.value!=0.f || meleePosture.lastHitMs!=0) && tickMeleePosture(dt))
     return;
@@ -1276,7 +1314,7 @@ void Npc::tick(uint64_t dt) {
     }
 
   const bool physicalMovement = ragdoll ||
-      (Settings::physicsFlags().ragdoll && isDown() && !ragdollLegacyDown && !ragdollRecovering);
+      (!physic.isLogical() && Settings::physicsFlags().ragdoll && isDown() && !ragdollLegacyDown && !ragdollRecovering);
 
   // A nearby impact briefly interrupts idle work, including an AI_Wait. Combat,
   // conversation and sleep immediately regain control if they begin meanwhile.
@@ -1347,13 +1385,13 @@ void Npc::tick(uint64_t dt) {
           }
         if(currentTarget != nullptr) {
           if(currentInteract != nullptr && !setInteraction(nullptr)) {
-            if(!bodySuspended())
+            if(!bodySuspended() || logicalPhysics())
               mvAlgo.tick(dt);
             return;
             }
           attachToPoint(nullptr);
           implAiFlee(dt);
-          if(!bodySuspended())
+          if(!bodySuspended() || logicalPhysics())
             mvAlgo.tick(dt);
           return;
           }
@@ -1375,13 +1413,13 @@ void Npc::tick(uint64_t dt) {
       }
     }
 
-  if(!bodySuspended())
+  if(!bodySuspended() || logicalPhysics())
     mvAlgo.tick(dt);
   implAiTick(dt);
   }
 
 bool Npc::prepareTurn() {
-  if(usesSimplifiedMovement()) {
+  if(usesGraphMovement()) {
     // A dialogue can queue a heading before its next line. Turn only the
     // angle; its native body layers retain ownership between voiced lines.
     if(nativeBodyAction())
@@ -1413,11 +1451,13 @@ bool Npc::hasQueuedPhysicalSpellState(const AiQueue& queue) const {
   const auto* action = queue.front();
   if(action==nullptr || action->act!=AI_StartState)
     return false;
-  const auto symbol = owner.rules().symbolName(action->func.ptr);
-  return symbol=="ZS_MAGICFREEZE" || symbol=="ZS_WHIRLWIND";
+  const auto traits = owner.rules().aiStateTraits(action->func);
+  return traits.has(AiStateTraits::Frozen) || traits.has(AiStateTraits::Whirling);
   }
 
 void Npc::setTarget(Npc *t) {
+  if(t && (t->inTransit() || inTransit()))
+    t=nullptr;
   if(!BodyController::owns(*this) && currentTarget!=t)
     BodyController::takeover(*this,"target_changed");
   if(BodyController::owns(*this) && currentTarget!=t) {
@@ -1662,81 +1702,12 @@ bool Npc::hasStateFlag(BodyState flg) const {
   return false;
   }
 
-void Npc::AiState::setHint(const char* h) {
-  hint = h!=nullptr ? h : "";
-  const std::string_view state = hint;
-  hintKind     = HintKind::Other;
-  hintCombat   = false;
-  hintFrozen   = false;
-  hintWhirling = false;
-  if(state.size()>=7 && state[0]=='Z' && state[1]=='S' && state[2]=='_') {
-    switch(state[3]) {
-      case 'A':
-        hintCombat = (state=="ZS_ATTACK");
-        break;
-      case 'B':
-        if(state=="ZS_BANDIT")
-          hintKind = HintKind::Bandit;
-        break;
-      case 'F':
-        hintCombat = (state=="ZS_FLEE" || state=="ZS_FLEETOWP");
-        break;
-      case 'G':
-        if(state=="ZS_GOLEMDOWN")
-          hintKind = HintKind::GolemDown;
-        else if(state=="ZS_GUARD_PASSAGE")
-          hintKind = HintKind::GuardPassage;
-        break;
-      case 'M':
-        if(state.size()>=7 && state[4]=='M' && state[5]=='_' && state[6]=='R') {
-          if(state=="ZS_MM_RTN_ROAM")
-            hintKind = HintKind::MmRoam;
-          else if(state=="ZS_MM_RTN_WUSEL")
-            hintKind = HintKind::MmWusel;
-          else if(state=="ZS_MM_RTN_REST")
-            hintKind = HintKind::MmRest;
-          else if(state=="ZS_MM_RTN_EATGROUND")
-            hintKind = HintKind::MmEatGround;
-          else if(state=="ZS_MM_RTN_SLEEP")
-            hintKind = HintKind::MmSleep;
-          else if(state=="ZS_MM_RTN_ORCSIT")
-            hintKind = HintKind::MmOrcSit;
-          } else {
-          hintCombat = (state=="ZS_MM_ATTACK" || state=="ZS_MAGICFLEE" || state=="ZS_MM_FLEE" ||
-                        state=="ZS_MM_THREATENENEMY" || state=="ZS_MM_EATBODY");
-          }
-        break;
-      case 'S':
-        if(state=="ZS_SLEEP" || state=="ZS_SLEEP_DEEP")
-          hintKind = HintKind::Sleep;
-        else if(state=="ZS_SMALLTALK")
-          hintKind = HintKind::Smalltalk;
-        break;
-      case 'W':
-        hintCombat = (state=="ZS_WATCHFIGHT");
-        break;
-      default:
-        break;
-      }
-    }
-  auto eqUpper = [](std::string_view s, std::string_view ref) {
-    if(s.size()!=ref.size())
-      return false;
-    for(size_t i=0; i<ref.size(); ++i)
-      if(std::toupper(static_cast<unsigned char>(s[i]))!=ref[i])
-        return false;
-    return true;
-    };
-  hintFrozen   = eqUpper(state,"ZS_MAGICFREEZE");
-  hintWhirling = eqUpper(state,"ZS_WHIRLWIND");
-  }
-
 bool Npc::spellWhirling() const {
-  return aiState.hintWhirling && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
+  return aiState.traits.has(AiStateTraits::Whirling) && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
   }
 
 bool Npc::spellFrozen() const {
-  return aiState.hintFrozen && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
+  return aiState.traits.has(AiStateTraits::Frozen) && Settings::physicsFlags().spellPhysics && aiState.funcIni.isValid() && !isDown();
   }
 
 Vec3 Npc::mapWeaponBone() const {
@@ -1797,17 +1768,15 @@ bool Npc::checkGoToNpcdistance(const Npc &other) {
   }
 
 bool Npc::isEnemy(const Npc &other) const {
+  if(inTransit() || other.inTransit())
+    return false;
   return owner.rules().personAttitude(*this,other)==ATT_HOSTILE;
   }
 
 void Npc::refreshAiStateStatus() {
-  if(!useAiStateStatusCache)
-    return;
-  auto& rules = owner.rules();
-  aiState.stateDead        = rules.isDead(*this);
-  aiState.stateUnconscious = rules.isUnconscious(*this);
-  aiState.stateTalk        = rules.isTalk(*this);
-  aiState.stateAttack      = rules.isAttack(*this);
+  aiState.traits = owner.rules().aiStateTraits(aiState.funcIni);
+  if(isDown() || spellFrozen())
+    owner.noteNpcRagdollPrepare(*this);
   }
 
 void Npc::noteFarIdleVisible() {
@@ -1818,24 +1787,8 @@ void Npc::noteFarIdleVisible() {
     }
   }
 
-bool Npc::implIsDead() const {
-  return owner.rules().isDead(*this);
-  }
-
 bool Npc::isLie() const {
   return bodyStateMasked()==BS_LIE;
-  }
-
-bool Npc::implIsUnconscious() const {
-  return owner.rules().isUnconscious(*this);
-  }
-
-bool Npc::implIsAttack() const {
-  return owner.rules().isAttack(*this);
-  }
-
-bool Npc::implIsTalk() const {
-  return owner.rules().isTalk(*this);
   }
 
 void Npc::setTalkPartner(Npc* other, uint64_t ms) {

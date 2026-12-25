@@ -505,7 +505,35 @@ def escape(text: str, *, prop: bool = False) -> str:
     return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
+def source_object_leaks(engine: Path) -> list[str]:
+    """The game may only see compiled placements, even through a shared header."""
+    names = {"VirtualObject", "VirtualObjectType", "VobTree", "Vob"}
+    original = engine / "common/import/worldsource.h"
+    if original.is_file():
+        names.update(re.findall(r"^struct (V[A-Z]\w+)\b", original.read_text(), re.M))
+    forbidden = re.compile(r"\b(?:" + "|".join(sorted(names)) + r")\b")
+    leaks = []
+    for path in sources(engine):
+        name = path.relative_to(engine).as_posix()
+        # The offline save reader imports original Gothic II archives for storygraph.
+        if layer_of(name) == "import" or name in {"ai_bridge/storygraph/saveworld.cpp", "ai_bridge/storygraph/saveworld.h"}:
+            continue
+        text = path.read_text(errors="replace")
+        for _, include in INCLUDE_RE.findall(text):
+            if include.endswith(("worldsource.h", "fromzenkit.h", "objects/vob.h")):
+                leaks.append(f"{name} includes {include}")
+        code = HIDDEN_RE.sub(" ", text)
+        if match := forbidden.search(code):
+            leaks.append(f"{name} uses {match.group()}")
+    return leaks
+
+
 def check(root: Path, base: str, *, strict: bool = False) -> int:
+    leaks = source_object_leaks(root / "OpenGothic")
+    for leak in leaks:
+        print(f"::error::Original world objects are import-only. {escape(leak)}")
+    if leaks:
+        return 1
     merge_base = subprocess.run(["git", "-C", str(root), "merge-base", base, "HEAD"],
                                 capture_output=True, text=True, check=True).stdout.strip()
     with tempfile.TemporaryDirectory() as tmp:

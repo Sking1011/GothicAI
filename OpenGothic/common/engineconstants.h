@@ -1,6 +1,10 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+
+inline constexpr size_t MaxSkeletalNodes = 255;
+inline constexpr size_t MaxMorphLayers   = 4;
 
 enum BodyState:uint32_t {
   BS_NONE                  = 0,

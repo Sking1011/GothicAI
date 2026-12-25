@@ -1,0 +1,266 @@
+#version 450
+#extension GL_GOOGLE_include_directive : enable
+#include "scene.glsl"
+// Rebuild the visible part of format 2 from the same lane clocks and
+// collision results used by WaterfallStream. No persistent GPU simulation.
+layout(local_size_x=64) in;
+
+struct Particle { vec4 posAge, velLife, params, extra; };
+layout(push_constant,std430) uniform Push {
+  vec3 eye;
+  float fraction;
+  uint parcels, impacts, sprays, patches;
+  uint sprayOffset, ranges, count, groups;
+  float phase;
+  } pc;
+layout(std430,binding=0) readonly buffer InputData { vec4 src[]; };
+layout(std430,binding=1) readonly buffer Profiles { vec4 lut[]; };
+layout(std430,binding=2) readonly buffer Waves { float grid[]; };
+layout(std430,binding=3) buffer Lobes { Particle scratch[]; };
+layout(std430,binding=4) buffer Offsets { uvec4 offsets[]; };
+layout(std430,binding=5) writeonly buffer Commands { uvec4 draws[]; };
+layout(std430,binding=6) writeonly buffer OutputData { Particle particles[]; };
+
+#if defined(SCATTER)
+void main() {
+  uint i=gl_GlobalInvocationID.x;
+  if(i>=pc.count)
+    return;
+  uvec4 meta=offsets[i];
+  uvec3 dst=meta.xyz+offsets[pc.count+gl_WorkGroupID.x].xyz;
+  dst+=uvec3(0,2*pc.count,5*pc.count);
+  for(uint j=0;j<4 && meta.w!=0;++j) {
+    uint layer=(meta.w&3u)-1u;
+    particles[dst[layer]++]=scratch[4*i+j];
+    meta.w>>=2u;
+    }
+  }
+#else
+shared uvec3 sums[64];
+// Stable compaction keeps the alpha-blended detail layer independent
+// of workgroup scheduling. All lanes participate, including the tail.
+uvec3 prefix(uvec3 n) {
+  uint id=gl_LocalInvocationID.x;
+  sums[id]=n;
+  barrier();
+  for(uint stepSize=1;stepSize<64;stepSize*=2) {
+    uvec3 addend=id>=stepSize ? sums[id-stepSize] : uvec3(0);
+    barrier();
+    sums[id]+=addend;
+    barrier();
+    }
+  return sums[id]-n;
+  }
+#if defined(PREFIX)
+void main() {
+  uint id=gl_LocalInvocationID.x;
+  uvec3 base=uvec3(0);
+  for(uint k=0;k<pc.groups;k+=64) {
+    uint i=k+id;
+    uvec3 total=i<pc.groups ? offsets[pc.count+i].xyz : uvec3(0);
+    uvec3 start=prefix(total);
+    if(i<pc.groups)
+      offsets[pc.count+i]=uvec4(base+start,0);
+    base+=sums[63];
+    barrier();
+    }
+  if(id<3)
+    draws[id]=uvec4(6,base[id],0,0);
+  }
+#else
+layout(binding=7,std140) uniform UboScene { SceneDesc scene; };
+uint slot=0, layers=0;
+uvec3 counts=uvec3(0);
+void emit(vec3 p,vec3 v,float r,float seed,float kind,float alpha,float age,float extent,
+          float air,float phase,float angle,float minor) {
+  // Enclose the stretched ellipsoid after advection, including patches
+  // crossing the eye plane. The vertex shader computes the tighter tangents.
+  vec4 clip=scene.viewProject*vec4(p,1.);
+  float radius=max(max(r,extent),minor)+1.;
+  vec2 span=abs(vec2(scene.project[0][0],scene.project[1][1]))*radius;
+  if(clip.w+radius<=0. || any(greaterThan(abs(clip.xy),span+clip.w+radius)))
+    return;
+  uint layer=(kind>=3. || (kind==0. && minor>=6.)) ? 0u :
+             (kind==2. || (kind==1. && r<=3.5)) ? 2u : 1u;
+  counts[layer]++;
+  layers|=(layer+1u)<<(slot*2u);
+  scratch[4*gl_GlobalInvocationID.x+slot++]=Particle(vec4(p,age),vec4(v,phase),
+    vec4(r,seed,kind,air),vec4(angle,alpha,extent,minor));
+  }
+void drop(vec3 p,vec3 v,float r,float seed,float kind,float alpha,float age,float extent,float air) {
+  emit(p,v,r,seed,kind,alpha,age,extent,air,1.,0.,0.);
+  }
+float random01(uint n) {
+  n^=n>>16;
+  n*=0x7feb352du;
+  n^=n>>15;
+  n*=0x846ca68bu;
+  return float(n>>8)*(1./16777216.);
+  }
+struct Branch { vec4 shape; vec3 axis; vec3 velocity; };
+Branch readBranch(uint i) {
+  return Branch(lut[i],lut[i+1].xyz,lut[i+2].xyz);
+  }
+Branch interpolate(Branch a,Branch b,float u) {
+  const float pi=3.14159265;
+  vec3 diff=b.axis-a.axis;
+  diff.y-=pi*roundEven(diff.y/pi);
+  return Branch(a.shape+(b.shape-a.shape)*u,a.axis+diff*u,a.velocity+(b.velocity-a.velocity)*u);
+  }
+Branch profile(uint base,uint frames,uint frame,float phase) {
+  Branch a=readBranch(base+3*frame);
+  Branch b=readBranch(base+3*((frame+1)%frames));
+  if(a.axis.z==0. || b.axis.z==0.)
+    return phase<.5 ? a : b;
+  return interpolate(a,b,phase);
+  }
+void parcel(uint i) {
+  vec4 a=src[2*i], b=src[2*i+1];
+  float seed=a.y, strength=b.z;
+  vec3 radial=vec3(a.z,0.,a.w);
+  vec3 pos,v;
+  float age,endTime,r,major,minor,angle,air;
+  bool diverted=false;
+  if(a.x>=0.) {
+    uint j=uint(a.x);
+    vec4 center=lut[j], info=lut[j+1];
+    uint start=uint(info.x), frames=uint(info.y);
+    Branch s=interpolate(profile(start,frames,uint(b.x),b.y),
+                         profile(start+3*frames,frames,uint(b.x),b.y),center.w);
+    age=info.z; endTime=info.w;
+    major=s.shape.z; air=s.shape.w; minor=s.axis.x; angle=s.axis.y;
+    pos=center.xyz+vec3(s.shape.x,0.,s.shape.y)+radial*(minor*(.18+.45*air));
+    v=s.velocity;
+    r=sqrt(major*minor);
+    } else {
+    uint j=uint(-a.x)-1;
+    vec4 p=src[j], speed=src[j+1], shape=src[j+2], flags=src[j+3];
+    pos=p.xyz; age=p.w; v=speed.xyz; endTime=speed.w;
+    major=shape.x; minor=shape.y; angle=shape.z; air=shape.w;
+    r=flags.x; diverted=flags.y>0.;
+    }
+  pos+=v*pc.fraction;
+  float dist=distance(pc.eye,pos);
+  bool branch=major>0. && !diverted;
+  bool skin=branch && b.w>0.;
+  if(dist>18000. || (skin && dist>=6000.))
+    return;
+  float fall=min(1.,age/endTime);
+  r=branch ? major*.91 : (diverted ? r*.64 : r);
+  minor=branch ? minor*.88 : r;
+  if(diverted)
+    air=max(.7,air);
+  float span=branch ? max(5.,length(v)*.025*(1.07+.24*seed)) : max(1.45*r,abs(v.y)*(.037+.015*seed));
+  float density=min(branch ? 6. : 2.,19200./(r*minor*span));
+  float wisp=branch && seed>.52 ? (skin ? .05 : .14)*air : 0.;
+  float fade=clamp((6000.-dist)/2500.,0.,1.);
+  float alpha=strength*density*(1.-wisp)*(skin ? .06*fade : 1.);
+  emit(pos,v,r,seed,0.,alpha,fall,span,air,age-pc.phase,branch ? angle : 0.,branch ? minor : 0.);
+  if(wisp>.035) {
+    float width=clamp(minor*.43,3.,10.);
+    float opacity=min(4.,19200./(width*width*span))*strength*wisp*(skin ? fade : 1.);
+    emit(pos+radial*(r*1.2),v,width,seed,0.,opacity,fall,span,min(1.,air+.16),age-pc.phase,0.,0.);
+    }
+  float detail=clamp((4000.-dist)/1000.,0.,1.);
+  if((diverted || seed>.89-.58*air) && detail>0.) {
+    vec3 delta=vec3(cos(seed*83.),0.,sin(seed*83.));
+    float spread=(1.1+air*2.6)*r;
+    drop(pos+delta*spread,v+delta*(45.+air*80.),1.+fall*2.5,seed,1.,.48*detail,fall,9.,0.);
+    if(air>.48 && seed>.72)
+      drop(pos+delta*(spread*1.65),v*.72,7.+fall*13.,seed,1.,.075*detail,fall,29.,0.);
+    }
+  }
+float surface(uint basin,vec2 xz) {
+  uint base=1+basin*(4+4*65*65);
+  vec2 q=(xz-vec2(grid[base],grid[base+2]))/grid[base+3]+32.;
+  if(any(lessThan(q,vec2(0))) || any(greaterThanEqual(q,vec2(64))))
+    return 0.;
+  uint i=base+4+uint(q.y)*65+uint(q.x);
+  return mix(mix(grid[i],grid[i+1],fract(q.x)),mix(grid[i+65],grid[i+66],fract(q.x)),fract(q.y));
+  }
+void spray(uint i) {
+  for(uint j=0;j<pc.ranges;++j) {
+    vec4 slice=src[pc.sprayOffset+2*j];
+    if(i>=uint(slice.y)) {
+      i-=uint(slice.y);
+      continue;
+      }
+    uint k=uint(slice.x)+2*i;
+    vec4 p=lut[k], v=lut[k+1], pool=src[pc.sprayOffset+2*j+1];
+    if(p.w<=max(slice.w,0.) || v.w==1.)
+      return;
+    p.xyz+=v.xyz*slice.w;
+    float seed=random01(i), fade=(1.-abs(slice.z))*min(1.,(p.w-slice.w)*6.);
+    if(p.y<pool.x+12. && v.w==0.) {
+      p.y=pool.x+surface(uint(pool.y),p.xz);
+      drop(p.xyz,vec3(0,1,0),11.,seed,2.,fade*.25,.3,1.,0.);
+      } else if(p.y>pool.x && dot(v.xyz,v.xyz)>1.) {
+      bool mist=v.w==2. && seed>.6;
+      drop(p.xyz,v.xyz,mist ? 19. : 2.8,seed,mist ? 3. : 1.,fade*(mist ? .09 : .74),0.,mist ? 23. : 10.,0.);
+      }
+    return;
+    }
+  }
+void impact(uint i) {
+  uint at=pc.sprayOffset+2*pc.ranges+3*i;
+  vec4 a=src[at], b=src[at+1], c=src[at+2];
+  vec3 p=a.xyz, v=b.xyz;
+  bool diverted=c.y!=0., foam=c.z!=0.;
+  float t=a.w, seed=b.w, amp=c.x*(diverted ? 1.4 : 1.);
+  if(c.w>0.) {
+    uint key=uint(seed*16777216.);
+    float angle=random01(key+1)*6.2831853;
+    vec3 dir=vec3(cos(angle),0,sin(angle));
+    float speed=clamp(-v.y/1900.,.2,1.1), fade=max(0.,1.-t/1.15), lift=random01(key+2);
+    vec3 outward=dir*((220.+260.*random01(key+3))*speed)+vec3(v.x*.22,0.,v.z*.22);
+    float up=(245.+310.*lift)*speed;
+    vec3 q=p+outward*t+vec3(0,t*(up-490.5*t),0);
+    float dist=distance(pc.eye,p);
+    if(q.y>p.y && dist<5500.) {
+      vec3 velocity=outward+vec3(0,up-981.*t,0);
+      float alpha=2.1*fade*clamp((5500.-dist)/1500.,0.,1.);
+      drop(q,velocity,1.+1.9*seed,seed,1.,amp*alpha,t,3.+length(velocity)*.008,1.);
+      }
+    if(seed<.19 && t<.62 && (diverted || random01(key+4)<.5)) {
+      vec3 jet=outward*.76+vec3(0,up*.83,0);
+      q=p+jet*t-vec3(0,490.5*t*t,0);
+      if(q.y>p.y-25.)
+        drop(q,jet,25.+64.*t,seed,3.,amp*(diverted ? 1.42 : 2.84)*(1.-t/.62),t,46.+70.*t,1.);
+      }
+    if(seed>.95 && (diverted || random01(key+5)<1./3.)) {
+      q=p+outward*(t*(1.-.4*t))+vec3(0,t*(65.+145.*lift),0);
+      drop(q,dir,72.+98.*t,seed,4.,amp*(diverted ? .94 : 2.82)*t*fade,t,105.+85.*t,1.);
+      }
+    return;
+    }
+  vec3 dir=vec3(sin(81.*seed),0,cos(81.*seed));
+  vec3 velocity=dir*(80.+220.*seed)+vec3(v.x*.15,160.+260.*seed,v.z*.15);
+  vec3 q=p+velocity*t-vec3(0,490.5*t*t,0);
+  if(!foam && seed<.08 && t<1.12)
+    drop(p+dir*(t*340.)+vec3(0,t*(340.-110.*t),0),dir,65.+140.*t,seed,3.,amp*.095*t*(1.12-t),t,105.+80.*t,0.);
+  if(!foam && q.y>p.y)
+    drop(q,velocity-vec3(0,981.*t,0),5.+12.*(1.-seed),seed,1.,amp*.68,t,17.,0.);
+  if(foam)
+    drop(p,dir,36.+t*150.,seed,2.,amp*max(0.,1.15-t)*.35,t,1.,0.);
+  }
+void main() {
+  uint i=gl_GlobalInvocationID.x;
+  uint sprayBase=pc.patches+pc.parcels;
+  uint impactBase=sprayBase+pc.sprays;
+  if(i<pc.patches) {
+    vec4 p=src[2*i];
+    drop(p.xyz,vec3(0,1,0),p.w,0.,2.,1.,0.,85.,src[2*i+1].x);
+    } else if(i<sprayBase)
+    parcel(i);
+  else if(i<impactBase)
+    spray(i-sprayBase);
+  else if(i<pc.count)
+    impact(i-impactBase);
+  uvec3 start=prefix(counts);
+  if(i<pc.count)
+    offsets[i]=uvec4(start,layers);
+  if(gl_LocalInvocationID.x==63)
+    offsets[pc.count+gl_WorkGroupID.x]=uvec4(sums[63],0);
+  }
+#endif
+#endif

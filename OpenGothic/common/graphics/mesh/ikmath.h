@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <span>
 #include <vector>
 
 // Small math for the post-passes over world-space bone matrices (FootIk, Gaze, BowDraw)
@@ -128,6 +130,12 @@ inline void rotateAbout(Matrix4x4* tr, const std::vector<size_t>& bones, const M
     tr[i] = w*tr[i];
   }
 
+inline void rotateAbout(Matrix4x4* tr, std::span<const uint16_t> bones, const Mat3& r, const Vec3& p) {
+  const Matrix4x4 w = rotationMatrix(r,p);
+  for(const uint16_t i:bones)
+    tr[i] = w*tr[i];
+  }
+
 inline void rotateAll(Matrix4x4* tr, size_t numBones, const Mat3& r, const Vec3& p) {
   const Matrix4x4 w = rotationMatrix(r,p);
   for(size_t i=0; i<numBones; ++i)
@@ -240,9 +248,10 @@ struct TwoBone final {
 // reach is kept short of straight (maxReach of the bones' length, or as straight as it is already) and,
 // with minFold, from folding up tighter than that. rootTree, midTree: the bones that turn with the first
 // and the second bone. False: degenerate, nothing changed
-inline bool twoBone(Matrix4x4* tr, size_t root, size_t mid, size_t end,
-                    const std::vector<size_t>& rootTree, const std::vector<size_t>& midTree,
-                    const Vec3& target, const Vec3& bend, float maxReach, float minFold, TwoBone& out) {
+template<class Tree>
+inline bool twoBoneImpl(Matrix4x4* tr, size_t root, size_t mid, size_t end,
+                        const Tree& rootTree, const Tree& midTree,
+                        const Vec3& target, const Vec3& bend, float maxReach, float minFold, TwoBone& out) {
   const Vec3  a   = position(tr[root]);
   const Vec3  b   = position(tr[mid]);
   const Vec3  f   = position(tr[end]);
@@ -277,6 +286,18 @@ inline bool twoBone(Matrix4x4* tr, size_t root, size_t mid, size_t end,
   out.r1 = rotationBetween(normalize(f1-b1), normalize(out.end-b1));
   rotateAbout(tr,midTree,out.r1,b1);
   return true;
+  }
+
+inline bool twoBone(Matrix4x4* tr, size_t root, size_t mid, size_t end,
+                    const std::vector<size_t>& rootTree, const std::vector<size_t>& midTree,
+                    const Vec3& target, const Vec3& bend, float maxReach, float minFold, TwoBone& out) {
+  return twoBoneImpl(tr,root,mid,end,rootTree,midTree,target,bend,maxReach,minFold,out);
+  }
+
+inline bool twoBone(Matrix4x4* tr, size_t root, size_t mid, size_t end,
+                    std::span<const uint16_t> rootTree, std::span<const uint16_t> midTree,
+                    const Vec3& target, const Vec3& bend, float maxReach, float minFold, TwoBone& out) {
+  return twoBoneImpl(tr,root,mid,end,rootTree,midTree,target,bend,maxReach,minFold,out);
   }
 
 }

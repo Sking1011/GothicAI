@@ -6,9 +6,9 @@
 
 #include "world/world.h"
 
-TriggerScript::TriggerScript(Vob* parent, World &world, const asset::VTriggerScript& data, Flags flags)
+TriggerScript::TriggerScript(const WorldEntities::SceneEntry* parent, World &world, const WorldEntities::SceneEntry& data, Flags flags)
   :AbstractTrigger(parent,world,data,flags) {
-  function = data.function;
+  function = data.action->function;
   }
 
 void TriggerScript::onTrigger(const TriggerEvent &) {

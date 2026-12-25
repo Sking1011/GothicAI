@@ -121,6 +121,7 @@ void Npc::configureMeleeBench(MeleeBenchMode mode, bool dynamicPelvis) {
   living.reset();
   livingRetryTick = 0;
   livingNeedsRebuild = false;
+  owner.noteNpcRagdollPrepare(*this);
   prepareLivingBody();
   }
 
@@ -499,6 +500,20 @@ Npc::MeleeReach Npc::sampleMeleeReach(const Npc& target, Pose& sampled, const Po
   }
 
 void Npc::syncMeleeShadowSwing() {
+  if(meleeShadow && meleeShadow->detached) {
+    // The animation still owns the original optimal frame. Do not start a
+    // second blade if the hero comes back before the clip has ended.
+    if(!isDown()) {
+      const auto& pose=visual.pose();
+      for(size_t i=0;i<pose.logicalLayerCount();++i) {
+        const auto layer=pose.logicalLayer(i);
+        if(layer.origin==meleeShadow->origin && layer.sequence->isAttackAnim())
+          return;
+        }
+      }
+    meleeShadow->detached=false;
+    finishMeleeShadowSwing();
+    }
   const auto mode = weaponState();
   const bool enabled = Settings::physicsFlags().meleeBladeShadow || Settings::physicsFlags().meleePhysicsHits;
   if(meleeShadowSuspended || !isHuman() || isDown() || isLiveRagdollFall() ||
@@ -509,10 +524,17 @@ void Npc::syncMeleeShadowSwing() {
   if(!enabled && !(meleeShadow && meleeShadow->window))
     return;
   const auto& pose = visual.pose();
+  if(!meleeDownStrike && !pose.isAttackAnim()) {
+    finishMeleeShadowSwing();
+    return;
+    }
+  const auto now = owner.tickCount();
   std::optional<Pose::CombatLayer> attack;
-  for(const auto& layer:pose.combatLayers(owner.tickCount()))
+  for(size_t i = 0, n = pose.combatLayerCount(); i < n; ++i) {
+    const auto layer = pose.combatLayer(i, now);
     if(layer.sequence->isAttackAnim() || (meleeDownStrike && isFinishSequence(*layer.sequence)))
       attack = layer;
+    }
   if(!attack) {
     meleeDownStrike = false;
     finishMeleeShadowSwing();
@@ -582,6 +604,17 @@ void Npc::syncMeleeShadowSwing() {
     return;
     }
   shadow.window = selected;
+  shadow.detached = false;
+  shadow.contactConsumed = false;
+  // A move of the physics window can remove the floor and walls before
+  // the optimal frame. Keep sight only for this swing and this target.
+  shadow.visibleTarget={};
+  if(owner.physic()->movingTerrain() && currentTarget && !currentTarget->inTransit() &&
+     canRayHitPoint(visual.mapHeadBone(),currentTarget->collosionCenter(),180.f)) {
+    shadow.visibleTarget=currentTarget->entityId();
+    shadow.sightFrom=position();
+    shadow.sightTo=currentTarget->position();
+    }
   owner.noteNpcMeleeWindow(*this,true);
   ++shadow.id;
   shadow.start = attack->start;
@@ -756,6 +789,11 @@ static void checkMeleeShadowBody(const Npc& npc, const World& world) {
   }
 
 void Npc::updateMeleeShadow() {
+  if(meleeShadow && meleeShadow->detached) {
+    syncMeleeShadowSwing();
+    if(meleeShadow->detached)
+      return;
+    }
   if(!wantsMeleeShadowBody()) {
     clearMeleeShadow();
     return;
@@ -1121,6 +1159,7 @@ void Npc::consumeMeleeContacts() {
         Bench::bodyEvent(*this,target,"hit_attempt",owner.tickCount(),
                             "\"result\":"+Bench::bodyJson(entry.result),visual.pose().animNames());
       const auto before = target->attribute(ATR_HITPOINTS);
+      swing.contactConsumed = true;
       target->takeDamage(*this,nullptr,false,entry.multiplier,&hit);
       // Damage scripts may remove the attacker, retiring and clearing this window.
       if(!swing.window || swing.id!=id)
@@ -1204,7 +1243,10 @@ void Npc::drawMeleeShadow(DbgPainter& p, uint64_t now) const {
   }
 
 void Npc::clearMeleeShadow() {
-  finishMeleeShadowSwing(true,true);
+  if(meleeShadow && meleeShadow->window && meleeShadow->detached)
+    owner.physic()->removeShadowBlade(this);
+  else
+    finishMeleeShadowSwing(true,true);
   if(meleeShadowBody && owner.physic()!=nullptr) {
     owner.physic()->removeShadowBody(this);
     meleeShadowBody = false;
@@ -1379,6 +1421,7 @@ void Npc::finishMeleeShadowSwing(bool remove, bool discard) {
                   ",\"cap_backward\":" + (shadow.magnet.rawCm<=-40.f ? "true" : "false") + "}" +
                   "},\"diagnostic\":" + diagnostic + ",\"comparison\":" + comparison + "}");
   Bench::npcDuelSwingEnd(*this,shadow.physicsHits ? shadow.outcome : shadow.legacyResult);
+  shadow.detached = false;
   shadow.contacts.clear();
   shadow.window.reset();
   owner.noteNpcMeleeWindow(*this,false);

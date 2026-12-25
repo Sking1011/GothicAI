@@ -1,6 +1,7 @@
 #pragma once
 
 #include "modhost.h"
+#include "component.h"
 #include "utils/deadlineheap.h"
 #include "utils/utf8.h"
 
@@ -25,6 +26,12 @@ struct ModHost::TimerRecord final {
   };
 
 struct ModHost::ModRuntime final {
+  struct Behavior {
+    std::shared_ptr<ComponentType> type=std::make_shared<ComponentType>();
+    std::map<std::string,int,std::less<>> handlers;
+    };
+  std::map<std::string,Behavior> behaviors;
+  bool definingComponents=false;
   ModManifest                                       manifest;
   std::filesystem::path                             rootDir;
   ModHost::AllocTracker                             alloc;

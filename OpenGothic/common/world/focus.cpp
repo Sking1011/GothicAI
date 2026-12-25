@@ -4,7 +4,7 @@
 #include "world/objects/interactive.h"
 #include "world/objects/item.h"
 
-Focus::Focus(Interactive &i):interactive(&i){
+Focus::Focus(Interactive &i):interactiveId(i.entityId()),interactive(&i){
   }
 
 Focus::Focus(Npc &i):npc(&i){

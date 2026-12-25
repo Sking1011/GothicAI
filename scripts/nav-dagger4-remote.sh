@@ -375,11 +375,12 @@ for mode in ordinary jump; do
 done
 "$python" -X faulthandler -B -m pytest -q -p no:cacheprovider --basetemp "$task/tmp/restart-tests" \
   scripts/tests/test_nav_bc_data.py scripts/tests/test_nav_bc_train.py scripts/tests/test_nav_rl.py
-cmake -S OpenGothic -B "$task/build" -G Ninja \
+source "$task/source/scripts/ryzen-build.sh"
+ryzen_cmake -S OpenGothic -B "$task/build" -G Ninja "${RYZEN_CACHE_FLAGS[@]}" \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
   -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
-cmake --build "$task/build" --target gothic-body-runner gothic-navpolicy-contract --parallel 3
+ryzen_cmake --build "$task/build" --target gothic-body-runner gothic-navpolicy-contract --parallel 3
 "$task/build/opengothic/gothic-navpolicy-contract" --live-format
 "$task/build/opengothic/gothic-navpolicy-contract" --memory "$archive/smoke/policy.navbc"
 "$python" -X faulthandler -B -I scripts/nav_dagger4_round.py --task "$task" --step 2
@@ -691,7 +692,12 @@ cd "$task/source"
 test -f "$archive/round1/phase-1/passed"
 test ! -e "$archive/calibration/quick/passed"
 cmp "$task/input/round1-train.jsonl" "$archive/round1/round1-train.jsonl"
-cmake --build "$task/build" --target gothic-body-runner gothic-navpolicy-contract --parallel 3
+source "$task/source/scripts/ryzen-build.sh"
+ryzen_cmake -S OpenGothic -B "$task/build" -G Ninja "${RYZEN_CACHE_FLAGS[@]}" \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+  -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
+  -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
+ryzen_cmake --build "$task/build" --target gothic-body-runner gothic-navpolicy-contract --parallel 3
 "$python" -X faulthandler -B -I scripts/nav_rl.py dagger-calibrate \
   --source "$archive/round1/phase-1" --output "$archive/calibration/offline" \
   --weights "$archive/smoke/policy.navbc" --runner "$task/build/opengothic/gothic-navpolicy-contract"
@@ -812,7 +818,12 @@ cd "$task/source"
 test -f "$archive/calibration/passed"
 test ! -e "$archive/calibration/follow-check/passed"
 cmp "$task/input/round1-train.jsonl" "$archive/round1/round1-train.jsonl"
-cmake --build "$task/build" --target gothic-body-runner --parallel 3
+source "$task/source/scripts/ryzen-build.sh"
+ryzen_cmake -S OpenGothic -B "$task/build" -G Ninja "${RYZEN_CACHE_FLAGS[@]}" \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+  -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
+  -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
+ryzen_cmake --build "$task/build" --target gothic-body-runner --parallel 3
 "$python" -B -m pytest -q -p no:cacheprovider --basetemp "$task/tmp/pytest-follow-check" \
   scripts/tests/test_nav_rl.py -k dagger
 "$python" -X faulthandler -B -I scripts/nav_rl.py drive --dagger-scenarios "$task/input/round1-train.jsonl" \
@@ -975,11 +986,12 @@ uv pip install --python "$python" numpy pytest
 uv pip install --python "$python" 'torch==2.9.1+cu128' --index-url https://download.pytorch.org/whl/cu128
 "$python" -B -m pytest -q -p no:cacheprovider --basetemp "$task/tmp/pytest" \
   scripts/tests/test_nav_rl.py scripts/tests/test_nav_bc_data.py scripts/tests/test_nav_bc_train.py
-cmake -S "$task/source/OpenGothic" -B "$task/build" -G Ninja \
+source "$task/source/scripts/ryzen-build.sh"
+ryzen_cmake -S OpenGothic -B "$task/build" -G Ninja "${RYZEN_CACHE_FLAGS[@]}" \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DOPENGOTHIC_JOLT_X86=x86-64-v3 \
   -DCMAKE_CXX_FLAGS="-I$VULKAN_SDK/include" -DCMAKE_EXE_LINKER_FLAGS="-L$VULKAN_SDK/lib"
-cmake --build "$task/build" --target gothic-body-runner gothic-navpolicy-contract --parallel 3
+ryzen_cmake --build "$task/build" --target gothic-body-runner gothic-navpolicy-contract --parallel 3
 "$python" -X faulthandler -B -I - "$task" <<'EXPORT'
 import json
 from pathlib import Path

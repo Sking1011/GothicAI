@@ -85,6 +85,9 @@
 #include "daedalus/script.h"
 #include "definitionjson.h"
 #include "basemesh.h"
+#if CONTENT_CONVERT_PACKED_MESH
+#include "graphics/mesh/submesh/packedmesh.h"
+#endif
 #include "fontdata.h"
 #include "programdata.h"
 #include "outputunits.h"
@@ -93,6 +96,7 @@
 #include "import/musicrender.h"
 #include "worldchunksruntime.h"
 #include "worlddata.h"
+#include "worldentities.h"
 #include "world/voblayer.h"
 #include "game/definitions/cameradefinitiondata.h"
 #include "game/definitions/effectdefinitiondata.h"
@@ -1468,13 +1472,41 @@ int main(int argc, char** argv) {
       }
     if(!args.empty() && args[0]=="cook-tree-clod") {
       bool enableVoxels = false;
-      float baseVoxelCm = 4.0f;
+      float baseVoxelCm = 4.0f, transitionErrorMult = 1.f, crownLevelMult = 0.f;
+      const auto positive = [](std::string_view text) {
+        size_t used = 0;
+        const auto value = std::stof(std::string(text), &used);
+        if(used!=text.size() || !std::isfinite(value) || value<=0.f)
+          throw std::runtime_error("Expected a positive finite voxel size or transition multiplier");
+        return value;
+        };
+      fs::path voxelSource, shootSource;
+      std::string_view crownMotion;
       std::vector<std::filesystem::path> pos;
       for(size_t i=1; i<args.size(); ++i) {
         if(args[i]=="--voxels") {
           enableVoxels = true;
+          } else if(args[i]=="--crown-motion" && i+1<args.size()) {
+          if(!crownMotion.empty())
+            throw std::runtime_error("Duplicate crown motion mode");
+          crownMotion = args[++i];
+          if(crownMotion!="fixed" && crownMotion!="adaptive")
+            throw std::runtime_error("Expected --crown-motion fixed or adaptive");
+          } else if((args[i]=="--voxel-source" || args[i]=="--shoots") &&
+                    i+1<args.size() && !args[i+1].empty()) {
+          auto& source = args[i]=="--shoots" ? shootSource : voxelSource;
+          if(!source.empty())
+            throw std::runtime_error("Duplicate tree instance list");
+          source = path(++i);
+          enableVoxels = true;
           } else if(args[i]=="--voxel-cm" && i+1<args.size()) {
-          baseVoxelCm = std::stof(std::string(args[++i]));
+          baseVoxelCm = positive(args[++i]);
+          enableVoxels = true;
+          } else if(args[i]=="--transition-error-mult" && i+1<args.size()) {
+          const auto factors = args[++i];
+          const auto comma = factors.find(',');
+          transitionErrorMult = positive(factors.substr(0,comma));
+          crownLevelMult = comma==std::string_view::npos ? 0.f : positive(factors.substr(comma+1));
           enableVoxels = true;
           } else if(args[i].starts_with("--")) {
           pos.clear();
@@ -1484,10 +1516,11 @@ int main(int argc, char** argv) {
           }
         }
       if(pos.size()!=3 && pos.size()!=4) {
-        std::cerr << "usage: content-convert cook-tree-clod <glb|firg> <materials.json> <target.glb> [rig.json] [--voxels] [--voxel-cm <cm>]\n";
+        std::cerr << "usage: content-convert cook-tree-clod <glb|firg> <materials.json> <target.glb> [rig.json] [--voxels] [--voxel-cm <cm>] [--transition-error-mult <entry>[,<crown-levels>]] [--voxel-source <instances.txt>] [--shoots <instances.txt>] [--crown-motion fixed|adaptive]\n";
         return 2;
         }
-      cookTreeClod(pos[0],pos[1],pos[2],pos.size()==4 ? pos[3] : std::filesystem::path{},enableVoxels,baseVoxelCm);
+      cookTreeClod(pos[0],pos[1],pos[2],pos.size()==4 ? pos[3] : std::filesystem::path{},enableVoxels,baseVoxelCm,
+                   transitionErrorMult,voxelSource,shootSource,crownMotion,crownLevelMult);
       return 0;
       }
     if(!args.empty() && (args[0]=="cook-mesh-lod" || (args.size()>=2 && args[0]=="cluster-lod-census" && args[1]=="--meshes"))) {
@@ -1530,15 +1563,19 @@ int main(int argc, char** argv) {
       return 0;
       }
     if((args.size()==3 || args.size()==4) && (args[0]=="check-vob-layer" || args[0]=="check-vob-tree")) {
-      std::vector<std::shared_ptr<asset::VirtualObject>> tree;
+      WorldData::AttachmentGroup group;
       const auto content=args.size()==4 ? path(3) : fs::path();
-      const auto result=args[0]=="check-vob-tree" ? VobLayer::readTree(tree,path(1),path(2),ParticleContentVm::nameChecker(),content)
+      const auto result=args[0]=="check-vob-tree" ? VobLayer::readGroup(group,path(1),path(2),ParticleContentVm::nameChecker(),content)
                                                   : VobLayer::check(path(1),path(2),ParticleContentVm::nameChecker(),content);
       for(const auto& error:result.errors)
         std::cerr << error << '\n';
       if(!result.errors.empty()) return 1;
       std::cout << args[2] << ": valid (" << result.added << " added, " << result.removed
                 << " removed, " << result.moved << " moved)\n";
+      return 0;
+      }
+    if(args.size()==4 && args[0]=="world-entities") {
+      WorldEntities::writeStandalone(path(1),args[2],path(3));
       return 0;
       }
     if(args.size()==4 && args[0]=="world")
@@ -1558,6 +1595,16 @@ int main(int argc, char** argv) {
       }
     if(args.size()==3 && (args[0]=="zen" || args[0]=="verify-zen"))
       return BaseImport::convertZen(path(1),path(2),args[0]=="verify-zen");
+    if(!args.empty() && args[0]=="pack-meshes") {
+#if CONTENT_CONVERT_PACKED_MESH
+      if(args.size()!=4 || (args[3]!="raw" && args[3]!="meshopt"))
+        throw std::runtime_error("usage: content-convert pack-meshes <base meshes dir> <cache dir or .gpa file> raw|meshopt");
+      PackedMesh::cookCache(path(1),path(2),args[3]=="meshopt");
+      return 0;
+#else
+      throw std::runtime_error("pack-meshes requires the engine build of content-convert");
+#endif
+      }
     if(args.size()==3 && (args[0]=="meshes" || args[0]=="verify-meshes"))
       return BaseImport::convertMeshes(path(1),path(2),args[0]=="verify-meshes");
     if(args.size()==3 && (args[0]=="models" || args[0]=="verify-models"))
@@ -1648,6 +1695,7 @@ int main(int argc, char** argv) {
       return BaseImport::verifyWorld(path(1),args[2],path(3),args.size()==5 ? path(4) : fs::path());
       }
     std::cerr << "usage: content-convert world|verify-world <gothic dir> <WORLD.ZEN> <dir> [override]\n"
+                 "       content-convert world-entities <standalone world dir> <provider> <new directory>\n"
                  "       content-convert check-vob-layer <base world dir> <layer.json> [content dir]\n"
                  "       content-convert check-vob-tree <base root> <tree.json> [content root]\n"
                  "       content-convert check-particles <base root> <content dir>\n"

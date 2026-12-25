@@ -6,148 +6,123 @@
 
 #include "world/objects/npc.h"
 #include "world/world.h"
+#include "world/staticobjects.h"
 #include "game/serialize.h"
 
 using namespace Tempest;
 
-AbstractTrigger::AbstractTrigger(Vob* parent, World &world, const asset::VirtualObject& data, Flags flags)
-  : Vob(parent,world,data,flags & (~Flags::Static)), callback(this), vobName(data.vob_name) {
-  bboxSize   = Vec3(data.bbox.max.x-data.bbox.min.x,data.bbox.max.y-data.bbox.min.y,data.bbox.max.z-data.bbox.min.z)*0.5f;
-  bboxOrigin = Vec3(data.bbox.max.x+data.bbox.min.x,data.bbox.max.y+data.bbox.min.y,data.bbox.max.z+data.bbox.min.z)*0.5f;
-  bboxOrigin = bboxOrigin - position();
+SignalReceiver::SignalReceiver(World& world,WorldEntities::Mechanism* state,bool isMover,bool camera)
+  :mover(isMover),ignoreActors(isMover || camera),callback(this),owner(world),logic(state) {
+  if(!logic) {
+    localLogic=std::make_unique<WorldEntities::Mechanism>();
+    logic=localLogic.get();
+    }
+  }
 
-  box        = world.physic()->bboxObj(&callback,data.bbox);
+SignalReceiver::SignalReceiver(const Placement& p,bool camera)
+  :SignalReceiver(p.world,p.logic,false,camera) {
+  bind(p);
+  }
+
+void SignalReceiver::bind(const Placement& p) {
+  const auto& b=p.bounds;
+  bboxSize=Vec3(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z)*0.5f;
+  bboxOrigin=Vec3(b.max.x+b.min.x,b.max.y+b.min.y,b.max.z+b.min.z)*0.5f-p.position;
+  box=owner.physic()->bboxObj(&callback,b);
   if(bboxSize!=Vec3()) {
-    boxNpc = CollisionZone(world,bboxOrigin+position(),bboxSize);
-    boxNpc.setCallback([this](Npc& npc){
-      this->onIntersect(npc);
-      });
+    boxNpc=CollisionZone(owner,bboxOrigin+p.position,bboxSize);
+    boxNpc.setCallback([this](Npc& npc){ onIntersect(npc); });
     }
+  if(!logic->signal)
+    logic->signal.emplace().name=p.name;
+  vobName=logic->signal->name;
+  target=logic->signal->target;
+  owner.addTrigger(this);
+  }
 
-  using asset::VirtualObjectType;
-
-  if(data.type == VirtualObjectType::zCTrigger            || data.type == VirtualObjectType::zCTriggerList ||
-     data.type == VirtualObjectType::oCTriggerScript      || data.type == VirtualObjectType::zCMover ||
-     data.type == VirtualObjectType::oCTriggerChangeLevel || data.type == VirtualObjectType::oCCSTrigger) {
-    auto& trigger = reinterpret_cast<const asset::VTrigger&>(data);
-    if(data.type == VirtualObjectType::zCMover) {
-      maxActivationCount = (trigger.max_activation_count==0) ? 0 : uint32_t(-1);
-      } else {
-      fireDelay          = uint64_t(trigger.fire_delay_sec*1000.f);
-      retriggerDelay     = uint64_t(trigger.retrigger_delay_sec*1000.f);
-      maxActivationCount = uint32_t(trigger.max_activation_count);
-      sendUntrigger      = trigger.send_untrigger;
-      }
-    target             = trigger.target;
-    disabled           = !trigger.start_enabled;
-    reactToOnTrigger   = trigger.react_to_on_trigger;
-    reactToOnTouch     = trigger.react_to_on_touch;
-    respondToNpc       = trigger.respond_to_npc;
-    respondToPlayer    = trigger.respond_to_pc;
-    respondToObject    = trigger.respond_to_object;
+AbstractTrigger::AbstractTrigger(const WorldEntities::SceneEntry* parent, World& world, const WorldEntities::SceneEntry& data, Flags flags)
+  :PlacedObject(parent,world,data,flags & ~Flags::Static),
+   SignalReceiver(world,world.mechanism(data),data.role==WorldEntities::Role::Platform,false) {
+  if(!logic->signal && data.placement.path.empty() && data.action) {
+    auto& signal=logic->signal.emplace();
+    signal.name=data.name;
+    signal.target=data.action->target;
     }
-
-  world.addTrigger(this);
-  }
-
-AbstractTrigger::~AbstractTrigger() {}
-
-std::string_view AbstractTrigger::name() const {
-  return vobName;
-  }
-
-bool AbstractTrigger::isEnabled() const {
-  return !disabled;
-  }
-
-void AbstractTrigger::processDelayedEvents() {
-  if(!hasDelayedEvents())
-    return;
-  if(world.tickCount()<delayedEvent.timeBarrier)
-    return;
-  auto evt = std::move(delayedEvent);
-  delayedEvent = TriggerEvent();
-  implProcessEvent(evt);
-  }
-
-void AbstractTrigger::processEvent(const TriggerEvent& evt) {
-  if(hasDelayedEvents()) {
-    // discard, if already have pending
-    return;
-    }
-  if(0!=emitTimeLast && world.tickCount()<emitTimeLast+retriggerDelay) {
-    // need to discard event
-    return;
-    }
-  if(fireDelay>0) {
-    TriggerEvent ex(evt.target, evt.emitter, world.tickCount() + fireDelay, evt.type);
-    delayedEvent = std::move(ex);
-    world.enableDefTrigger(*this);
-    return;
-    }
-  implProcessEvent(evt);
-  }
-
-void AbstractTrigger::implProcessEvent(const TriggerEvent& evt) {
-  emitTimeLast = world.tickCount();
-  switch(evt.type) {
-    case TriggerEvent::T_Startup:
-    case TriggerEvent::T_StartupFirstTime:
-    case TriggerEvent::T_Trigger:
-    case TriggerEvent::T_Touch:
-      if(!reactToOnTouch && evt.type==TriggerEvent::T_Touch)
-        return;
-      if(!reactToOnTrigger && evt.type==TriggerEvent::T_Trigger)
-        return;
-      if(disabled)
-        return;
-      if(emitCount>=maxActivationCount)
-        return;
-      ++emitCount;
-      onTrigger(evt);
-      break;
-    case TriggerEvent::T_Untrigger:
-      if(disabled || !sendUntrigger)
-        return;
-      onUntrigger(evt);
-      break;
-    case TriggerEvent::T_Enable:
-      disabled = false;
-      break;
-    case TriggerEvent::T_Disable:
-      disabled = true;
-      break;
-    case TriggerEvent::T_ToggleEnable:
-      disabled = !disabled;
-      break;
-    case TriggerEvent::T_Move: {
-      onGotoMsg(evt);
-      };
-    }
-  }
-
-void AbstractTrigger::onTrigger(const TriggerEvent&) {
-  Log::d("TODO: trigger[",name(),"]");
-  }
-
-void AbstractTrigger::onUntrigger(const TriggerEvent&) {
-  }
-
-void AbstractTrigger::onGotoMsg(const TriggerEvent&) {
+  if(!logic->signal)
+    throw std::runtime_error("Missing signal: "+data.placement.path);
+  bind({world,logic,data.bounds,position(),data.name});
   }
 
 void AbstractTrigger::moveEvent() {
-  boxNpc.setPosition(position()+bboxOrigin);
+  move(transform());
   }
 
-bool AbstractTrigger::hasTicksEnabled() const {
-  return ticksEnabled;
+void AbstractTrigger::save(Serialize& fout) const {
+  PlacedObject::save(fout);
+  SignalReceiver::save(fout);
   }
 
-void AbstractTrigger::onIntersect(Npc& n) {
-  if(vobType==asset::VirtualObjectType::zCMover || vobType==asset::VirtualObjectType::zCCSCamera)
+void AbstractTrigger::load(Serialize& fin) {
+  PlacedObject::load(fin);
+  SignalReceiver::load(fin);
+  }
+
+std::string_view SignalReceiver::name() const {
+  return vobName;
+  }
+
+bool SignalReceiver::isEnabled() const {
+  return !logic->receiver.disabled;
+  }
+
+void SignalReceiver::processDelayedEvents() {
+  auto& receiver=logic->receiver;
+  if(!receiver.pending || owner.tickCount()<receiver.delayedEvent.timeBarrier) return;
+  auto evt=std::move(receiver.delayedEvent);
+  receiver.delayedEvent={};
+  receiver.pending=false;
+  implProcessEvent(evt);
+  }
+
+void SignalReceiver::processEvent(const TriggerEvent& evt) {
+  auto& receiver=logic->receiver;
+  if(receiver.schedule(*logic->signal,evt,owner.tickCount())) implProcessEvent(evt);
+  else if(receiver.pending) owner.enableDefTrigger(*this);
+  }
+
+void SignalReceiver::implProcessEvent(const TriggerEvent& evt) {
+  if(!logic->receiver.accept(*logic->signal,evt.type,owner.tickCount())) return;
+  switch(evt.type) {
+    case TriggerEvent::T_Untrigger: onUntrigger(evt); break;
+    case TriggerEvent::T_Move: onGotoMsg(evt); break;
+    default: onTrigger(evt); break;
+    }
+  }
+
+void SignalReceiver::onTrigger(const TriggerEvent&) {
+  Log::d("TODO: trigger[",name(),"]");
+  }
+
+void SignalReceiver::onUntrigger(const TriggerEvent&) {
+  }
+
+void SignalReceiver::onGotoMsg(const TriggerEvent&) {
+  }
+
+void SignalReceiver::move(const Matrix4x4& transform) {
+  boxNpc.setPosition(Vec3(transform[3][0],transform[3][1],transform[3][2])+bboxOrigin);
+  }
+
+bool SignalReceiver::hasTicksEnabled() const {
+  return logic->receiver.ticksEnabled;
+  }
+
+void SignalReceiver::onIntersect(Npc& n) {
+  if(n.inTransit())
     return;
-  if((n.isPlayer() ? !respondToPlayer : !respondToNpc) || !reactToOnTouch)
+  if(ignoreActors)
+    return;
+  if((n.isPlayer() ? !logic->signal->player : !logic->signal->npc) || !logic->signal->touch)
     return;
   if(!isEnabled())
     return;
@@ -158,76 +133,47 @@ void AbstractTrigger::onIntersect(Npc& n) {
     }
   }
 
-void AbstractTrigger::tick(uint64_t) {
+void SignalReceiver::tick(uint64_t) {
   }
 
-void AbstractTrigger::save(Serialize& fout) const {
-  Vob::save(fout);
+void SignalReceiver::save(Serialize& fout) const {
   boxNpc.save(fout);
-  fout.write(emitCount,disabled);
-  fout.write(emitTimeLast);
-
-  delayedEvent.save(fout);
-  fout.write(ticksEnabled);
   }
 
-void AbstractTrigger::load(Serialize& fin) {
-  Vob::load(fin);
+void SignalReceiver::load(Serialize& fin) {
   boxNpc.load(fin);
-  fin.read(emitCount,disabled);
-  fin.read(emitTimeLast);
-
-  if(fin.version()>=47) {
-    delayedEvent.load(fin);
-    if(hasDelayedEvents())
-      world.enableDefTrigger(*this);
-    }
-  if(fin.version()>=48) {
-    fin.read(ticksEnabled);
-    if(ticksEnabled)
-      world.enableTicks(*this);
-    }
+  const auto& r=logic->receiver;
+  if(r.pending) owner.enableDefTrigger(*this);
+  if(r.ticksEnabled) owner.enableTicks(*this);
   }
 
-bool AbstractTrigger::hasDelayedEvents() const {
-  return !delayedEvent.target.empty();
+bool SignalReceiver::hasDelayedEvents() const {
+  return logic->receiver.pending;
   }
 
-void AbstractTrigger::enableTicks() {
-  if(ticksEnabled)
+void SignalReceiver::enableTicks() {
+  if(logic->receiver.ticksEnabled)
     return;
-  ticksEnabled = true;
-  world.enableTicks(*this);
+  logic->receiver.ticksEnabled = true;
+  owner.enableTicks(*this);
   }
 
-void AbstractTrigger::disableTicks() {
-  if(!ticksEnabled)
+void SignalReceiver::disableTicks() {
+  if(!logic->receiver.ticksEnabled)
     return;
-  ticksEnabled = false;
-  world.disableTicks(*this);
+  logic->receiver.ticksEnabled = false;
+  owner.disableTicks(*this);
   }
 
-const std::vector<Npc*>& AbstractTrigger::intersections() const {
+const std::vector<Npc*>& SignalReceiver::intersections() const {
   return boxNpc.intersections();
   }
 
-void AbstractTrigger::Cb::onCollide(DynamicWorld::BulletBody& b) {
-  if(!tg->respondToObject || !tg->reactToOnTouch)
+void SignalReceiver::Cb::onCollide(DynamicWorld::BulletBody& b) {
+  if(!tg->logic->signal->object || !tg->logic->signal->touch)
     return;
   if(b.isSpell())
     return;
-  TriggerEvent ex(tg->target,tg->vobName,tg->world.tickCount(),TriggerEvent::T_Touch);
+  TriggerEvent ex(tg->target,tg->vobName,tg->owner.tickCount(),TriggerEvent::T_Touch);
   tg->processEvent(ex);
-  }
-
-void TriggerEvent::save(Serialize& fout) const {
-  fout.write(target,emitter,uint8_t(type),timeBarrier);
-  if(type==T_Move)
-    fout.write(uint8_t(move.msg),move.key);
-  }
-
-void TriggerEvent::load(Serialize& fin) {
-  fin.read(target,emitter,reinterpret_cast<uint8_t&>(type),timeBarrier);
-  if(type==T_Move)
-    fin.read(reinterpret_cast<uint8_t&>(move.msg),move.key);
   }
