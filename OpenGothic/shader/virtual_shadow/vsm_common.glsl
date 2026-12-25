@@ -22,6 +22,7 @@ const int  VSM_NEAR_MIPS   = 2;
 const uint VSM_NEAR_PAGES  = 256u;
 const uint VSM_NEAR_SHIFTS = 5u;
 const int  VSM_NEAR_TURNS  = 16; // frames to refresh every near page around a moving camera, VsmCache::NearTurns
+const uint VsmCrownTexels  = 21u;       // push.flags of cullVsm, two bits: log2 of the sun texels a crown's cut may be off by
 const uint VsmNearCrowns   = 1u << 20u; // push.flags of cullVsm: crowns at rest are cached at mips 0 and 1 too
 // Receiver depth is written with its low 16 bits clear. On the fog caster mips the low bit is
 // set for fog-only marks and remains clear where the GBuffer marked a receiver before fog.
