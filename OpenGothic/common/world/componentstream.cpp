@@ -147,6 +147,7 @@ struct ComponentStream::Impl {
   std::map<std::string,RetainedMesh,std::less<>> meshes;
   struct ModelJob {
     Ticket ticket=0;
+    bool predicted=false;
     std::string name;
     std::unique_ptr<PreparedMesh> mesh;
     std::exception_ptr error;
@@ -302,6 +303,7 @@ struct ComponentStream::Impl {
     modelJob=std::make_shared<ModelJob>();
     modelJob->name=name;
     modelJob->ticket=dispatching;
+    modelJob->predicted=!dispatching;
     modelJob->mesh=std::move(mesh);
     {
     std::lock_guard lock(mutex);
@@ -755,10 +757,8 @@ const ProtoMesh* ComponentStream::acquireModel(std::string_view name,bool requir
     if(!required && job->ticket && job->ticket!=impl->dispatching) return nullptr;
     impl->cancelModel(job->ticket);
     }
-  if(job && !job->ticket) {
+  if(job && !job->ticket)
     job->ticket=impl->dispatching;
-    ++impl->counters.predictionHits;
-    }
   auto ready=job ? nullptr : takeMesh(name);
   if(ready && ready->packed) {
     ++impl->counters.packsReused;
@@ -767,15 +767,24 @@ const ProtoMesh* ComponentStream::acquireModel(std::string_view name,bool requir
       impl->submitModel(name,std::move(ready));
       if(!required) return nullptr;
       }
-    {
-    std::unique_lock lock(impl->mutex);
-    if(!required && !job->done) return nullptr;
-    LoadProbe::Publication::Scope wait(&LoadProbe::Publication::wait);
-    impl->changed.wait(lock,[&]{ return job->done; });
-    }
-    auto finished=std::move(job);
-    if(finished->error) std::rethrow_exception(finished->error);
-    ready=std::move(finished->mesh);
+    for(;;) {
+      std::unique_lock lock(impl->mutex);
+      if(!required && !job->done) return nullptr;
+      LoadProbe::Publication::Scope wait(&LoadProbe::Publication::wait);
+      impl->changed.wait(lock,[&]{ return job->done; });
+      auto finished=std::move(job);
+      lock.unlock();
+      if(!finished->error) {
+        if(finished->predicted) ++impl->counters.predictionHits;
+        ready=std::move(finished->mesh);
+        break;
+        }
+      if(!finished->predicted) std::rethrow_exception(finished->error);
+      // Real demand can take over before predictModels discards a failure.
+      ++impl->counters.predictionDrops;
+      impl->submitModel(name,{});
+      if(!required) return nullptr;
+      }
     }
   Resources::TextureLoadScope tail(true);
   LoadProbe::Publication::Scope publish(&LoadProbe::Publication::model);

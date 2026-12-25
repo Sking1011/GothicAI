@@ -551,6 +551,19 @@ void staticComponents(const fs::path& root) {
   require(model && model!=retired.get() && stream.releaseModel(name).get()==model,
           "urgent arrival reused a model waiting for its frame fence");
   model=nullptr;
+  const std::string_view missing[]={"MISSING_PREDICTED_MODEL.MRM"};
+  stream.predictModels(missing);
+  const auto before=stream.stats();
+  stream.schedule(Kind::Model,Stream::Reason::NearView,0,[&](auto) {
+    stream.acquireModel(missing[0],true);
+    return true;
+    });
+  failed=false;
+  try { stream.pump(slice); }
+  catch(const std::runtime_error& e) { failed=std::string_view(e.what()).find("MISSING_PREDICTED_MODEL")!=std::string_view::npos; }
+  require(failed && stream.stats().predictionDrops==before.predictionDrops+1 &&
+          stream.stats().predictionHits==before.predictionHits,"failed prediction bypassed normal demand");
+  stream.predictModels({});
   using State=ChunkResidency::State;
   const float edge=float(cell.x+1)*ChunkId::Size;
   view.update(here,{edge+26000.f,0,here.z},25000);
