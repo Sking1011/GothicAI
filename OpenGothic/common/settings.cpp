@@ -395,7 +395,7 @@ void Settings::refreshPhysicsFlags() {
   if(!physicsFlagsDirty)
     return;
   physicsFlagsDirty = false;
-  physicsFlagsCache = {
+  const PhysicsFlags next = {
     getI("GAME","ragdoll")!=0,
     getI("GAME","ragdoll_quest_guard")!=0,
     getI("GAME","living_bodies")!=0,
@@ -447,4 +447,6 @@ void Settings::refreshPhysicsFlags() {
     getI("GAME","parkour_skillpacks")!=0,
     getI("GAME","motion_matching")!=0
     };
+  if(next!=physicsFlagsSets.back()) // most settings are not physics
+    physicsFlagsNow.store(&physicsFlagsSets.emplace_back(next),std::memory_order_release);
   }

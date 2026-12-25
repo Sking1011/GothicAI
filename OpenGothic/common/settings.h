@@ -3,6 +3,7 @@
 #include <Tempest/Signal>
 #include <Tempest/Size>
 #include <atomic>
+#include <deque>
 #include <memory>
 #include <shared_mutex>
 #include <string>
@@ -76,6 +77,7 @@ class Settings final {
       bool allowsMonsterCharacterVirtual(bool down, bool flying) const {
         return monsterCharacterVirtual && !down && !flying;
         }
+      bool operator==(const PhysicsFlags&) const = default;
       };
 
     struct Options {
@@ -105,8 +107,9 @@ class Settings final {
     void refreshPhysicsFlags();
 
     static const Options& options() { return inst().opts; }
-    // Refreshed by the game on settings changes and before each world tick.
-    static const PhysicsFlags& physicsFlags() { return inst().physicsFlagsCache; }
+    // Refreshed by the game on settings changes and before each world tick. A set never changes once it is published and
+    // lives as long as the settings: a loading thread may keep the reference while the player moves a slider.
+    static const PhysicsFlags& physicsFlags() { return *inst().physicsFlagsNow.load(std::memory_order_acquire); }
     static bool has(std::string_view sec);
     // a key in the user's or the system Gothic.ini, not in the defaults; false before load
     static bool has(std::string_view sec, std::string_view name);
@@ -126,7 +129,8 @@ class Settings final {
 
   private:
     Options opts;
-    PhysicsFlags physicsFlagsCache;
+    std::deque<PhysicsFlags>         physicsFlagsSets{1}; // every published set; written by the main thread
+    std::atomic<const PhysicsFlags*> physicsFlagsNow{&physicsFlagsSets.front()};
     bool physicsFlagsDirty = true;
     std::shared_mutex     sync;
     std::atomic<uint32_t> changes{1};
