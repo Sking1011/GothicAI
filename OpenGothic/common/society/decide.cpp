@@ -1443,6 +1443,19 @@ void arrivedChosen(Sim& sim, uint32_t npc) {
   auto& s = sim.s;
   s.bodySeq[npc] = 0;
   auto* act = chosenActivity(s,npc);
+  if(socialEnabled(sim) && consumesMeal(*sim.world,act->kind)) {
+    auto& stock = s.social.foodStock[npc];
+    if(stock==0) {
+      const auto target = targetOf(OptionType(act->type),act->object,act->point);
+      stopChosen(sim,npc,FinishReason::Switched);
+      refill(sim,target,npc);
+      toRoutine(sim,npc,ActivityReason::Return);
+      ask(sim,npc,CauseFinished);
+      return;
+      }
+    --stock;
+    s.social.dutyFlags[npc] |= DutyPaidMeal;
+    }
   act->begin = toSimTime(s.now);
   thread_local std::vector<double> levels;
   levelsNow(sim,npc,levels);
@@ -1527,12 +1540,18 @@ size_t buildBatchInPlace(Sim& sim) {
     const size_t row = b.npc.size()-1, K = b.stride;
     uint32_t allowed = 0;
     size_t soleIdx = 0;
+    uint32_t socialMask = 0;
+    if(socialEnabled(sim))
+      socialMask = (1u<<30) | (hold(sim,npc)==Hold::Anchor ? 1u<<29 : 0u);
     for(size_t j=0; j<b.count[row]; ++j)
       if(b.mask[row*K+j]) {
         ++allowed;
         soleIdx = j;
+        const auto& option = b.menu[row*K+j];
+        if(option.type==OptionType::Social)
+          socialMask |= 1u<<uint8_t(option.socialAction);
         }
-    emit(sim,EventKind::DecisionRequested,npc,cause,b.count[row],allowed);
+    emit(sim,EventKind::DecisionRequested,npc,cause,b.count[row],allowed,socialMask);
     ++s.decisions;
     if(allowed>1)
       continue;

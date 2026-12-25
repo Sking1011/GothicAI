@@ -91,8 +91,8 @@ def read_journal(path: Path) -> dict:
     magic, version, size, world_hash, seed, start, npcs, _points, states = JOURNAL_HEADER.unpack_from(data)
     # v4 (decisions before the places counted the routine's users) is not read: its holders are not all there. v6 is
     # v5 with the recheck cause of decision_requested; v7 adds S6-a social events (13..24).
-    if magic != b"GSOCJRNL" or version not in (3, 5, 6, 7) or size != JOURNAL_RECORD.size:
-        raise SystemExit(f"{path}: not a society journal v3, v5, v6 or v7: version {version}")
+    if magic != b"GSOCJRNL" or version not in (3, 5, 6, 7, 8) or size != JOURNAL_RECORD.size:
+        raise SystemExit(f"{path}: not a society journal v3, v5, v6, v7 or v8: version {version}")
     at = JOURNAL_HEADER.size
 
     def names(count: int) -> list[str]:
@@ -401,6 +401,8 @@ def check_choices(journal: dict, rules: Rules) -> dict:
     finished = Counter()
     routine_holds = 0
     rechecks = 0
+    masks: dict[int, int] = {}
+    unchecked_social = 0
     records = journal["records"]
     def target_of(b: int, c: int) -> tuple:
         return ("object", c) if c != NO_OBJECT else ("point", b)
@@ -439,17 +441,27 @@ def check_choices(journal: dict, rules: Rules) -> dict:
             standing[npc] = b
         elif kind == DECISION_REQUESTED:
             rechecks += 1 if reason & RECHECK else 0
+            masks[npc] = c
         elif kind == PLACE_HELD:
             routine_holds += 1
             add(npc, target_of(b, c), rules.kinds[a]["capacity"], t)
         elif kind == PLACE_RELEASED:
             remove(npc, target_of(b, c))
         elif kind == ACTION_CHOSEN:
+            mask = masks.pop(npc, 0)
             if a == NO_KIND:
                 chosen["routine"] += 1
                 continue
             if a == SOCIAL_KIND:
                 chosen["social"] += 1
+                if not rules.social_enabled or npc not in rules.decider:
+                    bad["not a social decider"] += 1
+                elif not 1 <= c <= 20:
+                    bad["unknown social action"] += 1
+                elif journal["version"] < 8:
+                    unchecked_social += 1
+                elif not mask & (1 << 30) or not mask & (1 << c):
+                    bad["social action absent from menu mask"] += 1
                 continue
             k = rules.kinds[a]
             chosen[k["kind"]] += 1
@@ -474,13 +486,13 @@ def check_choices(journal: dict, rules: Rules) -> dict:
             if k.get("guilds") and rules.npcs[npc]["guild"] not in k["guilds"]:
                 problems.append("guild may not")
             state = entry_state.get(npc, "")
-            if not rules.social_enabled:
-                if rules.post(state) and not rules.release:
-                    problems.append("on a post")
-                elif rules.anchor(state):
-                    crit = [needs[n] for n, z in enumerate(zone[npc]) if z >= CRITICAL]
-                    if not any(rules.fills(k["state"], need) for need in crit):
-                        problems.append("anchor entry without a critical need it fills")
+            anchored = bool(mask & (1 << 29)) if rules.social_enabled else rules.anchor(state)
+            if not rules.social_enabled and rules.post(state) and not rules.release:
+                problems.append("on a post")
+            elif anchored:
+                crit = [needs[n] for n, z in enumerate(zone[npc]) if z >= CRITICAL]
+                if not any(rules.fills(k["state"], need) for need in crit):
+                    problems.append("anchor entry without a critical need it fills")
             if c != NO_OBJECT and world["objects"][c]["waypoint"] != b:
                 problems.append("not at its object's point")
             if not taken and target not in chosen_of[npc] and whole_walk(npc, t, b) > rules.limit:
@@ -508,6 +520,7 @@ def check_choices(journal: dict, rules: Rules) -> dict:
         "choices": dict(chosen),
         "routine_holds": routine_holds,
         "rechecks": rechecks,
+        "unchecked_social_choices": unchecked_social,
         "out_of_mask": sum(bad.values()),
         "out_of_mask_by_rule": dict(bad),
         "out_of_mask_examples": examples,
@@ -1007,7 +1020,10 @@ def main() -> int:
     if social_runs:
         md += [
             "",
-            "## Социальная симуляция (S6-a, Journal v7)",
+            "Journal v8 checks the social action class against its menu mask, not the selected target. "
+            "Older journals lack masks and list unchecked_social_choices in JSON.",
+            "",
+            "## Социальная симуляция (S6-a, Journal v7/v8)",
             "",
             (
                 "| Прогон | парных чатов (старт/присоед) | отклик acc/dec (доля) | сплетен | торг (еда/запас/товар) "

@@ -944,6 +944,8 @@ void setState(Sim& sim, uint32_t npc, uint16_t state, ActivityReason reason, uin
                              : Time(s.stateStart[npc]);
   if(socialEnabled(sim) && prevState!=NoState && !moving(s,npc) && s.now>prevStart)
     socialOnNeedFilled(sim,npc,prevState,s.now-prevStart);
+  if(socialEnabled(sim))
+    s.social.dutyFlags[npc] &= uint8_t(~DutyPaidMeal);
   s.state[npc]      = state;
   s.stateStart[npc] = toSimTime(s.now);
   if(socialEnabled(sim) && npc<s.social.workLastTick.size())
@@ -1321,6 +1323,7 @@ void syncActor(Sim& sim, uint32_t npc, const ActorSync& sync) {
     }
   if(w.entryCount(npc)==0) {
     const auto st = startStateAt(w,npc,s.now);
+    s.stateEnd[npc] = 0;
     setState(sim,npc,st,ActivityReason::StartState,sync.point);
     if(st!=NoState) {
       s.stateEnd[npc] = toSimTime(s.now+StartStateSeconds);

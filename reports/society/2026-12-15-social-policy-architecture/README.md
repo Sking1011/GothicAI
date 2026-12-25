@@ -1,7 +1,7 @@
 # NPC Social Simulation Policy Architecture
 
-**Date:** 2026-12-15  
-**Status:** Phase 1 (`society-core` S6-a) implemented & verified on `feat/society-s6a-social-core`; roadmap expanded with Stage 1.5 (Society Lab) & Stage 1.6 (Macro Institutions & Emergent Quests); detailed research in [`economy-and-society-research.md`](economy-and-society-research.md)  
+**Date:** 2026-12-15
+**Status:** Phase 1 (`society-core` S6-a) implemented on `feat/society-s6a-social-core`; roadmap expanded with Stage 1.5 (Society Lab) & Stage 1.6 (Macro Institutions & Emergent Quests); detailed research in [`economy-and-society-research.md`](economy-and-society-research.md)
 **Codebase foundation:** [`docs/society-sim.md`](../../../docs/society-sim.md), [`OpenGothic/common/society/`](../../../OpenGothic/common/society/README.md), [`OpenGothic/common/nets/smallnet.h`](../../../OpenGothic/common/nets/smallnet.h), [`reports/engine/2026-12-04-society-1m-scale/README.md`](../../engine/2026-12-04-society-1m-scale/README.md), [`decider-service/README.md`](../../../decider-service/README.md)
 
 ---
@@ -277,9 +277,9 @@ Grounded in the [economy & society research](economy-and-society-research.md) (A
 ### Recommended execution order (lowest risk, fastest visual validation)
 
 1. **Phase 1 — `society-core` S6-a + C++ Social Teacher (no ML yet) — _Implemented on `feat/society-s6a-social-core`_:**
-   - Implemented hot/sparse state, `DutyGroup`, 3-resource economy, 8 primitives, paired protocol, equal simulation (retire static `protected.json` ban), `Traveler` v2, Journal v7, checkpoint v4, and C++ Social Teacher.
+   - Implemented hot/sparse state, `DutyGroup`, 3-resource economy, 8 primitives, paired protocol, equal simulation (retire static `protected.json` ban), `Traveler` v2, Journal v8, checkpoint v5, and C++ Social Teacher.
    - Built **`society_day_report.py` v2** (7-day & 30-day metrics) and **`--trace <resident>`** (`society-trace.txt`).
-   - Verified on clean 1 053-NPC `NEWWORLD.ZEN` (7-day & 30-day runs: `142–211 ms/day`, 42/51 checks green, `out_of_mask=0`, `over_capacity=0`, bit-for-bit checkpoint replay).
+   - Historical pre-review run on clean 1 053-NPC `NEWWORLD.ZEN` (7-day & 30-day runs: `142–211 ms/day`, 42/51 checks green, `out_of_mask=0`, `over_capacity=0`, bit-for-bit checkpoint replay).
 2. **Stage 1.5 — Society Lab: Abstract Worlds, Multi-Year Viability & Khorinis World Audit:**
    - Add `strict_economy` mode (conservation, food spoilage, goods upkeep sink, damped pricing, granary buffers, informal `debt` credit, day-labor mobility) and `--summary-only` monthly/yearly telemetry runner in a new modular `.cpp` file (keeping `social.cpp` below the 2 500-line hotspot threshold).
    - Build `scripts/society_worldgen.py` (procedural numeric worlds) + sweep/diagnostic report script (`scripts/society_viability_sweep.py`).

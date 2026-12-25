@@ -8,6 +8,12 @@
 namespace Society {
 namespace detail {
 
+inline uint32_t residentIdOf(const Sim& sim, uint32_t npc) noexcept {
+  if(npc<sim.world->npcs.size())
+    return sim.config.residentOffset+npc;
+  return sim.s.guests[npc-sim.world->npcs.size()].residentId;
+  }
+
 inline uint64_t fnv1a64(std::string_view bytes, uint64_t h = 14695981039346656037ull) {
   for(char c:bytes) {
     h ^= uint8_t(c);
@@ -90,6 +96,11 @@ size_t findNeedIndex(const World& w, std::string_view id);
 int    traitScale(const World& w, uint32_t npc, std::string_view scaleName);
 
 // social.cpp (S6-a: zero-cost no-op unless world.config.social.enabled == true)
+inline bool matchesAny(std::string_view text, const std::vector<std::string>& patterns) {
+  for(const auto& pattern:patterns)
+    if(text.find(pattern)!=std::string_view::npos) return true;
+  return false;
+  }
 SocialRole inferSocialRole(const World& w, uint32_t npc);
 void   initSocial(Sim& sim);
 void   resetSocial(Sim& sim, uint64_t seed);
@@ -105,6 +116,7 @@ bool   applySocialChoice(Sim& sim, uint32_t npc, const Option& o, uint8_t cause)
 bool   arrivedSocial(Sim& sim, uint32_t npc);
 void   cancelSocialActivity(Sim& sim, uint32_t npc);
 double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const double* levels, size_t nNeeds);
+bool   consumesMeal(const World& w, uint16_t kind);
 bool   socialAllowsObjectOption(const Sim& sim, uint32_t npc, const Option& o);
 void   socialOnNeedFilled(Sim& sim, uint32_t npc, uint16_t state, Time durationSec);
 void   socialExportTraveler(Sim& sim, uint32_t npc, Traveler& t);

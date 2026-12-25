@@ -1,7 +1,7 @@
 # Economy, Social Institutions & Emergent Quests Research
 
-**Date:** 2026-12-15  
-**Parent spec:** [NPC Social Simulation Policy Architecture](README.md)  
+**Date:** 2026-12-15
+**Parent spec:** [NPC Social Simulation Policy Architecture](README.md)
 **Purpose:** Move beyond rough sketches of economy and social structure by extracting concrete, battle-tested mechanisms from Agent-Based Computational Economics (ACE), historical demography, institutional economics (Ostrom), criminology/unrest ABMs, and systemic game postmortems — filtered for **1K–1M NPCs at 120 FPS** and **zero runtime LLM**.
 
 ---

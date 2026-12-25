@@ -15,12 +15,6 @@ inline uint32_t currentMinute(const Sim& sim) noexcept {
   return sim.s.now<=0 ? 0u : uint32_t(sim.s.now/60);
   }
 
-inline uint32_t residentIdOf(const Sim& sim, uint32_t npc) noexcept {
-  if(npc<sim.world->npcs.size())
-    return npc;
-  return sim.s.guests[npc-sim.world->npcs.size()].residentId;
-  }
-
 } // namespace
 
 double scoreSocialOption(const Sim& sim, uint32_t npc, const Option& o, const double* levels, size_t nNeeds) {
@@ -270,44 +264,21 @@ uint64_t socialRevision(const Sim& sim) noexcept {
 
 namespace detail {
 
-static bool hasSubstr(std::string_view hay, std::string_view needle) noexcept {
-  return hay.find(needle)!=std::string_view::npos;
-  }
-
 SocialRole inferSocialRole(const World& w, uint32_t npc) {
-  const uint32_t g = w.npcs.guild[npc];
-  if(g==9 || g==10 || g==11 || g==13)
-    return SocialRole::Outlaw;
-  const auto& id = w.npcs.id[npc];
-  if(hasSubstr(id,"WIRT") || hasSubstr(id,"CARDIF") || hasSubstr(id,"CORAGON") ||
-     hasSubstr(id,"ORLAN") || hasSubstr(id,"THEKLA"))
-    return SocialRole::Innkeeper;
-  if(hasSubstr(id,"HAENDLER") || hasSubstr(id,"HALT") || hasSubstr(id,"ZURIS") ||
-     hasSubstr(id,"HAAKON") || hasSubstr(id,"JORGEN") || hasSubstr(id,"MATTEO") ||
-     hasSubstr(id,"BOSPER") || hasSubstr(id,"CONSTANTINO") || hasSubstr(id,"HARAD") ||
-     hasSubstr(id,"BRAHIM") || hasSubstr(id,"BALTRAM") || hasSubstr(id,"CANTHAR") ||
-     hasSubstr(id,"SARAH") || hasSubstr(id,"JORA") || hasSubstr(id,"SALANDRIL") ||
-     hasSubstr(id,"GORAX") || hasSubstr(id,"ELENA") || hasSubstr(id,"KHALED"))
-    return SocialRole::Merchant;
-
-  bool hasGuard = false, hasWork = false, hasCook = false;
+  const auto& cfg = w.config.social;
+  const auto guild = cfg.guildRoles.find(w.npcs.guild[npc]);
+  const auto role = guild==cfg.guildRoles.end() ? SocialRole::Citizen : guild->second;
+  if(role==SocialRole::Outlaw) return role;
+  if(matchesAny(w.npcs.id[npc],cfg.innkeeperIds)) return SocialRole::Innkeeper;
+  if(matchesAny(w.npcs.id[npc],cfg.merchantIds)) return SocialRole::Merchant;
+  if(role==SocialRole::Salaried) return role;
+  bool producer = role==SocialRole::Producer;
   for(uint32_t k=w.npcs.routineBegin[npc]; k<w.npcs.routineBegin[npc+1]; ++k) {
     const auto st = w.routines.state[k];
-    if(st<w.statePost.size() && w.statePost[st])
-      hasGuard = true;
-    const auto& sname = w.stateNames[st];
-    if(hasSubstr(sname,"COOK") || hasSubstr(sname,"ROAST"))
-      hasCook = true;
-    if(hasSubstr(sname,"SMITH") || hasSubstr(sname,"PICK") || hasSubstr(sname,"RAKE") ||
-       hasSubstr(sname,"SAW") || hasSubstr(sname,"HERB") || hasSubstr(sname,"ALCHEMY") ||
-       hasSubstr(sname,"REPAIR") || hasSubstr(sname,"SWEEP"))
-      hasWork = true;
+    if(st<w.statePost.size() && w.statePost[st]) return SocialRole::Salaried;
+    if(st<w.stateNames.size() && matchesAny(w.stateNames[st],cfg.productionStates)) producer = true;
     }
-  if(hasGuard || g==1 || g==2 || g==4 || g==5 || g==7 || g==14)
-    return SocialRole::Salaried;
-  if(hasWork || hasCook || g==8)
-    return SocialRole::Producer;
-  return SocialRole::Citizen;
+  return producer ? SocialRole::Producer : SocialRole::Citizen;
   }
 
 void sizeSocialGuest(Sim& sim, uint32_t slot) {
@@ -397,6 +368,11 @@ void socialOnPlaceChange(Sim& sim, uint32_t npc, uint32_t oldPoint, uint32_t new
     addToPoint(ss,newG,npc);
   }
 
+bool consumesMeal(const World& w, uint16_t kind) {
+  const auto& id = w.config.objectKinds.id[kind];
+  return id=="eat_home" || id=="eat_campfire";
+  }
+
 bool socialAllowsObjectOption(const Sim& sim, uint32_t npc, const Option& o) {
   if(!socialEnabled(sim) || o.kind==NoKind)
     return true;
@@ -407,7 +383,7 @@ bool socialAllowsObjectOption(const Sim& sim, uint32_t npc, const Option& o) {
   if(w.config.social.pairedSocialOnly && kindId=="smalltalk")
     return false;
   // Eating at home consumes food_stock: mask out if empty so NPCs buy food / work / ask help!
-  if((kindId=="eat_home" || kindId=="eat_campfire") && npc<ss.foodStock.size() && ss.foodStock[npc]==0)
+  if(consumesMeal(w,o.kind) && npc<ss.foodStock.size() && ss.foodStock[npc]==0)
     return false;
   // Eating at tavern via raw object masked if a live Innkeeper/Merchant trade is available (use TradeBuyMeal).
   if(kindId=="eat_tavern" && !ss.merchantFood.empty())

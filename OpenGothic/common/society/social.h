@@ -273,12 +273,16 @@ enum DutyFlag : uint8_t {
   DutyOnShift    = 1u << 0,
   DutyIsHub      = 1u << 1,
   DutyWorking    = 1u << 2,
-  DutyPaidMeal   = 1u << 3,
+  DutyPaidMeal   = 1u << 3, // already charged for this segment on arrival
   DutyHandoffDue = 1u << 4,
   };
 
 // Configuration block parsed from optional `"social"` JSON section in config.json.
 struct SocialConfig {
+  std::unordered_map<uint32_t,SocialRole> guildRoles;
+  std::unordered_map<uint32_t,DutyRole> dutyRoles;
+  std::vector<std::string> merchantIds, innkeeperIds, productionStates, foodStates;
+  std::string talkState, mealState;
   bool    enabled          = false;
   bool    equalSimulation  = true;    // simulate ALL human NPCs equally (no static plot ban)
   bool    pairedSocialOnly = true;    // mask empty-point standalone smalltalk in favor of paired Chat
@@ -362,6 +366,7 @@ struct SocialState {
   std::vector<uint32_t>               beliefBucket;// index in beliefBuckets or NoBeliefBucket
   std::vector<BeliefBucket>           beliefBuckets;
   std::vector<Task>                   tasks;
+  std::vector<uint32_t>               unpaidTasks; // completed tasks awaiting a returning resident
   std::vector<PairedSession>          pairs;
   std::vector<uint32_t>               freePairs;
   std::unordered_map<uint32_t,SocialProposal> proposals;     // targetNpc -> incoming proposal

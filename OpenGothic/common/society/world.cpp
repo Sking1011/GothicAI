@@ -888,8 +888,39 @@ void readSocial(Config& c, const Value& doc) {
               "base_meal_price","base_food_price","base_goods_price","default_shift_pay","outlaw_daily_pay",
               "shift_hours","chat_range_min","gossip_range_min","task_range_min","pair_cooldown_min",
               "steal_cooldown_hours","gossip_ttl_days","major_ttl_days","merchant_refuse_aff",
-              "merchant_target_food"},"social");
+              "merchant_target_food","merchant_ids","innkeeper_ids","production_states","food_states",
+              "guild_roles","talk_state","meal_state"},"social");
   auto& s = c.social;
+  const auto patterns = [&](const char* key, std::vector<std::string>& out) {
+    if(!v.HasMember(key)) return;
+    for(const auto& item:array(v,key).GetArray()) {
+      need(item.IsString() && item.GetStringLength()>0,std::string("invalid social.")+key);
+      out.emplace_back(item.GetString(),item.GetStringLength());
+      }
+    };
+  patterns("merchant_ids",s.merchantIds);
+  patterns("innkeeper_ids",s.innkeeperIds);
+  patterns("production_states",s.productionStates);
+  patterns("food_states",s.foodStates);
+  if(v.HasMember("talk_state")) s.talkState = str(v,"talk_state");
+  if(v.HasMember("meal_state")) s.mealState = str(v,"meal_state");
+  if(v.HasMember("guild_roles")) {
+    for(const auto& rule:array(v,"guild_roles").GetArray()) {
+      onlyKeys(rule,{"guilds","role","duty"},"social.guild_roles");
+      const auto role = str(rule,"role");
+      const auto duty = str(rule,"duty");
+      need(role=="producer" || role=="salaried" || role=="outlaw" || role=="citizen","invalid social role");
+      need(duty=="guard" || duty=="mage" || duty=="mercenary" || duty=="laborer" || duty=="custom","invalid duty role");
+      const auto r = role=="producer" ? SocialRole::Producer : role=="salaried" ? SocialRole::Salaried :
+                     role=="outlaw" ? SocialRole::Outlaw : SocialRole::Citizen;
+      const auto d = duty=="guard" ? DutyRole::Guard : duty=="mage" ? DutyRole::Mage :
+                     duty=="mercenary" ? DutyRole::Mercenary : duty=="laborer" ? DutyRole::Laborer : DutyRole::Custom;
+      for(const auto& guild:array(rule,"guilds").GetArray()) {
+        need(guild.IsUint() && s.guildRoles.emplace(guild.GetUint(),r).second,"invalid or duplicate social guild");
+        s.dutyRoles.emplace(guild.GetUint(),d);
+        }
+      }
+    }
   auto optBool = [&](const char* k, bool& out) {
     if(v.HasMember(k)) { need(v[k].IsBool(),std::string("social.")+k+" must be bool"); out = v[k].GetBool(); }
     };
@@ -902,6 +933,7 @@ void readSocial(Config& c, const Value& doc) {
       }
     };
   optBool("enabled",s.enabled);
+  need(!s.enabled || (c.decisions.loaded && c.decisions.menu>=2),"social decisions need at least two menu slots");
   optBool("equal_simulation",s.equalSimulation);
   optBool("paired_social_only",s.pairedSocialOnly);
   int64_t tmp = 0;

@@ -14,6 +14,7 @@ constexpr std::string_view Magic = "GSOCCKPT";
 constexpr uint32_t VersionV1 = 1;
 constexpr uint32_t VersionV2 = 2;
 constexpr uint32_t Version   = 3;
+constexpr uint32_t VersionV5 = 5; // v4 + outstanding task rewards
 constexpr uint32_t VersionV4 = 4; // v3 + S6-a SocialState
 constexpr size_t QueueRecordBytesV1 = sizeof(Time)+sizeof(uint64_t)+sizeof(uint32_t)+sizeof(uint8_t);
 constexpr size_t QueueRecordBytesV2 = sizeof(SimTime)+sizeof(Seq)+sizeof(uint32_t)+sizeof(uint8_t);
@@ -807,6 +808,40 @@ void validateSocial(const State& s, const World& w) {
 
 }
 
+namespace {
+template<class Codec, class Packet>
+void transferTravelSocial(Codec& io, Packet& tv) {
+  io.scalar(tv.gold); io.scalar(tv.foodStock); io.scalar(tv.goodsStock);
+  io.scalar(tv.mood); io.scalar(tv.safety); io.scalar(tv.beliefCount);
+  require(tv.beliefCount<=tv.beliefs.size(),"invalid traveler belief count");
+  for(size_t i=0; i<tv.beliefCount; ++i) {
+    auto& b = tv.beliefs[i];
+    io.scalar(b.subject); io.scalar(b.object); io.scalar(b.timeMin);
+    io.scalar(b.kind); io.scalar(b.source); io.scalar(b.strength); io.scalar(b.flags);
+    }
+  io.scalar(tv.taskWorldHash);
+  auto& t = tv.activeTask;
+  io.scalar(t.id); io.scalar(t.parentId); io.scalar(t.giver); io.scalar(t.executor);
+  io.scalar(t.targetNpc); io.scalar(t.targetObj); io.scalar(t.deadline);
+  io.scalar(t.reward); io.scalar(t.kind); io.scalar(t.status);
+  }
+}
+
+std::string serializeTravelerSocial(const Traveler& tv) {
+  if(!tv.hasSocial) return {};
+  Writer writer;
+  transferTravelSocial(writer,tv);
+  return std::move(writer.bytes);
+  }
+
+void deserializeTravelerSocial(Traveler& tv, std::string_view bytes) {
+  tv.hasSocial = !bytes.empty();
+  if(!tv.hasSocial) return;
+  Reader reader{bytes};
+  transferTravelSocial(reader,tv);
+  require(reader.bytes.empty(),"trailing traveler social data");
+  }
+
 std::string serialize(const Sim& sim) {
   const auto& w = *sim.world;
   const auto& s = sim.s;
@@ -817,7 +852,7 @@ std::string serialize(const Sim& sim) {
 
   const bool hasSocial = !s.social.empty();
   Writer writer{std::string(Magic)};
-  writer.scalar(hasSocial ? VersionV4 : Version);
+  writer.scalar(hasSocial ? VersionV5 : Version);
   writer.scalar(w.exportHash);
   writer.scalar(w.config.resolvedHash);
   writer.scalar(uint8_t(sim.config.decisions));
@@ -844,8 +879,11 @@ std::string serialize(const Sim& sim) {
     writer.scalar(pt);
     }
   transferV2(writer,s,w,sim.config.decisions,w.npcs.size()+s.guests.size());
-  if(hasSocial)
+  if(hasSocial) {
     transferSocial(writer,s.social,w.npcs.size()+s.guests.size(),w.points.size());
+    writer.scalar(uint32_t(s.social.unpaidTasks.size()));
+    writer.array(s.social.unpaidTasks,s.social.unpaidTasks.size());
+    }
   writer.scalar(detail::fnv1a64(writer.bytes));
   return std::move(writer.bytes);
   }
@@ -865,7 +903,7 @@ void deserialize(Sim& sim, std::string_view bytes) {
   uint64_t world = 0, config = 0, seed = 0;
   uint8_t decisions = 0;
   reader.scalar(version);
-  require(version==VersionV1 || version==VersionV2 || version==Version || version==VersionV4,"unsupported version");
+  require(version==VersionV1 || version==VersionV2 || version==Version || version==VersionV4 || version==VersionV5,"unsupported version");
   reader.scalar(world);
   reader.scalar(config);
   reader.scalar(decisions);
@@ -910,9 +948,18 @@ void deserialize(Sim& sim, std::string_view bytes) {
       state.travelGoals.emplace(slot,pt);
       }
     transferV2(reader,state,w,sim.config.decisions,w.npcs.size()+state.guests.size());
-    if(version==VersionV4) {
+    if(version>=VersionV4) {
       require(w.config.social.enabled && sim.config.decisions,"social checkpoint requires social config");
       transferSocial(reader,state.social,w.npcs.size()+state.guests.size(),w.points.size());
+      if(version>=VersionV5) {
+        uint32_t count = 0;
+        reader.scalar(count);
+        require(count<=state.social.tasks.size(),"invalid unpaid reward count");
+        reader.array(state.social.unpaidTasks,count);
+        for(uint32_t id:state.social.unpaidTasks)
+          require(id<state.social.tasks.size() && state.social.tasks[id].status==uint8_t(TaskStatus::Done),
+                  "invalid unpaid task");
+        }
       } else {
       require(!(w.config.social.enabled && sim.config.decisions && (w.npcs.size()+state.guests.size())>0),
               "missing social state for social config");
@@ -924,7 +971,7 @@ void deserialize(Sim& sim, std::string_view bytes) {
   validateSocial(state,w);
   sim.s = std::move(state);
   detail::rebuildPlaces(sim);
-  if(version!=VersionV4)
+  if(version<VersionV4)
     detail::rebuildSocialIndex(sim);
   sim.sameSecCache.clear();
   sim.seed = seed;

@@ -400,7 +400,7 @@ enum class EventKind : uint8_t {
   Teleported        = 5, // a = from (NoPoint at the start), b = to, reason
   NeedThreshold     = 6, // a = need, b = threshold (1 low, 2 critical), c = the state being done, reason = direction
   // Decisions (journal v4), each with the option's kind (NoKind for the routine), point and object (NoObject):
-  DecisionRequested = 7, // a = options in the menu, b = of them allowed, c = 0; reason = the causes (Cause bits)
+  DecisionRequested = 7, // a = options in the menu, b = of them allowed, c = social action mask (journal.h); reason = the causes (Cause bits)
   ActionChosen      = 8, // a = kind, b = point, c = object; reason = who chose (Chooser)
   ActionFailed      = 9, // a = kind, b = point, c = object; reason = FailReason
   ActivityFinished  = 10,// a = kind, b = point, c = object; reason = FinishReason
@@ -561,6 +561,7 @@ struct SimConfig {
   // Record only TravelStarted, Arrived and Teleported in State::events (used by ResidentDistrict to avoid
   // allocating/buffering unused journal entries while keeping spatial tracking exact).
   bool     movementEventsOnly = false;
+  uint32_t residentOffset = 0; // district-wide ID of native slot zero
   };
 
 // A small generator of its own per world (xoshiro256**): part of the state and of every snapshot. The routine and
@@ -1099,6 +1100,8 @@ inline bool     npcPerson(const Sim& sim, uint32_t npc) {
 
 // Inter-region travel: direct to a border gate, export from a region, import as a guest, or return to home slot.
 void     setTravelGoal(Sim& sim, uint32_t npc, uint32_t goalPoint);
+std::string serializeTravelerSocial(const Traveler& traveler);
+void deserializeTravelerSocial(Traveler& traveler, std::string_view bytes);
 Traveler exportTraveler(Sim& sim, uint32_t npc, uint32_t residentId);
 uint32_t importTraveler(Sim& sim, const Traveler& traveler, uint32_t entryPoint, uint32_t goalPoint);
 void     returnHome(Sim& sim, uint32_t nativeSlot, const Traveler& traveler, uint32_t entryPoint);

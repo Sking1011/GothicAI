@@ -9,7 +9,7 @@
 // - Universal DutyGroup staggered shifts, proportional pay, ShiftHandoff belief transfer;
 // - Personality-gated Steal (honesty <= 2) + witness Belief(Theft);
 // - Validated Patch API (Hero -> Diego -> Lester task chain, StaleSeq rejection, InsufficientResource rejection);
-// - Snapshot / serialize v4 / deserialize bit-for-bit replay determinism & trace formatting.
+// - Snapshot / serialize v5 / deserialize bit-for-bit replay determinism & trace formatting.
 #include "society/journal.h"
 #include "society/society.h"
 
@@ -149,6 +149,15 @@ const char* SyntheticConfig = R"JSON({
   },
   "social": {
     "enabled": true,
+    "talk_state": "ZS_SMALLTALK",
+    "meal_state": "ZS_STAND_EATING",
+    "merchant_ids": ["ZURIS"],
+    "innkeeper_ids": ["CARDIF"],
+    "food_states": ["PICK_FP"],
+    "guild_roles": [
+      {"guilds": [1, 2, 4, 5, 14], "role": "salaried", "duty": "guard"},
+      {"guilds": [8], "role": "producer", "duty": "laborer"}
+    ],
     "equal_simulation": true,
     "paired_social_only": true,
     "start_gold": 30,
@@ -512,6 +521,14 @@ int main() {
             simFF.s.social.foodStock[5]==0,
             "FetchFood must not complete Done while executor has 0 foodStock");
 
+      auto full = Society::makeSim(w,cfg);
+      full.s.social.foodStock[5] = 16;
+      Society::patch(full,{&pf,1},{&rpf,1});
+      runTo(full,w.startTime()+60);
+      check(full.s.social.foodStock[6]==2 && full.s.social.gold[6]==30 &&
+            full.s.social.tasks[rpf.createdId].status==uint8_t(Society::TaskStatus::Active),
+            "a full recipient cannot accept a paid delivery");
+
       // 9d. Duty shift boundary fires at 18:00 (06:00 + 12h for 2-guard DutyGroup), paying out phase-0 guard at 18:00.
       auto simDuty = Society::makeSim(w,cfg);
       uint32_t morningGuard = Society::NoNpc;
@@ -617,6 +634,16 @@ int main() {
              expB.menu[r*expB.stride+j].targetNpc==6)
             offersAbsent = true;
       check(!offersAbsent,"exported native resident must not be offered as a social target");
+      Society::Patch transfer;
+      transfer.kind = Society::PatchKind::TransferResource;
+      transfer.npc = 5; transfer.otherNpc = 6; transfer.goldDelta = 10;
+      Society::PatchResult result;
+      Society::patch(simExp,{&transfer,1},{&result,1});
+      check(result.status==Society::PatchRejectReason::InvalidNpc && simExp.s.social.gold[5]==30,
+            "a transfer cannot debit an absent resident");
+      transfer.otherNpc = 9999;
+      Society::patch(simExp,{&transfer,1},{&result,1});
+      check(result.status==Society::PatchRejectReason::InvalidNpc,"unknown resident cannot fund a transfer");
       Society::returnHome(simExp,6,expT,0);
       check((simExp.s.flags[6] & Society::Absent)==0,"returnHome must clear Absent flag");
 
@@ -631,6 +658,11 @@ int main() {
       pt1.minutes  = pt2.minutes  = 15;
       Society::PatchResult rt1{}, rt2{};
       Society::patch(simTwo,{&pt1,1},{&rt1,1});
+      pt2.point = uint32_t(w.points.size());
+      Society::patch(simTwo,{&pt2,1},{&rt2,1});
+      check(rt2.status==Society::PatchRejectReason::InvalidArgs &&
+            simTwo.s.social.activeTask[5]==rt1.createdId,"an invalid directive must not replace a valid task");
+      pt2.point = 0;
       Society::patch(simTwo,{&pt2,1},{&rt2,1});
       check(simTwo.s.social.tasks[rt1.createdId].status==uint8_t(Society::TaskStatus::Failed) &&
             simTwo.s.social.tasks[rt2.createdId].status==uint8_t(Society::TaskStatus::Active),
@@ -1145,6 +1177,33 @@ int main() {
         check(simMeal.s.social.stats.tradesMeal>=1 && simMeal.s.social.foodStock[5]>=2,
               "purchased TradeBuyMeal must not consume customer's personal foodStock upon returning to routine");
 
+        // A meal selected before a transfer is charged only if food is still available on arrival.
+        auto mealWorld = w;
+        mealWorld.config.objectKinds.id[2] = "eat_home";
+        for(bool empty:{false,true}) {
+          auto home = Society::makeSim(mealWorld,cfg);
+          home.s.social.foodStock[5] = 1;
+          Society::DecisionBatch first;
+          Society::advanceToMenu(home,first,w.startTime());
+          auto& batch = home.s.batch;
+          batch = bmb;
+          auto& o = batch.menu[0];
+          o.type = Society::OptionType::Object; o.kind = 2; o.object = 3;
+          o.point = 1; o.state = mealWorld.kindState[2];
+          Society::act(home,{&bmc,1});
+          if(empty) {
+            Society::Patch debit;
+            debit.kind = Society::PatchKind::TransferResource;
+            debit.npc = 5; debit.foodDelta = -1;
+            Society::PatchResult res;
+            Society::patch(home,{&debit,1},{&res,1});
+            check(res.status==Society::PatchRejectReason::Ok,"food must be available until arrival");
+            }
+          Society::advanceToMenu(home,first,w.startTime()+100);
+          check(home.s.social.foodStock[5]==0 && (home.s.state[5]==mealWorld.kindState[2])!=empty,
+                "only a resident with stock on arrival may eat");
+          }
+
         // 9af. P2: NPC-targeted Directive carried abroad must be suspended (not turned into targetless free gold).
         auto simSuspHome = Society::makeSim(w,cfg);
         auto simSuspAbr  = Society::makeSim(w,cfg);
@@ -1362,7 +1421,9 @@ int main() {
 
         // 9ar. P2: Delegated NPC-funded Directive completed abroad must conserve gold (debit giver on returnHome).
         auto simConHome = Society::makeSim(w,cfg);
-        auto simConAbr  = Society::makeSim(w,cfg);
+        auto districtCfg = cfg;
+        districtCfg.residentOffset = 8;
+        auto simConAbr  = Society::makeSim(w,districtCfg);
         simConHome.s.social.gold[5] = 30; // delegator
         simConHome.s.social.gold[6] = 30; // executor
         Society::Patch pCP{};
@@ -1378,10 +1439,19 @@ int main() {
         Society::patch(simConHome,{&pCC,1},{&rCC,1});
         // Match real TaskDelegate on a point-targeted Directive: giver=5 (NPC), targetNpc=NoNpc, targetObj=0.
         simConHome.s.social.tasks[rCC.createdId].targetNpc = Society::NoNpc;
-        auto tConOut = Society::exportTraveler(simConHome,6,9006);
-        const uint32_t gCon = Society::importTraveler(simConAbr,tConOut,0,0);
+        auto tConOut = Society::exportTraveler(simConHome,6,6);
+        auto transit = tConOut;
+        transit.hasSocial = false;
+        transit.gold = 0;
+        transit.activeTask = {};
+        Society::deserializeTravelerSocial(transit,Society::serializeTravelerSocial(tConOut));
+        check(transit.hasSocial && transit.gold==30 && transit.activeTask.id==rCC.createdId,
+              "district transit must preserve the wallet and task");
+        const uint32_t gCon = Society::importTraveler(simConAbr,transit,0,0);
         runTo(simConAbr,w.startTime()+15*60);
-        auto tConBack = Society::exportTraveler(simConAbr,gCon,9006);
+        check(simConAbr.s.social.activeTask[gCon]==Society::NoTask,
+              "a visitor's global ID must not resolve to the same-numbered native slot");
+        auto tConBack = Society::exportTraveler(simConAbr,gCon,6);
         Society::returnHome(simConHome,6,tConBack,0);
         check(simConHome.s.social.gold[5]==35 && simConHome.s.social.gold[6]==35,
               "delegated NPC-funded task completed abroad must debit giver on returnHome and conserve gold");
@@ -1557,17 +1627,26 @@ int main() {
         pGC.kind = Society::PatchKind::CreateTask; pGC.npc = 5; pGC.otherNpc = gP10;
         pGC.subKind = uint8_t(Society::TaskKind::Directive); pGC.point = 0; pGC.minutes = 180;
         pGC.parentTask = rGP.createdId;
+        pGC.goldDelta = 5;
         Society::PatchResult rGC{};
         Society::patch(simPEx,{&pGC,1},{&rGC,1});
         simPEx.s.social.tasks[rGC.createdId].targetNpc = Society::NoNpc;
         // Resident 10000 leaves; resident 20000 reuses the exact same guest slot!
-        Society::exportTraveler(simPEx,gP10,10000);
+        auto departed = Society::exportTraveler(simPEx,gP10,10000);
         auto tP20 = Society::exportTraveler(simPExSrc,6,20000);
         tP20.gold = 30;
         const uint32_t gP20 = Society::importTraveler(simPEx,tP20,0,0);
         runTo(simPEx,w.startTime()+15*60);
         check(gP20==gP10 && simPEx.s.social.gold[gP20]==30,
               "suspended delegated parent must not pay reward to replacement guest reusing departed executor's slot");
+
+        Society::drainEvents(simPEx);
+        auto restored = Society::makeSim(w,cfg);
+        Society::deserialize(restored,Society::serialize(simPEx));
+        auto returned = Society::importTraveler(restored,departed,0,0);
+        check(restored.s.social.gold[returned]==35 && restored.s.social.gold[5]==35 &&
+              restored.s.social.unpaidTasks.empty(),
+              "a returning delegator must receive the reward once, including after reload");
 
         // 9bb. P2: Declining a proposal while PendingStart is set must re-ask and clear PendingStart (valid checkpoint).
         auto simPS = Society::makeSim(w,cfg);
@@ -1753,6 +1832,12 @@ int main() {
         const auto impB = Society::beliefsOf(simDstB,gCrossB);
         check(impB.size()==1 && impB[0].subject==Society::PlayerId,
               "cross-world belief import must drop source-local NPC slot subjects while keeping PlayerId beliefs");
+        locMur.subject = 4;
+        Society::addBelief(simDstB,gCrossB,locMur);
+        const auto back = Society::exportTraveler(simDstB,gCrossB,9010);
+        Society::returnHome(simSrcB,6,back,0);
+        for(const auto& belief:Society::beliefsOf(simSrcB,6))
+          check(belief.subject!=4,"returnHome must not accuse an unrelated local resident");
       }
     }
 
@@ -1773,12 +1858,12 @@ int main() {
     check(st.tasksCompleted>0,"Patch-created task must be executed by SocPolicy/teacher");
     check(st.shiftsPaid+st.shiftHandoffs>0,"DutyGroup guards must receive shift pay / handoffs");
 
-    // 8. Verify Journal v7 header emitted when social.enabled == true.
+    // 8. Verify Journal v8 header emitted when social.enabled == true.
     const std::string jh = Society::Journal::header(w,42,"teacher");
     uint32_t jver = 0;
     for(size_t i=0; i<4; ++i)
       jver |= uint32_t(uint8_t(jh[8+i]))<<(8*i);
-    check(jver==Society::Journal::SocialVersion,"social config must write Journal v7 header");
+    check(jver==Society::Journal::SocialVersion,"social config must write Journal v8 header");
 
     if(failures>0) {
       std::printf("FAILED: %d checks failed\n",failures);

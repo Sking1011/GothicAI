@@ -163,7 +163,7 @@ void encodeOption(const Sim& sim, uint32_t npc, const Option& o, Time routineLef
     const size_t relBase = kinds.size()+SocialActionSlots;
     const uint32_t tgt = o.targetNpc;
     if(tgt<s.place.size()) {
-      const uint32_t otherId = tgt<w.npcs.size() ? tgt : s.guests[tgt-w.npcs.size()].residentId;
+      const uint32_t otherId = detail::residentIdOf(sim,tgt);
       const auto* rel = findRelation(sim,npc,otherId);
       out[relBase+0] = rel ? float(rel->fam)/255.0f : 0.0f;
       out[relBase+1] = float(relationAffinity(sim,npc,otherId))/127.0f;

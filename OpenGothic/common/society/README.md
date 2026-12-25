@@ -32,7 +32,7 @@ folder and rapidjson, and the engine’s general source list (`OpenGothic`) skip
   number of rooms and spaces `places.json`), the place of order at each point (`World::spots`: mobsi points and free spaces
   points in 8 m,)access by appearance, business needs and list "nothing to satisfy";
 - `core.h` — rules common to `sim.cpp`, `decide.cpp`, `social.cpp` and `reach.cpp` (not interface);
-- `journal.h`, `journal.cpp` —  v2 (v3 with needs, v6 with solutions, v7 with S6-a social events) and five-minute CSV scores with positions,
+- `journal.h`, `journal.cpp` —  v2 (v3 with needs, v6 with solutions, v8 with S6-a social events and action masks) and five-minute CSV scores with positions,
   levels of need and source and purpose of employment.
 
 Utility - `game/societyday.cpp` (`gothic-society-day`, with `--trace`), verification — `tests/society_core_contract.cpp`

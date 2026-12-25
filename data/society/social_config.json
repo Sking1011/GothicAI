@@ -154,6 +154,20 @@
   },
   "social": {
     "enabled": true,
+    "talk_state": "ZS_SMALLTALK",
+    "meal_state": "ZS_STAND_EATING",
+    "merchant_ids": ["HAENDLER", "HALT", "ZURIS", "HAAKON", "JORGEN", "MATTEO", "BOSPER", "CONSTANTINO", "HARAD", "BRAHIM", "BALTRAM", "CANTHAR", "SARAH", "JORA", "SALANDRIL", "GORAX", "ELENA", "KHALED"],
+    "innkeeper_ids": ["WIRT", "CARDIF", "CORAGON", "ORLAN", "THEKLA"],
+    "production_states": ["COOK", "ROAST", "SMITH", "PICK", "RAKE", "SAW", "HERB", "ALCHEMY", "REPAIR", "SWEEP"],
+    "food_states": ["COOK", "PICK_FP", "RAKE"],
+    "guild_roles": [
+      {"guilds": [1, 2], "role": "salaried", "duty": "guard"},
+      {"guilds": [4, 5, 14], "role": "salaried", "duty": "mage"},
+      {"guilds": [7], "role": "salaried", "duty": "mercenary"},
+      {"guilds": [6], "role": "citizen", "duty": "mercenary"},
+      {"guilds": [8], "role": "producer", "duty": "laborer"},
+      {"guilds": [9, 10, 11, 13], "role": "outlaw", "duty": "custom"}
+    ],
     "equal_simulation": true,
     "paired_social_only": true,
     "start_gold": 30,
