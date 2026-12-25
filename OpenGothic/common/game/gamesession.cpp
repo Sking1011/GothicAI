@@ -779,27 +779,8 @@ bool GameSession::reloadModData(std::string& report) {
   const auto cliMods = CommandLine::hasInstance() ? CommandLine::inst().modsDir() : std::string_view{};
   const auto root    = modkit::activeModsRoot(cliMods);
 
-  std::filesystem::path                         gameDir;
-  bool                                          registerGothicStockBaseFallback = true;
-  std::function<void(modkit::ContentRegistry&)> stockRegistrar;
-
-  if(Gothic::inst().isStandaloneGame()) {
-    gameDir                         = Gothic::inst().standaloneGameDir();
-    registerGothicStockBaseFallback = true;
-    } else {
-    std::error_code ec;
-    if(std::filesystem::is_regular_file(Resources::baseDir() / "mod.json", ec)) {
-      gameDir                         = Resources::baseDir();
-      registerGothicStockBaseFallback = false;
-      } else {
-      registerGothicStockBaseFallback = true;
-      }
-    }
-
   std::vector<std::string> warnings;
-  bool                     requiresFull = false;
-  const bool ok = modRuntime.reloadData(modRegistry, gameDir, root, registerGothicStockBaseFallback,
-                                        warnings, report, std::move(stockRegistrar), &requiresFull);
+  const bool ok = modRuntime.reloadData(modRegistry, root, warnings, report);
   for(const auto& w : warnings)
     Log::i("[modkit] reload warning: ", w);
   if(!ok)

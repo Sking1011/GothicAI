@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+struct StaticShape;
 namespace WorldEntities { class ComponentQueue; }
 
 // The game owns a placement for as long as its VOB exists. Only the native
@@ -76,7 +77,7 @@ class TerrainObjects final {
       private:
         friend class TerrainObjects;
         Entry(TerrainObjects& index,std::unique_ptr<Body>& body,JPH::ShapeRefC shape,const PhysicVbo& mesh,
-              float friction,bool kinematic,std::string_view label,asset::MaterialGroup material);
+              float friction,bool kinematic,std::string_view label,asset::MaterialGroup material,StaticShape* source);
         void create(std::vector<JPH::BodyID>* batch=nullptr);
         JPH::TransformedShape transformed(const Tempest::Matrix4x4& matrix) const;
 
@@ -84,7 +85,8 @@ class TerrainObjects final {
         std::unique_ptr<Body>& body;
         const uint64_t id;
         const JPH::ShapeRefC shape;
-        const PhysicVbo& mesh;
+        const PhysicVbo* mesh;
+        StaticShape* source;
         const float friction;
         const bool kinematic;
         const std::string label;
@@ -98,7 +100,17 @@ class TerrainObjects final {
 
     std::unique_ptr<Entry> add(std::unique_ptr<Body>& body,JPH::ShapeRefC shape,const PhysicVbo& mesh,
                                const Tempest::Matrix4x4& transform,float friction,bool kinematic,
-                               std::string_view label,asset::MaterialGroup material);
+                               std::string_view label,asset::MaterialGroup material,StaticShape* source=nullptr);
+    struct Preparation {
+      // The registry outlives the window. Only the owner touches its address.
+      StaticShape* target;
+      std::string name;
+      bool split;
+      std::shared_ptr<PhysicMeshShape> ready;
+      void build();
+      void install();
+      };
+    std::vector<Preparation> prepare(ChunkId first,ChunkId last) const;
     // Gather live poses only at publication. Keep the old set until every
     // entrant and the rest of the terrain transaction have succeeded.
     void publish(ChunkId lo,ChunkId hi,const std::function<void()>& commit);

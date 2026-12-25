@@ -504,10 +504,6 @@ void packIndices() {
       for(size_t i=0; i<count; ++i)
         require(indices[start+i]<pack*verts, "extended index must stay within packed vertex range");
       }
-    // Verify 32-bit flora mesh IBO supports high-poly LOD0 (e.g. 6000 tris = 18000 verts) at every pack size
-    const auto fIbo = Grass::floraMeshIboIndices(18000u, pack);
-    require(fIbo.size() == size_t(18000u) * pack && fIbo.back() == 18000u * pack - 1u,
-            "32-bit flora mesh IBO must handle high-poly LOD0 across all pack sizes without uint16 overflow");
     }
   }
 
@@ -1468,7 +1464,12 @@ void autoBiomes() {
         const auto mCell = build(wide, cx, cz, pMeadow);
         meadowTotal += mCell.blades.size();
         for(const auto& b : mCell.batches)
-          if(b.kind == Grass::KindFlower) flowers += b.count;
+          if(b.kind == Grass::KindFlower) {
+            flowers += b.count;
+            constexpr uint8_t cells[] = {0,0,6,6,1,1,1,1,2,2,5,5,3,4,3,7};
+            for(uint32_t i=0; i<b.count; ++i)
+              require(b.mesh==cells[mCell.blades[b.first+i].w[3]>>28], "one flower topology per batch");
+            }
         const auto fCell = build(wide, cx, cz, pForest);
         for(const auto& b : fCell.batches)
           if(b.kind == Grass::KindFern) ferns += b.count;
@@ -1567,6 +1568,31 @@ void floraMeshLib() {
           "loaded 2-LOD PBR pack must place LOD1 table right after LOD0 table");
   for(uint32_t s = 0; s < Grass::FloraMeshSpeciesCount; ++s)
     require(loaded.triCount[s] == 1u && loaded.lod1TriCount[s] == 1u, "loaded pack must tally triangles per LOD");
+
+  // Reverse the winding in the fern's second triangle. Leave the cattail's padding intact.
+  auto* fern = loaded.indices.data()+Grass::FloraMeshHeaderUints+Grass::FloraMeshFernId*6u;
+  loaded.vertices.resize(65537);
+  fern[0] = 65536;
+  fern[3] = 2; fern[4] = 1; fern[5] = fern[0];
+  Grass::FloraMeshIndices indices;
+  indices.build(loaded);
+  for(auto pack:Grass::PackSizes) {
+    const auto ibo = indices.packed(pack);
+    for(auto link:{Grass::FloraMeshLod0Link,Grass::FloraMeshLod1Link}) {
+      const auto stride = link==Grass::FloraMeshLod0Link ? 6u : 3u;
+      for(uint8_t mesh=0; mesh<Grass::FloraMeshSpeciesCount; ++mesh) {
+        const auto range = indices.range(mesh,link,pack);
+        const auto count = mesh==Grass::FloraMeshFernId ? stride : 3u;
+        require(range.count==count*pack && range.first+range.count<=ibo.size(), "flora draw fits its IBO");
+        for(uint32_t i=0; i<range.count; ++i) {
+          const auto corner = i%count;
+          const auto expected = count==6 ? fern[corner] : corner;
+          const auto index = ibo[range.first+i];
+          require((index>>21)==i/count && (index & 0x1fffffu)==expected, "shared vertices preserve plant, LOD and winding");
+          }
+        }
+      }
+    }
   }
 
 }

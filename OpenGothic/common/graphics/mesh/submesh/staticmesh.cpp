@@ -161,14 +161,6 @@ std::shared_ptr<LandscapeRange> LandscapePages::allocate(const PackedMesh& mesh)
   }
 
 StaticMesh::StaticMesh(const PackedMesh& mesh) :clusterLevels(mesh.clusterLevels) {
-  const Vertex* vert=mesh.vertices.data();
-  if(Resources::hasGraphicsDevice()) {
-    LoadProbe::Vobs::Scope probe("mesh_gpu");
-    vbo  = Resources::vbo<Vertex>  (vert,mesh.vertices.size());
-    ibo  = Resources::ibo<uint32_t>(mesh.indices.data(),mesh.indices.size());
-    ibo8 = Resources::ssbo(mesh.indices8.data(),mesh.indices8.size());
-    }
-
   initSubMeshes(mesh);
 
   if(!mesh.vertices.empty() && mesh.meshletBounds.size()*PackedMesh::MaxVert==mesh.vertices.size()) {
@@ -186,13 +178,23 @@ StaticMesh::StaticMesh(const PackedMesh& mesh) :clusterLevels(mesh.clusterLevels
         mesh.cookedChunk->pageBlobFileOffset());
     }
 
-  if(Resources::hasGraphicsDevice() && Shaders::options().doRtScene) {
+  if(Resources::hasGraphicsDevice()) {
     LoadProbe::Vobs::Scope probe("mesh_gpu");
-    for(size_t i=0;i<mesh.subMeshes.size();++i) {
-      if(sub[i].material.strand)
-        continue; // ribbons have no width until the vertex shader: nothing for a ray to hit
-      sub[i].blas = Resources::blas(vbo, ibo, sub[i].rtOffset, sub[i].rtLength);
-      }
+    LoadProbe::Publication::Scope gpu(&LoadProbe::Publication::meshGpu);
+    Resources::device().uploadMesh([&] {
+      vbo  = Resources::vbo<Vertex>  (mesh.vertices.data(),mesh.vertices.size());
+      ibo  = Resources::ibo<uint32_t>(mesh.indices.data(),mesh.indices.size());
+      ibo8 = Resources::ssbo(mesh.indices8.data(),mesh.indices8.size());
+
+      if(!Shaders::options().doRtScene)
+        return;
+      LoadProbe::Publication::Scope rays(&LoadProbe::Publication::blas);
+      for(size_t i=0;i<mesh.subMeshes.size();++i) {
+        if(sub[i].material.strand)
+          continue; // Ribbons have no width until the vertex shader.
+        sub[i].blas = Resources::blas(vbo, ibo, sub[i].rtOffset, sub[i].rtLength);
+        }
+      });
     }
   }
 
@@ -303,6 +305,7 @@ Tempest::RtGeometry StaticMesh::rtGeometry(size_t iboOffset, size_t iboLength) c
   }
 
 void StaticMesh::initSubMeshes(const PackedMesh& mesh) {
+  LoadProbe::Publication::Scope materials(&LoadProbe::Publication::materials);
   sub.resize(mesh.subMeshes.size());
   for(size_t i=0;i<mesh.subMeshes.size();++i) {
     sub[i].texName   = mesh.subMeshes[i].material.texture;

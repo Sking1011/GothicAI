@@ -75,6 +75,51 @@ inline double msSince(std::chrono::steady_clock::time_point t) {
   return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t).count();
   }
 
+// Render thread only. Bind to the current view during publication, including
+// the last partial batch. Nested timings (buffers, materials and BLAS) are
+// included in model, growth and mid-batch flushes are included in draws.
+struct Publication {
+  using Clock=std::chrono::steady_clock;
+  struct Part {
+    Clock::duration elapsed{};
+    unsigned count=0;
+    double ms() const { return std::chrono::duration<double,std::milli>(elapsed).count(); }
+    };
+  Part wait,model,meshGpu,materials,blas,draw,grow,activation,demand;
+  Part ddsOpen,ddsRead,ddsArchive,textureUpload;
+  inline static thread_local Publication* current=nullptr;
+  struct Bind {
+    Publication* previous=current;
+    explicit Bind(Publication& profile) { current=enabled() ? &profile : nullptr; }
+    ~Bind() { current=previous; }
+    };
+  struct Scope {
+    Part* part;
+    Clock::time_point start;
+    explicit Scope(Part Publication::*field):part(current ? &(current->*field) : nullptr) {
+      if(part) start=Clock::now();
+      }
+    ~Scope() {
+      if(!part) return;
+      part->elapsed+=Clock::now()-start;
+      ++part->count;
+      }
+    };
+  void flush(double total) {
+    if(total>=5) {
+      Tempest::Log::i("[publication] ms=",total," waits=",wait.count," wait_ms=",wait.ms(),
+                      " models=",model.count," model_ms=",model.ms()," draws=",draw.count," draw_ms=",draw.ms());
+      Tempest::Log::i("[publication-detail] buffers_ms=",meshGpu.ms()-blas.ms()," materials_ms=",materials.ms(),
+                      " blas_ms=",blas.ms()," grows=",grow.count," grow_ms=",grow.ms(),
+                      " activation_ms=",activation.ms()," demand_ms=",demand.ms());
+      Tempest::Log::i("[publication-dds] opens=",ddsOpen.count," open_ms=",ddsOpen.ms()," read_ms=",ddsRead.ms(),
+                      " tails=",ddsArchive.count," archive_ms=",ddsArchive.ms(),
+                      " uploads=",textureUpload.count," upload_ms=",textureUpload.ms());
+      }
+    *this={};
+    }
+  };
+
 // Only the synchronous authored-vob phase owns this window. Counters are atomic;
 // nested scopes subtract children on their own thread, so neither vob subtrees
 // nor nested resource operations are counted twice in the exclusive column.

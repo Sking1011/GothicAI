@@ -34,7 +34,6 @@
 #include "graphics/mesh/submesh/staticmesh.h"
 #include "graphics/meshlevels.h"
 #include "graphics/motionblur.h"
-#include "graphics/phase7opt.h"
 #include "graphics/pfx/particlefx.h"
 #include "graphics/pfx/pfxobjects.h"
 #include "graphics/pfx/pfxslot.h"
@@ -1749,21 +1748,8 @@ void runCpuTests(const Fixture& fx) {
     }
   }
 
-  // 12. Stage 7.1 Phase7Opt switches, Grass Gauss-Legendre quadrature & MotionBlur tapPairs contracts.
+  // 12. Grass Gauss-Legendre quadrature and adaptive motion blur.
   {
-    require(Phase7Opt::grassOptEnabled() &&
-            Phase7Opt::vsmSunEarlyOutEnabled() && Phase7Opt::motionBlurAdaptiveEnabled(),
-            "Stage 7.1 optimizations must default ON");
-    Phase7Opt::setGrassOptOverride(false);
-    Phase7Opt::setVsmSunEarlyOutOverride(false);
-    Phase7Opt::setMotionBlurAdaptiveOverride(false);
-    require(!Phase7Opt::grassOptEnabled() &&
-            !Phase7Opt::vsmSunEarlyOutEnabled() && !Phase7Opt::motionBlurAdaptiveEnabled(),
-            "Stage 7.1 overrides must disable each flag independently");
-    Phase7Opt::setGrassOptOverride(std::nullopt);
-    Phase7Opt::setVsmSunEarlyOutOverride(std::nullopt);
-    Phase7Opt::setMotionBlurAdaptiveOverride(std::nullopt);
-
     // 7.1b Grass 3-point Gauss-Legendre quadrature vs 12-step midpoint Riemann sum for k=5..12 (height=30 cm).
     auto bladeDirCpu = [](float ax, float bx, float cx, float droop, float u) -> Tempest::Vec3 {
       const float vx = ax + (bx + cx * u) * u;
@@ -6285,8 +6271,7 @@ void runGpuTest(const Fixture& fx) {
         treeM.translate(60.f, 0.f, 0.f);
         treeIt.setObjMatrix(treeM);
 
-        auto renderVsmSun = [&](bool earlyOut) -> Tempest::Pixmap {
-          Phase7Opt::setVsmSunEarlyOutOverride(earlyOut);
+        auto renderVsmSun = [&]() -> Tempest::Pixmap {
           services.game.view = &vsmView;
           camera.setPosition({0.f, 240.f, 520.f});
           camera.setAngles({22.f, -90.f});
@@ -6311,9 +6296,9 @@ void runGpuTest(const Fixture& fx) {
           return pix;
           };
 
-        const auto vsmOn  = renderVsmSun(true);
-        const auto vsmOff = renderVsmSun(false);
-        Phase7Opt::setVsmSunEarlyOutOverride(std::nullopt);
+        const auto vsmOn = renderVsmSun();
+        vsmView.sceneGlobals().useFullSunFilterForTest();
+        const auto vsmOff = renderVsmSun();
         int maxVsmDiff = 0;
         const double maeVsm = imageMae(vsmOn, vsmOff, 0, 0, 256, 256, maxVsmDiff);
         std::cout << "GPU Stage 7.1c DirectSunLight-VSM early-out parity: mae=" << maeVsm
@@ -6407,7 +6392,8 @@ void runGpuTest(const Fixture& fx) {
           gp.rcasSharpness = 0.f;
           gp.maxRadiusPx   = 20.f;
           gp.tilePx        = 16;
-          gp.flags         = adaptive ? 1 : 0;
+          if(!adaptive)
+            gp.flags = 0;
           auto cmd = device.commandBuffer();
           {
             auto enc = cmd.startEncoding(device);

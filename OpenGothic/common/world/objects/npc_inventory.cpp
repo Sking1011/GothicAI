@@ -126,7 +126,8 @@ void Npc::moveItem(size_t id, Interactive &to, size_t count) {
   }
 
 void Npc::sellItem(size_t id, Npc &to, size_t count) {
-  if(id==owner.rules().goldItemId())
+  const size_t currency = owner.rules().goldItemId();
+  if(currency==size_t(-1) || id==currency)
     return;
   int32_t price = invent.sellPriceOf(id);
   if(auto* mh = owner.modHost(); mh!=nullptr && mh->hasTradeQuoteHook()) {
@@ -137,11 +138,12 @@ void Npc::sellItem(size_t id, Npc &to, size_t count) {
     }
   const size_t moved = Inventory::transfer(to.invent,invent,this,id,count,owner);
   if(moved>0 && price>0)
-    invent.addItem(owner.rules().goldItemId(),size_t(price)*moved,owner);
+    invent.addItem(currency,size_t(price)*moved,owner);
   }
 
 void Npc::buyItem(size_t id, Npc &from, size_t count) {
-  if(id==owner.rules().goldItemId())
+  const size_t currency = owner.rules().goldItemId();
+  if(currency==size_t(-1) || id==currency)
     return;
 
   int32_t price = from.invent.buyPriceOf(id);
@@ -163,8 +165,8 @@ void Npc::buyItem(size_t id, Npc &from, size_t count) {
   if(moved==0)
     return;
   if(price>=0)
-    invent.delItem(owner.rules().goldItemId(),size_t( price)*moved,*this); else
-    invent.addItem(owner.rules().goldItemId(),size_t(-price)*moved,owner);
+    invent.delItem(currency,size_t( price)*moved,*this); else
+    invent.addItem(currency,size_t(-price)*moved,owner);
   }
 
 void Npc::dropItem(size_t id, size_t count) {
@@ -203,8 +205,9 @@ void Npc::moveItemByUid(modkit::ItemUid uid, Interactive& to, size_t count) {
   }
 
 void Npc::sellItemByUid(modkit::ItemUid uid, Npc& to, size_t count) {
+  const size_t currency = owner.rules().goldItemId();
   auto* it = invent.findByUid(uid);
-  if(it==nullptr || it->isGold())
+  if(it==nullptr || it->isGold() || currency==size_t(-1))
     return;
   int32_t price = it->sellCost();
   if(auto* mh = owner.modHost(); mh!=nullptr && mh->hasTradeQuoteHook()) {
@@ -213,12 +216,13 @@ void Npc::sellItemByUid(modkit::ItemUid uid, Npc& to, size_t count) {
     }
   const size_t  moved = Inventory::transferByUid(to.invent,invent,this,uid,count,owner);
   if(moved>0 && price>0)
-    invent.addItem(owner.rules().goldItemId(),size_t(price)*moved,owner);
+    invent.addItem(currency,size_t(price)*moved,owner);
   }
 
 void Npc::buyItemByUid(modkit::ItemUid uid, Npc& from, size_t count) {
+  const size_t currency = owner.rules().goldItemId();
   auto* it = from.invent.findByUid(uid);
-  if(it==nullptr || it->isGold())
+  if(it==nullptr || it->isGold() || currency==size_t(-1))
     return;
 
   int32_t price = it->buyCost();
@@ -238,8 +242,8 @@ void Npc::buyItemByUid(modkit::ItemUid uid, Npc& from, size_t count) {
   if(moved==0)
     return;
   if(price>=0)
-    invent.delItem(owner.rules().goldItemId(),size_t( price)*moved,*this); else
-    invent.addItem(owner.rules().goldItemId(),size_t(-price)*moved,owner);
+    invent.delItem(currency,size_t( price)*moved,*this); else
+    invent.addItem(currency,size_t(-price)*moved,owner);
   }
 
 void Npc::dropItemByUid(modkit::ItemUid uid, size_t count) {

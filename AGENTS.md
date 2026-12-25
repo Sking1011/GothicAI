@@ -54,6 +54,13 @@ On the shared test setup, before using the GPU or `dev-ubuntu`, read `~/.config/
 - For the non-voice sound atlas, creature calls, ambience and game effects, use [sound-design](.agents/skills/sound-design/SKILL.md) and the [effects workspace](scripts/content/sound-design/README.md).
 - When delivering, replacing, removing or accepting an asset, use [asset-manifest](.agents/skills/asset-manifest/SKILL.md). Record changes to the working installation and the user's decision on the installed version in the manifest as part of the same task.
 
+## Rendering
+
+- Choose one production implementation per rendering task. Scale quality within it. Keep another path only for a named capability gap, content contract or measured quality or frame-time need. Document the selection rule and the check that exercises each retained path.
+- Resolve each choice once in its owning module. Select hardware paths automatically. Keep player controls focused on visible outcomes, performance and comfort. Keep diagnostics in existing developer or bench tools. Avoid parallel CLI, environment and INI controls for the same decision.
+- Give each experiment a baseline, success criteria and an exit condition. When deciding, remove superseded branches, switches and unused shader variants together with their callers. Follow the technical debt rules below for temporary exceptions.
+- Before removing a path, check supported devices, settings, content and bench consumers. Compare affected views in motion and frame timings under matched conditions. Preserve required fallbacks and update the registry and map. See the [render audit and removal plan](reports/render-features/2026-12-24-render-audit/README.md).
+
 ## Documentation
 
 - When system behavior changes, update “How it works now” with the purpose, modules, disable switch, checks and limitations. Append the history to “Plan and log”.

@@ -22,7 +22,7 @@ struct FloraMeshVert {
   vec4 matInfo; // textured: atlas u, v, foliage harmony, heightFrac; fallback: rough, harmony, partVar, heightFrac
   };
 
-const uint FloraMeshLod1Link = 15u;
+const uint FloraVertexBits = 21u; // Grass::FloraMeshIndices
 
 layout(binding = 0, std140) uniform UboScene {
   SceneDesc scene;
@@ -40,7 +40,6 @@ layout(binding = 6) uniform sampler2D envFieldMap;
 layout(binding = 7) uniform sampler2D grassBendCur;
 layout(binding = 8) uniform sampler2D grassBendPrev;
 layout(binding = 9, std430) readonly buffer FloraVerts { FloraMeshVert meshVert[]; };
-layout(binding = 10, std430) readonly buffer FloraIndices { uint meshIdx[]; };
 
 layout(push_constant, std430) uniform Push {
   vec4  origin;
@@ -120,7 +119,7 @@ vec2 floraWindVec(float height, float tuft, float rank, float still,
     v += dir    * (sw * 0.65 * sin(a1));
     v += across * (sw * 0.35 * cos(a1));
     }
-  if(((scene.viewFlags2 & VF2_GRASS_OPT) == 0u) || still > 0.0) {
+  if(still > 0.0) {
     const float amp = 1.2*still*push.wind*(FoliageFlutterCalm + FoliageFlutterWind*min(loc.z,FoliageFlutterMaxQ));
     v += dir    * (amp*0.5*sin(6.2831853*(phase.z + tuft) + rank*6.0));
     v += across * (amp*0.4*sin(6.2831853*(phase.w + fract(tuft*1.618034)) + rank*7.8 + 1.7));
@@ -143,26 +142,18 @@ void hideMesh() {
   }
 
 void main() {
-  const uint lod0Stride = meshIdx[0];
-  const uint lod1Stride = meshIdx[1];
-  const uint lod1Base   = meshIdx[2];
-  const uint linkMode   = push.segments & 0xFFu;
-  const bool isLod1     = (linkMode == FloraMeshLod1Link);
-  const bool usePbrTex  = (push.segments & 0x100u) != 0u;
-  const uint lodStride  = isLod1 ? lod1Stride : lod0Stride;
-  const uint lodBase    = isLod1 ? lod1Base   : 4u;
-
+  const uint meshId = push.segments >> 16;
+  const bool usePbrTex = (push.segments & 0x100u) != 0u;
+  const uint copy = uint(gl_VertexIndex) >> FloraVertexBits;
+  const uint vi = uint(gl_VertexIndex) & ((1u << FloraVertexBits) - 1u);
   const uint inst     = uint(gl_InstanceIndex);
   const bool isPacked = push.pack!=1u;
-  int vertex = gl_VertexIndex;
   uint bladeIndex;
 #if defined(GRASS_GPU_CULL)
   const uvec2 window = windows[push.table];
   uint at = inst*push.pack;
   if(isPacked) {
-    const int copy = vertex / int(lodStride);
-    vertex -= copy * int(lodStride);
-    at += uint(copy);
+    at += copy;
     if(at>=window.y) {
       hideMesh();
       return;
@@ -180,9 +171,7 @@ void main() {
   const uint bladeOffset = span[at+1u];
   bladeIndex = inst + bladeOffset;
   if(isPacked) {
-    const int copy = vertex / int(lodStride);
-    vertex -= copy * int(lodStride);
-    bladeIndex = inst*push.pack + uint(copy) + bladeOffset;
+    bladeIndex = inst*push.pack + copy + bladeOffset;
     if(bladeIndex>=span[at+2u]) {
       hideMesh();
       return;
@@ -191,20 +180,6 @@ void main() {
 #endif
 
   const uvec4 b = blade[bladeIndex];
-  const uint sp = b.w >> 28;
-  uint meshId = 0u;
-  if(push.kind == GrassKindFern)
-    meshId = 8u;
-  else if(push.kind == GrassKindCattail)
-    meshId = 9u;
-  else
-    meshId = uint(grassFlora3dCell(sp));
-
-  const uint vi = meshIdx[lodBase + meshId * lodStride + uint(vertex)];
-  if(vi == 0xFFFFFFFFu) {
-    hideMesh();
-    return;
-    }
 
   const vec3  root   = grassBladeRoot(b, push.origin.xyz);
   const float rank   = grassBladeRank(b);
@@ -266,7 +241,6 @@ void main() {
   gl_Position = clip;
 
   if(scene.motionVectors!=0u) {
-    const bool grassOpt   = (scene.viewFlags2 & VF2_GRASS_OPT) != 0u;
     outPrevStatic         = (scene.reprojectClip * clip).xyw;
     float      squashPrev = 0.0;
     const vec2 bendPrev   = sampleGrassBendGrid(grassBendPrev, scene.grassBendGridPrev, root, scene.grassBenderPrev, squashPrev);
@@ -277,7 +251,7 @@ void main() {
                              scene.foliagePhase == scene.foliagePhasePrev &&
                              scene.foliageSwing == scene.foliageSwingPrev &&
                              scene.foliageFront.xy == scene.foliageFront.zw);
-    if(grassOpt && sameBend && (wf <= 0.001 || sameWind)) {
+    if(sameBend && (wf <= 0.001 || sameWind)) {
       outPrevDelta = vec3(0.0);
       } else {
       const vec3  locP       = foliageFrontAt(root.z, scene.foliageFront.zw, scene.foliageFrontK, scene.foliageWindPrev, scene.foliageSwingPrev);

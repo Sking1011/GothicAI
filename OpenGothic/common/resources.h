@@ -16,6 +16,8 @@
 #include "asset/worldtypes.h"
 
 #include <tuple>
+#include <optional>
+#include <span>
 #include <string_view>
 #include <map>
 #include <set>
@@ -34,6 +36,8 @@
 
 class StaticMesh;
 class ProtoMesh;
+class PackedMesh;
+class PackedMeshCache;
 struct GltfHeadMesh;
 class HairAsset;
 class Skeleton;
@@ -181,6 +185,7 @@ class Resources final {
       };
     static MaterialMaps              loadMaterialMaps(std::string_view name);
     static const Tempest::Texture2d* loadMaterialAlbedo(std::string_view name);
+    static const Tempest::Texture2d* loadMaterialAlbedo(std::string_view name,const MaterialMaps& maps);
     static bool                      hasWaterMaterial(std::string_view name);
     static bool                      isWaterfallMaterial(std::string_view name);
     // Loads a custom PBR decal texture (.dds/.png/.tga) relative to content/decals/ or content/materials/.
@@ -298,6 +303,13 @@ class Resources final {
       };
     static void                      textureDemand(const Material& material, TextureCategory category, bool add, uint32_t distance = TextureAlwaysFull);
     static void                      textureDemand(const Material& material, TextureCategory category, bool add, const TextureNeed& need);
+    struct TextureChange {
+      const Material* material;
+      TextureCategory category;
+      std::optional<TextureNeed> from, to;
+      uint32_t owners;
+      };
+    static void                      textureDemand(std::span<const TextureChange> changes);
     // One owner's need changes from `from` to `to`, in one pass over its textures.
     static void                      textureDemand(const Material& material, TextureCategory category,
                                                    const TextureNeed& from, const TextureNeed& to);
@@ -321,7 +333,9 @@ class Resources final {
 
     static const AttachBinder*       bindMesh       (const ProtoMesh& anim, const Skeleton& s);
     static const ProtoMesh*          loadMesh       (std::string_view name);
-    static const ProtoMesh*          loadStaticVisual(std::string_view name);
+    static const ProtoMesh*          loadStaticVisual(std::string_view name, const asset::StaticMeshSource* prepared=nullptr);
+    static std::shared_ptr<ProtoMesh> publishStaticVisual(std::string_view name, const asset::StaticMeshSource& source,
+                                                          PackedMesh& packed);
     static const ProtoMesh*          loadCharacterHead(std::string_view instance);
     // the strands of that head (characters.json "groom"), nullptr without them
     static const ProtoMesh*          loadCharacterGroom(std::string_view instance);
@@ -331,6 +345,8 @@ class Resources final {
     static const HairAsset*          loadHairAsset(const std::filesystem::path& path,
                                                    const GltfHeadMesh* headForAutoBind = nullptr);
     // All static visual readers share the selected base and content overrides.
+    static std::unique_ptr<PackedMesh> prepareStaticMesh(std::string_view name,asset::StaticMeshSource& source,
+                                                         const char* phase,const std::atomic_bool* cancelled=nullptr);
     static asset::StaticMesh loadVisualMesh(std::string_view name, bool* replaced = nullptr);
     struct MeshReplacementSource {
       std::filesystem::path file;
@@ -467,6 +483,8 @@ class Resources final {
       void validate(const std::vector<std::pair<std::string,uintmax_t>>& mounted);
       };
     BaseIndex baseTextures, baseMeshes, baseZen, baseModels, baseFonts;
+    std::shared_ptr<PackedMeshCache> packedMeshCache;
+    std::map<std::string,std::string> packedAssetDigests;
     std::map<std::string,std::filesystem::path> contentModels;
     std::unique_ptr<RenderRigIndex> renderRigs;
     AudioData::Index baseAudio;
@@ -525,7 +543,7 @@ class Resources final {
     void                  indexMeshOverrides();
     void                  indexCharacterHeads();
     enum class TextureKind : uint8_t { Color, Normal, Orm, WaterVat };
-    const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind);
+    const Tempest::Texture2d* implLoadMaterialTexture(const std::string& path, TextureKind kind, bool strandRamp = false);
     Tempest::Texture2d*   implLoadTexture(std::string_view cname, bool forceMips, bool pinned);
     Tempest::Texture2d    implLoadTextureUncached(std::string_view name, bool forceMips);
     TextureData          implDecodeTexture(std::string_view name, bool forceMips, uint32_t skipMips = 0);
@@ -586,7 +604,7 @@ class Resources final {
     // unqueues every record, applies `change` to the rules, queues them again
     void                 requeueTextures(const std::function<void()>& change);
     void                 implTextureDemand(const Material& material, TextureCategory category, const TextureNeed* release,
-                                           const TextureNeed* add);
+                                           const TextureNeed* add, uint32_t owners=1);
     std::tuple<uint64_t,uint64_t,uintptr_t> textureDemotionKey(const TextureRecord& record) const;
     void                 startTextureLoad(TextureRecord& record, uint8_t level, bool lowering);
     // The first level to read a texture at when it is loaded: 0 for the whole chain
@@ -599,7 +617,8 @@ class Resources final {
     void                 closeTextureJump(bool reached);
     bool                 hasTexture(std::string_view name) const;
     ProtoMesh*            implLoadMesh(std::string_view name);
-    std::unique_ptr<ProtoMesh> implLoadMeshMain(std::string name, bool collision=true);
+    std::unique_ptr<ProtoMesh> implLoadMeshMain(std::string name, bool collision=true,
+                                                 const asset::StaticMeshSource* prepared=nullptr, PackedMesh* packed=nullptr);
     bool                  replaceModelMesh(asset::ModelMesh& mesh, std::unique_ptr<Skeleton>& skeleton,
                                            std::string_view visual, std::string_view meshFile);
     std::unique_ptr<Animation> implLoadAnimation(std::string name);

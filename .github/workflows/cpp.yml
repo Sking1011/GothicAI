@@ -179,6 +179,7 @@ jobs:
             gothic-pose-archery-lazy-contract \
             gothic-pose-animblend-lazy-contract \
             gothic-inventory-lazy-contract \
+            gothic-movealgo-lazy-contract \
             gothic-pose-combat-layers-contract \
             gothic-animation-lookup-contract \
             gothic-skeleton-lookup-contract \
@@ -207,6 +208,7 @@ jobs:
             gothic-world-take-item-contract \
             gothic-world-spaceindex-contract \
             gothic-world-waymatrix-contract \
+            gothic-chunkresidency-contract \
             gothic-worlddata-read-contract \
             gothic-npc-logical-state-contract \
             gothic-hot-path-contract \
@@ -300,6 +302,7 @@ jobs:
             gothic-pose-archery-lazy-contract
             gothic-pose-animblend-lazy-contract
             gothic-inventory-lazy-contract
+            gothic-movealgo-lazy-contract
             gothic-pose-combat-layers-contract
             gothic-animation-lookup-contract
             gothic-skeleton-lookup-contract
@@ -328,6 +331,7 @@ jobs:
             gothic-world-take-item-contract
             gothic-world-spaceindex-contract
             gothic-world-waymatrix-contract
+            gothic-chunkresidency-contract
             gothic-worlddata-read-contract
             gothic-npc-logical-state-contract
             gothic-hot-path-contract

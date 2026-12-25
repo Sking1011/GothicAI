@@ -1,18 +1,20 @@
 # Traffic and night port
 
-Step M5 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan), 2026-10-31. Design Sheet – [intent.md](intent.md), execution — [concept.md](concept.md). Fire and light received in r3, smoke - by 1.11 user r7. Not included in the work kit (see "Inclusion of").
+Step M5 [world-plan](../../../../docs/world-detail-plan.md#implementation-plan), 2026-10-31. Design Sheet – [intent.md](intent.md), execution — [concept.md](concept.md). Fire and light received in r3, smoke - by 1.11 user r7. The original review predates the new brazier effects.
 
 ## Work completed
 
-Layer of objects `worlds/NEWWORLD/vobs.d/harbour-motion.json`, 10 records and their descriptions of particles `particles.d/harbour-smoke.json` (D2b). No new models. New texture one - smoke sprit `OWN_HUT_SMOKE`, it is collected from the player's base see (below. "r6"). The buildings and objects of the original are not touched: there is no `remove`neither `move`.
+Layer of objects `worlds/NEWWORLD/vobs.d/harbour-motion.json`, 20 records using `particles.d/harbour-smoke.json` for the huts and `particles.d/brazier.json` for the braziers. No new models. New texture one - smoke sprit `OWN_HUT_SMOKE`, it is collected from the player's base see (below. "r6"). The buildings and objects of the original are not touched: there is no `remove`neither `move`.
 
 | Place | What | What |
 |---|---|---|
 |  `HAFEN04` hut by the square | smoke from roof failure 120 × 37 cm over a large focus | one emitter of its PFX `OWN_HUT_SMOKE_04` at the mouth of the failure, source by the size of the failure, demolition by the wind; 8 particle/s, alpha 104 (r7 d4) |
 |  `HAFEN06` hut in a poor quarter | smoke from roof failure 41 × 23 cm above the focus | one emitter `OWN_HUT_SMOKE_06`, same smoke, rate in another phase |
-| shipway paladin | two braziers at the foot of the terrace wall, step ~25 m |  `OC_LOB_LIGHTER_HUGE3` column, `FIRE_MEDIUM` fire, `FIRE_SMOKE`, light `FIRE_SMALL_02` 500 cm (194, 125, 56) - like fisherman's braziers and mole |
+| shipway paladin | two braziers at the foot of the terrace wall, step ~25 m |  `OC_LOB_LIGHTER_HUGE3` column, seven `OWN_BRAZIER_*` emitters per basket and a 500 cm light (194, 125, 56) driven by the central flame |
 
-The layer collects [`harbour_motion.py`](../../../../scripts/content/harbour_motion.py) from [`harbour-motion-placements.json`](../../../../data/content/world/harbour-motion-placements.json); copy — [`data/content/world/NEWWORLD/vobs.d/harbour-motion.json`](../../../../data/content/world/NEWWORLD/vobs.d/harbour-motion.json). The roast is placed to the nearest wall by the arrangement M4 (`harbour_life.place`). Its fire, smoke and light are tied to the pole (`attach`, `offset` in the axes of the pole) with the same displacements as the original braziers: 3,24, 3,50 and 3,83 m.
+The layer collects [`harbour_motion.py`](../../../../scripts/content/harbour_motion.py) from [`harbour-motion-placements.json`](../../../../data/content/world/harbour-motion-placements.json); copy — [`data/content/world/NEWWORLD/vobs.d/harbour-motion.json`](../../../../data/content/world/NEWWORLD/vobs.d/harbour-motion.json). The two posts are placed against the wall by `harbour_life.place`. The emitters follow each post in local coordinates.
+
+**2026-12-24.** The base-world pass in [brazier_set.py](../../../../scripts/content/fire/brazier_set.py) cannot see the two posts added here. Both now use its open-air layout with coals at 324 cm, a central flame, two side flames, licks, sparks, smoke and haze. The lights keep their previous offsets and 50 cm source size. Check both baskets at night and compare the first in dry weather and rain. Disable this layer by omitting `harbour-motion.json`, which also removes the hut smoke.
 
 Sets in `content-staging`:
 - `motion-5` — layer, `particles.d` and smoke sprites in `materials/` (r7 d4); `motion-4` — r6 (g75 a52); `motion-3` — r4; `motion-2` — layer r3 s `LIGHTSMOKE`;

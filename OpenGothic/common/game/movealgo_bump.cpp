@@ -53,19 +53,28 @@ void logBump(const Npc& who, const Npc* other, const BumpHit& hit, bool dynamic,
 
 }
 
+MoveAlgo::BumpReachState& MoveAlgo::ensureBumpReach() {
+  if(!bumpReach)
+    bumpReach = std::make_unique<BumpReachState>();
+  return *bumpReach;
+  }
+
 void MoveAlgo::tickBumpSignal(uint64_t dt, const Vec3& origin, const Vec3& displacement,
                              const DynamicWorld::NpcItem::VirtualMoveResult& moved, bool meleeStep) {
   const auto& flag = Settings::physicsFlags();
   const bool anyEnabled = flag.bumpReactions || flag.wallReach || flag.wallStop;
   const bool stationary = displacement.x==0.f && displacement.z==0.f &&
                           moved.obstacleNormal.x==0.f && moved.obstacleNormal.y==0.f && moved.obstacleNormal.z==0.f;
-  if(stationary && anyEnabled && bumpSignal!=nullptr && bumpSignal->nonZeroCount==0 && !bumpSignal->contact &&
-     reachSignal.press==0.f && !reachSignal.warn && reachSignal.grace==0 &&
-     !reach.warn && reach.press==0.f && !reach.hands && !reach.plant && !reach.waist && !reach.flat) {
+  if(stationary && anyEnabled && bumpReach!=nullptr &&
+     bumpReach->bump.nonZeroCount==0 && !bumpReach->bump.contact &&
+     bumpReach->reachSignal.press==0.f && !bumpReach->reachSignal.warn && bumpReach->reachSignal.grace==0 &&
+     !bumpReach->reach.warn && bumpReach->reach.press==0.f && !bumpReach->reach.hands &&
+     !bumpReach->reach.plant && !bumpReach->reach.waist && !bumpReach->reach.flat) {
     const uint64_t now = npc.world().tickCount();
     const uint64_t moveStart = now>=dt ? now-dt : 0;
     const uint64_t windowStart = moveStart>=300 ? moveStart-300 : 0;
-    auto& st = *bumpSignal;
+    auto& st    = bumpReach->bump;
+    auto& reach = bumpReach->reach;
     while(st.count>0 && st.speeds[st.first].endMs<=windowStart) {
       st.first = (st.first+1)%st.speeds.size();
       --st.count;
@@ -115,9 +124,8 @@ void MoveAlgo::tickBumpSignal(uint64_t dt, const Vec3& origin, const Vec3& displ
   input.down = npc.isLie() || npc.isDown() || npc.isLiveRagdollFall();
   input.ragdoll = npc.hasRagdoll();
   input.interactive = npc.interactive()!=nullptr;
-  if(!bumpSignal)
-    bumpSignal = std::make_unique<BumpSignal::State>();
-  const auto signal = BumpSignal::update(*bumpSignal,input);
+  auto& br = ensureBumpReach();
+  const auto signal = BumpSignal::update(br.bump,input);
   tickReachSignal(dt,origin,displacement,moved,signal);
   if(!flag.bumpReactions || !signal.contactStarted)
     return;
@@ -154,6 +162,9 @@ void MoveAlgo::tickBumpSignal(uint64_t dt, const Vec3& origin, const Vec3& displ
 
 MoveAlgo::WallReach MoveAlgo::wallReach(uint64_t now) const {
   // a body the controller did not move this while shows nothing
+  if(!bumpReach)
+    return WallReach();
+  const auto& reach = bumpReach->reach;
   if(now<reach.tick || now-reach.tick>200)
     return WallReach();
   return reach;
@@ -161,6 +172,9 @@ MoveAlgo::WallReach MoveAlgo::wallReach(uint64_t now) const {
 
 void MoveAlgo::tickReachSignal(uint64_t dt, const Vec3& origin, const Vec3& displacement,
                               const DynamicWorld::NpcItem::VirtualMoveResult& moved, const BumpSignal::Result& bump) {
+  auto& br          = ensureBumpReach();
+  auto& reachSignal = br.reachSignal;
+  auto& reach       = br.reach;
   const uint64_t now = npc.world().tickCount();
   if(now<reach.tick || now-reach.tick>200) {
     reachSignal = {};
@@ -332,10 +346,12 @@ Vec3 MoveAlgo::wallStop(const Vec3& displacement) {
     return displacement;
   const uint64_t now    = npc.world().tickCount();
   const float    length = std::hypot(displacement.x,displacement.z);
-  const bool     fresh  = Settings::physicsFlags().wallStop && npc.isPlayer() && now>=reach.tick && now-reach.tick<=200;
-  const Vec3     n      = reach.normal;
+  const bool     fresh  = bumpReach!=nullptr && Settings::physicsFlags().wallStop &&
+                          npc.isPlayer() && now>=bumpReach->reach.tick && now-bumpReach->reach.tick<=200;
+  const Vec3     n      = bumpReach!=nullptr ? bumpReach->reach.normal : Vec3();
+  const bool     flat   = bumpReach!=nullptr && bumpReach->reach.flat;
   const float    into   = length>0 ? -(displacement.x*n.x+displacement.z*n.z)/length : 0.f;
-  const bool     stop   = fresh && length>0 && ReachSignal::stops(wallStopping,reach.flat,into);
+  const bool     stop   = fresh && length>0 && ReachSignal::stops(wallStopping,flat,into);
   if(stop!=wallStopping)
     writeMeleePosture("{\"event\":\"wall_stop\",\"tick_ms\":"+std::to_string(now)+",\"phase\":\""+(stop ? "begin" : "end")+
                       "\",\"angle_deg\":"+std::to_string(std::acos(std::clamp(into,-1.f,1.f))*(180.f/3.14159265f))+"}");

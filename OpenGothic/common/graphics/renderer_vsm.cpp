@@ -479,9 +479,11 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
             }
           vsm.crownSunTravel += step;
           }
+        cmd.setDebugMarker("VSM-cache-crowns");
         ClusterPagePool::inst().syncCrownShadows(cmd,scene,wview.visualObjects(),cacheTags,
                                                  vsm.crownHistory,vsm.crownCount,float(from),float(vsm.crownSunTravel),uint32_t(vsm.frameNo));
         vsm.crownSun = sun;
+        cmd.setDebugMarker("VSM-cache-sync");
         }
       cmd.setBinding(0, nearCrowns ? scene.uboGlobal[SceneGlobals::V_Vsm] : sceneUbo);
       cmd.setBinding(1, pageTbl);
@@ -605,6 +607,7 @@ void Renderer::drawVsm(Tempest::Encoder<Tempest::CommandBuffer>& cmd, uint8_t fI
       cmd.setPipeline(shaders.vsmCacheClear);
       cmd.drawIndirect(cacheDraw, 0u);
       }
+    cmd.setDebugMarker("VSM-static-draw");
     wview.drawVsm(cmd, &dirtyPageList);
     copyPassStats(dirtyPageList, DrawCommands::VsmPassMode::StaticDirty);
 

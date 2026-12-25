@@ -355,8 +355,7 @@ void enqueueVsmVoxel(PagedInstance inst, uint meshlet, uint bucketId, uint entry
                              (inst.rigPoseRef << 16u) | (entry & 0x1FFFu));
     vsmVoxelClusters[vSlot] = item;
 #ifdef SHOOTS
-    if(((push.flags>>12u)&3u)!=1u)
-      recordVoxel(vSlot,bin,item);
+    recordVoxel(vSlot,bin,item);
 #endif
     const uint n  = vSlot + 1u;
     const uint mx = max(push.pad2, 1u);
@@ -602,7 +601,7 @@ void evalOneCluster(const uint pagedInstIdx,
       parentActive = farClip || (pagedProjectError(parSphere, parErrCm) > push.lodPx);
 #if defined(VSM)
       if(crownLod) {
-        lodMask = vsmCrownMask(parErrCm, parentActive && vsm.header.pageOmniCount!=0u);
+        lodMask = vsmCrownMask(parErrCm, (push.flags>>VsmCrownTexels)&3u, parentActive && vsm.header.pageOmniCount!=0u);
         parentActive = lodMask!=0u;
         } else if(shadowLod && !farClip) {
         lodMask = vsmRefineMask(parErrCm);
@@ -636,7 +635,7 @@ void evalOneCluster(const uint pagedInstIdx,
       wantsRefine = farClip || (errPx > push.lodPx);
 #if defined(VSM)
       if(crownLod) {
-        refineMask = vsmCrownMask(refErrCm, wantsRefine && vsm.header.pageOmniCount!=0u);
+        refineMask = vsmCrownMask(refErrCm, (push.flags>>VsmCrownTexels)&3u, wantsRefine && vsm.header.pageOmniCount!=0u);
         wantsRefine = refineMask!=0u;
         } else if(shadowLod && !farClip) {
         refineMask = vsmRefineMask(refErrCm);

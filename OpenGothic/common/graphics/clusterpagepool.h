@@ -451,6 +451,7 @@ class ClusterPagePool final {
     static bool             enabled();
     static bool             bvhEnabled();
     static bool             treePoseOptEnabled();
+    static uint32_t         crownTexelsLog2();   // OPENGOTHIC_VSM_CROWN_TEXELS=1, 2, 4 or 8
     static bool             vsmVoxelLodForced(); // OPENGOTHIC_VSM_VOXEL_LOD=1
     static uint32_t         windTurns();        // frames to refresh the sun's pages under a swaying crown
     static bool             sunVoxelsSorted();  // sun pages draw the voxels nearest to the light first

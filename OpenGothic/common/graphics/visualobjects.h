@@ -9,6 +9,7 @@
 #include "meshlevels.h"
 #include "texturescreendemand.h"
 
+#include <array>
 #include <atomic>
 #include <filesystem>
 #include <unordered_set>
@@ -87,6 +88,7 @@ class VisualObjects final {
       uint32_t           bucketId() const;
 
       private:
+      friend class VisualObjects;
       VisualObjects* owner = nullptr;
       size_t         id    = 0;
       };
@@ -94,13 +96,35 @@ class VisualObjects final {
     VisualObjects(const SceneGlobals& globals, const std::pair<Tempest::Vec3, Tempest::Vec3>& bbox);
     ~VisualObjects();
 
+    // Only the owner thread builds a cell. Keep a bounded working set and
+    // finish before handing control back to the component queue.
+    class StaticBatch {
+      public:
+        StaticBatch(VisualObjects& scene, size_t count);
+        ~StaticBatch();
+        StaticBatch(const StaticBatch&)=delete;
+        void activate();
+
+      private:
+        friend class VisualObjects;
+        InstanceStorage::Id allocate();
+        VisualObjects& scene;
+        size_t remaining, available=0, size=0;
+        std::array<InstanceStorage::Id,32> slots;
+        std::array<size_t,128> ids;
+        // Only canonical submesh materials of live draws in this batch.
+        std::array<const Material*,128> sources;
+        std::array<uint8_t,64> lookup{};  // index into ids plus one
+      };
+
     Item   get(const StaticMesh& mesh, const Material& mat, size_t iboOffset, size_t iboLength, bool staticDraw,
-               uint32_t subIndex = uint32_t(-1));
+               uint32_t subIndex = uint32_t(-1), const Tempest::Matrix4x4* placement = nullptr);
     Item   get(const AnimMesh& mesh,   const Material& mat, size_t iboOff, size_t iboLen, const InstanceStorage::Id& anim);
     // texturePosition: a landscape package's chunk; texel: its triangles' UV density and world bounds
     Item   get(const StaticMesh& mesh, const Material& mat, size_t iboOff, size_t iboLen, const PackedMesh::Cluster* cluster, DrawCommands::Type type,
                const Tempest::Vec3* texturePosition = nullptr, const TexelDensity* texel = nullptr,
-               std::span<const PackedMesh::ClusterLevel> levels = {}, uint32_t pagedMaterial = uint32_t(-1));
+               std::span<const PackedMesh::ClusterLevel> levels = {}, uint32_t pagedMaterial = uint32_t(-1),
+               bool deferLandscapeDemand = false);
     // All Items referencing the mesh must have been released first.
     void   invalidate(const StaticMesh& mesh);
     void   setTextureResidency(ChunkResidency* residency);
@@ -290,6 +314,7 @@ class VisualObjects final {
       bool                textureMeasured = false;
       bool                texturePlaced = false;
       bool                textureScheduled = false;
+      uint32_t            textureSlot = 0;  // position in the registered chunk's dense id list
       uint64_t            textureStamp = 0;     // of its entry in textureScreen
       TexelDensity        textureLocal;
       TexelDensity        textureTexel;
@@ -328,7 +353,13 @@ class VisualObjects final {
 
     size_t   implAlloc();
     void     free(size_t id);
-    void     updateTextureDemand(size_t id);
+    // Callers hold textureSync across changes to owners and chunk membership.
+    void     detachTextureChunk(Object& object);
+    friend class Landscape;
+    void     landscapeDemand(std::span<const Item> blocks, bool add);
+    struct TextureBatch;
+    void     updateTextureDemand(size_t id, TextureBatch* batch=nullptr);
+    uint64_t textureBatchOwners=0, textureBatchGroups=0, textureBatchFlushes=0;
     void     setTextureDemand(Object& object, bool active);
     void     updateTextureFocus();
     bool     textureScreenOwner(const Object& object) const;
@@ -389,7 +420,21 @@ class VisualObjects final {
       bool          hasBounds = false;
       };
 
-    std::vector<Object>        objects;
+    StaticBatch*               staticBatch=nullptr;
+    // A view change can append thousands of draws. Keep live objects in place
+    // when the slot table grows, preserving the dense IDs used by the GPU.
+    struct ObjectSlots {
+      static constexpr size_t PageSize=256;
+      std::vector<std::vector<Object>> pages;
+      size_t count=0;
+
+      size_t size() const { return count; }
+      Object& operator[](size_t id) { return pages[id/PageSize][id%PageSize]; }
+      const Object& operator[](size_t id) const { return pages[id/PageSize][id%PageSize]; }
+      size_t append();
+      void trim();
+      };
+    ObjectSlots                objects;
     std::unordered_set<size_t> objectsWind;
     std::vector<WindEntry>     windEntries; // dense sorted cache of objectsWind + precomputed world bounds
     bool                       windEntriesDirty = true;
@@ -468,8 +513,8 @@ class VisualObjects final {
     size_t                     textureClassSweep = size_t(-1);  // the next owner the sweep evaluates; size_t(-1): none
     bool                       textureScreenMode = false;
     struct TextureChunk {
-      std::unordered_set<size_t> ids;
-      uint32_t                   ring = uint32_t(-1);  // the ring the last focus change applied to it
+      std::vector<size_t> ids;
+      uint32_t            ring = uint32_t(-1);  // the ring the last focus change applied to it
       };
     std::map<std::pair<int32_t,int32_t>,TextureChunk> textureChunks;
 

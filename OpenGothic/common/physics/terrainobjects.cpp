@@ -1,4 +1,5 @@
 #include "terrainobjects.h"
+#include "physicmeshshape.h"
 #include "componentqueue.h"
 
 #include "dynamicworld_internal.h"
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <unordered_set>
 
 int32_t TerrainObjects::cell(double cm) {
   const auto coordinate=std::floor(cm/CellSize);
@@ -31,8 +33,9 @@ TerrainObjects::~TerrainObjects() {
 
 TerrainObjects::Entry::Entry(TerrainObjects& index,std::unique_ptr<Body>& body,JPH::ShapeRefC shape,
                              const PhysicVbo& mesh,float friction,bool kinematic,std::string_view label,
-                             asset::MaterialGroup material)
-  :index(&index),body(body),id(index.nextId++),shape(std::move(shape)),mesh(mesh),
+                             asset::MaterialGroup material,StaticShape* source)
+  :index(&index),body(body),id(index.nextId++),shape(source ? JPH::ShapeRefC{} : std::move(shape)),
+   mesh(source ? nullptr : &mesh),source(source),
    friction(friction),kinematic(kinematic),label(label),material(material) {
   index.entries.insert(this);
   }
@@ -47,8 +50,8 @@ TerrainObjects::Entry::~Entry() {
 std::unique_ptr<TerrainObjects::Entry> TerrainObjects::add(std::unique_ptr<Body>& body,JPH::ShapeRefC shape,
                                                           const PhysicVbo& mesh,const Tempest::Matrix4x4& transform,
                                                           float friction,bool kinematic,std::string_view label,
-                                                          asset::MaterialGroup material) {
-  auto entry=std::unique_ptr<Entry>(new Entry(*this,body,std::move(shape),mesh,friction,kinematic,label,material));
+                                                          asset::MaterialGroup material,StaticShape* source) {
+  auto entry=std::unique_ptr<Entry>(new Entry(*this,body,std::move(shape),mesh,friction,kinematic,label,material,source));
   entry->move(transform);
   return entry;
   }
@@ -72,14 +75,18 @@ void TerrainObjects::Entry::setPayload(void* value,int type) {
   }
 
 void TerrainObjects::Entry::create(std::vector<JPH::BodyID>* batch) {
+  const auto* triangles=source ? &source->get(label).mesh : mesh;
+  const auto native=source ? triangles->shape(source->split) : shape;
+  if(!native) throw std::runtime_error("missing collision shape "+label);
   if(batch) {
-    body.reset(new Body(index->world,shape,DynamicWorld::C_Object));
-    body->mesh=&mesh;
+    body.reset(new Body(index->world,native,DynamicWorld::C_Object));
+    body->mesh=triangles;
     index->world.createBody(*body,pose,friction,kinematic,false,0.f,false,false,false);
     batch->push_back(body->id);
     }
   else
-    body=index->world.addCollisionBody(shape,pose,friction,DynamicWorld::C_Object,kinematic,false,&mesh);
+    body=index->world.addCollisionBody(native,pose,friction,DynamicWorld::C_Object,kinematic,false,triangles);
+  if(source) body->meshOwner=source->resident;
   body->setLabel(label);
   body->setNoiseProfile(DynamicWorldInternal::impactMaterial(material),material,"vob");
   if(payloadType)
@@ -111,6 +118,32 @@ void TerrainObjects::Entry::move(const Tempest::Matrix4x4& transform) {
     };
   if(index->queue) index->queue->commitCollision(change);
   else change();
+  }
+
+std::vector<TerrainObjects::Preparation> TerrainObjects::prepare(ChunkId first,ChunkId last) const {
+  std::vector<Preparation> result;
+  std::unordered_set<StaticShape*> seen;
+  visitChanges(cells,first,last,installed,lo,hi,[&](int32_t x,int32_t z,const auto& row) {
+    for(const auto* entry:row) {
+      auto* source=entry->source;
+      if(!source || entry->body || x!=std::max(first.x,entry->lo.x) || z!=std::max(first.z,entry->lo.z)) continue;
+      if(seen.insert(source).second)
+        result.push_back({source,entry->label,source->split,source->resident});
+      }
+    });
+  return result;
+  }
+
+void TerrainObjects::Preparation::build() {
+  // Private triangles, ray metadata and native tree until the owner commits.
+  StaticShape local;
+  if(!local.get(name).mesh.shape(split))
+    throw std::runtime_error("cannot prepare collision shape "+name);
+  ready=std::move(local.resident);
+  }
+
+void TerrainObjects::Preparation::install() {
+  if(!target->resident) target->resident=std::move(ready);
   }
 
 void TerrainObjects::publish(ChunkId first,ChunkId last,const std::function<void()>& commit) {

@@ -75,6 +75,8 @@ struct ItemEquipHookInput final {
   std::string scriptFn;
   bool        equip    = true;
   bool        isPlayer = false;
+  int32_t     failedAttribute = -1;
+  int32_t     requiredValue = 0;
   };
 
 struct SpellManaHookInput final {
@@ -396,12 +398,9 @@ class ModHost final {
     bool setModEnabled(std::string_view modId, bool enabled);
     bool reloadScripts(std::string& report);
     bool reloadData(ContentRegistry& registry,
-                    const std::filesystem::path& gameDir,
                     const std::filesystem::path& modsRoot,
-                    bool registerGothicStockBaseFallback,
                     std::vector<std::string>& warnings,
                     std::string& report,
-                    std::function<void(ContentRegistry&)> stockRegistrar = {},
                     bool* requiresFullReload = nullptr);
     void setOnScriptsReloaded(std::function<void()> cb) { scriptsReloadedCb = std::move(cb); }
 

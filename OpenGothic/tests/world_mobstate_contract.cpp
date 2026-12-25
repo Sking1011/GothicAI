@@ -700,6 +700,7 @@ void testGameSessionHotReloadData(Gothic& gothic, const fs::path& gameDir) {
   CHECK(anvil.stateId() == 1);
   CHECK(!WorldMobStateContract::isMobStateIndexDirty(wobj));
 
+  CHECK(session->contentRegistry().factions().empty());
   const uint64_t revBefore = session->contentRegistry().mobRevision();
   const fs::path mobsPath  = gameDir / "data" / "mobs.json";
 
@@ -717,6 +718,7 @@ void testGameSessionHotReloadData(Gothic& gothic, const fs::path& gameDir) {
   if(!reloaded)
     std::fprintf(stderr, "reloadModData failed: %s\n", report.c_str());
   CHECK(reloaded);
+  CHECK(session->contentRegistry().factions().empty());
   CHECK(session->contentRegistry().mobRevision() > revBefore);
   CHECK(WorldMobStateContract::cachedSchemeRev(anvil) == session->contentRegistry().mobRevision());
   CHECK(WorldMobStateContract::isMobStateIndexDirty(wobj));

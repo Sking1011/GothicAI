@@ -598,11 +598,6 @@ void ModGameRules::syncPatchCaches() {
     if(auto id = registry->runtimeIdOfItem(registry->rules().trade.currencyItem))
       cachedGoldItemId = size_t(*id);
     }
-  if(cachedGoldItemId == size_t(-1)) {
-    const std::string fallback = std::string(registry->activeGameNamespace()) + ":itmi_gold";
-    if(auto id = registry->runtimeIdOfItem(fallback))
-      cachedGoldItemId = size_t(*id);
-    }
   cachedPlayerRuntimeId = registry->runtimeIdOfNpc(config.playerArchetype);
   cachedHasNpcAtPlayerFallbackId = (registry->findNpcByRuntimeId(kPlayerSymbolId) != nullptr);
 
@@ -893,6 +888,8 @@ std::optional<size_t> ModGameRules::findItemInstance(std::string_view name) {
       return size_t(arch->runtimeId);
     }
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
+    if(registry != nullptr && registry->isItemDisabled(name))
+      return std::nullopt;
     if(const auto kind = storyProgramRunner->symbolKind(name); kind && *kind == StorySymbolKind::Item) {
       if(const auto idx = storyProgramRunner->symbolIndex(name); idx && *idx > 0)
         return size_t(*idx);
@@ -1032,14 +1029,15 @@ size_t ModGameRules::goldItemId() const {
   }
 
 std::string_view ModGameRules::currencyName() const {
-  if(registry != nullptr) {
-    const size_t gid = goldItemId();
-    if(gid != size_t(-1)) {
-      if(const auto* it = registry->findItemByRuntimeId(uint32_t(gid)); it != nullptr && !it->record.name.empty())
-        return it->record.name;
-      }
-    }
-  return "Gold";
+  const size_t gid = goldItemId();
+  if(registry == nullptr || gid == size_t(-1))
+    return {};
+  const auto* item = registry->findItemByRuntimeId(uint32_t(gid));
+  if(item == nullptr)
+    return {};
+  if(item->record.name.empty())
+    return item->id;
+  return item->record.name;
   }
 
 uint32_t ModGameRules::lockPickId() const {
@@ -1993,25 +1991,7 @@ void ModGameRules::emitHeroFeedback(Npc* actor, std::string_view msgKey, std::st
     }
   }
 
-void ModGameRules::applyBeliarWeaponPenalty(Npc& hero) {
-  const auto& rules   = (registry != nullptr) ? registry->rules() : defaultRules;
-  const auto& penalty = rules.crime.beliarPenalty;
-  const auto  res     = RpgHeroControls::computeBeliarPenalty(hero.attribute(ATR_HITPOINTS), rules);
-  if(res.lostHp <= 0)
-    return;
-  const std::string_view vfxName = penalty.vfx.empty() ? std::string_view("spellFX_BELIARSRAGE") : std::string_view(penalty.vfx);
-  if(const VisualFx* vfx = GameServices::inst().loadVisualFx(vfxName))
-    hero.startEffect(hero, *vfx);
-  hero.handle().attribute[ATR_HITPOINTS] = res.nextHp;
-  }
-
 void ModGameRules::printCannotUseError(Npc& npc, int32_t attribute, int32_t value) {
-  if(attribute == ATR_MANAMAX && value == 666666) {
-    applyBeliarWeaponPenalty(npc);
-    if(npc.isPlayer())
-      GameHost::inst().emitPrint(uiText("PRINT_ADDON_BELIARSCOURSE_MISSING", "Beliar's curse prevents equipping this weapon"));
-    return;
-    }
   static constexpr std::string_view captions[] = {
     "PRINT_HITPOINTS_MISSING", "PRINT_HITPOINTS_MAX_MISSING", "PRINT_MANA_MISSING",
     "PRINT_MANA_MAX_MISSING", "PRINT_STRENGTH_MISSING", "PRINT_DEXTERITY_MISSING",

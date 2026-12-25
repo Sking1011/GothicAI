@@ -8,6 +8,8 @@
 layout(binding=17) uniform sampler2D waterMask;
 #endif
 #include "common.glsl"
+#include "sky/night_fog.glsl"
+
 #include "lighting/material_brdf.glsl"
 #include "lighting/shadow_sampling.glsl"
 #include "virtual_shadow/vsm_sun_shadow.glsl"
@@ -77,13 +79,17 @@ vec4 wpFog(float depth, vec2 uv) {
   const float d0 = linearDepth(dFogMin, scene.clipInfo);
   const float d1 = linearDepth(dFogMax, scene.clipInfo);
   const float d  = clamp((dZ - d0) / max(d1 - d0, 1e-4), 0.0, 1.0);
-  const float near = min(d * float(textureSize(fogLut, 0).z) * 2.0, 1.0);
-  vec4 val = textureLod(fogLut, vec3(uv, d), 0);
+  const float near = fogFade(d, textureSize(fogLut,0).z);
+  vec4 val = textureLod(fogLut, vec3(uv,fogCoord(d, textureSize(fogLut,0).z)), 0);
   if(scene.fogQuality == 2) {
-    const vec4 ms = textureLod(fogLutMs, vec3(uv, d), 0);
+    const vec4 ms = textureLod(fogLutMs, vec3(uv,fogCoord(d, textureSize(fogLutMs,0).z)), 0);
     val = vec4(val.rgb + ms.rgb, ms.a);
     }
-  return vec4(val.rgb * near * scene.GSunIntensity * scene.exposure, mix(1.0, val.a, near));
+  float trans = mix(1.0,val.a,near);
+  vec3 lum = val.rgb*near*scene.GSunIntensity;
+  if(textureSize(fogLut,0).z==128)
+    lum += moonMist(uv,scene.viewProjectLwcInv,scene.isNight,scene.fogSkyVis,scene.cloudParams.z*scene.cloudParams.w,trans);
+  return vec4(lum*scene.exposure,trans);
   }
 
 float henyeyGreenstein(float cosTheta, float g) {

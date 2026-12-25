@@ -1391,8 +1391,13 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
         def.trade.buyMultiplier = std::clamp(float(v->value.GetDouble()), 0.0f, 10.f);
       if(auto v = tr.FindMember("sell_multiplier"); v != tr.MemberEnd() && v->value.IsNumber())
         def.syncTradeSellMultiplier(std::clamp(float(v->value.GetDouble()), 0.01f, 10.f));
-      if(auto v = tr.FindMember("currency_item");   v != tr.MemberEnd() && v->value.IsString())
+      if(auto v = tr.FindMember("currency_item"); v != tr.MemberEnd()) {
+        if(!v->value.IsString() || v->value.GetStringLength() == 0) {
+          error = "trade.currency_item must be a non-empty item ID";
+          return false;
+          }
         def.trade.currencyItem.assign(v->value.GetString(), v->value.GetStringLength());
+        }
       }
     if(auto it = rVal.FindMember("crime"); it != rVal.MemberEnd() && it->value.IsObject()) {
       const auto& cr = it->value;
@@ -1496,7 +1501,13 @@ bool ContentRegistry::loadV2DataDoc(const std::string& modId, const void* docPtr
       if(auto v = tf.FindMember("item_taken_y");          v != tf.MemberEnd() && v->value.IsInt())    def.transfer.itemTakenY = v->value.GetInt();
       if(auto v = tf.FindMember("gold_given_y");          v != tf.MemberEnd() && v->value.IsInt())    def.transfer.goldGivenY = v->value.GetInt();
       if(auto v = tf.FindMember("gold_taken_y");          v != tf.MemberEnd() && v->value.IsInt())    def.transfer.goldTakenY = v->value.GetInt();
-      if(auto v = tf.FindMember("default_lockpick_item"); v != tf.MemberEnd() && v->value.IsString()) def.transfer.defaultLockpickItem.assign(v->value.GetString(), v->value.GetStringLength());
+      if(auto v = tf.FindMember("default_lockpick_item"); v != tf.MemberEnd()) {
+        if(!v->value.IsString() || v->value.GetStringLength() == 0) {
+          error = "transfer.default_lockpick_item must be a non-empty item ID";
+          return false;
+          }
+        def.transfer.defaultLockpickItem.assign(v->value.GetString(), v->value.GetStringLength());
+        }
       if(auto v = tf.FindMember("notice_keys");           v != tf.MemberEnd() && v->value.IsObject()) {
         for(auto m = v->value.MemberBegin(); m != v->value.MemberEnd(); ++m) {
           if(m->value.IsString())

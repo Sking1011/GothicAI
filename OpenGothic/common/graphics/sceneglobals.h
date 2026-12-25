@@ -67,7 +67,6 @@ class SceneGlobals final {
       VF2_RIVER_FLOW        = 0x200,
       VF2_AQUATIC_FLORA     = 0x400,
       VF2_VSM_SUN_EARLY_OUT = 0x800,
-      VF2_GRASS_OPT         = 0x1000,
       };
 
     static bool isShadowView(VisCamera v);
@@ -140,7 +139,7 @@ class SceneGlobals final {
     void setGrassBendGrid(const Tempest::Vec4& curGrid,  const Tempest::StorageImage* curTex,
                           const Tempest::Vec4& prevGrid, const Tempest::StorageImage* prevTex);
     void setAquaticFlora(bool enabled);
-    void setPhase7OptFlags(bool vsmSunEarlyOut, bool grassOpt);
+    void useFullSunFilterForTest() { uboGlobalCpu.viewFlags2 &= ~VF2_VSM_SUN_EARLY_OUT; }
 
     void setTime(uint64_t time);
     void commitUbo(uint8_t fId);
@@ -324,7 +323,7 @@ class SceneGlobals final {
       // the houses whose windows fade with their lamps (HouseLights::pack): three vectors a house
       Tempest::Vec4                   house[3*HouseLights::MaxHouses];
       alignas(16) uint32_t            grassGroundParts = 0;
-      uint32_t                        viewFlags2       = 0; // VF2_* of scene.glsl (shares padding slot before vsmPageOrigin)
+      uint32_t                        viewFlags2       = VF2_VSM_SUN_EARLY_OUT; // VF2_* of scene.glsl (shares padding slot before vsmPageOrigin)
       Tempest::Point                  vsmPageOrigin    = {}; // mip-0 world-grid page origin (VsmSunGrid)
       Tempest::Vec4                   pomParams        = {1.f, 0.f, 0.f, 0.f}; // x: POM scale multiplier
       Tempest::Vec4                   cloudParams      = {0.46f, 0.048f, 0.f, 0.f}; // x: coverage, y: sigma_t, z: storm, w: enabled

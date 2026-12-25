@@ -35,25 +35,98 @@
    "zone": "way to the ship, foot of the paladin camp, 26 m from the lamp post at crane C"
   },
   {
-   "key": "brazier-1-fire",
+   "key": "brazier-1-flame",
    "kind": "emitter",
-   "pfx": "FIRE_MEDIUM",
+   "pfx": "OWN_BRAZIER_FLAME",
+   "flicker": {
+    "pulse_hz": 2.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 20
+   },
    "attach": "brazier-1",
    "offset": [
-    -3,
-    324,
-    6
+    0.0,
+    355.0,
+    0.0
+   ]
+  },
+  {
+   "key": "brazier-1-flame-a",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 21
+   },
+   "attach": "brazier-1",
+   "offset": [
+    -6.6,
+    345.5,
+    6.1
+   ]
+  },
+  {
+   "key": "brazier-1-flame-b",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 22
+   },
+   "attach": "brazier-1",
+   "offset": [
+    9.4,
+    343.5,
+    -3.4
+   ]
+  },
+  {
+   "key": "brazier-1-licks",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_LICKS",
+   "attach": "brazier-1",
+   "offset": [
+    0.0,
+    330.0,
+    0.0
+   ]
+  },
+  {
+   "key": "brazier-1-sparks",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_SPARKS",
+   "attach": "brazier-1",
+   "offset": [
+    0.0,
+    349.0,
+    0.0
    ]
   },
   {
    "key": "brazier-1-smoke",
    "kind": "emitter",
-   "pfx": "FIRE_SMOKE",
+   "pfx": "OWN_BRAZIER_SMOKE",
    "attach": "brazier-1",
    "offset": [
-    -6,
-    350,
-    9
+    0.0,
+    366.0,
+    0.0
+   ]
+  },
+  {
+   "key": "brazier-1-haze",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_HAZE",
+   "attach": "brazier-1",
+   "offset": [
+    0.0,
+    360.0,
+    0.0
    ]
   },
   {
@@ -72,7 +145,10 @@
     56
    ],
    "source_cm": 50,
-   "why": "in the middle of the flame, 25 cm over the fire's emitter and straight above it: 59 cm higher, the basket shadowed the light under VSM; the flame of a brazier is about half a metre (source_cm)"
+   "why": "Keep the light 25 cm above the coals for the basket shadow, source_cm 50.",
+   "flicker_from": "brazier-1-flame",
+   "jitter_cm": 1.2,
+   "sway_hz": 1.3
   },
   {
    "key": "brazier-2",
@@ -86,25 +162,98 @@
    "zone": "way to the ship, 23 m on, 25 m before the fishers' braziers"
   },
   {
-   "key": "brazier-2-fire",
+   "key": "brazier-2-flame",
    "kind": "emitter",
-   "pfx": "FIRE_MEDIUM",
+   "pfx": "OWN_BRAZIER_FLAME",
+   "flicker": {
+    "pulse_hz": 2.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 23
+   },
    "attach": "brazier-2",
    "offset": [
-    -3,
-    324,
-    6
+    0.0,
+    355.0,
+    0.0
+   ]
+  },
+  {
+   "key": "brazier-2-flame-a",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 24
+   },
+   "attach": "brazier-2",
+   "offset": [
+    0.8,
+    345.5,
+    -9.0
+   ]
+  },
+  {
+   "key": "brazier-2-flame-b",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_FLAME_SIDE",
+   "flicker": {
+    "pulse_hz": 3.4,
+    "jitter_hz": 10,
+    "amount": 0.25,
+    "seed": 25
+   },
+   "attach": "brazier-2",
+   "offset": [
+    -4.7,
+    343.5,
+    8.8
+   ]
+  },
+  {
+   "key": "brazier-2-licks",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_LICKS",
+   "attach": "brazier-2",
+   "offset": [
+    0.0,
+    330.0,
+    0.0
+   ]
+  },
+  {
+   "key": "brazier-2-sparks",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_SPARKS",
+   "attach": "brazier-2",
+   "offset": [
+    0.0,
+    349.0,
+    0.0
    ]
   },
   {
    "key": "brazier-2-smoke",
    "kind": "emitter",
-   "pfx": "FIRE_SMOKE",
+   "pfx": "OWN_BRAZIER_SMOKE",
    "attach": "brazier-2",
    "offset": [
-    -6,
-    350,
-    9
+    0.0,
+    366.0,
+    0.0
+   ]
+  },
+  {
+   "key": "brazier-2-haze",
+   "kind": "emitter",
+   "pfx": "OWN_BRAZIER_HAZE",
+   "attach": "brazier-2",
+   "offset": [
+    0.0,
+    360.0,
+    0.0
    ]
   },
   {
@@ -123,7 +272,10 @@
     56
    ],
    "source_cm": 50,
-   "why": "in the middle of the flame, 25 cm over the fire's emitter and straight above it: 59 cm higher, the basket shadowed the light under VSM; the flame of a brazier is about half a metre (source_cm)"
+   "why": "Keep the light 25 cm above the coals for the basket shadow, source_cm 50.",
+   "flicker_from": "brazier-2-flame",
+   "jitter_cm": 1.2,
+   "sway_hz": 1.3
   }
  ],
  "particles": [

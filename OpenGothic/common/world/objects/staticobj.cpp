@@ -20,9 +20,10 @@ StaticObj::StaticObj(const WorldEntities::SceneEntry* parent, World& world, cons
   auto* parts=world.staticObjects();
   const auto* object=parts && rule==nullptr && (flags & Flags::Static) ? parts->resolve(vob) : nullptr;
   if(object) {
-    staticBody=parts->place(*object,*world.physic(),transform());
+    auto* stream=world.view() ? world.streamComponents() : nullptr;
+    staticBody=parts->place(*object,*world.physic(),transform(),stream);
     if(world.view())
-      visual.setComponent(*world.view(),object->first,object->second.model,transform());
+      visual.setComponent(*world.view(),object->first,object->second.model,transform(),stream);
     }
   else {
     visual.setVisual(vob,world,(flags & Flags::Static),rule==nullptr);

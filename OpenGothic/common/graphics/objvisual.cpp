@@ -3,6 +3,7 @@
 #include <Tempest/Log>
 
 #include "world/world.h"
+#include "world/componentstream.h"
 #include "world/objects/attachmentgroup.h"
 #include "worldentities.h"
 #include "world/records/itemrecord.h"
@@ -171,6 +172,10 @@ ObjVisual::ObjVisual() {
 
 ObjVisual::ObjVisual(ObjVisual&& other) {
   renderMatrix = other.renderMatrix;
+  windMode = other.windMode;
+  windStrength = other.windStrength;
+  worldItem = other.worldItem;
+  published = other.published;
   type = other.type;
   other.type = M_None;
 
@@ -211,6 +216,10 @@ ObjVisual& ObjVisual::operator =(ObjVisual&& other) {
   renderMatrix = other.renderMatrix;
   fracture.reset();
   cloth.reset();
+  windMode = other.windMode;
+  windStrength = other.windStrength;
+  worldItem = other.worldItem;
+  published = other.published;
   type = other.type;
   other.type = M_None;
 
@@ -282,6 +291,10 @@ void ObjVisual::cleanup() {
       break;
     }
   type = M_None;
+  windMode = asset::AnimationType::NONE;
+  windStrength = 0;
+  worldItem = false;
+  published = false;
   }
 
 void ObjVisual::setType(Type t) {
@@ -316,7 +329,7 @@ void ObjVisual::setVisual(const ItemRecord& hitem, World& world, bool staticDraw
     group=std::make_unique<AttachmentGroup>(world,hitem.visual,staticDraw);
     } else {
     setType(M_Mesh);
-    mesh.worldItem = true;
+    worldItem = true;
     mesh.item = std::make_unique<ItemView>(world,hitem);
     }
   }
@@ -328,7 +341,7 @@ void ObjVisual::setWorldItem(const ItemRecord& item, World& world, const Tempest
     return;
   setType(M_Mesh);
   mesh.proto=proto;
-  mesh.worldItem=true;
+  worldItem=true;
   renderMatrix=matrix;
   const Tempest::Vec3 position(matrix[3][0],matrix[3][1],matrix[3][2]);
   // known, not made: the chunk's streaming makes the mesh and its effect (createView)
@@ -369,8 +382,8 @@ void ObjVisual::setVisual(const WorldEntities::SceneEntry& vob, World& world, bo
       mesh.proto = view;
       const bool windy = (vob.wind!=asset::AnimationType::NONE && vob.strength>0);
       if(vob.visible) {
-        mesh.windMode=vob.wind;
-        mesh.windStrength=vob.strength;
+        windMode=vob.wind;
+        windStrength=vob.strength;
         if((streamStatic || streamMobsi) && !ClothVisual::supports(visName) && world.view()!=nullptr && world.chunkResidency()!=nullptr) {
           entityKey=placement;
           world.view()->addVob(*this,ChunkId::fromPosition(vob.position.x,vob.position.z));
@@ -507,7 +520,7 @@ void ObjVisual::setRenderMatrix(const Tempest::Matrix4x4& obj) {
       mdl.view->setObjMatrix(obj,true);
       break;
     case M_Mesh:
-      if(mesh.worldItem && mesh.item) {
+      if(worldItem && mesh.item) {
         mesh.item->setObjMatrix(obj);
         mesh.item->view().setTexturePosition(Tempest::Vec3(obj[3][0],obj[3][1],obj[3][2]));
         }
@@ -530,13 +543,11 @@ void ObjVisual::setRenderMatrix(const Tempest::Matrix4x4& obj) {
   }
 
 void ObjVisual::setComponent(WorldView& view, const WorldEntities::Key& key, const WorldEntities::Model& model,
-                             const Tempest::Matrix4x4& transform) {
+                             const Tempest::Matrix4x4& transform, WorldEntities::ComponentStream* stream) {
   cleanup();
   setType(M_Mesh);
   renderMatrix=transform;
   entityKey=key.path;
-  // Prepare shared geometry on the world loader. A camera transition only
-  // publishes draw instances and texture demand within the frame budget.
   if(model.decal) {
     asset::VisualDecal decal;
     decal.name=model.asset;
@@ -549,61 +560,88 @@ void ObjVisual::setComponent(WorldView& view, const WorldEntities::Key& key, con
     decal.ignore_daylight=model.ignoreDaylight;
     mesh.proto=Resources::decalMesh(decal);
     }
+  else if(stream) {
+    mesh.stream=stream;
+    mesh.component=&model;
+    }
   else mesh.proto=Resources::loadStaticVisual(model.asset);
-  if(!mesh.proto)
+  if(!mesh.proto && !mesh.component)
     throw std::runtime_error(std::string(entityKey)+": missing model "+model.asset);
-  mesh.windMode=asset::AnimationType(model.wind);
-  mesh.windStrength=model.strength;
+  windMode=asset::AnimationType(model.wind);
+  windStrength=model.strength;
   view.addVob(*this,ChunkId::fromPosition(transform[3][0],transform[3][2]));
   if(!streamView) {
+    if(mesh.component) throw std::logic_error("static model requires a streaming view");
     mesh.view=view.addStaticView(mesh.proto,true);
     mesh.view.setObjMatrix(transform);
     }
   }
 
-void ObjVisual::createView() {
+bool ObjVisual::createView(bool required) {
   if(type==M_Mdl) {
     auto body=mdl.staticBody ? streamView->addStaticView(mdl.proto,true) : streamView->addView(mdl.proto);
     body.setTextureCategory(Resources::TextureCategory::Static);
     mdl.view->setVisualBody(*streamView,std::move(body));
-    mdl.published=!isViewMissing();
-    return;
+    published=!isViewMissing();
+    return true;
     }
   const Tempest::Vec3 position(renderMatrix[3][0],renderMatrix[3][1],renderMatrix[3][2]);
-  if(mesh.worldItem && mesh.item) {
+  if(worldItem && mesh.item) {
     // the item's mesh and its effect come back together
     mesh.item->setObjMatrix(renderMatrix);
     mesh.item->restore(*streamView);
     mesh.item->setTextureOwner(position,true);
-    mesh.published=!isViewMissing();
-    return;
+    published=!isViewMissing();
+    return true;
     }
-  mesh.view=streamView->addStaticView(mesh.proto,true);
-  mesh.view.setWind(mesh.windMode,mesh.windStrength);
-  mesh.view.setObjMatrix(fracture && fracture->broken ? hiddenFractureMatrix() : renderMatrix);
-  mesh.view.setTexturePosition(position);
-  mesh.published=!isViewMissing();
+  if(mesh.component && !mesh.proto) {
+    mesh.proto=mesh.stream->acquireModel(mesh.component->asset,required);
+    if(!mesh.proto) return false;
+    }
+  try {
+    const auto* placement=mesh.component && !fracture ? &renderMatrix : nullptr;
+    mesh.view=streamView->addStaticView(mesh.proto,true,placement);
+    mesh.view.setWind(windMode,windStrength);
+    if(!placement) {
+      mesh.view.setObjMatrix(fracture && fracture->broken ? hiddenFractureMatrix() : renderMatrix);
+      mesh.view.setTexturePosition(position);
+      }
+    published=!isViewMissing();
+    if(mesh.component && !published)
+      throw std::runtime_error(std::string(entityKey)+": unable to publish "+mesh.component->asset);
+    }
+  catch(...) {
+    releaseView(false);
+    throw;
+    }
+  return true;
   }
 
-void ObjVisual::releaseView() {
+void ObjVisual::releaseView(bool keepModel) {
   if(type==M_Mdl) {
     mdl.view->clearVisualBody();
-    mdl.published=false;
+    published=false;
     }
   else {
     // a lying item's effect goes with its mesh, no particles without it
     mesh.view={};
+    if(mesh.component && mesh.proto && !keepModel) {
+      mesh.proto=nullptr;
+      if(auto retired=mesh.stream->releaseModel(mesh.component->asset))
+        streamView->retireStatic(std::move(retired));
+      }
     if(mesh.item)
       mesh.item->release();
-    mesh.published=false;
+    published=false;
     }
   }
 
 bool ObjVisual::isViewPublished() const {
-  return type==M_Mdl ? mdl.published : mesh.published;
+  return published;
   }
 
 bool ObjVisual::isViewMissing() const {
+  if(type==M_Mesh && mesh.component && !mesh.proto) return true;
   const auto* proto=protoMesh();
   return (!proto->submeshId.empty() || proto->skinedNodesCount()!=0) && viewNodesCount()==0;
   }
@@ -633,7 +671,7 @@ void ObjVisual::setupFracture(World& world, DynamicWorld::Item& body) {
 
 float ObjVisual::setTextureOwner(const Tempest::Vec3& position, bool spatial) {
   if(type==M_Mesh)
-    return (mesh.worldItem && mesh.item) ? mesh.item->setTextureOwner(position,spatial) : mesh.view.setTextureOwner(position,spatial);
+    return (worldItem && mesh.item) ? mesh.item->setTextureOwner(position,spatial) : mesh.view.setTextureOwner(position,spatial);
   if(type==M_Mdl)
     return mdl.view->setTextureOwner(position,spatial);
   return std::numeric_limits<float>::infinity();
@@ -644,7 +682,7 @@ bool ObjVisual::renderPosition(Tempest::Vec3& out) const {
     return false;
   if(type==M_Pfx)
     return pfx && pfx->renderPosition(out);
-  const auto& view = (type==M_Mesh && mesh.worldItem && mesh.item) ? mesh.item->view() : mesh.view;
+  const auto& view = (type==M_Mesh && worldItem && mesh.item) ? mesh.item->view() : mesh.view;
   if(type==M_Mesh && !view.isEmpty()) {
     const auto m = view.node(0).position();
     out = Tempest::Vec3(m.at(3,0),m.at(3,1),m.at(3,2));

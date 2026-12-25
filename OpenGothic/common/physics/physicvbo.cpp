@@ -249,8 +249,12 @@ namespace {
   }
 
 PhysicVbo::PhysicVbo(PackedMesh&& packed)
+  :PhysicVbo(packed,std::move(packed.indices)) {
+  }
+
+PhysicVbo::PhysicVbo(const PackedMesh& packed, std::vector<uint32_t>&& indices)
   :PhysicVbo(packed.vertices) {
-  id = std::move(packed.indices);
+  id = std::move(indices);
   for(auto& i:packed.subMeshes)
     if(!i.material.disable_collision && i.iboLength>0) {
       addSegment(i.iboLength,i.iboOffset,i.material.group,nullptr);
