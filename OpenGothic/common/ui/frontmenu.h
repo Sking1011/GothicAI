@@ -20,9 +20,10 @@ class FrontMenu final {
   public:
     // A place under the mouse: a row, an arrow of a choice (`step`), or a bar
     struct Hit {
-      size_t        item = 0;
-      int           step = 0;
-      bool          bar  = false;
+      size_t        item  = 0;
+      size_t        value = 0; // the item whose value the bar shows
+      int           step  = 0;
+      bool          bar   = false;
       Tempest::Rect rect;
       };
 

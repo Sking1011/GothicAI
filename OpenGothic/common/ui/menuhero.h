@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Tempest/Point>
+
 #include "game/gametime.h"
 
 class GameSession;
@@ -14,7 +16,7 @@ gtime time (const MenuScenes::Scene& scene);
 void  place(World& world, const MenuScenes::Scene& scene);
 // Puts the camera before him, from where he really stands.
 void  aim  (GameSession& game);
-// A step of his, after the step of the world: it passes over the hero while the camera is free.
-void  tick (GameSession& game, uint64_t dt);
+// After a step of the world, which has stepped him too: his hour, his pose, and the camera if he moved from `was`.
+void  pose (GameSession& game, const Tempest::Vec3& was);
 
 }

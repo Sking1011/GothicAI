@@ -9,6 +9,7 @@
 #include "ui/menuscenes.h"
 #include "utils/ascii.h"
 #include "utils/workers.h"
+#include "world/objects/npc.h"
 #include "world/world.h"
 
 #include <Tempest/Application>
@@ -61,6 +62,8 @@ void MenuBackdrop::start() {
   cancel();
   const char* name  = std::getenv("OPENGOTHIC_MENU_SCENE");
   const auto& scene = MenuScenes::choose(name!=nullptr ? name : "",std::random_device()());
+  std::lock_guard<std::mutex> guard(sync);
+  stop.store(false);
   startedAt = Application::tickCount();
   awaited.store(true);
   state.store(State::Loading);
@@ -110,20 +113,27 @@ float MenuBackdrop::darkness() {
 std::unique_ptr<GameSession> MenuBackdrop::take() {
   if(state.load()!=State::Ready)
     return nullptr;
-  wait();
+  std::unique_lock<std::mutex> guard(sync,std::try_to_lock);
+  if(!guard.owns_lock() || state.load()!=State::Ready) // another thread cancels it
+    return nullptr;
+  if(th.joinable())
+    th.join();
   state.store(State::Idle);
   return std::move(session);
   }
 
 void MenuBackdrop::wait() {
+  std::lock_guard<std::mutex> guard(sync);
   if(th.joinable())
     th.join();
   }
 
 void MenuBackdrop::cancel() {
-  stop.store(true);
-  wait();
-  stop.store(false);
+  stop.store(true); // before the lock: its owner may be waiting for this load
+  std::lock_guard<std::mutex> guard(sync);
+  stop.store(true); // a start in between has cleared it
+  if(th.joinable())
+    th.join();
   if(session!=nullptr) {
     if(auto* w = session->world())
       w->adoptComponentThread();
@@ -138,8 +148,10 @@ bool MenuBackdrop::tick(GameSession& game, uint64_t dt) {
   const auto previous = BodyObservations::currentStep();
   BodyObservations::beginStep(previous+1);
   Settings::inst().refreshPhysicsFlags();
-  if(game.tick(dt)) {
-    MenuHero::tick(game,dt);
+  const auto* hero = game.player();
+  const auto  was  = hero!=nullptr ? hero->position() : Vec3();
+  if(game.tick(dt)) { // the hero is stepped here, once, like every NPC
+    MenuHero::pose(game,was);
     if(awaited.exchange(false))
       shownAt = Application::tickCount();
     return true;

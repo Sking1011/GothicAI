@@ -5,6 +5,7 @@
 #include <atomic>
 #include <memory>
 #include <shared_mutex>
+#include <string>
 #include <string_view>
 
 #include "commandline.h"
@@ -113,7 +114,8 @@ class Settings final {
     static void setI(std::string_view sec, std::string_view name, int val);
     static float getF(std::string_view sec, std::string_view name);
     static void setF(std::string_view sec, std::string_view name, float val);
-    static std::string_view getS(std::string_view sec, std::string_view name);
+    // a copy: another thread may set the value while the caller uses it
+    static std::string getS(std::string_view sec, std::string_view name);
     static void setS(std::string_view sec, std::string_view name, std::string_view val);
     static float soundVolume();
     static void flush();

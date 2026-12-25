@@ -38,14 +38,12 @@ void MenuHero::aim(GameSession& game) {
   game.camera().lookFrom(eye.pos,eye.dir);
   }
 
-void MenuHero::tick(GameSession& game, uint64_t dt) {
+void MenuHero::pose(GameSession& game, const Vec3& was) {
   const auto* scene = game.menuScene();
   auto*       hero  = game.player();
   if(scene==nullptr || hero==nullptr)
     return;
   game.setTime(time(*scene));
-  const auto was = hero->position();
-  hero->tick(dt);
   const auto playing = hero->animNames();
   if(!hero->isInAir() && playing.find(MenuScenes::holds(scene->pose))==std::string::npos &&
      playing.find(MenuScenes::takes(scene->pose))==std::string::npos)

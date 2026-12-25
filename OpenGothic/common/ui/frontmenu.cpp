@@ -186,7 +186,7 @@ void FrontMenu::column(State& st, const Page& page, Painter& p) {
       draw.diamond(p,x+draw.px(8.5f),y+line/2+draw.px(1));
     text(p,fnt,x+(chosen ? draw.px(30) : 0),y,line,SystemScreens::displayText(st,it),color);
     if(on)
-      hits.push_back({row.item,0,false,Rect(x,y,draw.px(352),line)});
+      hits.push_back({row.item,0,0,false,Rect(x,y,draw.px(352),line)});
     y += line;
     }
   }
@@ -224,7 +224,7 @@ void FrontMenu::window(State& st, const Page& page, Painter& p, int w, int h) {
     if(chosen)
       draw.band(p,row);
     if(on)
-      hits.push_back({i.item,0,false,row});
+      hits.push_back({i.item,0,0,false,row});
     if(page.saves && loadsGame(it.node))
       save(st,i,p,row,size);
     else {
@@ -267,7 +267,7 @@ void FrontMenu::buttons(State& st, const Page& page, Painter& p, int middle, int
     const Rect r(x,y,f->width(fnt,txt)+draw.px(48),h);
     draw.button(p,r,chosen);
     text(p,fnt,r.x+draw.px(24),r.y,r.h,txt,chosen ? FrontDraw::Gold : FrontDraw::Text);
-    hits.push_back({i.item,0,false,r});
+    hits.push_back({i.item,0,0,false,r});
     x += r.w+gap;
     }
   }
@@ -290,7 +290,7 @@ void FrontMenu::value(State& st, const Row& row, Painter& p, const Rect& r, floa
     const auto num = std::to_string(int(std::lround(k*100.f)))+" %";
     const auto sm  = style(16);
     text(p,sm,right-f->width(sm,num),r.y,r.h,num,FrontDraw::Text);
-    hits.push_back({row.item,0,true,bar});
+    hits.push_back({row.item,size_t(row.value-st.items.data()),0,true,bar});
     return;
     }
 
@@ -304,8 +304,8 @@ void FrontMenu::value(State& st, const Row& row, Painter& p, const Rect& r, floa
     if(many) {
       text(p,sign,right-aw+draw.px(14),r.y,r.h,"›",FrontDraw::LineHigh);
       text(p,sign,x-aw+draw.px(14),    r.y,r.h,"‹",FrontDraw::LineHigh);
-      hits.push_back({row.item,+1,false,Rect(right-aw,r.y,aw,r.h)});
-      hits.push_back({row.item,-1,false,Rect(x-aw,r.y,aw,r.h)});
+      hits.push_back({row.item,0,+1,false,Rect(right-aw,r.y,aw,r.h)});
+      hits.push_back({row.item,0,-1,false,Rect(x-aw,r.y,aw,r.h)});
       }
     return;
     }
@@ -379,9 +379,9 @@ const FrontMenu::Hit* FrontMenu::at(const Point& pos) const {
   }
 
 void FrontMenu::slide(State& st, const Hit& bar, int x) {
-  if(bar.item+1>=st.items.size() || !Settings::exists())
+  if(bar.value>=st.items.size() || !Settings::exists())
     return;
-  const auto& n     = st.items[bar.item+1].node;
+  const auto& n     = st.items[bar.value].node;
   const auto  range = rangeOf(n);
   const float k     = std::clamp(float(x-bar.rect.x)/float(std::max(1,bar.rect.w)),0.f,1.f);
   const float v     = modkit::quantizeSliderValue(range.lo,range.hi,std::isfinite(n.step) ? n.step : 0.f,range.lo+k*(range.hi-range.lo));

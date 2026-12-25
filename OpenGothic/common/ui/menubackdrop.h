@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string_view>
 #include <thread>
 
@@ -32,7 +33,8 @@ class MenuBackdrop final {
     auto take() -> std::unique_ptr<GameSession>;
     // waits until the load is over, the session stays to be taken
     void wait();
-    // stops the load and drops the session; any thread, returns when nothing is left
+    // stops the load and drops the session; any thread, also several at once: `sync` gives the thread one owner.
+    // Returns when nothing is left
     void cancel();
 
     // how dark the menu keeps the screen: 1 until the world is shown, then it fades to 0
@@ -46,6 +48,7 @@ class MenuBackdrop final {
 
     void load(const MenuScenes::Scene& scene) noexcept;
 
+    std::mutex                   sync;    // the thread, its join and the session
     std::thread                  th;
     std::atomic<State>           state{State::Idle};
     std::atomic_bool             stop{false};

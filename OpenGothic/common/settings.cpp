@@ -346,16 +346,16 @@ void Settings::setI(std::string_view sec, std::string_view name, int val) {
   setValue(sec,name,val);
   }
 
-std::string_view Settings::getS(std::string_view sec, std::string_view name) {
+std::string Settings::getS(std::string_view sec, std::string_view name) {
   if(name.empty())
     return "";
   std::shared_lock<std::shared_mutex> guard(instance->sync);
   if(instance->iniFile->has(sec,name))
-    return instance->iniFile->getS(sec,name);
+    return std::string(instance->iniFile->getS(sec,name));
   if(instance->baseIniFile->has(sec,name))
-    return instance->baseIniFile->getS(sec,name);
+    return std::string(instance->baseIniFile->getS(sec,name));
   if(instance->defaults->has(sec,name))
-    return instance->defaults->getS(sec,name);
+    return std::string(instance->defaults->getS(sec,name));
   return "";
   }
 
