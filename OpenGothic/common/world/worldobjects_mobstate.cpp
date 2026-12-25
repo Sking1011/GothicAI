@@ -88,6 +88,7 @@ void WorldObjects::addInteractive(Interactive* obj) {
         }
     }
   interactiveObj.push_back(obj);
+  interactiveValidSet.invalidate();
   interactions.invalidate();
   registerInteractiveEntity(*obj);
   noteInteractiveWake(*obj);

@@ -101,6 +101,8 @@ WorldObjects::~WorldObjects() {
   activeRagdollsOrderDirty = false;
   ragdollPreparePolicyStamp = ~uint32_t(0);
   lastRagdollPrepareVisitedCount = 0;
+  npcValidSet.clear();
+  interactiveValidSet.clear();
   worldItemRefNpcs.clear();
   deferredAnimations.clear();
   deferredAnimChanges.clear();
@@ -168,6 +170,7 @@ void WorldObjects::load(Serialize &fin) {
   activeRagdollsOrderDirty = false;
   ragdollPreparePolicyStamp = ~uint32_t(0);
   lastRagdollPrepareVisitedCount = 0;
+  npcValidSet.clear();
   worldItemRefNpcs.clear();
   lastItemRemovedVisitedCount = 0;
   deferredAnimations.clear();
@@ -184,6 +187,7 @@ void WorldObjects::load(Serialize &fin) {
   for(size_t i=0; i<npcArr.size(); ++i) {
     npcArr[i]->load(fin,i,"/npc/");
     }
+  npcValidSet.invalidate();
 
   sz = fin.directorySize("worlds/",fin.worldName(),"/npc_invalid/");
   npcInvalid.resize(sz);
@@ -1233,6 +1237,7 @@ void WorldObjects::resetPositionToTA() {
       raw->inNpcArr = true;
       raw->npcOrderSeq = nextNpcOrderSeq++;
       npcArr.push_back(std::move(i));
+      npcValidSet.invalidate();
       noteNpcRagdollPrepare(*raw);
       raw->syncWorldItemRefTracking();
       if(raw->hasDeferredAnimation())
@@ -1273,6 +1278,7 @@ void WorldObjects::resetPositionToTA() {
       removeDeferredAnimation(*npcArr[i]);
       npcInvalid.emplace_back(std::move(npcArr[i]));
       npcArr.erase(npcArr.begin()+int(i));
+      npcValidSet.invalidate();
 
       auto& point = owner.deadPoint();
       auto& npc   = *npcInvalid.back();
@@ -1284,6 +1290,7 @@ void WorldObjects::resetPositionToTA() {
       npc.suspendLogicalBodyState();
       }
     }
+  npcValidSet.invalidate();
   LoadProbe::Startup::Detail::Scope mobs("placement_mobs");
   for(auto& i:routines) {
     auto s = i.stateByTime(owner.time());

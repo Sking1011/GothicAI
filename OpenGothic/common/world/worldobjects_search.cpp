@@ -113,16 +113,32 @@ void WorldObjects::detectItem(const float x, const float y, const float z,
   }
 
 Interactive* WorldObjects::validateInteractive(Interactive *def) {
-  return def && std::find(interactiveObj.begin(),interactiveObj.end(),def)!=interactiveObj.end() ? def : nullptr;
+  if(def==nullptr)
+    return nullptr;
+  if(interactiveObj.size()<=PtrValidSet<Interactive>::SmallThreshold) {
+    if(interactiveValidSet.dirty && !interactiveValidSet.slots.empty())
+      interactiveValidSet.clear();
+    return std::find(interactiveObj.begin(),interactiveObj.end(),def)!=interactiveObj.end() ? def : nullptr;
+    }
+  if(interactiveValidSet.dirty)
+    interactiveValidSet.rebuild(interactiveObj.size(),[&](size_t i){ return interactiveObj[i]; });
+  return interactiveValidSet.contains(def) ? def : nullptr;
   }
 
 Npc *WorldObjects::validateNpc(Npc *def) {
   if(def==nullptr)
     return nullptr;
-  for(auto& i:npcArr)
-    if(i.get()==def)
-      return def;
-  return nullptr;
+  if(npcArr.size()<=PtrValidSet<Npc>::SmallThreshold) {
+    if(npcValidSet.dirty && !npcValidSet.slots.empty())
+      npcValidSet.clear();
+    for(auto& i:npcArr)
+      if(i.get()==def)
+        return def;
+    return nullptr;
+    }
+  if(npcValidSet.dirty)
+    npcValidSet.rebuild(npcArr.size(),[&](size_t i){ return npcArr[i].get(); });
+  return npcValidSet.contains(def) ? def : nullptr;
   }
 
 Item *WorldObjects::validateItem(Item *def) {
