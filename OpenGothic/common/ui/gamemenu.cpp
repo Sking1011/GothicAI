@@ -112,6 +112,10 @@ void GameMenu::onMouseDown(MouseEvent& e) {
       return;
     const auto hit = *at;
     select(hit.item);
+    if(state.curItem != hit.item) { // it cannot be chosen any more: never run the row the selection went on to
+      update();
+      return;
+      }
     if(hit.bar) {
       dragged = hit;
       onMouseDrag(e.pos());

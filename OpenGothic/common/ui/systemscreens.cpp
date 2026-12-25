@@ -1567,9 +1567,11 @@ void setSelection(State& st, int desired, int seek) {
 bool isSelectable(const modkit::UiNode& node) {
   if((node.flags & modkit::UiNodeFlag::Selectable) == 0 || isHidden(node))
     return false;
-  if(!node.visibleWhen.empty() && !evalMenuVisibleExpr(node.visibleWhen, GameHost::inst().isInGameAndAlive()))
-    return false;
-  return true;
+  return isVisibleNow(node);
+  }
+
+bool isVisibleNow(const modkit::UiNode& node) {
+  return node.visibleWhen.empty() || evalMenuVisibleExpr(node.visibleWhen, GameHost::inst().isInGameAndAlive());
   }
 
 bool isHorSelectable(const modkit::UiNode& node) {

@@ -857,6 +857,17 @@ void verifyRestyledUiRegistry(const modkit::ContentRegistry& reg, const fs::path
     SystemScreens::initItems(st);
     CHECK(!st.items.empty());
 
+    // A row whose condition is false is neither shown nor chosen: the menu shows and runs rows by the same check.
+    modkit::UiNode row;
+    row.id    = "row";
+    row.kind  = modkit::UiNodeKind::Text;
+    row.flags = modkit::UiNodeFlag::Selectable;
+    CHECK(SystemScreens::isVisibleNow(row) && SystemScreens::isSelectable(row));
+    row.visibleWhen = "only_ingame";
+    CHECK(!SystemScreens::isVisibleNow(row) && !SystemScreens::isSelectable(row));
+    row.visibleWhen = "only_outgame";
+    CHECK(SystemScreens::isVisibleNow(row) && SystemScreens::isSelectable(row));
+
     KeyCodec    kc;
     Tempest::Widget dummyOwner;
     const char* layoutMenus[] = {

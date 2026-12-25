@@ -110,6 +110,7 @@ bool  isSelectable(const modkit::UiNode& node);
 bool  isHorSelectable(const modkit::UiNode& node);
 bool  isEnabled(const modkit::UiNode& node);
 bool  isHidden(const modkit::UiNode& node);
+bool  isVisibleNow(const modkit::UiNode& node); // its `visible_when`
 bool  isChronicleNode(const Item& it);
 
 QuestStat toStatus(std::string_view str);

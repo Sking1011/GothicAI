@@ -30,7 +30,8 @@ bool has(const modkit::UiNode& n, uint32_t flag) {
   }
 
 bool isShown(const SystemScreens::Item& it) {
-  return it.visible && !it.isNestedChild && !it.parentHidden && !it.name.empty() && !SystemScreens::isHidden(it.node);
+  return it.visible && !it.isNestedChild && !it.parentHidden && !it.name.empty() && !SystemScreens::isHidden(it.node) &&
+         SystemScreens::isVisibleNow(it.node);
   }
 
 const modkit::UiSelectAction* action(const modkit::UiNode& n, UiSelectActionKind kind) {
