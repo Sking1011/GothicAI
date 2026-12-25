@@ -549,6 +549,7 @@ void World::updateLandscape(const Camera& camera) {
   if(componentStream && wview) pumpComponents();
   if(wview)
     wview->finishLandscapeUpdate();
+  if(componentStream && wview) componentStream->predictModels(wview->predictedModels());
   if(textureLoadingPending) {
     if(wview)
       wview->flushTextureDemand();
