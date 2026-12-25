@@ -1832,6 +1832,28 @@ bool exportEffectScripts(const ExportContext& ctx) {
     << "end\n"
     << "hooks.register(\"item.equip\", \"base_gothic:itam_addon_wispdetector\", equipWisp)\n"
     << "hooks.register(\"item.unequip\", \"base_gothic:itam_addon_wispdetector\", equipWisp)\n\n"
+    << R"luau(
+hooks.register("item.equip_rejected", function(ctx)
+  local ATR_MANAMAX = 3
+  if ctx.reason ~= "attribute" or ctx.attribute ~= ATR_MANAMAX or ctx.required ~= 666666 then
+    return false
+  end
+  local p = query.rules().crime.beliar_penalty
+  local hp = query.attr(ctx.actor, "hp")
+  local remaining = math.max(p.min_hp, math.floor(hp * p.hp_num / math.max(1, p.hp_den)))
+  local message = query.string("base_gothic:print_addon_beliarscourse_missing")
+  if message == "" then message = "Beliar's curse prevents equipping this weapon" end
+  local ok = world.transaction(function(tx)
+    if remaining < hp then
+      tx:play_vfx(p.vfx ~= "" and p.vfx or "spellFX_BELIARSRAGE", ctx.actor, ctx.actor)
+      tx:modify_attr(ctx.actor, "hp", remaining - hp)
+    end
+    if ctx.is_player then tx:print_notice(message) end
+  end)
+  return ok
+end)
+
+)luau"
     << "local function equipBeliarWeapon(ctx)\n"
     << "  if not query.is_player(ctx.actor) then return true end\n"
     << "  bridge.set_int(\"BELIARWEAPON_EQUIPPED\", ctx.equip and 1 or 0)\n"
