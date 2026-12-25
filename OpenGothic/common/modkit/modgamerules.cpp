@@ -598,11 +598,6 @@ void ModGameRules::syncPatchCaches() {
     if(auto id = registry->runtimeIdOfItem(registry->rules().trade.currencyItem))
       cachedGoldItemId = size_t(*id);
     }
-  if(cachedGoldItemId == size_t(-1)) {
-    const std::string fallback = std::string(registry->activeGameNamespace()) + ":itmi_gold";
-    if(auto id = registry->runtimeIdOfItem(fallback))
-      cachedGoldItemId = size_t(*id);
-    }
   cachedPlayerRuntimeId = registry->runtimeIdOfNpc(config.playerArchetype);
   cachedHasNpcAtPlayerFallbackId = (registry->findNpcByRuntimeId(kPlayerSymbolId) != nullptr);
 
@@ -893,6 +888,8 @@ std::optional<size_t> ModGameRules::findItemInstance(std::string_view name) {
       return size_t(arch->runtimeId);
     }
   if(storyProgramRunner && storyProgramRunner->isLoaded()) {
+    if(registry != nullptr && registry->isItemDisabled(name))
+      return std::nullopt;
     if(const auto kind = storyProgramRunner->symbolKind(name); kind && *kind == StorySymbolKind::Item) {
       if(const auto idx = storyProgramRunner->symbolIndex(name); idx && *idx > 0)
         return size_t(*idx);
@@ -1032,14 +1029,15 @@ size_t ModGameRules::goldItemId() const {
   }
 
 std::string_view ModGameRules::currencyName() const {
-  if(registry != nullptr) {
-    const size_t gid = goldItemId();
-    if(gid != size_t(-1)) {
-      if(const auto* it = registry->findItemByRuntimeId(uint32_t(gid)); it != nullptr && !it->record.name.empty())
-        return it->record.name;
-      }
-    }
-  return "Gold";
+  const size_t gid = goldItemId();
+  if(registry == nullptr || gid == size_t(-1))
+    return {};
+  const auto* item = registry->findItemByRuntimeId(uint32_t(gid));
+  if(item == nullptr)
+    return {};
+  if(item->record.name.empty())
+    return item->id;
+  return item->record.name;
   }
 
 uint32_t ModGameRules::lockPickId() const {

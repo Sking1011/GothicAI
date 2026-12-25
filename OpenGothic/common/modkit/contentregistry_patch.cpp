@@ -138,6 +138,14 @@ bool expectString(const rapidjson::Value& val, std::string& out, std::string_vie
   out.assign(val.GetString(), val.GetStringLength()); return true;
   }
 
+bool expectRuleItem(const rapidjson::Value& val, std::string& out, std::string_view field, std::string& error) {
+  if(val.IsString() && val.GetStringLength() == 0) {
+    error = "Patch field '" + std::string(field) + "' must be a non-empty item ID";
+    return false;
+    }
+  return expectString(val, out, field, error);
+  }
+
 bool readVec3(const rapidjson::Value& val, Vec3f& out, std::string_view field, std::string& error) {
   if(val.IsArray() && val.Size() == 3 &&
      val[0].IsNumber() && val[1].IsNumber() && val[2].IsNumber()) {
@@ -1436,7 +1444,7 @@ bool applyRulesPath(RulesDef& rules, const std::vector<PathSeg>& segs, std::stri
       return true;
       }
     if(fk == "currency_item")
-      return expectString(val, rules.trade.currencyItem, fullPath, error);
+      return expectRuleItem(val, rules.trade.currencyItem, fullPath, error);
     }
   if(k == "crime") {
     if(segs.size() == 2 && !segs[1].index.has_value()) {
@@ -1514,7 +1522,7 @@ bool applyRulesPath(RulesDef& rules, const std::vector<PathSeg>& segs, std::stri
       if(fk == "item_taken_y")          return expectInt32(val, rules.transfer.itemTakenY, fullPath, error);
       if(fk == "gold_given_y")          return expectInt32(val, rules.transfer.goldGivenY, fullPath, error);
       if(fk == "gold_taken_y")          return expectInt32(val, rules.transfer.goldTakenY, fullPath, error);
-      if(fk == "default_lockpick_item") return expectString(val, rules.transfer.defaultLockpickItem, fullPath, error);
+      if(fk == "default_lockpick_item") return expectRuleItem(val, rules.transfer.defaultLockpickItem, fullPath, error);
       if(fk == "notice_keys" && val.IsObject()) {
         if(op == "set")
           rules.transfer.noticeKeys.clear();

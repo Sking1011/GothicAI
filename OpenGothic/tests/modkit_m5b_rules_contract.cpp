@@ -196,6 +196,7 @@ void testPartA1DeclarativeRulesFactionsGuildsAndPatches(const fs::path& tmpRoot)
     })JSON");
 
     writeTextFile(gameDir / "data" / "rules.json", R"JSON({
+      "items": [{ "id": "a1_action_rpg:gold", "name": "Coins", "category": "misc" }],
       "rules": {
         "id": "a1_action_rpg:rules",
         "xp_base": 100,
@@ -293,6 +294,7 @@ void testPartA1DeclarativeRulesFactionsGuildsAndPatches(const fs::path& tmpRoot)
     std::string err;
     CHECK(host.loadGamePackage(gameDir, {}, reg, false, warnings, err));
     CHECK(err.empty());
+    CHECK(reg.findItemBySymbolOrId("GOLD") == reg.findItem("a1_action_rpg:gold"));
     CHECK(reg.hasCustomRules());
     CHECK(reg.rules().combatFormula.mode == "action_rpg");
     CHECK(reg.rules().progression.mode == "action_rpg");
@@ -336,6 +338,19 @@ void testPartA1DeclarativeRulesFactionsGuildsAndPatches(const fs::path& tmpRoot)
     CHECK(modkit::RpgProgression::attributeLearnCost(reg.rules(), "str", 45) == 2);
     CHECK(modkit::RpgProgression::attributeLearnCost(reg.rules(), "str", 75) == 4);
     CHECK(modkit::RpgProgression::talentLearnCost(reg.rules(), TALENT_SNEAK, 1, 0) == 8);
+  }
+
+  {
+    modkit::ContentRegistry reg;
+    reg.setActiveGameId("other");
+    std::string err;
+    std::vector<std::string> warnings;
+    CHECK(reg.loadDataJson("other", R"({"items":[{"id":"other:gold","name":"Coin"}]})", err));
+    CHECK(reg.loadDataJson("addon", R"({"items":[{"id":"addon:gold","name":"Medal"}]})", err));
+    CHECK(reg.applyPatchesJson("addon", R"({"patches":[{"domain":"items","target":"other:gold","op":"disable"}]})", warnings, err));
+    CHECK(reg.isItemDisabled("GOLD") && !reg.isItemDisabled("addon:gold"));
+    CHECK(!reg.loadDataJson("addon", R"({"items":[{"id":"addon:fake","name":"Fake","runtime_id":6929}]})", err));
+    CHECK(err.find("runtime_id") != std::string::npos);
   }
 
   // 1b. Gothic2 mode rules.json + overlapping patches/*.json on "rules", "factions", and "guilds" with provenance
@@ -1130,8 +1145,9 @@ void testPartA3StandaloneSessionContracts(const fs::path& repoRoot, const fs::pa
       "trade": {
         "buy_multiplier": 2.0,
         "sell_multiplier": 0.5,
-        "currency_item": "m5b_game:itmi_gold"
-      }
+        "currency_item": "GOLD"
+      },
+      "transfer": { "default_lockpick_item": "m5b_game:pick" }
     }
   })JSON");
 
@@ -1199,7 +1215,9 @@ void testPartA3StandaloneSessionContracts(const fs::path& repoRoot, const fs::pa
 
   writeTextFile(gameDir / "data" / "items.json", R"JSON({
     "items": [
-      { "id": "m5b_game:itmi_gold",   "name": "Gold",        "category": "misc",   "base_value": 1 },
+      { "id": "m5b_game:pick",        "name": "Pick",        "category": "misc" },
+      { "id": "m5b_game:itmi_gold",   "name": "Token",       "category": "misc" },
+      { "id": "m5b_game:gold",        "name": "Crowns",      "category": "misc",   "base_value": 1 },
       { "id": "m5b_game:sword",       "name": "Iron Sword",  "category": "1h",     "base_value": 100, "damage": 20 },
       { "id": "m5b_game:potion",      "name": "Tonic",       "category": "potion", "base_value": 40 },
       { "id": "m5b_game:blocked_orb", "name": "Blocked Orb", "category": "misc",   "base_value": 50, "disabled": true },
@@ -1345,7 +1363,7 @@ void testPartA3StandaloneSessionContracts(const fs::path& repoRoot, const fs::pa
   {
     const uint32_t swordId  = idOfItem("m5b_game:sword");
     const uint32_t potionId = idOfItem("m5b_game:potion");
-    const uint32_t goldId   = idOfItem("m5b_game:itmi_gold");
+    const uint32_t goldId   = idOfItem("m5b_game:gold");
 
     Item* traderSword  = trader->addItem(swordId, 2u);
     Item* traderPotion = trader->addItem(potionId, 2u);
@@ -1397,7 +1415,7 @@ void testPartA3StandaloneSessionContracts(const fs::path& repoRoot, const fs::pa
     const size_t tPotBefore = trader->itemCount(potionId);
 
     modkit::TransferNoticeConfig noticeCfg;
-    noticeCfg.gold      = idOfItem("m5b_game:itmi_gold");
+    noticeCfg.gold      = idOfItem("m5b_game:gold");
     noticeCfg.itemsTaken = " items taken";
     const auto okRes = modkit::RpgInventoryTransfer::run(
         trader, player, potionId, 3, "", noticeCfg, nullptr, 0u, &reg);
@@ -1513,6 +1531,32 @@ void testPartA3StandaloneSessionContracts(const fs::path& repoRoot, const fs::pa
     CHECK(out.hpGained == 33);
     CHECK(player->handle().lp == 25);
     CHECK(player->attribute(ATR_HITPOINTSMAX) == hpMax0 + 33);
+  }
+
+  {
+    const auto currency = idOfItem("m5b_game:gold");
+    const auto pick = idOfItem("m5b_game:pick");
+    CHECK(rules->goldItemId() == currency && rules->lockPickId() == pick);
+    CHECK(rules->currencyName() == "Crowns");
+    std::string report;
+    CHECK(session->reloadModData(report));
+    CHECK(rules->goldItemId() == currency && rules->lockPickId() == pick);
+    CHECK(reg.findItemBySymbolOrId("GOLD") == reg.findItem("m5b_game:gold"));
+
+    const auto path = gameDir / "data" / "rules.json";
+    writeTextFile(path, R"({"rules":{"trade":{"currency_item":"missing"}}})");
+    CHECK(!session->reloadModData(report));
+    CHECK(report.find("trade.currency_item") != std::string::npos && report.find("missing") != std::string::npos);
+    CHECK(rules->goldItemId() == currency && rules->lockPickId() == pick);
+
+    writeTextFile(path, R"({"rules":{"id":"m5b_game:rules"}})");
+    CHECK(session->reloadModData(report));
+    CHECK(rules->goldItemId() == size_t(-1) && rules->lockPickId() == 0);
+    CHECK(rules->currencyName().empty());
+    const auto count = player->itemCount(currency);
+    CHECK(count > 0);
+    player->sellItem(currency, *trader, 1);
+    CHECK(player->itemCount(currency) == count);
   }
 
   // 3g. Codex Round 1 P2: reloadScripts() fires onScriptsReloaded and rewires combat.formula dynamically
@@ -1750,6 +1794,8 @@ void testPartBLiveGothic2AndSaveRoundTrip(const fs::path& repoRoot, const fs::pa
   CHECK(vm != nullptr && world != nullptr && rules != nullptr && player != nullptr);
 
   CHECK(host.activeGameId() == "base_gothic");
+  CHECK(reg.runtimeIdOfItem("gothic:itmi_gold") == rules->goldItemId());
+  CHECK(reg.runtimeIdOfItem("gothic:itke_lockpick") == rules->lockPickId());
   for(const auto& st : host.statuses()) {
     CHECK(st.enabled);
     CHECK(st.faultCount == 0u);
